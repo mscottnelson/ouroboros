@@ -229,6 +229,22 @@ role files wait out the installer's sync hold. The installer never takes a copy 
 version Ouroboros released (`templates/released.json`), so a synced release causes no `.new`. Still to come the same way:
 context rules, sidecars not marked `local`, `streams.json`, `routing.json` and the dream journal.
 
+## Taking over the person's own setup
+
+The person's user-level agent setup hands its workflow mechanics to Ouroboros as each is covered here. Gone already:
+a delegation stack and a scratch-pad command, whose parts now live in the `lead` archetype and in task worktrees.
+Each row stays in the person's setup until its replacement is built:
+
+| Kept for now | What Ouroboros needs first |
+|---|---|
+| a ship-and-watch workflow with bot-review triage | skeptical triage of a review bot's findings on a task's PR, and an order for one change that spans repos |
+| a "behind main" warning hook | a check that a task's base is behind its remote, at start and before a push |
+| a bearings hook in every terminal | step 3's bearings for every agent, not only Ouroboros's own |
+| hand-off files for a fresh session | stream and sidecar memory that a new session picks up |
+| a wait-on-anything skill | waiting on any external state, not only GitHub's PR and CI news |
+| memory curation | the Gardener |
+| one careful reviewer, at most three agents at once | a running cap (`tasks.max_running` is ignored today) and the review policy as settings |
+
 ## Upstream
 
 Upstream (`eliasstravik/shepherdr`) releases almost daily. A weekly check-in (`.claude/hooks/upstream-checkin.sh`) says
