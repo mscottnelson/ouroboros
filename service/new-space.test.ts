@@ -187,3 +187,15 @@ test("a home space's own terminal starts in the start folder; any other space's 
     expect(await shellFolder(hub, { folder: VMB, machine: "vmb" }, "~/crescendo")).toBe(`${VMB}/crescendo`);
   } finally { rmSync(join(VMB, "Code"), { recursive: true }); }
 });
+
+test("a Guide template refused before it starts still answers with the space it made, saying why", async () => {
+  // an assistant template with no command: execTemplate refuses it, after the space is in the list
+  const XDG = join(APP, "xdg-nocmd");
+  mkdirSync(join(XDG, "herdr-core", "templates"), { recursive: true });
+  writeFileSync(join(XDG, "herdr-core", "templates", "assistant.md"), "---\nname: assistant\n---\nWORDS\n");
+  const h: any = { ...hub, async call(method: string, p: any) { return hub.call(method, { ...p, argv: ["env", `XDG_CONFIG_HOME=${XDG}`, ...p.argv] }); } };
+  const s = store();
+  const made = await SP.newSpace(h, { machine: "vmb", path: "~/crescendo", store: s });
+  expect(made.error).toContain("The assistant template has no command: line.");
+  expect(s.d.spaces.map((x: any) => SP.ownId(x))).toEqual([made.place]);
+});

@@ -127,7 +127,6 @@ else
   v=$(get '.labels["ouroboros.coordinator.space"]'); [ -n "$v" ] && labels+=(--label "ouroboros.coordinator.space=$v")
 fi
 [ "$role" = coordinator ] && labels+=(--label ouroboros.role=coordinator)
-[ "$orole" = worker ] && [ -n "$mset" ] && labels+=(--label "ouroboros.mcp=$mset")
 # An agent in Chat mode (parked behind a chat pane) restarts parked behind the same chat.
 chat=${OUROBOROS_RESTART_CHAT:-$(get '.labels["ouroboros.chat"]')}
 # The label holds the pane as its own machine names it, never a window's "<machine>/<pane>" (#761).
@@ -141,6 +140,8 @@ if [ -n "$chat" ]; then
   done
   [ "$role" = coordinator ] && labels+=(--label ouroboros.role=coordinator)
 fi
+# after the chat path, which builds the labels again
+[ "$orole" = worker ] && [ -n "$mset" ] && labels+=(--label "ouroboros.mcp=$mset")
 # The new agent never inherits a parent Claude Code session's markers the holder may carry (SHEP-86):
 # the same line as core/clean-env.js CLEAN_ENV (test_repo keeps them equal).
 clean='for v in $(env | sed -nE '"'"'s/^(CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_[A-Za-z0-9_]+)=.*/\1/p'"'"' | grep -vE '"'"'^CLAUDE_CODE_(USE|SKIP|DISABLE|ENABLE|MAX|OAUTH|CLIENT|API)_'"'"'); do unset "$v"; done;'
@@ -163,19 +164,9 @@ if [ -n "${OUROBOROS_RESTART_RESUME:-}" ] && [ -n "$argv" ]; then
   [ ${#cmd[@]} -gt 0 ] || exit 1
   new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$(basename "${cmd[0]}")" -- sh -c "$clean $apath $rolewrap $hookwrap $mcpwrap"' exec "$@"' ouroboros-clean "${cmd[@]}" | jq -r '.address // empty')
 elif [ -z "$argv" ] && [ "$role" = coordinator ] && [ -z "$own" ]; then
-  # a template with no command of its own: nothing to put the context hooks on, but its space's Guide archetype is still
-  # its words (the one-off has no command, so herdr-core starts it as it starts the template)
-  words=$(ouroboros-task archetypes guide --space "${space:-$(get '.labels["ouroboros.coordinator.space"]')}" 2>/dev/null | tail -n 1)
-  if [ -n "$words" ] && [ -f "$words" ]; then
-    msg=$(cat "$words"); [ -n "$handoff" ] && msg+=$'\n\n'"$handoff"
-    one=ouroboros-handoff-$$
-    [ -n "${OUROBOROS_RESTART_FRESH:-}" ] && one=ouroboros-reset-$$
-    printf -- '---\nname: %s\ndescription: A one-off Ouroboros handoff, removed after use.\n---\n%s\n' "$one" "$msg" >"$tdir/$one.md"
-    new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" "$one" | jq -r .address)
-    rm -f "$tdir/$one.md"
-  else
-    new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" assistant ${handoff:+"$handoff"} | jq -r .address)
-  fi
+  # herdr-core starts no template without a command (terminal.run: invalid_template): say so rather than start nothing
+  echo "The assistant template has no command: line. Add one, or pick the Guide's agent in Settings › Agents." >&2
+  exit 1
 else
   if [ -n "$own" ]; then
     own=${own#exec }
