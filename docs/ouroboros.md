@@ -64,9 +64,10 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
   overridden by name from `~/.config/ouroboros/archetypes/`. ouroboros-task carries the shipped ones inside its one
   file, so every machine that runs tasks has them; nothing is copied into the person's folder, so an update never
   meets an edit there.
-- A Guide starts as its space's `guide.archetype` setting (`spaces` → its id in the settings file; no Settings
-  editor yet), Yggdrasil's as `yggdrasil` when it names none, any other as plain `assistant.md`. Guides are still
-  known by the `ouroboros.role=coordinator` label.
+- A Guide starts as its space's `guide.archetype` setting (`spaces` → its id in the settings file; a space's
+  Settings › Agents picks it from the guide-kind archetypes, from the Guide's next start), Yggdrasil's as
+  `yggdrasil` when it names none, any other as plain `assistant.md`. Guides are still known by the
+  `ouroboros.role=coordinator` label.
 - A version is the composed chain's content hash; every task records `name@hash`.
 - **On the fly:** a Guide that finds no archetype fitting a task writes one, extending the closest, as `draft`.
 - **Winners are left alone.** An archetype that scores well is never rewritten. One not picked within its scope for a

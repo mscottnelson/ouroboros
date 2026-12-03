@@ -91,7 +91,7 @@ def remote_run(machine, argv, timeout=None):
         linked = next((m for m in links if isinstance(m, dict) and m.get("name") == machine), None)
         if linked and (linked.get("session") or "default") != SESSION:
             raise Fail(f"{machine} is linked to herdr-core session {linked.get('session') or 'default'!r} there, not Ouroboros's own "
-                       f"({SESSION}): add it again with `hc machine add {linked.get('target') or machine} --name {machine} --session {SESSION}` "
+                       f"({SESSION}): add it again with `HC_SESSION={SESSION} hc machine add {linked.get('target') or machine} --name {machine} --session {SESSION}` "
                        "(ouroboros-task machines adopt does it for the default session's machines).")
         # A machine with Ouroboros's own install (before 3.2: in Herdr's app folder) holds ouroboros-task's source: copies
         # come from there, it's never written to (machines.py, the same rule). Its link ~/.local/bin/ouroboros-task leads

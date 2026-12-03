@@ -22,6 +22,7 @@ import { type Compat } from "./compat.ts";
 import { noteFailed, once, wentIn } from "./send-once.ts";
 import { execTemplate, ownId, withoutSpace } from "./spaces.ts";
 import * as MA from "../core/machine-add.js";
+import { SESSION } from "./session.ts";
 import { exec } from "./model.ts";
 import { FIND } from "../core/chat-log.js";
 import { spawn } from "./spawn.ts";
@@ -537,7 +538,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     // another machine by ssh (hc machine add); an added Mac gets its Full Disk Access note
     const target = b.target.trim();
     if (!target || target.startsWith("-") || /\s/.test(target) || target.length > 200) return { error: MA.WORDS.failed };
-    const r = await hc(["machine", "add", target, "--json"]).catch((e) => ({ code: 1, stderr: String(e), stdout: "" }));
+    const r = await hc(MA.addArgs(target, SESSION)).catch((e) => ({ code: 1, stderr: String(e), stdout: "" }));
     const why = MA.failure(r);
     if (!why) {
       const added = await addedMachines();
