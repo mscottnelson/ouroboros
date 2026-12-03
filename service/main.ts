@@ -8,7 +8,7 @@
 //                                  so there is no other switch for it
 // Serve from (service/host.ts): one machine serves the web app and holds the shared data; on the others the service
 // reads and writes it there, keeps their settings in step (service/sync.ts) and doesn't share /ouroboros.
-import { useSession } from "./session.ts";
+import { SESSION, useSession } from "./session.ts";
 import { spawn } from "./spawn.ts";
 useSession();
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, rmSync, watchFile } from "node:fs";
@@ -29,10 +29,11 @@ import { Live } from "./live.ts";
 import { webBuild } from "./webbuild.ts";
 import { Model } from "./model.ts";
 import { checkFlags } from "./flags.ts";
+import { readGuideArchetypes } from "./guide-archetype.ts";
 import { watchOldNames } from "./old-names.ts";
 import type { Snapshot } from "../web/shared/types.ts";
 import { catalogOf, configOf, enrich, offPlugins, pluginOn, plansOf, reposOf, scheduleAgentArgs, scheduleOf, setConfig, spaceRepo } from "./next.ts";
-import { ensureShell, type ShellAt } from "./shells.ts";
+import { ensureShell, shellFolder, shellOf, type ShellAt } from "./shells.ts";
 import { Chats } from "./chats.ts";
 import { act, findMachines, hc as hcRun } from "./actions.ts";
 import { analyticsAction, howOf, noteVersion, record as note } from "./analytics.ts";
@@ -45,6 +46,7 @@ import { terminalBridge } from "./terminal.ts";
 import { worktree } from "./worktree.ts";
 import * as files from "./files.ts";
 import * as SPm from "../core/spaces.js";
+import * as MA from "../core/machine-add.js";
 import { createScreens, SCREEN_PASSWORD } from "./screens.ts";
 import { voiceCall, callToResume, callsOn, handOff, type ChatView } from "./voice.ts";
 import type { HearIO } from "./voice-hear.ts";
@@ -351,6 +353,12 @@ settings.fetchBranch = async (s) => {
 };
 setTimeout(() => void readDefaults(), 3000);
 setInterval(() => void readDefaults(), 10 * 60_000);
+// Settings › Agents' Guide archetype picker: the guide-kind archetypes here, read again with the menus
+const readGuides = () => readGuideArchetypes().then(() => model.rebuild()).catch(() => {});
+setTimeout(() => void readGuides(), 3000);
+setInterval(() => void readGuides(), 10 * 60_000);
+/** Yggdrasil's space id: its Guide starts as yggdrasil when it names none */
+const rootId = () => SPm.everythingOf(model.spaces, HOME)?.id ?? null;
 // a change made here goes to the other machines' ouroboros-task (one push at a time)
 let pushing: Promise<unknown> = Promise.resolve();
 onWritten(() => void readDefaults());  // Settings' Codex permission is part of the menus' defaults (SHEP-565)
@@ -439,8 +447,8 @@ const withNext = (snap: Snapshot, b: Parameters<NonNullable<typeof model.onBuild
   // reviews run on the other agent where there is one, as before
   const others = Object.keys(settings.choices?.menus ?? {}).filter((k) => k !== d.agent);
   const review = others.length ? { agent: others[0], model: settings.choices.menus[others[0]]?.models?.[0]?.id ?? null, effort: null, fast: false as const, perm: null } : d;
-  const config = configOf({ defaults: { Chats: d, Tasks: d, Reviews: review }, spaces: b.spaces.map((x: any) => x.id), secrets: secretNames, plans: plansOf(snap),
-    addMachine: "hc machine add <its name on your tailnet>", desktops: desktopsOf(), repos: reposOf(b.spaces, snap.tasks ?? [], me?.host ?? null) });
+  const config = configOf({ defaults: { Chats: d, Tasks: d, Reviews: review }, spaces: b.spaces.map((x: any) => x.id), root: SPm.everythingOf(b.spaces, HOME)?.id ?? null, secrets: secretNames, plans: plansOf(snap),
+    addMachine: MA.command("<its name on your tailnet>", SESSION), desktops: desktopsOf(), repos: reposOf(b.spaces, snap.tasks ?? [], me?.host ?? null) });
   const asked = (chat: string) => {
     const a = compat.addrOf(chat);
     if (a) for (const x of compat.asks?.open.values() ?? []) if ((x as any).terminal === a) return (x as any).words?.kind === "permission" ? "permission" as const : "question" as const;
@@ -499,7 +507,7 @@ if (pluginOn("screens")) screens.start();
 let desktopsOf: () => string[] = () => (pluginOn("screens") ? screens.desktops() : []);
 const snapshotOf = (b: Parameters<NonNullable<typeof model.onBuild>>[0]) => live.setSnapshot(alertNewAnd(withNext(compat.snapshot({
   host: me?.host ?? "this machine", user: me?.name ?? "You", spaces: b.spaces, sections: b.sections, rows: b.rows, artifacts: artifacts.list, automations: b.automations,
-  settings: [...settings.sections(webNow ?? ownLink(), b.spaces.map((s: any) => ({ id: s.id, name: s.name, machine: s.machine ?? null, repo: spaceRepo(s) })), b.machines, me?.host ?? "this machine"),
+  settings: [...settings.sections(webNow ?? ownLink(), b.spaces.map((s: any) => ({ id: s.id, name: s.name, machine: s.machine ?? null, repo: spaceRepo(s), root: s.id === SPm.everythingOf(b.spaces, HOME)?.id })), b.machines, me?.host ?? "this machine"),
     // Secrets (Everywhere's and each space's own): every kept secret and where, and the agents waiting on one
     ...[{ id: "all" }, ...b.spaces].map((s: any) => ({ name: "Secrets", level: s.id, rows: [], ...secretsPage(b.spaces),
       secrets: secretNames.filter((x) => (s.id === "all" ? !x.space : x.space === s.id)) }))], offPlugins: offPlugins(),
@@ -761,7 +769,8 @@ async function doAction(body: any): Promise<Response> {
       const place = typeof body.place === "string" ? body.place : "all";
       // a repo's (SHEP-335): a space sitting on it goes along, for what a file not moved yet still keeps there
       const sp = place === "all" ? null : (model.spaces as any[]).find((x) => (place.startsWith("repo:") ? spaceRepo(x) === place.slice(5) : x.id === place));
-      setConfig(place, body.key, body.value ?? null, sp ? { id: sp.id, name: sp.name, machine: sp.machine ?? null, folder: sp.folder ?? null, repo: spaceRepo(sp) } : null);
+      if (body.key === "guide.archetype") await readGuideArchetypes();
+      setConfig(place, body.key, body.value ?? null, sp ? { id: sp.id, name: sp.name, machine: sp.machine ?? null, folder: sp.folder ?? null, repo: spaceRepo(sp), root: sp.id === rootId() } : null);
       note("settings.changed", { key: body.key, space: place === "all" ? undefined : place });
       model.rebuild();
       return json({ ok: true });
@@ -910,7 +919,8 @@ async function doAction(body: any): Promise<Response> {
           exec(hub, ["git", "-C", folder || sp.folder || "~", "show-ref", "--verify", "--quiet", ref], sp.machine ?? null).catch(() => null)))).some((r) => r?.code === 0);
         if (!there) return json({ ok: false, error: SC.BASE.missing(want) });
       }
-      settings.set(body.key, value, level, sp ? { id: sp.id, name: sp.name, machine: sp.machine ?? null, folder, repo: spaceRepo(sp) } : null);
+      if (body.key === "guide.archetype") await readGuideArchetypes();
+      settings.set(body.key, value, level, sp ? { id: sp.id, name: sp.name, machine: sp.machine ?? null, folder, repo: spaceRepo(sp), root: sp.id === rootId() } : null);
       // a machine's start limits (#1547): its card and meters show the new ones now, not at the next read
       if (body.key.startsWith("machine.")) machines.rehold();
       model.rebuild();
@@ -1020,6 +1030,8 @@ const server = Bun.serve<{ who: string }>({
         const at = pluginOn("terminal") ? shellAt(asked) : null;
         if (!at) return new Response("no such terminal", { status: 404 });
         let own: string;
+        // a home space's (Yggdrasil, Home) fresh shell starts in Settings › Machines' start folder, not ~
+        if (!asked.startsWith("sh:task:") && !shellOf(hub, asked)) at.folder = await shellFolder(hub, at, settings.startFolder(at.machine)).catch(() => at.folder);
         try { own = await ensureShell(hub, asked, at); } catch (e) { return new Response((e as Error).message, { status: 503 }); }
         return srv.upgrade(req, { data: { who: pass.who, term: own, own: true } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
       }
@@ -1133,10 +1145,11 @@ const server = Bun.serve<{ who: string }>({
       try { return json(await folders(hub, machine, url.searchParams.get("path") ?? "~", home)); } catch (err) { return json({ error: (err as Error).message }, 400); }
     }
     if (path === "/api/newspace") {
-      // New space on a machine: its home, recent folders and where the field starts (the shown space's folder)
+      // New space on a machine: its home, recent folders, where the field starts (the shown space's folder; a home
+      // space's: the start folder) and the start folder a name alone goes in
       const m = url.searchParams.get("machine"), machine = !m || m === me?.host ? null : m;
       const sp = compat.spaceOf(url.searchParams.get("place") ?? "");
-      try { return json(await newSpaceInfo(hub, machine, sp && (sp.machine ?? null) === machine ? sp.folder : null)); } catch (err) { return json({ error: (err as Error).message }, 400); }
+      try { return json(await newSpaceInfo(hub, machine, sp && (sp.machine ?? null) === machine ? sp.folder : null, settings.startFolder(machine))); } catch (err) { return json({ error: (err as Error).message }, 400); }
     }
     if (path === "/api/spaces" && req.method === "POST") {
       const b = await req.json().catch(() => null);

@@ -83,6 +83,30 @@ test("Add machine: the ssh config's hosts, when it needs a terminal, its words",
   expect(read("service/actions.ts")).toContain('from "../core/machine-add.js"');
 });
 
+test("Add machine links Ouroboros's own session on both ends, never herdr-core's default", () => {
+  expect(MA.command("<host>", "ouroboros")).toBe("HC_SESSION=ouroboros hc machine add <host> --session ouroboros");
+  expect(MA.command("me@vps", "")).toBe("hc machine add me@vps");
+  expect(MA.addArgs("me@vps", "ouroboros")).toEqual(["machine", "add", "me@vps", "--session", "ouroboros", "--json"]);
+  expect(MA.addArgs("me@vps", "default")).toEqual(["machine", "add", "me@vps", "--json"]);
+  expect(read("service/actions.ts")).toContain("hc(MA.addArgs(target, SESSION))");
+  expect(read("service/main.ts")).toContain("addMachine: MA.command(");
+});
+
+test("a link to the far machine's default core is caught, with the commands that link it again", () => {
+  const m = { name: "mini", target: "me@mini", session: null };
+  expect(MA.otherSession(m, "ouroboros")).toBe(true);
+  expect(MA.otherSession({ ...m, session: "ouroboros" }, "ouroboros")).toBe(false);
+  expect(MA.otherSession(m, "")).toBe(false);
+  expect(MA.relink(m, "ouroboros")).toBe(
+    "`HC_SESSION=ouroboros hc machine rm mini`, then `HC_SESSION=ouroboros hc machine add me@mini --session ouroboros --name mini`");
+  expect(MA.relink({ name: "box", target: "fly ssh console -C", via: true, session: null }, "ouroboros")).toBe(
+    "`HC_SESSION=ouroboros hc machine rm box`, then `HC_SESSION=ouroboros hc machine add --via 'fly ssh console -C' --session ouroboros --name box`");
+  // serve-from asks before it installs anything: a link to another core never shows Ouroboros's service there
+  const sf = read("service/serve-from.ts");
+  expect(sf).toContain("MA.otherSession(");
+  expect(sf.indexOf("MA.otherSession(")).toBeLessThan(sf.indexOf("const BUILD = buildId()"));
+});
+
 test("the Machine choice: only reachable machines, shown for two or more, preselected as asked", () => {
   const keys = N.reachable([{ key: null, on: true }, { key: "vm", on: false }, { key: "mini", on: true }]);
   expect(keys).toEqual([null, "mini"]);
@@ -95,4 +119,19 @@ test("the Machine choice: only reachable machines, shown for two or more, presel
   expect(N.startMachine(keys, "vm", "mini")).toBe("mini");
   expect(N.startMachine(keys, "vm", "vm")).toBe(null);
   expect(N.startMachine([], null, null)).toBe(undefined);
+});
+
+test("where new spaces and a home space's terminals start: the set folder, else ~/Code, and home space's field there too", () => {
+  const home = "/h/me", code = "/h/me/Code";
+  expect(N.START_DEFAULT).toBe("~/Code");
+  expect(N.startCandidates("")).toEqual(["~/Code", "~/dev"]);
+  expect(N.startCandidates(null)).toEqual(["~/Code", "~/dev"]);
+  expect(N.startCandidates(" ~/work ")).toEqual(["~/work", "~/Code", "~/dev"]);
+  expect(N.startFolder(home + "/", [], home, code)).toBe(code);
+  // a home space shown (Yggdrasil, Home) or none: the start folder, never ~ itself
+  expect(N.startFolder(home, [], home, code)).toBe(code);
+  expect(N.startFolder(null, [], home, code)).toBe(code);
+  expect(N.startFolder("/tmp/x", [], home, code)).toBe(code);
+  // another space shown: its folder, as before
+  expect(N.startFolder("/h/me/dev/a/src", ["/h/me/dev/a"], home, code)).toBe("/h/me/dev/a");
 });
