@@ -21,6 +21,8 @@ from a fixed list (`core/analytics.js`), so text can't fit.
   that archetype's version, and how long it worked.
 - Review rounds, failed merges and checks, schedules run and failed, settings changed (which one, never its value),
   Ouroboros updates.
+- Context hooks (snakeherdr): each time a hook adds words to an agent's context, which hook, which rule (or its
+  bearings), the agent's session and task, and how many characters. Never the words.
 
 ## Where it is stored
 

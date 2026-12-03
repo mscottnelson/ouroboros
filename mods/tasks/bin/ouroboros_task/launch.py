@@ -13,11 +13,12 @@ import shutil
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 from .base import ASK_HOME, ENTRY, Fail, git, hc_json, HOME, now, run, SHARE, WORKTREES
 from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for, TEMPLATES
 from .templates import instructions
-from . import archetypes
+from . import archetypes, ouro
 from .agents import detail, LINE_MAX, live_agents, ROW_MAX, SUMMARY_MAX
 from .github import finish, remote_of
 from .guard import guard_argv
@@ -97,11 +98,12 @@ def artifact_path():
     return shutil.which("ouroboros-artifact")
 
 
-def own_argv(argv, folder=None):
+def own_argv(argv, folder=None, also=None):
     """An agent's argv with its own ouroboros-task commands allowed and its asks on the chat's card
     (Claude Code and Codex). SHEP-139: a Claude worker gets the card's hook in its --settings too,
     so a machine whose ~/.claude/settings.json lacks Ouroboros's hook (one that only runs tasks)
-    still asks on the card; ask-hook.sh's own copy steps aside for it."""
+    still asks on the card; ask-hook.sh's own copy steps aside for it. also: one more change to a Claude
+    agent's settings, made in the same pass (launch: the context hooks), so a settings file is written once."""
     path, out = own_path(), list(argv)
     k = agent_key(out)
     if k == "claude":
@@ -109,39 +111,25 @@ def own_argv(argv, folder=None):
             out = out[:1] + ["--permission-mode", "default"] + out[1:]
         rules = own_rules(path)
         hook = {"hooks": [{"type": "command", "command": ask_command(path), "timeout": ASK_TIMEOUT}]}
-        cur, i = {}, None
-        if "--settings" in out[:-1]:
-            i = out.index("--settings")
-            try:
-                cur = json.loads(out[i + 1])
-            except ValueError:
-                try:
-                    with open(os.path.expanduser(out[i + 1])) as f:
-                        cur = json.load(f)
-                except (OSError, ValueError):
-                    cur = None
-            if not isinstance(cur, dict):
-                # a settings file it can't read: left as it is, and these go in a --settings of their own
-                cur, i = {}, None
-        merged = dict(cur)
-        if rules:
-            perms = dict(cur.get("permissions") or {})
-            perms["allow"] = list(perms.get("allow") or []) + [r for r in rules if r not in (perms.get("allow") or [])]
-            merged["permissions"] = perms
-        hooks = dict(cur.get("hooks") or {}) if isinstance(cur.get("hooks"), dict) else {}
-        asks = list(hooks.get("PermissionRequest") or [])
-        if not any(" _allow --command " in str(h.get("command", "")) for e in asks if isinstance(e, dict)
-                   for h in e.get("hooks") or [] if isinstance(h, dict)):
-            asks.append(hook)
-        hooks["PermissionRequest"] = asks
-        merged["hooks"] = hooks
-        # #1021: a Ready worker rests for hours; Claude Code's idle compaction would start a turn
-        # nobody asked for about hourly, and each one flips the task back to Working.
-        merged.setdefault("idleCompaction", False)
-        if i is not None:
-            out[i + 1] = json.dumps(merged)
-            return out
-        return out[:1] + ["--settings", json.dumps(merged)] + out[1:]
+
+        def change(merged):
+            if rules:
+                perms = dict(merged.get("permissions") or {})
+                perms["allow"] = list(perms.get("allow") or []) + [r for r in rules if r not in (perms.get("allow") or [])]
+                merged["permissions"] = perms
+            hooks = dict(merged.get("hooks") or {}) if isinstance(merged.get("hooks"), dict) else {}
+            asks = list(hooks.get("PermissionRequest") or [])
+            if not any(" _allow --command " in str(h.get("command", "")) for e in asks if isinstance(e, dict)
+                       for h in e.get("hooks") or [] if isinstance(h, dict)):
+                asks.append(hook)
+            hooks["PermissionRequest"] = asks
+            merged["hooks"] = hooks
+            # #1021: a Ready worker rests for hours; Claude Code's idle compaction would start a turn
+            # nobody asked for about hourly, and each one flips the task back to Working.
+            merged.setdefault("idleCompaction", False)
+            if also:
+                also(merged)
+        return ouro.claude_settings(out, change, folder)
     if k == "codex":
         hook = codex_ask_command()
         # Codex gives the person the choice of trusting the folder and this hook, except in Full access (below).
@@ -169,8 +157,8 @@ def codex_full_trust(argv, folder):
         roots.append(os.path.realpath(main))
     table = ",".join(f"{json.dumps(r)}={{trust_level=\"trusted\"}}" for r in roots)
     extra = ["-c", f"projects={{{table}}}"]
-    if "--dangerously-bypass-hook-trust" not in argv:
-        extra.append("--dangerously-bypass-hook-trust")
+    if ouro.BYPASS not in argv and ouro.codex_takes_bypass():   # an older Codex refuses a flag it doesn't know
+        extra.append(ouro.BYPASS)
     return extra
 
 
@@ -252,7 +240,9 @@ REVIEWERS = {"codex": (["codex", "--no-daemon", "--sandbox", "read-only", "--ask
              "claude": (["claude", "--permission-mode", "dontAsk", "--tools=" + REVIEW_TOOLS, "--strict-mcp-config"],
                         {"--model": re.compile(r"[\w.:\[\]-]+"), "--effort": re.compile(r"\w+"),
                          # #1458: its templates folder, one word (a brief from before it has none)
-                         "--add-dir=": re.compile(re.escape(TEMPLATES))})}
+                         "--add-dir=": re.compile(re.escape(TEMPLATES)),
+                         # the context hooks, inline and word for word (ouro.reviewer_settings); never a file
+                         "--settings": SimpleNamespace(fullmatch=ouro.is_reviewer_settings)})}
 HELPER = re.compile(r"[\w.-]+-(?:review|helper)(?:-[\w.-]+)?")
 
 
@@ -1166,8 +1156,8 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
         if old:
             raise Fail(codex_update_words(old))
     if not role:
-        cmd = own_argv(cmd, folder_for(s, task))
-    cmd = mcp_wrap(cmd, folder_for(s, task))
+        cmd = own_argv(cmd, folder_for(s, task), also=ouro.add_claude_hooks)
+    cmd = mcp_wrap(ouro.hooks_argv(cmd, folder_for(s, task)), folder_for(s, task))   # Claude: as it was; Codex: its -c
     if message:
         cmd = cmd + [message]
     if setup and not role:

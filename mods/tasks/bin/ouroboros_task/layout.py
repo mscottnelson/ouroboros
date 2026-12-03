@@ -870,6 +870,31 @@ def status(home=None, env=None, mac=None):
             "journal": _journal(w), "shared_disk": shared_disk(w)}
 
 
+def moving(home=None, env=None):
+    """Whether this machine's data is being moved now (the move's lock held, or its journal started and not finished)
+    or is on a newer layout than this code knows: a hook's check, so it adds nothing rather than read half-moved or
+    unknown paths. Moves and makes nothing. A test's world never moves, as ensure() never moves one."""
+    e = os.environ if env is None else env
+    if e.get("OUROBOROS_TASK_STORE") or e.get("OUROBOROS_NO_MIGRATE") or e.get("OUROBOROS_TASK_SETTINGS"):
+        return False
+    try:
+        w = Where(home, e)
+        j = _journal(w)
+        if w.layout() > LAYOUT or (j.get("started") and not j.get("finished")):
+            return True
+        if not os.path.exists(w.lock):
+            return False
+        with open(w.lock) as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except OSError:
+                return True
+            fcntl.flock(f, fcntl.LOCK_UN)
+        return False
+    except Exception:
+        return True
+
+
 def ensure(quiet=True):
     """ouroboros-task's start: moves the data once (the first run after an update brought this code), and
     heals old-path writes. Never in a test's world (OUROBOROS_TASK_STORE / OUROBOROS_NO_MIGRATE) and never

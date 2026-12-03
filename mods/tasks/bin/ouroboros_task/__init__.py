@@ -12,6 +12,8 @@ before it:
   sessions     Agent sessions: the Claude Code or Codex session a task's agent runs, so it can
                resume.
   github       GitHub and merging: pull requests, checks, and finishing a merged task.
+  ouro         Context, just in time: the hook dispatcher every agent's launch is given, and who an agent is
+               (it imports launch, archetypes and the rest only inside its functions).
   launch       Starting agents: their argv, labels, brief, tab and coordinator.
   stack        Stacked tasks: a task on another task's branch moves onto that branch's base once it merges.
   takeover     Which agent CLIs this machine has installed and signed in (cli-check.json).

@@ -672,12 +672,12 @@ def cli_env(name):
 
 # --no-daemon is what every Codex Ouroboros starts gets (#745); a Codex without it exits 2 on it (#1190).
 UPDATE_CODEX = "npm install -g @openai/codex@latest, or brew upgrade codex"
-_codex_old = {}
+_codex_old = {}   # (path, mtime) -> (its --help text, or None when unread; the too-old words, or None)
 
 
-def codex_too_old():
-    """'codex-cli 0.144.5 at <path>' when the Codex here has no --no-daemon (too old for Ouroboros), else None
-    (new enough, or unknown: never blocks on a check that couldn't run)."""
+def _codex_checked():
+    """(--help text or None, too-old words or None) for the Codex here, found as a launch finds it (cli_path, its
+    folders first on PATH: an nvm Codex under launchd's bare PATH), kept per binary. None: none here, or it didn't run."""
     p = cli_path("codex")
     if not p:
         return None
@@ -692,9 +692,21 @@ def codex_too_old():
             v = subprocess.run([p, "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15, env=env)
         except (OSError, subprocess.SubprocessError):
             return None
-        old = h.returncode == 0 and "Usage" in (h.stdout or "") and "--no-daemon" not in h.stdout
-        _codex_old[key] = f"{(v.stdout or '').strip() or 'codex'} at {p}" if old else None
+        text = h.stdout if h.returncode == 0 and "Usage" in (h.stdout or "") else None
+        old = text is not None and "--no-daemon" not in text
+        _codex_old[key] = (text, f"{(v.stdout or '').strip() or 'codex'} at {p}" if old else None)
     return _codex_old[key]
+
+
+def codex_too_old():
+    """'codex-cli 0.144.5 at <path>' when the Codex here has no --no-daemon (too old for Ouroboros), else None
+    (new enough, or unknown: never blocks on a check that couldn't run)."""
+    return (_codex_checked() or (None, None))[1]
+
+
+def codex_help():
+    """The Codex here's --help text; None when there is none or it couldn't be read."""
+    return (_codex_checked() or (None, None))[0]
 
 
 def codex_update_words(old):
@@ -734,10 +746,12 @@ def reviewer_command(who, model=None, effort=None, folder=None, fast=None):
         # #1458: don't-ask mode refuses a Read outside its folder, and its instructions (the brief points it at
         # templates/reviewer.md) are outside it. As one word, as --tools: --add-dir takes a list too.
         a += ["--add-dir=" + TEMPLATES]
+        # the context hooks (ouro.py), inline: a worker starts it with hc's environment and these words alone
+        # and Fast in the same JSON: Claude Code reads only the last --settings (tier_args would be a second one)
+        from .ouro import reviewer_settings
+        a += ["--settings", reviewer_settings(fast=fast)]
         a += ["--model", model] if model else []
         a += ["--effort", effort] if effort else []
-        if fast is not None:
-            a += tier_args(who, fast)
         # #1131: hc run gives it hc's environment, not the worker's: the worker's own Claude profile, when it has one
         return (cli_env(who) or "env ") + CLAUDE_PROFILE + shlex.join(a)
     else:
