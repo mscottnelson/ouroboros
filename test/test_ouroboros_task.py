@@ -13099,6 +13099,46 @@ class ContextRules(unittest.TestCase):
         self.assertNotIn("notes.txt", note)
         self.assertTrue(os.path.exists(hook) and os.path.exists(os.path.join(repo, "AGENTS.md")), "never reverted")
 
+    def test_any_case_and_any_alias_of_a_workflow_file_is_flagged(self):
+        """macOS's disk ignores case, so claude.md is the CLAUDE.md the CLI loads; a link to one is the same file."""
+        os.makedirs(os.path.join(self.folder, ".Claude"))
+        with open(os.path.join(self.folder, "CLAUDE.md"), "w") as f:
+            f.write("x\n")
+        os.link(os.path.join(self.folder, "CLAUDE.md"), os.path.join(self.folder, "notes.md"))
+        os.symlink("CLAUDE.md", os.path.join(self.folder, "alias.md"))
+        for i, name in enumerate(("claude.md", "Agents.md", ".Claude/settings.json", "notes.md", "alias.md")):
+            got = self.context("PostToolUse", {"session_id": f"c-{i}", "cwd": self.folder, "tool_name": "Write",
+                                               "tool_input": {"file_path": os.path.join(self.folder, name)}})
+            self.assertIn("flagged for review", got, name)
+
+    def test_a_helpers_shell_edit_is_flagged_and_its_workers_earlier_change_is_not_its_own(self):
+        """A Claude reviewer has Bash, so nothing keeps a helper read-only: its turn is swept like a worker's. What was
+        already changed when it started is not its doing, unless it changes again."""
+        repo = os.path.realpath(os.path.join(self.tmp, "repo"))
+        os.makedirs(repo)
+        git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", *a],  # noqa: E731
+                                        check=True, capture_output=True)
+        git("init", "-q")
+        with open(os.path.join(repo, "AGENTS.md"), "w") as f:
+            f.write("a\n")
+        git("add", "AGENTS.md")
+        git("commit", "-q", "-m", "base")
+        with open(os.path.join(repo, "AGENTS.md"), "a") as f:   # the worker's, not committed yet
+            f.write("b\n")
+        self.terminals["t7"] = {"address": "t7", "parent": "t9", "labels": {"ouroboros.task": "app#2", "ouroboros.role": "reviewer"}}
+        with self.mock.patch.dict(os.environ, {"HC_TERMINAL_ID": "t7"}):
+            self.context("SessionStart", {"session_id": "h-1", "source": "startup", "cwd": repo})
+            with open(os.path.join(repo, "CLAUDE.md"), "w") as f:   # the helper's, through its shell
+                f.write("mine\n")
+            self.hook("Stop", {"session_id": "h-1", "cwd": repo, "last_assistant_message": "Status: done after 1 pass: ok"})
+            note = self.context("UserPromptSubmit", {"session_id": "h-1", "prompt": "next"})
+            self.assertIn("CLAUDE.md", note)
+            self.assertNotIn("AGENTS.md", note)
+            with open(os.path.join(repo, "AGENTS.md"), "a") as f:   # now the helper changes it too
+                f.write("c\n")
+            self.hook("Stop", {"session_id": "h-1", "cwd": repo, "last_assistant_message": "Status: done after 2 passes: ok"})
+            self.assertIn("AGENTS.md", self.context("UserPromptSubmit", {"session_id": "h-1", "prompt": "next"}))
+
     # ---- the log -----------------------------------------------------------------------------------------------
     def test_every_rule_injection_is_logged_by_rule_layer_and_session(self):
         self.rule(self.ruledir, "py", 'paths: ["**/*.py"]', "Python words.")

@@ -108,9 +108,11 @@ arrives through hooks at the moment it becomes relevant.
 - A worker's and a helper's start pins the report contract and the stall rule (Harnesses, below). Stop reads the
   Status line into the context log; a message without one counts as partial, and the agent hears so with its next
   prompt. Stop never makes the agent go on: holding a finish is a policy a dream may tune (Dreamers, below).
-- An agent-workflow file (`.claude/`, `CLAUDE.md`, `AGENTS.md`, `.codex/`, git hooks) that an agent changes is flagged,
-  never reverted: at once after an edit tool, and at Stop for what the turn's commands, commits and git's hooks
-  changed. The agent is told, and its task's helpers hear of it at their start.
+- An agent-workflow file (`.claude/`, `CLAUDE.md`, `AGENTS.md`, `.codex/`, git hooks; in any case, since macOS's disk
+  ignores it, or by a link to one) that a worker or a helper changes is flagged, never reverted: at once after an edit
+  tool, and at Stop for what the turn's commands, commits and git's hooks changed. What was already changed when the
+  session started counts only if it changes again. The agent is told, and its task's helpers hear of it at their
+  start.
 - Each hook's output stays well under the caps in [agents-and-terms](agents-and-terms.md): Claude Code 10,000
   characters, Codex about 2,500 tokens.
 - A harness without the hook gets that context at launch instead; the harness table records which.

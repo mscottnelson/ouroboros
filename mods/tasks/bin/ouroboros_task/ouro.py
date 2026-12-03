@@ -402,7 +402,7 @@ def session_start(data, harness="claude"):
         st["who"] = w
         if data.get("source") in ("compact", "clear"):
             st["fired"] = []   # their words left the context with it
-        if w.get("kind") == "worker" and data.get("cwd") and "start" not in st:
+        if w.get("kind") in WORKERS and data.get("cwd") and "start" not in st:   # a Claude reviewer has Bash: not read-only
             st["start"] = rules.git_start(data["cwd"])
     with rules.task(w.get("key") if w.get("kind") == "helper" else None) as t:
         changed = t.get("workflow") or []

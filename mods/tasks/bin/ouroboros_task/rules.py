@@ -24,8 +24,10 @@ from .shipped_archetypes import RULES as SHIPPED
 # source until streams are built (Built in order 4).
 LAYERS = ("user", "sidecar", "repo", "stream", "space", "archetype", "shipped")
 EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
-# Files that steer agents: their instructions, settings and hooks, and git's hooks.
-WORKFLOW = re.compile(r"(?:^|/)(?:\.claude|\.codex|\.githooks|\.husky|\.git/hooks)/|(?:^|/)(?:CLAUDE(?:\.local)?|AGENTS)\.md$")
+# Files that steer agents: their instructions, settings and hooks, and git's hooks. Any case: macOS's disk ignores it,
+# so claude.md is the CLAUDE.md a CLI loads.
+WORKFLOW = re.compile(r"(?:^|/)(?:\.claude|\.codex|\.githooks|\.husky|\.git/hooks)/|(?:^|/)(?:CLAUDE(?:\.local)?|AGENTS)\.md$", re.I)
+KNOWN = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")   # a repo's own, which another name can be a hard link to
 STATUS = re.compile(r"Status: (done|partial|blocked|needs-input) after (\d+) pass(?:es)?: \S")
 LOG_FIELDS = {"hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n", "state", "passes"}
 WORD = re.compile(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$")
@@ -345,27 +347,59 @@ def _hooks(cwd):
     return [seen, (_git(cwd, "config", "--get", "core.hooksPath") or "").strip()]
 
 
-def _untracked(t):
-    return [p for p in (_git(t, "ls-files", "--others", "--exclude-standard") or "").splitlines() if WORKFLOW.search(p)]
+def is_workflow(p, root_):
+    """An agent-workflow file by its name, in any case, or a hard link to one of the repo's own instruction files."""
+    if WORKFLOW.search(p):
+        return True
+    full = p if os.path.isabs(p) else os.path.join(root_ or "", p)
+    try:
+        st = os.stat(full)
+    except OSError:
+        return False
+    for k in KNOWN:
+        try:
+            other = os.stat(os.path.join(root_ or "", k))
+        except OSError:
+            continue
+        if (st.st_dev, st.st_ino) == (other.st_dev, other.st_ino):
+            return True
+    return False
+
+
+def _changed(t, head):
+    """Paths changed since head: committed, changed in the tree, or new and not ignored."""
+    return set((_git(t, "diff", "--name-only", head) or "").splitlines()) | \
+        set((_git(t, "ls-files", "--others", "--exclude-standard") or "").splitlines())
+
+
+def _digest(t, p):
+    try:
+        with open(os.path.join(t, p), "rb") as fh:
+            return hashlib.sha256(fh.read()).hexdigest()
+    except OSError:
+        return None
 
 
 def git_start(cwd):
-    """Where a worker's session starts: its repo, HEAD, git's hooks and the agent-workflow files already untracked."""
+    """Where a session starts: its repo, HEAD, git's hooks, and the agent-workflow files already changed then, by
+    content (another agent's, not this one's, unless they change again)."""
     t = top(cwd)
     head = (_git(t, "rev-parse", "HEAD") or "").strip() if t else ""
-    return {"top": t, "head": head, "hooks": _hooks(t), "untracked": _untracked(t)} if head else {}
+    if not head:
+        return {}
+    return {"top": t, "head": head, "hooks": _hooks(t),
+            "dirty": {p: _digest(t, p) for p in _changed(t, head) if is_workflow(p, t)}}
 
 
 def swept(start):
     """Agent-workflow files changed since the session's start (committed, changed, new) and "git hooks"."""
-    t = start.get("top")
-    changed = set((_git(t, "diff", "--name-only", start["head"]) or "").splitlines()) | set(_untracked(t))
-    hits = sorted(p for p in changed - set(start.get("untracked") or []) if WORKFLOW.search(p))
+    t, dirty = start.get("top"), start.get("dirty") or {}
+    hits = sorted(p for p in _changed(t, start["head"]) if is_workflow(p, t) and (p not in dirty or _digest(t, p) != dirty[p]))
     return hits + (["git hooks"] if _hooks(t) != start.get("hooks") else [])
 
 
 def workflow(paths, cwd, root_):
-    return [p for p in _rel(paths, cwd, root_) if WORKFLOW.search(p)]
+    return [p for p in _rel(paths, cwd, root_) if is_workflow(p, root_)]
 
 
 # ---- the context log ---------------------------------------------------------------------------------------------
