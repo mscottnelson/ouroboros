@@ -1,11 +1,11 @@
 // Screens (3.2): an agent's browser and desktop, to watch and to take over. A screen is named by a key:
 // "chat:<space id>" (the space's chat's own agent), "task:<task id>" or "machine:<machine key>" (a real screen).
-//   Browser: each space has one headless Chrome on one profile (bin/shepherdr-browser); each chat and task has its own
+//   Browser: each space has one headless Chrome on one profile (bin/ouroboros-browser); each chat and task has its own
 //   page in it, driven by its own agent-browser session, whose stream (frames out; mouse, keys and touches in) is
 //   relayed here from 127.0.0.1 to the page over the app's own connection.
-//   Desktop: its screen server's bytes, relayed by service/desktop.ts; bin/shepherdr-desktop says where it listens.
-//   "You're driving": Take over sets <name>.you beside the browser's files; the agent's shepherdr-browser AND
-//   shepherdr-desktop refuse to act or read while it is there. Hand back (or "I'm done") removes it and tells the agent to
+//   Desktop: its screen server's bytes, relayed by service/desktop.ts; bin/ouroboros-desktop says where it listens.
+//   "You're driving": Take over sets <name>.you beside the browser's files; the agent's ouroboros-browser AND
+//   ouroboros-desktop refuse to act or read while it is there. Hand back (or "I'm done") removes it and tells the agent to
 //   look again; ten minutes without input hand back by themselves, and say so.
 //   Needs your hands: <name>.hands (the agent asked through its tools), or its report "blocked, auth" while a browser
 //   or desktop is open. Skip tells the agent to find another way.
@@ -42,7 +42,7 @@ export type Page = { send(text: string): void; close(): void; buffered(): number
 export type Send = { address: string; text: string };
 /** Whose screen a key names. */
 export type Who = {
-  /** the task's shepherdr.task key ("<slug>#<id>"); none: the space's chat's own agent */
+  /** the task's ouroboros.task key ("<slug>#<id>"); none: the space's chat's own agent */
   task?: string;
   /** its space's id on its own machine (bare: "sp12", not "vm/sp12") */
   space: string;
@@ -58,7 +58,7 @@ export type Who = {
 export type Deps = {
   /** a key's owner, from the service's own lists: "chat:<space id>" and "task:<id>"; null: no such */
   who(key: string): Who | null;
-  /** the screen key of what shepherdr-browser calls a task ("<slug>#<id>") or a chat ("chat:<space>") on this machine */
+  /** the screen key of what ouroboros-browser calls a task ("<slug>#<id>") or a chat ("chat:<space>") on this machine */
   keyOf(who: string): string | null;
   /** this machine's key, as the snapshot names it */
   machine: string;
@@ -85,26 +85,26 @@ export type Deps = {
 };
 
 export const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-/, "").replace(/-$/, "");
-/** agent-browser's session, as bin/shepherdr-browser names it: a name over 32 characters is cut to its last 20 and 8 hex of
+/** agent-browser's session, as bin/ouroboros-browser names it: a name over 32 characters is cut to its last 20 and 8 hex of
  *  its key's sha256 (SHEP-178: a long one overflows agent-browser's socket path) */
 export const sessionOf = (key: string, name = safe(key)) =>
-  name.length <= 32 ? `shepherdr-${name}` : `shepherdr-${name.slice(-20).replace(/^-+/, "")}-${createHash("sha256").update(key).digest("hex").slice(0, 8)}`;
-/** the name its files carry, as bin/shepherdr-browser and bin/shepherdr-desktop make it */
+  name.length <= 32 ? `ouroboros-${name}` : `ouroboros-${name.slice(-20).replace(/^-+/, "")}-${createHash("sha256").update(key).digest("hex").slice(0, 8)}`;
+/** the name its files carry, as bin/ouroboros-browser and bin/ouroboros-desktop make it */
 export const nameOf = (w: Pick<Who, "task" | "space">) => (w.task ? safe(w.task) : `chat-${safe(w.space)}`);
 /** what Desktop › check answers: it can be shown, or why not */
 export type DesktopCheck = { ok: true } | { ok: false; code: DesktopCode; why: string };
-/** the secret that holds a Mac's Screen Sharing password (shepherdr-desktop's doctor looks for the same name) */
+/** the secret that holds a Mac's Screen Sharing password (ouroboros-desktop's doctor looks for the same name) */
 export const SCREEN_PASSWORD = "SCREEN_SHARING_PASSWORD";
 // a take-over of another machine's screen is kept here under this name (its <name>.you is there)
 const farName = (key: string) => `@${key}`;
 const far = (name: string) => name.startsWith("@");
-// (a throwaway service names its own: SHEPHERDR_HERDR_BROWSER / SHEPHERDR_HERDR_DESKTOP, as SHEPHERDR_HC for hc)
-const bin = (name: string) => process.env[`SHEPHERDR_${name.toUpperCase().replace(/-/g, "_")}`] || ([join(import.meta.dir, "..", "bin", name), join(HOME, ".local", "bin", name)].find(existsSync) ?? name);
+// (a throwaway service names its own: OUROBOROS_HERDR_BROWSER / OUROBOROS_HERDR_DESKTOP, as OUROBOROS_HC for hc)
+const bin = (name: string) => process.env[`OUROBOROS_${name.toUpperCase().replace(/-/g, "_")}`] || ([join(import.meta.dir, "..", "bin", name), join(HOME, ".local", "bin", name)].find(existsSync) ?? name);
 
 export function createScreens(deps: Deps) {
   const root = deps.root ?? where().browser;
   const now = deps.now ?? Date.now;
-  const HB = deps.browserBin ?? bin("shepherdr-browser"), HD = deps.desktopBin ?? bin("shepherdr-desktop");
+  const HB = deps.browserBin ?? bin("ouroboros-browser"), HD = deps.desktopBin ?? bin("ouroboros-desktop");
   const shared = deps.shared ?? process.platform === "darwin";
   const driver = deps.driver ?? vnc;
   const there = deps.there ?? { run: runThere, forward: linkForward };
@@ -132,13 +132,13 @@ export function createScreens(deps: Deps) {
     if (m.state && m.state !== "connected") return { ok: false, code: "offline", why: m.state === "needs_login" ? `${machine} needs you to log in again (Settings › Machines).` : `${machine} can't be reached now.` };
     return { ok: true, link: m };
   }
-  /** a helper (shepherdr-browser, shepherdr-desktop) on the machine `w` runs on: here, or there over its link */
+  /** a helper (ouroboros-browser, ouroboros-desktop) on the machine `w` runs on: here, or there over its link */
   async function helper(w: Who | null, argv: string[], env: Record<string, string> = {}, ms = 120_000): Promise<{ code: number; out: string; err: string; offline?: string; unreached?: { code: DesktopCode; why: string } }> {
     if (!w?.machine) return run(argv, env, ms);
     const at = await reach(w.machine);
     if (!at.ok) return { code: 255, out: "", err: at.why, offline: at.why, unreached: at };
     const r = await there.run(at.link, [argv[0]!.replace(/^.*\//, ""), ...argv.slice(1)], { env, ms });
-    return { ...r, err: r.err.replace(/^shepherdr-(browser|desktop): /, "") };
+    return { ...r, err: r.err.replace(/^ouroboros-(browser|desktop): /, "") };
   }
   async function run(argv: string[], env: Record<string, string> = {}, ms = 120_000) {
     const p = spawn(argv, { stdout: "pipe", stderr: "pipe", stdin: "ignore", env: { ...(deps.env ?? process.env), ...env } as Record<string, string> });
@@ -146,14 +146,14 @@ export function createScreens(deps: Deps) {
     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
     await p.exited;
     clearTimeout(timer);
-    return { code: p.exitCode ?? 1, out, err: err.trim().replace(/^shepherdr-(browser|desktop): /, "") };
+    return { code: p.exitCode ?? 1, out, err: err.trim().replace(/^ouroboros-(browser|desktop): /, "") };
   }
   const json = (s: string) => { try { return JSON.parse(s); } catch { return null; } };
-  /** shepherdr-browser as Shepherdr's own: never refused, never counted as the agent's use */
+  /** ouroboros-browser as Ouroboros's own: never refused, never counted as the agent's use */
   const hb = (w: Who, rest: string[], env?: Record<string, string>) => helper(w, [HB, "--own", ...args(w), ...rest], env);
   const hd = (key: string, w: Who | null, rest: string[]) => helper(w, [HD, "--own", ...(key.startsWith("machine:") ? ["--machine"] : args(w!)), ...rest], {}, 30_000);
-  /** sets or clears <name>.you on another machine, where its agent's shepherdr-browser and shepherdr-desktop look */
-  const youThere = (w: Who, on: boolean) => helper(w, ["sh", "-c", `j=$(shepherdr-browser --own "$@" --name) || exit 1
+  /** sets or clears <name>.you on another machine, where its agent's ouroboros-browser and ouroboros-desktop look */
+  const youThere = (w: Who, on: boolean) => helper(w, ["sh", "-c", `j=$(ouroboros-browser --own "$@" --name) || exit 1
 f=$(printf %s "$j" | python3 -c 'import json,os,sys; d=json.load(sys.stdin); print(os.path.join(os.path.dirname(os.path.dirname(d["profile"])), d["name"]))') || exit 1
 if [ "$Y" = 1 ]; then mkdir -p "$(dirname "$f")" && touch "$f.you"; else rm -f "$f.you"; fi`, "sh", ...args(w)], { Y: on ? "1" : "0" }, 30_000).catch(() => null);
   /** another machine's screens a page watches now: key -> how many pages */
@@ -350,7 +350,7 @@ if [ "$Y" = 1 ]; then mkdir -p "$(dirname "$f")" && touch "$f.you"; else rm -f "
             });
             continue;
           }
-        } else set({ connected: false, closed: true, ...(st ? { error: st.desk ? "The person is signing in on the desktop: see the Desktop tab." : undefined } : { error: ran.offline ?? (ran.code === 127 ? `Shepherdr's browser tool isn't on ${w!.machine ?? "this machine"} yet.` : "shepherdr-browser didn't answer.") }) });
+        } else set({ connected: false, closed: true, ...(st ? { error: st.desk ? "The person is signing in on the desktop: see the Desktop tab." : undefined } : { error: ran.offline ?? (ran.code === 127 ? `Ouroboros's browser tool isn't on ${w!.machine ?? "this machine"} yet.` : "ouroboros-browser didn't answer.") }) });
         if (ended) break;
         await new Promise<void>((r) => { wake = r; setTimeout(r, 3000); });
         wake = null;
@@ -413,7 +413,7 @@ if [ "$Y" = 1 ]; then mkdir -p "$(dirname "$f")" && touch "$f.you"; else rm -f "
     if (r.unreached) return fail(r.unreached.code, r.unreached.why);
     const st = json(r.out);
     if (!st) {
-      if (r.code === 127) return fail("no-tool", `Shepherdr's desktop tool isn't on ${on} yet.`);
+      if (r.code === 127) return fail("no-tool", `Ouroboros's desktop tool isn't on ${on} yet.`);
       if (r.code === 255 && w?.machine) return fail("offline", `${w.machine} can't be reached now.`);
       return fail("start", r.err || "The desktop tool didn't answer.");
     }

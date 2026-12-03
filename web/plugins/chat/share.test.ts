@@ -1,4 +1,4 @@
-// SHEP-345: Share into Shepherdr. Android's Share sheet POSTs to ./share; the service worker (web/public/sw.js) keeps
+// SHEP-345: Share into Ouroboros. Android's Share sheet POSTs to ./share; the service worker (web/public/sw.js) keeps
 // the share and opens the app on ./?share=<id>; the page puts it in the box of the chat open last. Here the real worker
 // runs in a sandbox with an in-memory Cache Storage, and the page's half takes what it kept.
 import { afterAll, beforeAll, expect, test } from 'bun:test'
@@ -10,7 +10,7 @@ import { getDraft, getState, setDraft } from '@client/kernel.ts'
 import { land, landingChat, sharedText, SHARE_CACHE, takeShared } from './share.ts'
 
 const SRC = readFileSync(join(import.meta.dir, '../../public/sw.js'), 'utf8')
-const SCOPE = 'https://box.example.test/shepherdr/'
+const SCOPE = 'https://box.example.test/ouroboros/'
 
 /** Cache Storage in memory, as a browser keeps it */
 function memoryCaches() {

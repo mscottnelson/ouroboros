@@ -17,8 +17,8 @@ test.each([
   const home = mkdtempSync(join(tmpdir(), "picker-home-"));
   const config = join(home, c.file);
   const hc = join(home, "hc");
-  const prevHc = process.env.SHEPHERDR_HC;
-  process.env.SHEPHERDR_HC = hc;
+  const prevHc = process.env.OUROBOROS_HC;
+  process.env.OUROBOROS_HC = hc;
   try {
     mkdirSync(dirname(config), { recursive: true });
     writeFileSync(config, c.original);
@@ -52,7 +52,7 @@ if (cmd === "keys" && addr === "t1" && key === "enter") {
     expect(result.error).toBeUndefined();
     expect(launches).toEqual([{ addr: "t1", pick: { kind: c.kind, model: c.model, effort: "high", speed: c.speed } }]);
   } finally {
-    if (prevHc === undefined) delete process.env.SHEPHERDR_HC; else process.env.SHEPHERDR_HC = prevHc;
+    if (prevHc === undefined) delete process.env.OUROBOROS_HC; else process.env.OUROBOROS_HC = prevHc;
     rmSync(home, { recursive: true, force: true });
   }
 });

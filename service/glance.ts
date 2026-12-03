@@ -1,9 +1,9 @@
-// The glance feed (SHEP-246, for ELIA-54's Shepherdr Wake): what a phone's widgets, lock screen and watch show, small
+// The glance feed (SHEP-246, for ELIA-54's Ouroboros Wake): what a phone's widgets, lock screen and watch show, small
 // enough to keep a live link to all day. The page socket sends the whole snapshot (~720 KB) on every change; this doc is
 // ~15 KB and changes only when what the person sees changes. Built from the same snapshot with the same alert words
 // (push.ts alertsOf), so a native notification says exactly what a web push says. The format: docs/glance.md.
 //
-// glanceOf started as ELIA-54's reference (glance-feed/glance.ts in shepherdr-wake), kept as it is but for a stable `at`
+// glanceOf started as ELIA-54's reference (glance-feed/glance.ts in ouroboros-wake), kept as it is but for a stable `at`
 // (an item with no time of its own never takes "now": that changed `v` on every snapshot), and to list what the app
 // lists: every need (one its space's Notify keeps quiet too, without alerting), an agent's alert only while it stands.
 import { needAlert } from "./push.ts";
@@ -24,7 +24,7 @@ export type Item = {
   key: string;
   /** the list's section: needs (an agent waits on you), working, ready (to accept), done (today) */
   kind: "needs" | "working" | "ready" | "done";
-  /** what it is: need (a question, a permission, a stalled agent), alert (shepherdr-task alert), task (a task's row). An
+  /** what it is: need (a question, a permission, a stalled agent), alert (ouroboros-task alert), task (a task's row). An
    *  Assistant's new message is no item (SHEP-253): Glance.unread counts those for a Chat badge */
   type: "need" | "alert" | "task";
   /** a notification's tag: one per task or chat, a newer alert takes the old one's place */
@@ -44,7 +44,7 @@ export type Item = {
   at?: number;
   /** notify about it (a needs or ready item); a working/done row only shows in the list */
   alert?: boolean;
-  /** where a tap opens, relative to Shepherdr's address (./?place=…&task=…) */
+  /** where a tap opens, relative to Ouroboros's address (./?place=…&task=…) */
   url: string;
   accept?: { task: string };
   /** other: the card takes free words too (Reply sends them as its "Other" answer) */
@@ -130,7 +130,7 @@ const needText = (n: any) => {
 };
 const urlOf = (place: string, task?: string, focus?: string) => { const q = new URLSearchParams({ place }); if (task) q.set("task", task); if (focus) q.set("focus", focus); return `./?${q}`; };
 
-/** a card's choices a button may send by itself (Shepherdr's quickChoices and choiceButtons rules: never a plan, a form, a
+/** a card's choices a button may send by itself (Ouroboros's quickChoices and choiceButtons rules: never a plan, a form, a
  *  merge, a pick of several, a terminal menu, a choice that needs a note or a grant for good); three at most (Android) */
 export function buttonChoices(q: any): Choice[] {
   if (!q?.choices?.length || terminalQuestion(q) || q.kind === "Plan" || (q.parts && q.parts.length > 1) || /^merge\b/i.test(q.title ?? "") || q.evidence || q.multi || String(q.id ?? "").startsWith("menu:")) return [];
@@ -144,7 +144,7 @@ export function buttonChoices(q: any): Choice[] {
 const today = (now: number) => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
 /**
- * snap: Shepherdr's snapshot. alerts: alertsOf(snap, …) from service/push.ts (its wording, tags, urls and reply targets).
+ * snap: Ouroboros's snapshot. alerts: alertsOf(snap, …) from service/push.ts (its wording, tags, urls and reply targets).
  * last: a chat's newest message with words, as the web app's chat has it (its text and the agent's suggested replies;
  * who: "you" when the person's), for an item's suggested replies.
  */
@@ -279,7 +279,7 @@ export function eventsOf(snap: any, now: number): Event[] {
     out.push({ key, kind: "schedule", title: clip(`Schedule failed · ${a.name}`, WATCH_TITLE), body: clip(a.error, WATCH_BODY), ...(typeof at === "number" ? { at } : {}),
       place: where, machine: a.machine ?? null, alert: !quiet(where), url: urlOf(where) });
   }
-  // the memory guard's alert (shepherdr-task tick: agents stopped to free memory) while it stands, before the warnings line's
+  // the memory guard's alert (ouroboros-task tick: agents stopped to free memory) while it stands, before the warnings line's
   const machines: any[] = snap.machines ?? [];
   const memory = new Set<string>();
   for (const a of snap.alerts ?? []) {
@@ -338,7 +338,7 @@ export class GlanceFeed {
   private streams = new Set<Stream>();
   /** device -> its native streams open now, and when the last one closed */
   private native = new Map<string, { open: number; closed: number }>();
-  /** is device D's Shepherdr page on screen now (live.ts looking) */
+  /** is device D's Ouroboros page on screen now (live.ts looking) */
   looking: (device: string) => boolean = () => false;
   /** device -> the alerts that came while its page was on screen (SHEP-338): its phone app hears them with alert false,
    *  so it lists them but never notifies, then or after; they go when the alert does */
@@ -440,7 +440,7 @@ export class GlanceFeed {
   }
 }
 
-/** POST /api/open's url: one Shepherdr link a tap on an alert opens (./?place=…&task=…&focus=… or ./#accept=<task>) */
+/** POST /api/open's url: one Ouroboros link a tap on an alert opens (./?place=…&task=…&focus=… or ./#accept=<task>) */
 export function openUrlOk(url: unknown): url is string {
   if (typeof url !== "string" || url.length > 600) return false;
   if (/^\.\/#accept=[^\s#?&]+$/.test(url)) return true;

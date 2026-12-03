@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Keeps the copies that travel inside one-file tools equal to their one source.
 
-The helpers that go to other machines as one file each (shepherdr-secret, shepherdr-artifact) carry a block of
-Shepherdr's paths between "# ---- SHEP:" and "# ---- end SHEP ----": the source is
-mods/tasks/bin/shepherdr_task/layout.py's PY, written in here. Edit layout.py, never a block, then run this.
-shepherdr-task carries the shipped archetypes the same way: archetypes/*.md is the source, written into
-shepherdr_task/shipped_archetypes.py. Edit the folder, never that file.
+The helpers that go to other machines as one file each (ouroboros-secret, ouroboros-artifact) carry a block of
+Ouroboros's paths between "# ---- SHEP:" and "# ---- end SHEP ----": the source is
+mods/tasks/bin/ouroboros_task/layout.py's PY, written in here. Edit layout.py, never a block, then run this.
+ouroboros-task carries the shipped archetypes the same way: archetypes/*.md is the source, written into
+ouroboros_task/shipped_archetypes.py. Edit the folder, never that file.
 
   bin/sync-shared            write each copy
   bin/sync-shared --check    change nothing; exit 1 if a copy differs from its source (or is missing)
@@ -15,10 +15,10 @@ shepherdr_task/shipped_archetypes.py. Edit the folder, never that file.
 import os, sys
 
 HOME = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-LAYOUT = os.path.join("mods", "tasks", "bin", "shepherdr_task", "layout.py")
-SHEP_BLOCKS = ["bin/shepherdr-secret", "mods/artifacts/bin/shepherdr-artifact"]
+LAYOUT = os.path.join("mods", "tasks", "bin", "ouroboros_task", "layout.py")
+SHEP_BLOCKS = ["bin/ouroboros-secret", "mods/artifacts/bin/ouroboros-artifact"]
 ARCHETYPES = "archetypes"
-SHIPPED = os.path.join("mods", "tasks", "bin", "shepherdr_task", "shipped_archetypes.py")
+SHIPPED = os.path.join("mods", "tasks", "bin", "ouroboros_task", "shipped_archetypes.py")
 
 
 def read(path):
@@ -74,7 +74,7 @@ def shep_blocks(check):
 
 def shipped_module():
     """shipped_archetypes.py as archetypes/*.md say: each file's text, by its name."""
-    out = ['"""The shipped archetypes, so they travel inside shepherdr-task\'s one file. Written by bin/sync-shared from',
+    out = ['"""The shipped archetypes, so they travel inside ouroboros-task\'s one file. Written by bin/sync-shared from',
            'archetypes/*.md: edit those, never this."""', "", "ARCHETYPES = {"]
     folder = os.path.join(HOME, ARCHETYPES)
     for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
@@ -86,7 +86,7 @@ def shipped_module():
 
 
 def shipped_archetypes(check):
-    """shepherdr-task's copy of the shipped archetypes. Returns (bad, made)."""
+    """ouroboros-task's copy of the shipped archetypes. Returns (bad, made)."""
     want, path = shipped_module(), os.path.join(HOME, SHIPPED)
     if read(path) == want:
         return [], []
@@ -109,7 +109,7 @@ def main(argv):
             print(f"  {b}", file=sys.stderr)
         sys.exit(1)
     if check:
-        print(f"sync-shared: the SHEP block in all {len(SHEP_BLOCKS)} helpers matches layout.py, and shepherdr-task's "
+        print(f"sync-shared: the SHEP block in all {len(SHEP_BLOCKS)} helpers matches layout.py, and ouroboros-task's "
               f"archetypes match {ARCHETYPES}/")
 
 

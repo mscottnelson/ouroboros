@@ -1,6 +1,6 @@
-// Shepherdr settings' rows as data: each row's key in ~/.config/shepherdr/settings.json, its words and its choices, and every
-// title, line and button word the window's Settings say (mods/shepherdr-settings), so the window, the service and the
-// web app's Settings say the same. shepherdr-task reads the file (shepherdr_task/settings.py: settings_for); its defaults are
+// Ouroboros settings' rows as data: each row's key in ~/.config/ouroboros/settings.json, its words and its choices, and every
+// title, line and button word the window's Settings say (mods/ouroboros-settings), so the window, the service and the
+// web app's Settings say the same. ouroboros-task reads the file (ouroboros_task/settings.py: settings_for); its defaults are
 // DEFAULTS there and here.
 // Shared core: the source is core/settings.js; bin/sync-shared copies it into the mods in lib/COPIES.
 import { NAMES, levelName, current, rowFor, menuFor, permAcross, speedName, speedFor } from "./agents.js";
@@ -78,7 +78,7 @@ export const LOADING_AGENTS = "Loading agents…";
 // An unset Reviewer's button: what runs, the other CLI.
 export const otherCliWords = (cli) => `Other CLI (${NAMES[cli] ?? cli})`;
 export const otherCli = (worker) => (worker === "codex" ? "claude" : "codex");
-// Reactions (shepherdr-task's reactions.py): every agent (Assistants, task workers, automation runs, agent tabs) reacts to
+// Reactions (ouroboros-task's reactions.py): every agent (Assistants, task workers, automation runs, agent tabs) reacts to
 // some of your messages with an emoji; off, none does. Kept as agents.reactions; SHEP-42 kept it as assistant.reactions
 // (upgradeReactions moves it).
 export const REACTIONS = { title: "Reactions", about: "Agents react to some of your messages with an emoji, as a person would." };
@@ -86,8 +86,8 @@ export const REACTIONS = { title: "Reactions", about: "Agents react to some of y
 // bubbles above the box: a tap sends one, a press held puts it in the box to edit. Off: no agent suggests, none show.
 export const SUGGESTIONS = { title: "Suggested replies", about: "Your agents suggest up to three replies you'd likely send next, or one per option when they ask, as bubbles above the box: tap one to send it." };
 // Codex permission (SHEP-565): the mode a Codex task, Assistant or helper starts in when nothing more specific picks
-// one (a task's, a role's, a chat's own pick wins). Unset: Shepherdr's default, Auto. Kept as agents.codex_perm,
-// Everywhere's only; shepherdr-task's settings.py codex_perm reads the same key.
+// one (a task's, a role's, a chat's own pick wins). Unset: Ouroboros's default, Auto. Kept as agents.codex_perm,
+// Everywhere's only; ouroboros-task's settings.py codex_perm reads the same key.
 export const CODEX_PERMS = [["auto", "Auto"], ["read-only", "Read only"], ["approve", "Approve for me"], ["full", "Full access"]];
 export const CODEX_PERM = { title: "Codex permission", about: "What Codex starts in when you haven't picked a mode for that task, Guide or chat. Full access runs without asking or a sandbox." };
 export function codexPermOf(file) {
@@ -95,7 +95,7 @@ export function codexPermOf(file) {
   return CODEX_PERMS.some(([id]) => id === v) ? v : "auto";
 }
 // Settings › Machines (SHEP-565): what uses a machine's memory, by task; what a task kept running for you, with Stop;
-// what Shepherdr stopped after its task finished (shepherdr-task's leftovers.py).
+// what Ouroboros stopped after its task finished (ouroboros-task's leftovers.py).
 export const LEFTOVERS = { memory: "Memory by task", none: "Nothing of a task's running now.", stop: "Stop", kept: "Kept running for you",
   notRunning: "not running now", stopped: "Stopped after its task finished" };
 // A settings file's layers (everywhere, machines, spaces) with SHEP-42's assistant.reactions moved to agents.reactions
@@ -113,16 +113,16 @@ export function upgradeReactions(cfg) {
   }
   return cfg;
 }
-// Feedback offers (shepherdr-task's feedback.py, SHEP-78): an agent that hits a problem in Shepherdr itself offers once to
+// Feedback offers (ouroboros-task's feedback.py, SHEP-78): an agent that hits a problem in Ouroboros itself offers once to
 // file it as a GitHub issue, filed only on your yes. Kept as agents.feedback (on unless turned off) and, Everywhere's
-// only, agents.feedback_repo (the repo it files to; empty: upstream Shepherdr's).
+// only, agents.feedback_repo (the repo it files to; empty: upstream Ouroboros's).
 export const FEEDBACK = {
   title: "Feedback offers",
-  about: "When Shepherdr itself misbehaves, agents offer once to file it as a GitHub issue, only with your yes.",
+  about: "When Ouroboros itself misbehaves, agents offer once to file it as a GitHub issue, only with your yes.",
   repoTitle: "Feedback repo",
-  repoAbout: "Where feedback issues go, as owner/name. Empty: Shepherdr's own repo.",
-  repo: "eliasstravik/shepherdr",
-  bad: "Write it as owner/name, like eliasstravik/shepherdr.",
+  repoAbout: "Where feedback issues go, as owner/name. Empty: Ouroboros's own repo.",
+  repo: "mscottnelson/ouroboros",
+  bad: "Write it as owner/name, like mscottnelson/ouroboros.",
 };
 // owner/name from what was typed (owner/name or a github.com link), "" for empty, null when it isn't one.
 export function feedbackRepo(v) {
@@ -131,7 +131,7 @@ export function feedbackRepo(v) {
   return /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(s) ? s : null;
 }
 export const BACKUP = { title: "Backup agent", about: "The other CLI takes over a task once when its agent can't go on." };
-// The machines where the other CLI can't take over (shepherdr-task's check, ~/.local/state/shepherdr/cli-check.json's machines: this
+// The machines where the other CLI can't take over (ouroboros-task's check, ~/.local/state/ouroboros/cli-check.json's machines: this
 // computer is ""), in one line. m: the scope's machine ("local" or its name), null for Everywhere (every machine).
 export function backupProblem(checks, m, cli) {
   const here = Object.entries(checks ?? {}).filter(([k]) => m === null || k === (m === LOCAL ? "" : m));
@@ -191,7 +191,7 @@ export function chooseModel(menus, permDefault, sel, agent, id) {
 // ---- Tasks -----------------------------------------------------------------------------------------------------
 // One line under each row's title (by its key, section.field).
 export const ABOUT = {
-  "tasks.merge": "Who merges a task once it's Ready: you, by accepting it, or Shepherdr.",
+  "tasks.merge": "Who merges a task once it's Ready: you, by accepting it, or Ouroboros.",
   "tasks.review_rounds": "A task's agent has its work reviewed and fixes what's found.",
   "tasks.must_fix": "What the agent fixes before it says ready. It lists the rest.",
   "tasks.proof": "Each task shows real proof of its work in one artifact, linked from Accept.",
@@ -200,9 +200,9 @@ export const ABOUT = {
   "automations.enabled": "Tasks an agent set to start on a schedule or an event.",
 };
 // Each a box under its words, saved in tasks.<field>: the shell command run in each new worktree before its agent
-// (tasks.setup, #1197: shepherdr-task runs it, a failure holds the task), then what a task's agent is told to do first
+// (tasks.setup, #1197: ouroboros-task runs it, a failure holds the task), then what a task's agent is told to do first
 // and last (tasks.start_notes / finish_notes), and the command Herdr runs in the repo once a task is done
-// (tasks.accept_command, #1102: shepherdr-task's after_accept.py). mono: a command, in monospace.
+// (tasks.accept_command, #1102: ouroboros-task's after_accept.py). mono: a command, in monospace.
 export const NOTES = [
   { id: "setup", field: "setup", mono: true, title: "Before the agent starts",
     about: "A shell command run in each new worktree first. If it fails, the agent doesn't start and the task says why.",
@@ -212,8 +212,8 @@ export const NOTES = [
   { id: "finish", field: "finish_notes", title: "When a task finishes", about: "Steps its agent does before it says the task is ready.",
     example: "Stop the dev server you started, delete temp files" },
   { id: "accept", field: "accept_command", mono: true, title: "When a task is accepted",
-    about: "A command Shepherdr runs in the repo once it's done, to clean up what it made. $SHEPHERDR_TASK_ID, $SHEPHERDR_TASK_BRANCH and $SHEPHERDR_TASK_WORKTREE say which task.",
-    example: "dropdb --if-exists \"test_$SHEPHERDR_TASK_ID\"" },
+    about: "A command Ouroboros runs in the repo once it's done, to clean up what it made. $OUROBOROS_TASK_ID, $OUROBOROS_TASK_BRANCH and $OUROBOROS_TASK_WORKTREE say which task.",
+    example: "dropdb --if-exists \"test_$OUROBOROS_TASK_ID\"" },
 ];
 export const SAVED = "Saved";
 // Base branch, a space's only (tasks.base): checked before it's saved.
@@ -226,7 +226,7 @@ export const BASE = {
 };
 // A branch name git could have (before asking git whether it is there).
 export const branchShape = (b) => !/^-|[\s~^:?*[\\]|\.\.|@\{/.test(b);
-// Branch names (tasks.branch, #570): a folder's new task branches, Everywhere's or a space's own; shepherdr-task fills
+// Branch names (tasks.branch, #570): a folder's new task branches, Everywhere's or a space's own; ouroboros-task fills
 // it in (settings.py BRANCH_PATTERN, branch_pattern_problem). A task's own --branch wins.
 export const BRANCH = {
   title: "Branch names",
@@ -234,7 +234,7 @@ export const BRANCH = {
   pattern: "task/{slug}",
 };
 // Extra flags (tasks.claude_flags, tasks.codex_flags, #1222): a CLI's own launch flags for a space's task agents, such
-// as --advisor opus. shepherdr-task checks them (`shepherdr-task flags`, flags.py: real flags only, none Shepherdr sets) and
+// as --advisor opus. ouroboros-task checks them (`ouroboros-task flags`, flags.py: real flags only, none Ouroboros sets) and
 // keeps them one word each (--advisor=opus); a task's own (--flags, --set flags=) replace them.
 export const FLAGS = {
   rows: [["claude", "Claude Code flags"], ["codex", "Codex flags"]],
@@ -246,7 +246,7 @@ export const FLAGS = {
 export function flagWords(list) {
   return (Array.isArray(list) ? list : []).map((w) => (/^[\w@%+=:,./-]+$/.test(String(w)) ? String(w) : `'${String(w).replace(/'/g, `'"'"'`)}'`)).join(" ");
 }
-// Why a Branch names pattern can't be used, or "" (shepherdr-task's branch_pattern_problem says the same).
+// Why a Branch names pattern can't be used, or "" (ouroboros-task's branch_pattern_problem says the same).
 export function branchPattern(pattern) {
   const p = String(pattern ?? "").trim();
   if (!p) return "";
@@ -273,7 +273,7 @@ export const SECRETS = {
   keptNote: (name, where) => `Kept ${name} for ${where}.`,
   removedNote: (name, where) => `Removed ${name} from ${where}.`,
   pasteNew: (name) => `Paste the new value for ${name}.`,
-  // Kept on: the machine whose vault every machine's agents and voice calls use (shepherdr secrets move-to)
+  // Kept on: the machine whose vault every machine's agents and voice calls use (ouroboros secrets move-to)
   keptOn: "Kept on", keptHere: "This computer", thisOne: "this computer",
   keptAbout: "Every machine's agents and voice calls get them from there. Pick an always-on machine.",
   // nobody picked one: they follow Serve from (core/secrets.js followTo)
@@ -312,7 +312,7 @@ export const OLD_NAMES = { coordinator: "Guide", worker: "Workers", reviewer: "R
   automations: "Run automations", merge: "Merge", review_rounds: "Review", must_fix: "Must fix", proof: "Proof",
   archive_after: "Archive Done after", worktrees: "Worktrees",
   setup: "Before the agent starts", start_notes: "When a task starts", finish_notes: "When a task finishes", accept_command: "When a task is accepted", base: "Base branch", branch: "Branch names", agents: "Reactions" };
-// Home Assistant's line: on or off, and what shepherdr-task's home round last found there (~/.local/share/shepherdr/tasks/.home.json).
+// Home Assistant's line: on or off, and what ouroboros-task's home round last found there (~/.local/share/ouroboros/tasks/.home.json).
 export function homeAbout(on, st) {
   return !on ? "Off: nobody watches its disk, load and processes."
     : st?.assistant ? "Its home space's Guide watches its disk, load and processes."
@@ -322,11 +322,11 @@ export function homeAbout(on, st) {
 }
 
 // ---- Web -------------------------------------------------------------------------------------------------------
-export const WEB = { title: "Shepherdr on the web", link: "Link", copy: "Copy", copied: "Copied", phone: "Open it on your phone" };
+export const WEB = { title: "Ouroboros on the web", link: "Link", copy: "Copy", copied: "Copied", phone: "Open it on your phone" };
 // The Web page's state line: not read yet, no service, or what the service last said (web.json).
 // Served from another machine (Serve from, core/host.js): says which; a move under way says that first.
 export const webState = (loaded, w) => (!loaded ? "Reading…"
-  : !w ? "Shepherdr's service isn't running here." : w.serve?.moving ? SERVE.moving(w.serve.moving)
+  : !w ? "Ouroboros's service isn't running here." : w.serve?.moving ? SERVE.moving(w.serve.moving)
   : w.serve?.host && !w.serve.reachable ? SERVE.unreachable(w.serve.host) : w.why ? w.why
   : w.serve?.host ? SERVE.elsewhere(w.serve.host) : "On, private to your tailnet.");
 

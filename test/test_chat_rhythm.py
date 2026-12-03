@@ -2,7 +2,7 @@
 that row started its icon and words at another edge than "Ran a command", and it floated far above the message box).
 
 The layout check lays out the app's own stylesheets in a real headless Chrome (the one agent-browser keeps, or
-$SHEPHERDR_TEST_CHROME) with every row type in a row, on a desktop and on touch, and measures: every row's icon at the
+$OUROBOROS_TEST_CHROME) with every row type in a row, on a desktop and on touch, and measures: every row's icon at the
 chat's edge and its words in one column; 12 px between any two things that differ (from a bubble or card to a row's
 words, and back), and on touch, where a row is 44 px tall, 20 px from a row's words and 28 between two rows; 12 px
 from the last one to the end of the list. It skips where no Chrome is found.

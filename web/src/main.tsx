@@ -13,14 +13,14 @@ import { applySizes } from './resize.ts'
 import { UpdateChip } from './update-chip.tsx'
 import { watchViewport } from './viewport.ts'
 
-/** Your phone can't reach Shepherdr: a thin line. What you typed stays in the box and sends when it is back. */
+/** Your phone can't reach Ouroboros: a thin line. What you typed stays in the box and sends when it is back. */
 function Offline() {
   const offline = useUI((u) => u.offline)
   const restarting = useStore((s) => s.update?.state === 'restarting')
   if (!offline) return null
   return (
     <div role="status" className="tline">
-      {restarting ? 'Shepherdr is updating · back in a moment' : "Can't reach Shepherdr · retrying"}
+      {restarting ? 'Ouroboros is updating · back in a moment' : "Can't reach Ouroboros · retrying"}
     </div>
   )
 }
@@ -44,7 +44,7 @@ async function start() {
   } catch {
     /* the link is down: every plugin, until the first snapshot says otherwise */
   }
-  ;(window as { shepherdrOff?: string[] }).shepherdrOff = off
+  ;(window as { ouroborosOff?: string[] }).ouroborosOff = off
   installPlugins(loaded.filter((p) => !off.includes(p.name)), enabled.filter((n) => !off.includes(n)), user)
   applySizes()
   connect()

@@ -1,8 +1,8 @@
 // The MCP Apps views matrix: every place an MCP server can come from × Claude Code and Codex × this machine and a
-// linked VM, end to end with real processes: the real `shepherdr-mcp --wrap` (as Shepherdr's starts run it), the real
-// shepherdr-mcp gateway, a stand-in MCP server with a view (standin.ts, on stdio or HTTP on 127.0.0.1), and a stand-in
+// linked VM, end to end with real processes: the real `ouroboros-mcp --wrap` (as Ouroboros's starts run it), the real
+// ouroboros-mcp gateway, a stand-in MCP server with a view (standin.ts, on stdio or HTTP on 127.0.0.1), and a stand-in
 // agent that starts the servers its config names the way that agent does. Each case checks the call shows in
-// `shepherdr-mcp --list` and the service hands its view (HTML, and the view's own call) to the chat, or that it stays
+// `ouroboros-mcp --list` and the service hands its view (HTML, and the view's own call) to the chat, or that it stays
 // without one by design. docs/mcp-apps.md has the table and the manual run with the real agents.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -16,7 +16,7 @@ import { projectServers } from "./wrap.ts";
 import { mcpAppsRoute } from "../mcp-apps.ts";
 
 const ROOT = join(import.meta.dir, "..", "..");
-const MCP_BIN = join(ROOT, "bin", "shepherdr-mcp");
+const MCP_BIN = join(ROOT, "bin", "ouroboros-mcp");
 const STANDIN = join(import.meta.dir, "standin.ts");
 const BUN = process.execPath;
 const json = (p: string, v: unknown) => writeFileSync(p, JSON.stringify(v));
@@ -39,7 +39,7 @@ function machine(off = false, company?: Company) {
   const root = mkdtempSync(join(tmpdir(), "mcp-matrix-"));
   const data = join(root, "data"), home = join(root, "home"), repo = join(root, "repo"), bin = join(root, "bin");
   for (const d of [data, join(home, ".claude"), join(home, ".local", "bin"), join(repo, ".claude"), bin]) mkdirSync(d, { recursive: true });
-  symlinkSync(MCP_BIN, join(home, ".local", "bin", "shepherdr-mcp"));
+  symlinkSync(MCP_BIN, join(home, ".local", "bin", "ouroboros-mcp"));
   const settings = join(root, "settings.json");
   json(settings, { everywhere: { plugins_off: off ? ["mcp-apps"] : [] } });
   // Codex as `codex [--profile <p>] mcp list --json` shows the config it merged (user + trusted project, with that
@@ -66,8 +66,8 @@ cat "${join(root, "claude-plugins.json")}" 2>/dev/null || echo "[]"
   if (company === "claude managed-mcp.json") json(join(managedClaude, "managed-mcp.json"), { mcpServers: {} });
   if (company === "claude allow list") json(join(managedClaude, "managed-settings.json"), { allowedMcpServers: [{ serverCommand: [BUN, STANDIN] }] });
   if (company === "codex requirements") writeFileSync(join(managedCodex, "requirements.toml"), `[mcp_servers.sv.identity]\ncommand = "${BUN}"\n`);
-  const env = { HOME: home, PATH: `${bin}:${process.env.PATH}`, SHEPHERDR_DATA: data, SHEPHERDR_TASK_SETTINGS: settings, HC_TERMINAL_ID: "t-matrix",
-    SHEPHERDR_MCP_MANAGED_CLAUDE: managedClaude, SHEPHERDR_MCP_MANAGED_CODEX: managedCodex };
+  const env = { HOME: home, PATH: `${bin}:${process.env.PATH}`, OUROBOROS_DATA: data, OUROBOROS_TASK_SETTINGS: settings, HC_TERMINAL_ID: "t-matrix",
+    OUROBOROS_MCP_MANAGED_CLAUDE: managedClaude, OUROBOROS_MCP_MANAGED_CODEX: managedCodex };
   return { root, data, home, repo, env };
 }
 type Machine = ReturnType<typeof machine>;
@@ -75,7 +75,7 @@ type Machine = ReturnType<typeof machine>;
 // ---- the stand-in agents: which servers each starts, from its own config and the flags it starts with --------------
 type Spec = { command: string; args: string[]; env?: Record<string, string> } | { url: string; headers?: Record<string, string> };
 type Config = {
-  /** Claude Code: servers the person added (`claude mcp add`, user or local scope): Shepherdr never reads these */
+  /** Claude Code: servers the person added (`claude mcp add`, user or local scope): Ouroboros never reads these */
   claudeOwn?: Record<string, any>;
   /** a folder's .mcp.json, and whether its servers are approved */
   mcpJson?: Record<string, any>;
@@ -150,7 +150,7 @@ function codexServers(m: Machine, cfg: Config): Record<string, Spec> {
 
 /** The agent calls the server's tool "show" (its MCP client, over stdio), and keeps the link open for the view */
 async function callShow(m: Machine, spec: Spec, board: string) {
-  if ("url" in spec) return null;   // the agent's own HTTP client: no shepherdr-mcp in between
+  if ("url" in spec) return null;   // the agent's own HTTP client: no ouroboros-mcp in between
   const p = spawn(spec.command, spec.args, { cwd: m.repo, env: { ...m.env, ...(spec.env ?? {}) }, stdio: ["pipe", "pipe", "pipe"] });
   const waits = new Map<number, (m: any) => void>();
   let err = "";
@@ -179,7 +179,7 @@ async function chatGets(m: Machine, where: Where, board: string, server = "sv") 
     here = mkdtempSync(join(tmpdir(), "mcp-matrix-hub-"));
     const exec: Exec = async (machine, argv) => {
       if (machine !== "vm-standin") return { code: 255, out: Buffer.from(""), err: "no such machine" };
-      const p = spawn(argv[0], argv.slice(1), { env: { HOME: m.home, PATH: process.env.PATH, SHEPHERDR_DATA: m.data } });
+      const p = spawn(argv[0], argv.slice(1), { env: { HOME: m.home, PATH: process.env.PATH, OUROBOROS_DATA: m.data } });
       const out: Buffer[] = [];
       p.stdout.on("data", (d) => out.push(d));
       const code = await new Promise<number>((ok) => p.on("close", (c) => ok(c ?? 1)));
@@ -205,10 +205,10 @@ const plainFolder = () => ({ mcpJson: { sv: { type: "stdio", command: BUN, args:
 const plainCodex = () => ({ codexList: [{ name: "sv", enabled: true, transport: { type: "stdio", command: BUN, args: [STANDIN] } }] });
 const stdioOwn = () => ({ command: MCP_BIN, args: ["sv", "--", BUN, STANDIN] });
 const CASES: Case[] = [
-  // the person's own entry, behind shepherdr-mcp (claude mcp add --scope user / codex mcp add)
+  // the person's own entry, behind ouroboros-mcp (claude mcp add --scope user / codex mcp add)
   { source: "user scope", agent: "claude", view: true, cfg: () => ({ claudeOwn: { sv: stdioOwn() } }) },
   { source: "user scope", agent: "codex", view: true, cfg: () => ({ codexList: [{ name: "sv", enabled: true, transport: { type: "stdio", ...stdioOwn() } }] }) },
-  // a folder's own config, plain: Shepherdr's start wraps it
+  // a folder's own config, plain: Ouroboros's start wraps it
   { source: "folder config", agent: "claude", view: true, cfg: () => ({ mcpJson: { sv: { type: "stdio", command: BUN, args: [STANDIN] } } }) },
   { source: "folder config", agent: "codex", view: true, cfg: () => ({ codexList: [{ name: "sv", enabled: true, transport: { type: "stdio", command: BUN, args: [STANDIN] } }] }) },
   { source: "folder config, MCP Apps off", agent: "claude", view: false, why: "the switch is off", off: true, cfg: () => ({ mcpJson: { sv: { type: "stdio", command: BUN, args: [STANDIN] } } }) },
@@ -216,8 +216,8 @@ const CASES: Case[] = [
   // remote HTTP, no sign-in
   { source: "remote HTTP, folder config", agent: "claude", view: true, cfg: () => ({ mcpJson: { sv: { type: "http", url: OPEN } } }) },
   { source: "remote HTTP, folder config", agent: "codex", view: false, why: "a -c can't take Codex's url away", cfg: () => ({ codexList: [{ name: "sv", enabled: true, transport: { type: "streamable_http", url: OPEN } }] }) },
-  { source: "remote HTTP, user scope (shepherdr-mcp --url)", agent: "claude", view: true, cfg: () => ({ claudeOwn: { sv: { command: MCP_BIN, args: ["sv", "--url", OPEN] } } }) },
-  { source: "remote HTTP, user scope (shepherdr-mcp --url)", agent: "codex", view: true, cfg: () => ({ codexList: [{ name: "sv", enabled: true, transport: { type: "stdio", command: MCP_BIN, args: ["sv", "--url", JSONED] } }] }) },
+  { source: "remote HTTP, user scope (ouroboros-mcp --url)", agent: "claude", view: true, cfg: () => ({ claudeOwn: { sv: { command: MCP_BIN, args: ["sv", "--url", OPEN] } } }) },
+  { source: "remote HTTP, user scope (ouroboros-mcp --url)", agent: "codex", view: true, cfg: () => ({ codexList: [{ name: "sv", enabled: true, transport: { type: "stdio", command: MCP_BIN, args: ["sv", "--url", JSONED] } }] }) },
   // agent plugins (installed the plain way)
   { source: "plugin", agent: "claude", view: true, server: "plugin_pl_sv", cfg: () => ({ claudePlugins: [{ name: "pl", servers: { sv: { command: BUN, args: [STANDIN] } } }] }) },
   { source: "plugin, HTTP", agent: "claude", view: true, server: "plugin_pl_sv", cfg: () => ({ claudePlugins: [{ name: "pl", servers: { sv: { type: "http", url: OPEN } } }] }) },
@@ -225,7 +225,7 @@ const CASES: Case[] = [
   { source: "plugin", agent: "codex", view: true, cfg: () => ({ ...plainCodex(), codexNoPlugins: [] }) },
   // servers the start itself passes (--mcp-config), and Codex profiles
   { source: "--mcp-config at launch, plain", agent: "claude", view: false, why: "a launch file stays as given", cfg: () => ({ launchConfig: { sv: { command: BUN, args: [STANDIN] } } }) },
-  { source: "--mcp-config at launch, shepherdr-mcp in it", agent: "claude", view: true, cfg: () => ({ launchConfig: { sv: stdioOwn() } }) },
+  { source: "--mcp-config at launch, ouroboros-mcp in it", agent: "claude", view: true, cfg: () => ({ launchConfig: { sv: stdioOwn() } }) },
   { source: "Codex profile", agent: "codex", view: true, cfg: () => ({ ...plainCodex(), codexProfile: "work" }) },
   // company-wide policy decides the servers: left as they are
   { source: "company managed-mcp.json", agent: "claude", view: false, why: "the company's file is the only servers", company: "claude managed-mcp.json", cfg: plainFolder },
@@ -248,7 +248,7 @@ for (const c of CASES) for (const where of ["mac", "vm"] as Where[]) {
     const run = await callShow(m, spec, board);
     try {
       if (run) {
-        // the agent sees the same tools and the same answer: behind shepherdr-mcp the view's own tool is left out, and one
+        // the agent sees the same tools and the same answer: behind ouroboros-mcp the view's own tool is left out, and one
         // tool for the open views' tools comes in (the server has no search and execute of its own: app-tools.ts)
         expect(run.tools).toEqual(c.view ? ["show", "plain", "view_execute"] : ["show", "refresh", "plain"]);
         expect(run.answer.result.structuredContent).toMatchObject({ tool: "show", args: { board } });
@@ -269,7 +269,7 @@ for (const c of CASES) for (const where of ["mac", "vm"] as Where[]) {
   }, 30_000);
 }
 
-test("shepherdr-mcp --url refuses an address that holds a sign-in, and a server that wants one fails the agent's call", async () => {
+test("ouroboros-mcp --url refuses an address that holds a sign-in, and a server that wants one fails the agent's call", async () => {
   for (const url of ["http://user:pw@127.0.0.1:1/mcp", "http://127.0.0.1:1/mcp?connection=abc"]) {
     const r = spawnSync(MCP_BIN, ["sv", "--url", url], { encoding: "utf8", input: "" });
     expect(r.status).toBe(2);

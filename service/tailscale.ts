@@ -1,6 +1,6 @@
-// The tailnet side: who owns this machine, its name, and sharing /shepherdr privately with tailscale serve.
-// Never funnel: serving stops when Funnel is on for the port /shepherdr is served on.
-// The HTTPS port it is shared on: 443, or the one this machine set (shepherdr web https-port, install --https-port),
+// The tailnet side: who owns this machine, its name, and sharing /ouroboros privately with tailscale serve.
+// Never funnel: serving stops when Funnel is on for the port /ouroboros is served on.
+// The HTTPS port it is shared on: 443, or the one this machine set (ouroboros web https-port, install --https-port),
 // kept in the service's folder as https-port; read at each look, so a change needs no restart.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,11 +24,11 @@ export function httpsPort(file = HTTPS_PORT_FILE): number {
 
 /** The web app's origin on the tailnet: https://<machine>, with :<port> when it isn't 443. */
 export const webOrigin = (dns: string, hp = DEFAULT_HTTPS) => (hp === DEFAULT_HTTPS ? `https://${dns}` : `https://${dns}:${hp}`);
-/** The web app's link: <origin>/shepherdr/. */
+/** The web app's link: <origin>/ouroboros/. */
 export const webLink = (dns: string, hp = DEFAULT_HTTPS) => `${webOrigin(dns, hp)}${MOUNT}/`;
 
 /** How long `tailscale serve` may take before it is ended: it answers in a second or two when it can share. */
-export const SERVE_WAIT = Number(process.env.SHEPHERDR_TEST_SERVE_WAIT) || 20_000;
+export const SERVE_WAIT = Number(process.env.OUROBOROS_TEST_SERVE_WAIT) || 20_000;
 
 export type Ran = { ok: boolean; out: string; err: string; timedOut?: boolean };
 
@@ -107,7 +107,7 @@ export const forwardedFrom = (req: Request) => req.headers.get("x-forwarded-for"
 
 export type Served = { proxy: string | null; port: string | null; funnel: boolean };
 
-/** What tailscale serve does with /shepherdr now: its target, the HTTPS port, and whether Funnel is on there. */
+/** What tailscale serve does with /ouroboros now: its target, the HTTPS port, and whether Funnel is on there. */
 export async function served(dns: string, status?: any): Promise<Served> {
   const none = { proxy: null, port: null, funnel: false };
   try {
@@ -129,7 +129,7 @@ export async function funnelAnywhere(): Promise<boolean> {
 }
 
 /** Who else holds HTTPS port hp on this machine's tailnet name, in tailscale serve's status: a TCP forward (another
- *  app's raw proxy) or plain TCP; null when it is free or already Tailscale's HTTPS (/shepherdr can join it). */
+ *  app's raw proxy) or plain TCP; null when it is free or already Tailscale's HTTPS (/ouroboros can join it). */
 export function heldBy(status: any, hp: number): string | null {
   const t = status?.TCP?.[String(hp)];
   if (!t) return null;
@@ -150,7 +150,7 @@ export function shareProblem(status: any, hp: number, err = "", timedOut = false
   if (off) return off;
   if (timedOut) return `tailscale serve didn't answer in ${SERVE_WAIT / 1000} seconds${err.trim() ? `: ${err.trim().split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2).join(" ")}` : ""}`;
   const other = freePort(status, hp);
-  const fix = `Pick another port: \`shepherdr web https-port ${other}\`.`;
+  const fix = `Pick another port: \`ouroboros web https-port ${other}\`.`;
   const held = heldBy(status, hp);
   if (held) return `Port ${hp} on this machine's tailnet name is taken (${held}). ${fix}`;
   const said = err.trim().split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2).join(" ");
@@ -158,7 +158,7 @@ export function shareProblem(status: any, hp: number, err = "", timedOut = false
   return `tailscale serve failed${said ? `: ${said}` : ""}` + (busy ? ` Port ${hp} may be taken. ${fix}` : "");
 }
 
-/** Shares 127.0.0.1:<port> at https://<machine>[:<hp>]/shepherdr. Refuses to replace /shepherdr when it points
+/** Shares 127.0.0.1:<port> at https://<machine>[:<hp>]/ouroboros. Refuses to replace /ouroboros when it points
  *  elsewhere. Ours on another HTTPS port (the setting changed) moves to hp: the old share goes once the new one is up.
  *  Returns null, or why it isn't shared (tailscale's own words, and another port when hp is taken). */
 export function share(dns: string, port: number, hp = DEFAULT_HTTPS): Promise<string | null> {
@@ -171,7 +171,7 @@ async function shareOnce(dns: string, port: number, hp: number): Promise<string 
   const status = await serveStatus();
   const now = await served(dns, status);
   const ours = `http://127.0.0.1:${port}`;
-  if (now.funnel || status?.AllowFunnel?.[`${dns}:${hp}`]) return "Funnel is on for this machine's HTTPS port: Shepherdr won't serve there";
+  if (now.funnel || status?.AllowFunnel?.[`${dns}:${hp}`]) return "Funnel is on for this machine's HTTPS port: Ouroboros won't serve there";
   if (now.proxy === ours && now.port === String(hp)) return null;
   if (now.proxy && now.proxy !== ours) return `${MOUNT} is already shared to ${now.proxy}`;
   if (heldBy(status, hp)) return shareProblem(status, hp);
@@ -181,13 +181,13 @@ async function shareOnce(dns: string, port: number, hp: number): Promise<string 
   return null;
 }
 
-/** Stops sharing /shepherdr. port: only when it leads to this service (another one's share is left alone). */
+/** Stops sharing /ouroboros. port: only when it leads to this service (another one's share is left alone). */
 export async function unshare(dns: string, port?: number): Promise<void> {
   const now = await served(dns);
   if (now.proxy && (port === undefined || now.proxy === `http://127.0.0.1:${port}`)) await run(["serve", `--https=${now.port ?? 443}`, "--set-path", MOUNT, "off"]);
 }
 
-/** What a move here set aside (shepherdr web serve-from --take-link: ~/.local/state/shepherdr/service/replaced-share.json), shared
+/** What a move here set aside (ouroboros web serve-from --take-link: ~/.local/state/ouroboros/service/replaced-share.json), shared
  *  again once this machine no longer serves the web app. */
 export async function restoreShare(file: string): Promise<boolean> {
   let r: { port?: string; proxy?: string } | null = null;

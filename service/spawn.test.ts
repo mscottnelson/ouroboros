@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { childEnv } from "./spawn.ts";
 
 // SHEP-294: the service sets its session in process.env at runtime (session.ts useSession), and Bun.spawn without an
-// env gave children the environment the process started with: every hc and shepherdr-task it ran landed in herdr-core's
-// default session. A fresh bun, started with no HC_SESSION and a throwaway SHEPHERDR_SESSION as the service is, runs
+// env gave children the environment the process started with: every hc and ouroboros-task it ran landed in herdr-core's
+// default session. A fresh bun, started with no HC_SESSION and a throwaway OUROBOROS_SESSION as the service is, runs
 // a child the service's ways and says what each child saw. Fake names only; no real hc is run.
 const DIR = mkdtempSync(join(tmpdir(), "shep-spawn-"));
-const FAKE = join(DIR, "shepherdr-task");
-// a shepherdr-task flags stand-in: answers with the session it was given as its one flag
+const FAKE = join(DIR, "ouroboros-task");
+// a ouroboros-task flags stand-in: answers with the session it was given as its one flag
 writeFileSync(FAKE, `#!/bin/sh\nprintf '{"flags":["--session=%s"]}' "$HC_SESSION"\n`, { mode: 0o755 });
 const SCRIPT = join(DIR, "child.ts");
 const here = import.meta.dir;
@@ -32,14 +32,14 @@ console.log(JSON.stringify({
 `);
 
 function run(session: string) {
-  const env: Record<string, string> = { ...(process.env as Record<string, string>), SHEPHERDR_SESSION: session };
+  const env: Record<string, string> = { ...(process.env as Record<string, string>), OUROBOROS_SESSION: session };
   delete env.HC_SESSION;
   const r = Bun.spawnSync([process.execPath, SCRIPT], { env, stdout: "pipe", stderr: "pipe" });
   expect(r.stderr.toString()).toBe("");
   return JSON.parse(r.stdout.toString());
 }
 
-test("a child the service spawns gets Shepherdr's session, set after the service started", () => {
+test("a child the service spawns gets Ouroboros's session, set after the service started", () => {
   const seen = run("shep-test-x");
   // the helper and a real service call (checkFlags) carry it; node's child_process reads process.env as it is now
   expect(seen).toMatchObject({ spawn: "shep-test-x", spawnSync: "shep-test-x", flags: "--session=shep-test-x", node: "shep-test-x" });
@@ -47,7 +47,7 @@ test("a child the service spawns gets Shepherdr's session, set after the service
   if (seen.raw !== "shep-test-x") console.log(`Bun ${Bun.version}: a plain Bun.spawn child saw HC_SESSION=${JSON.stringify(seen.raw)} (SHEP-294 reproduced)`);
 });
 
-test("SHEPHERDR_SESSION empty: the children get no HC_SESSION (herdr-core's default session)", () => {
+test("OUROBOROS_SESSION empty: the children get no HC_SESSION (herdr-core's default session)", () => {
   expect(run("")).toMatchObject({ spawn: "", spawnSync: "", flags: "--session=" });
 });
 

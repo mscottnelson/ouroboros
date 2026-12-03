@@ -1,6 +1,6 @@
 """Finished tasks' leftovers stop on their own (SHEP-565): real throwaway processes, a fake tailscale, a temp state dir.
 
-Only a finished task's orphans stop, after the grace; a running task's, an untagged process, Shepherdr's own and a kept
+Only a finished task's orphans stop, after the grace; a running task's, an untagged process, Ouroboros's own and a kept
 one never do. Their private shares close, each stop is logged, and usage.json says the memory by task."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import json
@@ -16,7 +16,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
-from shepherdr_task import archive, browsers, leftovers as L  # noqa: E402
+from ouroboros_task import archive, browsers, leftovers as L  # noqa: E402
 
 LISTEN = ("import socket,time,sys; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); "
           "s.bind(('127.0.0.1',0)); s.listen(); print(s.getsockname()[1], flush=True); time.sleep(300)")
@@ -39,8 +39,8 @@ class Leftovers(unittest.TestCase):
         # a fake tailscale: says one share proxies to the port it's given, and logs what it's asked
         self.ts_log = os.path.join(self.dir, "ts.log")
         self.ts = os.path.join(self.dir, "tailscale")
-        os.environ["SHEPHERDR_TASK_TAILSCALE"] = self.ts
-        self.addCleanup(os.environ.pop, "SHEPHERDR_TASK_TAILSCALE", None)
+        os.environ["OUROBOROS_TASK_TAILSCALE"] = self.ts
+        self.addCleanup(os.environ.pop, "OUROBOROS_TASK_TAILSCALE", None)
         self.addCleanup(self.reap)
 
     def reap(self):
@@ -165,10 +165,10 @@ class Leftovers(unittest.TestCase):
         self.passes(1)
         self.assertEqual(L.kept(), [])
 
-    def test_shepherdrs_own_is_never_stopped(self):
-        for cmd in ("/home/demo/.local/bin/herdr-core serve", "/usr/bin/python3 /home/demo/.local/bin/shepherdr-task tick",
-                    "/bin/python3 /home/demo/.local/share/shepherdr-tools/artifacts/bin/shepherdr-artifact _serve",
-                    "bun /home/demo/shepherdr/service/main.ts", "/home/demo/.local/share/shepherdr/agent-browser/0.41.1/agent-browser"):
+    def test_ouroboross_own_is_never_stopped(self):
+        for cmd in ("/home/demo/.local/bin/herdr-core serve", "/usr/bin/python3 /home/demo/.local/bin/ouroboros-task tick",
+                    "/bin/python3 /home/demo/.local/share/ouroboros-tools/artifacts/bin/ouroboros-artifact _serve",
+                    "bun /home/demo/ouroboros/service/main.ts", "/home/demo/.local/share/ouroboros/agent-browser/0.41.1/agent-browser"):
             self.assertTrue(L.own({"cmd": cmd}), cmd)
         for cmd in ("node /tmp/x/node_modules/.bin/vite preview", "python3 -m http.server 4331 --bind 127.0.0.1",
                     "/home/demo/.agent-browser/browsers/chrome-1/chrome --type=renderer"):
@@ -187,7 +187,7 @@ class Leftovers(unittest.TestCase):
         self.assertEqual(sorted(L._tree(procs, [procs[10]])), [10, 11])
 
     def test_a_done_tasks_worktree_claims_untagged_ones(self):
-        wt = "/home/demo/.local/share/shepherdr/worktrees/shop/task-fix-login"
+        wt = "/home/demo/.local/share/ouroboros/worktrees/shop/task-fix-login"
         self.lists["dev-shop"]["1"]["worktree"] = wt
         procs = {5: {"pid": 5, "ppid": 1, "kb": 1, "cmd": "a-browser --profile=/tmp/claude-1000/%s/x/prof" % L.mangled(wt), "cwd": "/",
                      "key": None, "profile": None},

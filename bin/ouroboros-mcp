@@ -1,0 +1,33 @@
+#!/bin/sh
+# ouroboros-mcp: Ouroboros's MCP gateway (service/mcp/gateway.ts). An agent starts it as an MCP server, from its own
+# documented MCP config, in front of the real server, so Ouroboros can show that server's MCP Apps views in its chat:
+#   claude mcp add flowbound -- ouroboros-mcp flowbound -- npx -y flowbound mcp
+#   codex mcp add flowbound -- ouroboros-mcp flowbound -- npx -y flowbound mcp
+# Where Ouroboros is installed it runs the source (service/mcp/cli.ts) on Bun. On a machine that only got the task
+# tools (ouroboros-task machines sync), it runs the one-file build beside it (../ouroboros-mcp.mjs) on Bun, else Node.
+self=$0
+# what a wrapped server runs (--wrap, service/mcp/wrap.ts): this launcher as it was called (~/.local/bin/ouroboros-mcp)
+case $0 in /*) OUROBOROS_MCP_SELF=$0; export OUROBOROS_MCP_SELF ;; esac
+while [ -L "$self" ]; do
+  to=$(readlink "$self")
+  case $to in /*) self=$to ;; *) self=$(dirname "$self")/$to ;; esac
+done
+root=$(cd "$(dirname "$self")/.." && pwd)
+bun=$(command -v bun 2>/dev/null)
+[ -n "$bun" ] || bun="$HOME/.bun/bin/bun"
+if [ -f "$root/service/mcp/cli.ts" ]; then
+  if [ ! -x "$bun" ]; then
+    echo "ouroboros-mcp: Bun isn't here (Ouroboros's installer puts it in ~/.bun/bin)" >&2
+    exit 1
+  fi
+  exec "$bun" "$root/service/mcp/cli.ts" "$@"
+fi
+if [ -f "$root/ouroboros-mcp.mjs" ]; then
+  [ -x "$bun" ] && exec "$bun" "$root/ouroboros-mcp.mjs" "$@"
+  node=$(command -v node 2>/dev/null)
+  [ -n "$node" ] && exec "$node" "$root/ouroboros-mcp.mjs" "$@"
+  echo "ouroboros-mcp: it needs Bun or Node here (https://bun.sh, https://nodejs.org)" >&2
+  exit 1
+fi
+echo "ouroboros-mcp: its program isn't beside it ($root): run ouroboros-task machines sync from the main machine" >&2
+exit 1

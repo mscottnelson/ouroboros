@@ -91,7 +91,7 @@ test("a view may call only tools whose visibility has app, and read resources", 
   expect((await gw.fromView("prompts/get", {})).error.message).toContain("may not ask");
   expect((await gw.fromView("resources/read", { uri: "ui://demo/board.html" })).result.contents.length).toBe(1);
   // the gateway's own ids never look like the agent's
-  expect(String(up.got.at(-1).id)).toMatch(/^shepherdr-mcp-\d+-\d+$/);
+  expect(String(up.got.at(-1).id)).toMatch(/^ouroboros-mcp-\d+-\d+$/);
 });
 
 test("the gateway's socket answers a view's call through the service's route, after the person's yes", async () => {
@@ -169,7 +169,7 @@ test("matchCall: the chat's MCP step finds its call by server, tool, input, time
   expect(stable({ b: 1, a: [1, { d: 2, c: 3 }] })).toBe(stable({ a: [1, { c: 3, d: 2 }], b: 1 }));
 });
 
-test("shepherdr-mcp passes a real stdio server through, line by line", async () => {
+test("ouroboros-mcp passes a real stdio server through, line by line", async () => {
   const dir = mkdtempSync(join(tmpdir(), "shep-mcp-bin-"));
   const server = join(dir, "server.js");
   writeFileSync(server, `
@@ -180,7 +180,7 @@ rl.on("line", (l) => { const m = JSON.parse(l); if (m.id === undefined) return;
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: r }) + "\\n"); });`);
   chmodSync(server, 0o755);
   const { spawn } = await import("node:child_process");
-  const p = spawn("bun", [join(import.meta.dir, "cli.ts"), "demo", "--", "node", server], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, SHEPHERDR_DATA: dir } });
+  const p = spawn("bun", [join(import.meta.dir, "cli.ts"), "demo", "--", "node", server], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, OUROBOROS_DATA: dir } });
   const lines: any[] = [];
   const got = new Promise<void>((done) => {
     let buf = "";

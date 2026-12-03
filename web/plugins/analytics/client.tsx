@@ -1,7 +1,7 @@
 // Personal analytics (SHEP-453): Settings › Personal analytics, the quiet note the first time, and the page's own
 // events (opened, on which kind of device; a lost link; a message that didn't go through). The record stays on the
-// person's machines: the service appends to its own data folder and shepherdr-task reads it back (docs/analytics.md).
-// Nothing here talks to anything but the person's own Shepherdr service.
+// person's machines: the service appends to its own data folder and ouroboros-task reads it back (docs/analytics.md).
+// Nothing here talks to anything but the person's own Ouroboros service.
 import { useEffect, useState } from 'react'
 import { PROMISE } from '../../../core/analytics.js'
 import { act, definePlugin, getState, notice, openSettings, subscribe, tryAct } from '@client/kernel.ts'
@@ -114,7 +114,7 @@ async function exportAll() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(rest, null, 2)], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = `shepherdr-personal-analytics-${new Date().toISOString().slice(0, 10)}.json`
+    a.download = `ouroboros-personal-analytics-${new Date().toISOString().slice(0, 10)}.json`
     document.body.append(a)
     a.click()
     a.remove()
@@ -160,9 +160,9 @@ export function AnalyticsSettings() {
   }
   return (
     <>
-      <p className="hint">Shepherdr keeps a record of how you use it: events and timings, never what you write. Your agents can read it to suggest how to work better.</p>
+      <p className="hint">Ouroboros keeps a record of how you use it: events and timings, never what you write. Your agents can read it to suggest how to work better.</p>
       <p className="promise">{PROMISE}</p>
-      <SRow label="Record how I use Shepherdr">
+      <SRow label="Record how I use Ouroboros">
         <Tgl label="Personal analytics" on={on ?? true} disabled={on === null} onChange={(v) => void flip(v)} />
       </SRow>
       <h3>Your numbers</h3>
@@ -193,7 +193,7 @@ function Note() {
   }
   return (
     <div className="anote" role="status">
-      <span className="n">Shepherdr now keeps personal analytics, only on your machines.</span>
+      <span className="n">Ouroboros now keeps personal analytics, only on your machines.</span>
       <Btn small onClick={() => { seen(); openSettings('all', NAME) }}>Show me</Btn>
       <IB icon="x" label="Close" onClick={seen} />
     </div>

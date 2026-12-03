@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// A small MCP server with a view, for trying Shepherdr as an MCP Apps host by hand: Code Mode, as Singular's (search,
+// A small MCP server with a view, for trying Ouroboros as an MCP Apps host by hand: Code Mode, as Singular's (search,
 // execute, show). Its view (view.html) uses what Claude's "interactive connectors" do: tools of its own the agent can
 // use while it is open (app tools), full screen beside the chat (and prefers it), an embedded site, a download, a link
-// and a message. stdio, no packages: `shepherdr-mcp board -- node web/demo/board/server.mjs` in an agent's MCP config.
+// and a message. stdio, no packages: `ouroboros-mcp board -- node web/demo/board/server.mjs` in an agent's MCP config.
 //   search({ query })  this server's functions that match
 //   execute({ code })  JavaScript with `board` (board.cards(), board.add(text)), as Code Mode's execute
 //   show({ title? })   the board, in its view

@@ -188,7 +188,7 @@ esac
 true`;
 
 
-// A log line written before 3.2.27 says herdr- where it now says shepherdr- (core/legacy-names.js).
+// A log line written before 3.2.27 says herdr- where it now says ouroboros- (core/legacy-names.js).
 const parse = (line) => { try { return JSON.parse(modernNames(line)); } catch { return null; } };
 const time = (s) => Date.parse(s ?? "") || 0;
 
@@ -206,7 +206,7 @@ const CODEX_INJECTED = /^\s*(# AGENTS\.md instructions|<(environment_context|use
 //   the agent   <hc suggest="yes, merge it"/>   up to three such lines last on its reply, best first: the replies the
 //               person would most likely send next, shown as bubbles above the box (suggests on the agent item, at most
 //               3; only the newest reply's count, none when it has none). An older agent's one line is one bubble.
-// Task news Herdr sends an Assistant (shepherdr-task's news_pass) is one <shepherdr-news> tag per line:
+// Task news Herdr sends an Assistant (ouroboros-task's news_pass) is one <ouroboros-news> tag per line:
 // each is a news item of its own ({ kind: "news", ref, event, text }), shown as a slim line in
 // an Assistant's chat (mods/chat newsLines()); the tags themselves never show.
 // None of these lines show in the chat; the reactions show on the messages they name.
@@ -272,7 +272,7 @@ function replyOf(t) {
 }
 
 // Where a message has code, fenced (```) or inline (`…`): [[start, end]]. Herdr's own tags never start inside code: a
-// role template's or brief's examples there (assistant.md's <shepherdr-news> lines) are words, not tags (#589). A real
+// role template's or brief's examples there (assistant.md's <ouroboros-news> lines) are words, not tags (#589). A real
 // tag may hold code (a failed check's log): only where it starts counts.
 function codeRanges(t) {
   return [...String(t).matchAll(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g)].map((m) => [m.index, m.index + m[0].length]);
@@ -284,25 +284,25 @@ const replaceOutsideCode = (t, re, by) => {
   return t.replace(re, (m, ...rest) => (inCode(code, rest.find((x) => typeof x === "number")) ? m : by));
 };
 
-// Task news in a message: [{ ref, event, text }], one per <shepherdr-news task=… event=…> tag.
+// Task news in a message: [{ ref, event, text }], one per <ouroboros-news task=… event=…> tag.
 const unattr = (v) => String(v ?? "").replace(/&quot;/g, '"').replace(/&(?:apos|#39);/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 function newsOf(t) {
   const s = String(t), code = codeRanges(s);
-  return [...s.matchAll(/<shepherdr-news\b([^>]*)>([\s\S]*?)<\/shepherdr-news\s*>/g)].filter((m) => !inCode(code, m.index)).map(([, a, text]) => ({
+  return [...s.matchAll(/<ouroboros-news\b([^>]*)>([\s\S]*?)<\/ouroboros-news\s*>/g)].filter((m) => !inCode(code, m.index)).map(([, a, text]) => ({
     ref: unattr(/\btask="([^"]*)"/.exec(a)?.[1]), event: unattr(/\bevent="([^"]*)"/.exec(a)?.[1]), text: text.trim() })).filter((n) => n.ref && n.event);
 }
 
-// An Autopilot wake in an older log (3.1's shepherdr-task sent <shepherdr-autopilot reason=…>; 3.2 has no Autopilot):
+// An Autopilot wake in an older log (3.1's ouroboros-task sent <ouroboros-autopilot reason=…>; 3.2 has no Autopilot):
 // { reason }, else null. Its words never show, and nothing shows in their place.
 // Only a message that is the wake itself (the CLI may wrap it as pasted): an Assistant's brief shows the tag as an example.
 function pilotOf(t) {
-  const m = /^<shepherdr-autopilot\b([^>]*)>/.exec(String(t).replace(/<\/?pasted_content\b[^>]*>/g, "").trim());
+  const m = /^<ouroboros-autopilot\b([^>]*)>/.exec(String(t).replace(/<\/?pasted_content\b[^>]*>/g, "").trim());
   return m ? { reason: unattr(/\breason="([^"]*)"/.exec(m[1])?.[1] ?? "") } : null;
 }
 
-// Shepherdr's Recap ask (service/recap.ts): a message that is only a <shepherdr-recap> tag. It never shows; the reply it
+// Ouroboros's Recap ask (service/recap.ts): a message that is only a <ouroboros-recap> tag. It never shows; the reply it
 // gets is a recap item, not a message.
-const recapAsk = (t) => /^\s*<shepherdr-recap\b[^>]*>[\s\S]*<\/shepherdr-recap\s*>\s*$/.test(String(t).replace(/<\/?pasted_content\b[^>]*>/g, ""));
+const recapAsk = (t) => /^\s*<ouroboros-recap\b[^>]*>[\s\S]*<\/ouroboros-recap\s*>\s*$/.test(String(t).replace(/<\/?pasted_content\b[^>]*>/g, ""));
 
 // A message's words, with the task news it carries (news: shown as their own lines) and the Autopilot wake it is.
 function cleanUser(t) {
@@ -326,21 +326,21 @@ function cleanWords(t) {
   }
   if (INJECTED.test(t)) return null;
   t = t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").replace(/<\/?pasted_content\b[^>]*>\n?/g, "");
-  // Another Assistant's message (shepherdr-task tell-assistant): <shepherdr-assistant from="mac/t13" machine="mac"
-  // space="Home" can-reply="no">text</shepherdr-assistant>, the whole message (the CLI may wrap it as pasted).
-  const peer = /^\s*<shepherdr-assistant\b([^>]*)>([\s\S]*?)<\/shepherdr-assistant\s*>\s*$/.exec(t);
+  // Another Assistant's message (ouroboros-task tell-assistant): <ouroboros-assistant from="mac/t13" machine="mac"
+  // space="Home" can-reply="no">text</ouroboros-assistant>, the whole message (the CLI may wrap it as pasted).
+  const peer = /^\s*<ouroboros-assistant\b([^>]*)>([\s\S]*?)<\/ouroboros-assistant\s*>\s*$/.exec(t);
   if (peer) {
     const at = (k) => unattr(new RegExp(`\\b${k}="([^"]*)"`).exec(peer[1])?.[1] ?? "");
     const from = at("from");
-    if (from) return { text: peer[2].replace(/&lt;\/shepherdr-assistant/g, "</shepherdr-assistant").trim(), from,
+    if (from) return { text: peer[2].replace(/&lt;\/ouroboros-assistant/g, "</ouroboros-assistant").trim(), from,
       assistant: { machine: at("machine"), space: at("space"), reply: at("can-reply") === "yes" } };
   }
   // Task mentions (#4) come with a tag line each for the agent; the chat shows the "#4".
   t = replaceOutsideCode(t, /<hc task="[^"]*"[^>]*>[\s\S]*?<\/hc>\n?/g, "");
-  // Herdr's own tags for the agent (<shepherdr-news>, <shepherdr-github>, ...), wherever they are in a
+  // Herdr's own tags for the agent (<ouroboros-news>, <ouroboros-github>, ...), wherever they are in a
   // message: never shown, the words typed around them are. Not in code: a template's examples stay.
-  t = replaceOutsideCode(t, /<(shepherdr-[\w-]+)\b[^>]*>[\s\S]*?<\/\1\s*>\n?/g, "");
-  t = replaceOutsideCode(t, /<shepherdr-[\w-]+\b[^>]*\/>\n?/g, "").trim();
+  t = replaceOutsideCode(t, /<(ouroboros-[\w-]+)\b[^>]*>[\s\S]*?<\/\1\s*>\n?/g, "");
+  t = replaceOutsideCode(t, /<ouroboros-[\w-]+\b[^>]*\/>\n?/g, "").trim();
   if (!t) return null;
   // Herdr's own wrapper (other attributes may follow from=, e.g. reach="…").
   const hc = /^<hc\b([^>]*)>([\s\S]*?)<\/hc>$/.exec(t);
@@ -399,19 +399,19 @@ const clip = (s, n = 90) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); r
 const ARTIFACT = /\bherdr-artifact\b[^\n|;&]*\b(publish|update)\b/;
 
 // The messages a shell command sends other agents: [{ to, text, how }], how "hc" (`hc send [flags] <terminal>
-// <text>`, to a terminal), "assistant" (`shepherdr-task tell-assistant <address or space> <text>`), "reply" (`shepherdr-task
-// reply <task> <text>`, the text piped in from a heredoc too) or "fix" (`shepherdr-task fix <task> [--reason <text>]`). Read
+// <text>`, to a terminal), "assistant" (`ouroboros-task tell-assistant <address or space> <text>`), "reply" (`ouroboros-task
+// reply <task> <text>`, the text piped in from a heredoc too) or "fix" (`ouroboros-task fix <task> [--reason <text>]`). Read
 // with a small shell lexer: quotes, escapes, `;` `&&` `||` `|` and new lines between commands, heredoc bodies skipped
-// (a shepherdr-task reply's taken as its text), and a text given as "$VAR" taken from a VAR=… set earlier in the same
+// (a ouroboros-task reply's taken as its text), and a text given as "$VAR" taken from a VAR=… set earlier in the same
 // command. A text it can't know is left out.
 const VALUED = new Set(["--if", "--timeout", "--on"]);
-// shepherdr-task's options that take a value (cli.py), before or after its command
+// ouroboros-task's options that take a value (cli.py), before or after its command
 const TASK_VALUED = new Set(["--on", "--folder", "--space", "--agent", "--model", "--effort", "--reason", "--parent", "--argv", "--flags", "--reviewer"]);
-// what a fix asks when it gives no reason (shepherdr-task fix's own help)
+// what a fix asks when it gives no reason (ouroboros-task fix's own help)
 export const FIX_WORDS = "Fix what keeps its pull request from merging.";
 export function sendsOf(command) {
   const s = String(command ?? "");
-  if (!/\b(hc|shepherdr-task)\b/.test(s) || !/\b(send|tell-assistant|reply|fix)\b/.test(s)) return [];
+  if (!/\b(hc|ouroboros-task)\b/.test(s) || !/\b(send|tell-assistant|reply|fix)\b/.test(s)) return [];
   const cmds = [], vars = new Map();
   let words = [], w = null, i = 0, heredocs = [];
   // w: { text, var? (the word was only $NAME) }
@@ -500,7 +500,7 @@ export function sendsOf(command) {
     const prog = String(a[0] ?? "").split("/").pop();
     let rest = null, how = null;
     if (prog === "hc" && a[1] === "send") { rest = a.slice(2); how = "hc"; }
-    else if (prog === "shepherdr-task") {
+    else if (prog === "ouroboros-task") {
       // its command: the first word that isn't an option (or an option's value)
       const opts = new Map(), pos = [];
       for (let j = 1; j < a.length; j++) {
@@ -653,11 +653,11 @@ function codexStep(name, args) {
 //   { kind: "mark", id }  (a message of only reactions: ends the turn, shows nothing)
 //   { kind: "news", id, at, ref, event, text }  (one line of task news Herdr told an Assistant)
 //   { kind: "recap", id, at, text, own? }  (a short recap of what happened: Claude Code's own (own), or the reply to
-//   Shepherdr's Recap ask)   { kind: "heads", id, at, text }  (a heads-up note Claude Code wrote, not a message)
+//   Ouroboros's Recap ask)   { kind: "heads", id, at, text }  (a heads-up note Claude Code wrote, not a message)
 //   { kind: "sent", id, at, to, text, how, call?, state?, why? }  (a message the agent sent another agent: sendsOf();
 //   call: the call that sent it; state: delivered | waiting | failed once its result says, why: in words)
 //   a user item's from: who sent it (another agent's address); assistant: { machine, space, reply } when it is
-//   another Assistant's (<shepherdr-assistant>)
+//   another Assistant's (<ouroboros-assistant>)
 //   { kind: "pilot", id, at, reason, steps, said, quiet }  (an older log's Autopilot wake: shown nowhere)
 //   { kind: "tools", id, steps: [{ id, kind, line, out? }] }  (calls in a row, between texts;
 //                                             out: where the call's result line is)
@@ -764,7 +764,7 @@ export class Conversation {
   }
 
   // A call to an MCP tool (mcp__<server>__<tool>): a place for its view, should it have one (MCP Apps; the service
-  // finds the call shepherdr-mcp kept, service/mcp/records.js matchCall): { kind: "app", id, at, server, tool, input }.
+  // finds the call ouroboros-mcp kept, service/mcp/records.js matchCall): { kind: "app", id, at, server, tool, input }.
   mcpApp(name, input, off, at) {
     const m = mcpTool(name);
     if (m) this.push({ kind: "app", id: `mcp${off}`, at, server: m.server, tool: m.tool, input: input ?? {} });
@@ -840,7 +840,7 @@ export class Conversation {
       why = /: (the person is writing[^\n.;]*|its agent[^\n.;]*|\S+ can't be reached from here)/.exec(t)?.[1] ?? "";
     } else if (no || failed) {
       state = "failed";
-      why = (no?.[1] ?? t.split("\n").map((l) => l.replace(/^(Error|error|shepherdr-task|hc):\s*/, "").trim()).find((l) => l && !/^Exit code/.test(l)) ?? "").replace(/\.$/, "");
+      why = (no?.[1] ?? t.split("\n").map((l) => l.replace(/^(Error|error|ouroboros-task|hc):\s*/, "").trim()).find((l) => l && !/^Exit code/.test(l)) ?? "").replace(/\.$/, "");
     }
     for (const x of mine) { x.state = state; if (why) x.why = why.slice(0, 200); else delete x.why; }
   }

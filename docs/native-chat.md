@@ -1,12 +1,12 @@
 # A chat in a phone's or watch's own app
 
-What a native app (Shepherdr Wake on a phone and its watch) needs to show a whole chat, write in it and mark it read,
+What a native app (Ouroboros Wake on a phone and its watch) needs to show a whole chat, write in it and mark it read,
 without the page socket. `/api/ws` sends the whole snapshot (~720 KB) on every change and each open chat whole each time
 it moves: fine for a browser tab, far too much for a watch. Added in SHEP-447; the code is `service/native-chat.ts`. The
 list of what needs the person, and the chats with something new, is the glance feed ([glance.md](glance.md)).
 
 Every call goes through the app's gate like the glance feed: from the tailnet, the machine owner's login, on the
-serving machine's tailnet name, with `Origin: https://<name>[:port]` and `x-shepherdr: 1`.
+serving machine's tailnet name, with `Origin: https://<name>[:port]` and `x-ouroboros: 1`.
 
 A chat is named by its key: a space's Guide `p:<space id>` (the glance feed's `spaces[].chat`, `chats[].chat`), a
 task's agent `<task id>/worker` (an item's `reply.chat` or `answer.chat`).

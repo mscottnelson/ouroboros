@@ -61,7 +61,7 @@ export class Bridge {
     private post: (m: Rpc) => void,
     private call: ViewCall,
     private host: Host,
-    private info = { name: 'Shepherdr', version: '1' },
+    private info = { name: 'Ouroboros', version: '1' },
   ) {}
 
   /** a message from the sandbox (the caller checked it came from the proxy's window) */

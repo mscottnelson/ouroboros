@@ -1,7 +1,7 @@
 // Who may use the service. Two ways in, nothing else:
 // - through tailscale serve: Tailscale's login header must be the machine owner's, on the machine's own name, on a
 //   connection tailscaled (or the owner) opened (peer.ts: another user here can't just send the header);
-// - on this machine (the Herdr window, the CLI): the token in ~/.local/state/shepherdr/service/token, on 127.0.0.1.
+// - on this machine (the Herdr window, the CLI): the token in ~/.local/state/ouroboros/service/token, on 127.0.0.1.
 // Writes and sockets also need the page's own origin, and writes a header no plain form or link can send.
 // The service listens on 127.0.0.1 only, so the tailnet reaches it through tailscale serve alone.
 
@@ -19,7 +19,7 @@ function pageLink(req: Request, socket: boolean) {
   const h = req.headers;
   if (socket || req.method !== "GET") return false;
   if (h.get("sec-fetch-mode") !== "navigate" || h.get("sec-fetch-dest") !== "document") return false;
-  const path = new URL(req.url).pathname.replace(/^\/shepherdr(?=\/)/, "");
+  const path = new URL(req.url).pathname.replace(/^\/ouroboros(?=\/)/, "");
   return !/^\/api(\/|$)/.test(path);
 }
 
@@ -29,11 +29,11 @@ function pageLink(req: Request, socket: boolean) {
 const PAGE_FILE = /^\/api\/artifacts\/[\w.-]{1,120}\/v\/\d{1,9}\/(?:on\/[\w.-]{1,64}\/)?k\/[\w-]{16,64}\/page\//;
 function pageFile(req: Request, socket: boolean) {
   if (socket || (req.method !== "GET" && req.method !== "HEAD")) return false;
-  return PAGE_FILE.test(new URL(req.url).pathname.replace(/^\/shepherdr(?=\/)/, ""));
+  return PAGE_FILE.test(new URL(req.url).pathname.replace(/^\/ouroboros(?=\/)/, ""));
 }
 
 // asWrite: a GET checked as a write (the glance feed, SHEP-246: its stream with native=1 quiets that device's web push):
-// the origin and x-shepherdr: 1
+// the origin and x-ouroboros: 1
 export function gate(req: Request, g: Gate, socket = false, peerTrusted = false, asWrite = false): Pass {
   const h = req.headers;
   const host = (h.get("host") ?? "").toLowerCase();
@@ -51,7 +51,7 @@ export function gate(req: Request, g: Gate, socket = false, peerTrusted = false,
     if (write) {
       const origin = h.get("origin");
       if (origin !== (hp === 443 ? `https://${g.dns}` : `https://${g.dns}:${hp}`)) return { ok: false, status: 403, why: "wrong origin" };
-      if (!socket && h.get("x-shepherdr") !== "1") return { ok: false, status: 403, why: "missing x-shepherdr" };
+      if (!socket && h.get("x-ouroboros") !== "1") return { ok: false, status: 403, why: "missing x-ouroboros" };
     }
     return { ok: true, who: login, via: "tailnet" };
   }

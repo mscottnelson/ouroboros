@@ -42,7 +42,7 @@ const pushChat = (key: string) => socks.forEach((s) => s.data.watch.includes(key
 const chatFor = (s: Sock, key: string): Chat => {
   if (s.data.mode === 'empty') return { key, messages: chats[key]?.messages.filter((m) => m.id.startsWith('n')) ?? [], cli: 'claude', top: true, agent: chats[key]?.agent ?? chats[EV]!.agent }
   let chat = chats[key] ?? { key, messages: [], cli: 'claude' as const, top: true, agent: chats[EV]!.agent }
-  // a link to the app itself (APP/?artifact=…) gets this page's own address, as `shepherdr-artifact link` prints it (SHEP-339)
+  // a link to the app itself (APP/?artifact=…) gets this page's own address, as `ouroboros-artifact link` prints it (SHEP-339)
   if (s.data.app) chat = { ...chat, messages: chat.messages.map((m) => (m.text?.includes('APP/') ? { ...m, text: m.text.replaceAll('APP/', s.data.app!) } : m)) }
   return s.data.mode === 'down' ? { ...chat, messages: chat.messages.map(({ suggest, suggests, ...m }) => m) } : chat
 }
@@ -158,8 +158,8 @@ function action(a: Record<string, any>): unknown {
     const clean = (v: string) => { const t = v.trim().replace(/[\s,.;]+$/, ''); return t ? t[0]!.toUpperCase() + t.slice(1) : '' }
     const repeating = /\bevery\s+(.+?)[.!]?$/i.exec(text)
     const day = /\b(tomorrow|tonight|next week|(?:on\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.exec(text)
-    if (/^File this feedback as an issue on the Shepherdr GitHub repository:/i.test(text)) {
-      setTimeout(() => say(a.chat, { text: "Filed as issue #1262 on Shepherdr's GitHub repository." }), 500)
+    if (/^File this feedback as an issue on the Ouroboros GitHub repository:/i.test(text)) {
+      setTimeout(() => say(a.chat, { text: "Filed as issue #1262 on Ouroboros's GitHub repository." }), 500)
     } else if (/\bremind me\b/i.test(text) || repeating || day) {
       const raw = text.replace(/^(please\s+)?remind me\s+(to\s+)?/i, '').replace(/[\s,]*\bevery\s+.+$/i, '').replace(/[\s,]*\b(?:tomorrow|tonight|next week|(?:on\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b.*$/i, '')
       const title = clean(raw) || 'Reminder', id = `EV-S${++n}`
@@ -263,7 +263,7 @@ const PAGES: Record<string, string> = {
   'a-picks': `<h2>Garden chair picks</h2><p>Five chairs under €200 that fit a small balcony, best first.</p><h2>The best matches</h2>${['Oak folding chair', 'Rattan lounger', 'Steel bistro chair', 'Teak deck chair', 'Rope swing seat'].map((t, i) => `<section class="pick"><h3>${i + 1}. ${t}</h3><img src="pic${(i % 4) + 1}.jpg" alt="${t}" width="640" height="400"><p>Folds flat, weatherproof, about €${120 + i * 15}. Delivery in a week.</p></section>`).join('')}<p>More: <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">a video review</a> · <a href="#end">to the end</a> · <a href="../../../../?artifact=a-mock">the basket</a></p><p id="end">That's the whole list.</p>`,
   // a proof as long as a real one, ending in a reply box an agent wrote with a plain form (it would reload the frame,
   // or meet the service's read-only answer, if the link catcher let it go)
-  'a-shop12': `<h2>Faster product search · Proof</h2><p>Search answers from the new index: results show in about 80 ms, down from 400.</p><div class="bar" style="width:100%"></div><p>Before · 400 ms</p><div class="bar g" style="width:20%"></div><p>After · 80 ms</p>${['Searching “gloves” on a phone', 'Searching “chair” with 2,000 products', 'A typo: “glvoes”'].map((t, i) => `<h3>${t}</h3><img src="pic${i + 1}.jpg" alt="${t}" width="640" height="400" style="display:block;width:100%;height:auto;border-radius:8px">`).join('')}<h3>Tests</h3><p>214 tests pass. 3 files changed.</p><h3>Not proven</h3><p>Search on the vm's shop, which has no index yet.</p><form method="post" onsubmit="parent.postMessage({ shepherdr: 'answer', text: this.r.value }, '*')"><textarea name="r" aria-label="Your reply" style="display:block;width:100%;box-sizing:border-box;min-height:60px"></textarea><button class="pay">Reply</button></form>`,
+  'a-shop12': `<h2>Faster product search · Proof</h2><p>Search answers from the new index: results show in about 80 ms, down from 400.</p><div class="bar" style="width:100%"></div><p>Before · 400 ms</p><div class="bar g" style="width:20%"></div><p>After · 80 ms</p>${['Searching “gloves” on a phone', 'Searching “chair” with 2,000 products', 'A typo: “glvoes”'].map((t, i) => `<h3>${t}</h3><img src="pic${i + 1}.jpg" alt="${t}" width="640" height="400" style="display:block;width:100%;height:auto;border-radius:8px">`).join('')}<h3>Tests</h3><p>214 tests pass. 3 files changed.</p><h3>Not proven</h3><p>Search on the vm's shop, which has no index yet.</p><form method="post" onsubmit="parent.postMessage({ ouroboros: 'answer', text: this.r.value }, '*')"><textarea name="r" aria-label="Your reply" style="display:block;width:100%;box-sizing:border-box;min-height:60px"></textarea><button class="pay">Reply</button></form>`,
 }
 const page = (id: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{margin:0;padding:16px;font:14px/20px system-ui,sans-serif}h2{font-size:18px;margin:0 0 12px}.r{display:flex;justify-content:space-between;align-items:center;min-height:40px;border-top:1px solid #8883}.qty{display:flex;align-items:center;gap:8px}.qty button{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:6px;background:transparent;color:CanvasText;font:inherit}.pay{width:100%;margin-top:12px;height:32px;padding:0 12px;border:0;border-radius:8px;background:CanvasText;color:Canvas;font:inherit;font-weight:500}.l{height:8px;border-radius:4px;background:#8884;margin:12px 0}.bar{height:6px;border-radius:3px;background:#8886}.bar.g{background:#15803d}p{color:#737373;font-size:13px;line-height:18px}.pick img{display:block;width:100%;height:auto;border-radius:8px}h3{font-size:16px;margin:24px 0 8px}@media(max-width:443px){body{font-size:16px;line-height:24px}.pay{height:40px}p{font-size:14px;line-height:20px}}</style>${PAGES[id] ?? `<h2>${artifacts.find((x) => x.id === id)?.title ?? id}</h2>${[92, 78, 85, 40, 88, 64].map((w) => `<div class="l" style="width:${w}%"></div>`).join('')}`}`
 
@@ -301,16 +301,16 @@ Bun.serve<Sock['data'], never>({
     // "Open as page": a server on the agent's machine that answers opens a stand-in page, one that doesn't says so
     if (path.startsWith(`/api/mcp-apps/${VIEW_ID}`)) {
       const what = path.slice(`/api/mcp-apps/${VIEW_ID}`.length)
-      // SHEPHERDR_DEMO_VIEW=<a view's HTML> (its call's result beside it, <file>.result.json): a real server's view
-      const real = process.env.SHEPHERDR_DEMO_VIEW
+      // OUROBOROS_DEMO_VIEW=<a view's HTML> (its call's result beside it, <file>.result.json): a real server's view
+      const real = process.env.OUROBOROS_DEMO_VIEW
       const result = real ? JSON.parse(await Bun.file(`${real}.result.json`).text()) : { content: [{ type: 'text', text: 'Start' }] }
-      if (what === '') return Response.json({ id: VIEW_ID, server: process.env.SHEPHERDR_DEMO_VIEW_SERVER ?? 'workbench', tool: 'show', args: JSON.parse(process.env.SHEPHERDR_DEMO_VIEW_ARGS ?? '{"view":"start"}'), state: 'done', result, view: { uri: 'ui://workbench/show', sha: 'demo', meta: process.env.SHEPHERDR_DEMO_VIEW_META ? JSON.parse(process.env.SHEPHERDR_DEMO_VIEW_META) : { prefersBorder: false } }, live: true, always: [] })
+      if (what === '') return Response.json({ id: VIEW_ID, server: process.env.OUROBOROS_DEMO_VIEW_SERVER ?? 'workbench', tool: 'show', args: JSON.parse(process.env.OUROBOROS_DEMO_VIEW_ARGS ?? '{"view":"start"}'), state: 'done', result, view: { uri: 'ui://workbench/show', sha: 'demo', meta: process.env.OUROBOROS_DEMO_VIEW_META ? JSON.parse(process.env.OUROBOROS_DEMO_VIEW_META) : { prefersBorder: false } }, live: true, always: [] })
       if (what === '/html') return new Response(Bun.file(real ?? fileURLToPath(new URL('./view.html', import.meta.url))), { headers: { 'content-type': 'text/plain; charset=utf-8' } })
       if (what === '/sandbox') return new Response(sandboxPage(cspOf(undefined), ''), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox; ${cspOf(undefined)}` } })
-      // SHEPHERDR_DEMO_DOOR=<its MCP server's address>: the view's own calls go there
-      if (what === '/call' && process.env.SHEPHERDR_DEMO_DOOR) {
+      // OUROBOROS_DEMO_DOOR=<its MCP server's address>: the view's own calls go there
+      if (what === '/call' && process.env.OUROBOROS_DEMO_DOOR) {
         const b = (await req.json()) as any
-        const r = await fetch(process.env.SHEPHERDR_DEMO_DOOR, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: b.method, params: b.params }) })
+        const r = await fetch(process.env.OUROBOROS_DEMO_DOOR, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: b.method, params: b.params }) })
         const t = await r.text()
         const j = JSON.parse(t.startsWith('{') ? t : (t.split('\n').find((l) => l.startsWith('data:')) ?? 'data:{}').slice(5))
         return Response.json({ result: j.result, error: j.error })

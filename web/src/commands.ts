@@ -49,7 +49,7 @@ export const available = (c: Command) => {
 
 /* ---------- recent picks: the palette shows them first ---------- */
 
-const RECENT = 'shepherdr.recent'
+const RECENT = 'ouroboros.recent'
 let recent: string[] = (() => {
   try {
     const v = JSON.parse(localStorage.getItem(RECENT) ?? '[]')

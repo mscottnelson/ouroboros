@@ -1,14 +1,14 @@
 {
-  "name": "shepherdr",
+  "name": "ouroboros",
   "version": "3.2.33",
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Shepherdr's always-on service and its web app (phone, tablet, desktop).",
+  "description": "Ouroboros's always-on service and its web app (phone, tablet, desktop).",
   "scripts": {
     "service": "bun service/main.ts",
     "dev": "vite --config web/vite.config.ts",
-    "build": "vite build --config web/vite.config.ts && bun build service/mcp/cli.ts --target=node --outfile web/dist/shepherdr-mcp.mjs",
+    "build": "vite build --config web/vite.config.ts && bun build service/mcp/cli.ts --target=node --outfile web/dist/ouroboros-mcp.mjs",
     "test": "bun test service core web",
     "typecheck": "tsc --noEmit"
   },

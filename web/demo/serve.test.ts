@@ -29,7 +29,7 @@ test('demo chat adds a task and a reminder to the expected places', async () => 
     expect(snap.tasks.find((t: any) => t.name === 'Check labels')).toMatchObject({ place: 'p:mac-mini:shop', status: 'todo' })
     expect(snap.tasks.find((t: any) => t.name === 'Clean the menu')).toMatchObject({ place: 'p:mac-mini:shop', status: 'work', report: { progress: 50 } })
     expect(Object.values(snap.automations).flat().find((a: any) => a.name === 'Pay the VAT')).toMatchObject({ when: 'Once · Friday 9:00', once: true })
-    await send('File this feedback as an issue on the Shepherdr GitHub repository: “Make it clearer”')
+    await send('File this feedback as an issue on the Ouroboros GitHub repository: “Make it clearer”')
     for (let i = 0; i < 50 && !chats.at(-1)?.messages.some((m: any) => m.text?.startsWith('Filed as issue')); i++) await Bun.sleep(20)
     expect(chats.at(-1).messages.some((m: any) => m.text?.startsWith('Filed as issue'))).toBe(true)
     await fetch(`${url}/`, { headers: { accept: 'text/html' } })

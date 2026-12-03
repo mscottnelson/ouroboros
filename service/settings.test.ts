@@ -3,10 +3,10 @@ import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// a throwaway settings file, never ~/.herdr/shepherdr.json
-const file = join(mkdtempSync(join(tmpdir(), "shep-settings-")), "shepherdr.json");
+// a throwaway settings file, never ~/.ouroboros/ouroboros.json
+const file = join(mkdtempSync(join(tmpdir(), "shep-settings-")), "ouroboros.json");
 writeFileSync(file, JSON.stringify({ everywhere: { machine: { start_load: 2 } }, spaces: { sp1: { folder: "/x" } } }));
-process.env.SHEPHERDR_TASK_SETTINGS = file;
+process.env.OUROBOROS_TASK_SETTINGS = file;
 const { Settings } = await import("./settings.ts");
 const CORE: any = await import("../core/settings.js");
 
@@ -35,7 +35,7 @@ test("macOS web peer exceptions come from the owner's settings file and default 
 test("the Tasks rows say the window's words, and a change keeps the rest of the file", () => {
   const s = new Settings();
   s.start();
-  const tasks = s.sections("https://box/shepherdr/").find((x) => x.name === "Tasks" && x.level === "all")!;
+  const tasks = s.sections("https://box/ouroboros/").find((x) => x.name === "Tasks" && x.level === "all")!;
   expect(tasks.rows.find((r) => r.key === "tasks.merge")).toMatchObject({ value: "On Accept", options: ["On Accept", "After all checks pass", "Right away"] });
   s.set("tasks.merge", "After all checks pass");
   s.set("tasks.proof", "Off");
@@ -203,8 +203,8 @@ test("Agents and Tasks say the window's words: the model button, Other CLI, Must
   const tasks = s.sections(null).find((x) => x.name === "Tasks" && x.level === "all")!;
   expect(tasks.rows.some((r) => r.key === "tasks.must_fix")).toBe(false);
   expect(tasks.rows.some((r) => r.key === "tasks.max_running")).toBe(false);
-  const web = s.sections({ on: true, link: "https://box/shepherdr/", why: null }).find((x) => x.name === "Web")!;
-  expect(web.rows.map((r) => r.label)).toEqual(["Shepherdr on the web", "Link"]);
+  const web = s.sections({ on: true, link: "https://box/ouroboros/", why: null }).find((x) => x.name === "Web")!;
+  expect(web.rows.map((r) => r.label)).toEqual(["Ouroboros on the web", "Link"]);
   expect(web.rows[0].hint).toBe("On, private to your tailnet.");
 });
 
@@ -235,7 +235,7 @@ test("Reactions: on by default for every agent, Everywhere's or a space's own", 
   expect(() => s.set("agents.reactions", "maybe", "all")).toThrow();
 });
 
-// SHEP-565: Codex permission, Everywhere's only: unset is Auto (Shepherdr's default); Full access is kept as "full"
+// SHEP-565: Codex permission, Everywhere's only: unset is Auto (Ouroboros's default); Full access is kept as "full"
 test("Codex permission: Auto unless set, Everywhere only", () => {
   writeFileSync(file, "{}");
   const s = new Settings();
@@ -278,7 +278,7 @@ test("Feedback offers and its repo", () => {
   const sp = { id: "sp7", name: "shop", machine: null, folder: "/shop" };
   const row = (level: string) => s.sections(null, [sp]).find((x) => x.name === "Agents" && x.level === level)!.rows;
   expect(row("all").find((r) => r.key === "agents.feedback")).toMatchObject({ label: "Feedback offers", value: "on", options: ["on", "off"] });
-  expect(row("all").find((r) => r.key === "agents.feedback_repo")).toMatchObject({ label: "Feedback repo", value: "", text: true, placeholder: "eliasstravik/shepherdr" });
+  expect(row("all").find((r) => r.key === "agents.feedback_repo")).toMatchObject({ label: "Feedback repo", value: "", text: true, placeholder: "mscottnelson/ouroboros" });
   expect(row("sp7").find((r) => r.key === "agents.feedback_repo")).toBeUndefined();
   s.set("agents.feedback", "off", "sp7", sp);
   s.set("agents.feedback_repo", "https://github.com/acme/shep", "all");
@@ -291,7 +291,7 @@ test("Feedback offers and its repo", () => {
   expect(JSON.parse(readFileSync(file, "utf8")).everywhere?.agents).toBeUndefined();
 });
 
-test("Extra flags (#1222): a box per CLI, Everywhere's or a space's own, kept as shepherdr-task's list", () => {
+test("Extra flags (#1222): a box per CLI, Everywhere's or a space's own, kept as ouroboros-task's list", () => {
   const s = new Settings();
   s.start();
   const scope = { id: "sp7", name: "api", machine: null, folder: "/api", repo: "/api" };
@@ -314,13 +314,13 @@ test("SHEP-275: When a task is accepted is a command box under the notes, Everyw
   const s = new Settings();
   s.start();
   const scope = { id: "sp3", name: "api", machine: null, folder: "/api", repo: "/api" };
-  s.set("tasks.accept_command", 'dropdb --if-exists "test_$SHEPHERDR_TASK_ID"', "sp3", scope);
+  s.set("tasks.accept_command", 'dropdb --if-exists "test_$OUROBOROS_TASK_ID"', "sp3", scope);
   const f = JSON.parse(readFileSync(file, "utf8"));
-  expect(f.repos["/api"].tasks).toEqual({ accept_command: 'dropdb --if-exists "test_$SHEPHERDR_TASK_ID"' });
+  expect(f.repos["/api"].tasks).toEqual({ accept_command: 'dropdb --if-exists "test_$OUROBOROS_TASK_ID"' });
   const tasks = s.sections(null, [scope]).find((x) => x.name === "Tasks" && x.level === "sp3")!;
   const keys = tasks.rows.map((r) => r.key);
   expect(keys.slice(-3)).toEqual(["tasks.start_notes", "tasks.finish_notes", "tasks.accept_command"]);
-  expect(tasks.rows.at(-1)).toMatchObject({ label: "When a task is accepted", multiline: true, mono: true, value: 'dropdb --if-exists "test_$SHEPHERDR_TASK_ID"' });
+  expect(tasks.rows.at(-1)).toMatchObject({ label: "When a task is accepted", multiline: true, mono: true, value: 'dropdb --if-exists "test_$OUROBOROS_TASK_ID"' });
   s.set("tasks.accept_command", null, "sp3", scope);
   expect(JSON.parse(readFileSync(file, "utf8")).repos["/api"].tasks?.accept_command).toBeUndefined();
 });

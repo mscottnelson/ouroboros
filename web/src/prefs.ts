@@ -15,7 +15,7 @@ export interface Prefs {
 /** Narrow is 720 px, Medium 880 px, Wide 1040 px */
 export const CHAT_WIDTH: Record<Prefs['width'], number> = { Narrow: 720, Medium: 880, Wide: 1040 }
 
-const KEY = 'shepherdr.prefs'
+const KEY = 'ouroboros.prefs'
 const START: Prefs = { theme: 'System', width: 'Narrow', motion: 'System' }
 /** the bars over the app (the browser's, the phone's status bar): the canvas */
 const BAR = { light: '#ffffff', dark: '#121212', night: '#000000' }

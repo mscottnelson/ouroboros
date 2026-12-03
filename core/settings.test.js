@@ -55,7 +55,7 @@ test("Backup's warning and Web's state", () => {
   expect(S.backupProblem(checks, null, "codex")).toBe("Can't on vm-ssa: Codex is signed out. Can't on box: Codex is not installed.");
   expect(S.backupProblem(checks, "local", "codex")).toBe("");
   expect(S.backupProblem(checks, "vm-ssa", "codex")).toBe("Can't on vm-ssa: Codex is signed out.");
-  expect(S.webState(true, null)).toBe("Shepherdr's service isn't running here.");
+  expect(S.webState(true, null)).toBe("Ouroboros's service isn't running here.");
   expect(S.webState(true, { why: null })).toBe("On, private to your tailnet.");
   // 3.2: no Autopilot, Notify or Window page, and no "Tasks at once"
   expect(S.SECTIONS.map((s) => s.id)).toEqual(["agents", "tasks", "secrets", "machines", "web"]);
@@ -68,10 +68,10 @@ test("Backup's warning and Web's state", () => {
 });
 
 // SHEP-48: Reactions, for every agent: on unless a level turns it off, the same default everywhere it's read.
-test("Reactions are on by default, in the core and shepherdr-task", () => {
+test("Reactions are on by default, in the core and ouroboros-task", () => {
   expect(S.DEFAULTS.agents.reactions).toBe(true);
   expect(S.DEFAULTS.assistant).toBeUndefined();
-  expect(read("mods/tasks/bin/shepherdr_task/settings.py")).toContain('"agents": {"reactions": True, "suggestions": True, "feedback": True, "feedback_repo": "eliasstravik/shepherdr"}');
+  expect(read("mods/tasks/bin/ouroboros_task/settings.py")).toContain('"agents": {"reactions": True, "suggestions": True, "feedback": True, "feedback_repo": "mscottnelson/ouroboros"}');
   expect(S.REACTIONS.title).toBe("Reactions");
 });
 
@@ -98,7 +98,7 @@ test("an old star_prompt is dropped and the file still loads", () => {
 // SHEP-78: Feedback offers on by default; the repo as owner/name, a github.com link made one, anything else refused.
 test("Feedback offers and the repo they file to", () => {
   expect(S.DEFAULTS.agents.feedback).toBe(true);
-  expect(S.FEEDBACK.repo).toBe("eliasstravik/shepherdr");
+  expect(S.FEEDBACK.repo).toBe("mscottnelson/ouroboros");
   expect(S.feedbackRepo(" acme/shep ")).toBe("acme/shep");
   expect(S.feedbackRepo("https://github.com/acme/shep.git")).toBe("acme/shep");
   expect(S.feedbackRepo("")).toBe("");

@@ -15,7 +15,7 @@ describe("live dictation", () => {
     expect(new URL(liveUrl()).searchParams.has("token")).toBe(false);
     // SHEP-334: written, not word for word, and biased towards the person's words
     expect(u.searchParams.get("no_verbatim")).toBe("true");
-    expect(new URL(liveUrl("t", ["root"])).searchParams.getAll("keyterms")).toEqual(expect.arrayContaining(["Shepherdr", "herdr-core", "root"]));
+    expect(new URL(liveUrl("t", ["root"])).searchParams.getAll("keyterms")).toEqual(expect.arrayContaining(["Ouroboros", "herdr-core", "root"]));
     expect(liveTokenRequest("k").url).toBe("https://api.elevenlabs.io/v1/single-use-token/realtime_scribe");
   });
 
@@ -102,7 +102,7 @@ describe("dictation's clean-up", () => {
     expect(tidyText("Fix the tests. Add a cancel button. Scratch that. Add a close button")).toBe("Fix the tests. Add a close button.");
   });
   test("capitals and a stop where they belong; names kept as written", () => {
-    expect(tidyText("check herdr-core. then the Shepherdr repo")).toBe("Check herdr-core. Then the Shepherdr repo.");
+    expect(tidyText("check herdr-core. then the Ouroboros repo")).toBe("Check herdr-core. Then the Ouroboros repo.");
     expect(tidyText("Is it done?")).toBe("Is it done?");
   });
   test("nothing added, reworded or summarised: meaningful words stay", () => {
@@ -116,9 +116,9 @@ describe("dictation's clean-up", () => {
     expect(tidyText("um")).toBe("");
     expect(tidyText("  ")).toBe("");
   });
-  test("the person's words: Shepherdr's first, at most 50, none ElevenLabs refuses", () => {
+  test("the person's words: Ouroboros's first, at most 50, none ElevenLabs refuses", () => {
     const v = vocabulary(["root", "ROOT", "a{b}", "x".repeat(21), ...Array.from({ length: 80 }, (_, i) => `w${i}`)]);
-    expect(v[0]).toBe("Shepherdr");
+    expect(v[0]).toBe("Ouroboros");
     expect(v).toContain("root");
     expect(v.filter((w) => w.toLowerCase() === "root").length).toBe(1);
     expect(v.some((w) => /[{}]/.test(w) || w.length > 20)).toBe(false);

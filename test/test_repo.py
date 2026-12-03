@@ -11,7 +11,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 J = lambda *p: os.path.join(ROOT, *p)
-# What ships (bin/shepherdr share_items) and what it's built from
+# What ships (bin/ouroboros share_items) and what it's built from
 SHIPPED = ("mods", "bin", "hooks", "herdr", "templates", "archetypes", "service", "core", "web/src", "web/plugins", "web/shared")
 
 
@@ -26,45 +26,45 @@ def text_files():
 
 class Repo(unittest.TestCase):
     def test_the_window_is_gone(self):
-        """3.2 is one web app: no layout, no window mods, no keys of Shepherdr's own, no shared-module copies, no
+        """3.2 is one web app: no layout, no window mods, no keys of Ouroboros's own, no shared-module copies, no
         add-on or feature manifest, no herdr.dev listing. Of mods/, only the helpers that keep their 3.1 paths stay
-        (shepherdr-task, shepherdr-artifact), and of lib/ only the marker 3.1's `shepherdr update` looks for."""
+        (ouroboros-task, ouroboros-artifact), and of lib/ only the marker 3.1's `ouroboros update` looks for."""
         for gone in ("layouts", "keys.json", "guard", "RECIPE.md", "preview.png", "scripts/parity.py", "lib/COPIES",
                      "lib/features.json", "lib/ui.js", "web/viewer"):
             self.assertFalse(os.path.exists(J(gone)), gone)
         self.assertEqual(sorted(os.listdir(J("mods"))), ["artifacts", "tasks"])
-        self.assertTrue(os.path.isfile(J("mods", "tasks", "bin", "shepherdr-task")))
-        self.assertTrue(os.path.isfile(J("mods", "artifacts", "bin", "shepherdr-artifact")))
+        self.assertTrue(os.path.isfile(J("mods", "tasks", "bin", "ouroboros-task")))
+        self.assertTrue(os.path.isfile(J("mods", "artifacts", "bin", "ouroboros-artifact")))
         self.assertTrue(os.path.isfile(J("mods", "artifacts", "ARTIFACTS.md")))
         self.assertEqual(sorted(os.listdir(J("lib"))), ["addons.json"])
         for f in ("ask-hook.sh", "ask-end.py", "session-note.sh"):
             self.assertTrue(os.path.isfile(J("hooks", f)), f)
 
     def test_the_one_herdr_mod(self):
-        """herdr/open-shepherdr is all Shepherdr puts in the Herdr app: a popup opened by a key (place none, an
+        """herdr/open-ouroboros is all Ouroboros puts in the Herdr app: a popup opened by a key (place none, an
         overlay), one button that opens the web app's link, nothing imported from outside its folder, and it parses."""
-        self.assertEqual(sorted(os.listdir(J("herdr"))), ["open-shepherdr", "window-notice"])
-        self.assertEqual(sorted(os.listdir(J("herdr", "open-shepherdr"))), ["main.js", "mod.json"])
-        mod = json.load(open(J("herdr", "open-shepherdr", "mod.json")))
+        self.assertEqual(sorted(os.listdir(J("herdr"))), ["open-ouroboros", "window-notice"])
+        self.assertEqual(sorted(os.listdir(J("herdr", "open-ouroboros"))), ["main.js", "mod.json"])
+        mod = json.load(open(J("herdr", "open-ouroboros", "mod.json")))
         self.assertEqual(mod["place"], "none")
-        self.assertEqual(mod["title"], "Shepherdr")
+        self.assertEqual(mod["title"], "Ouroboros")
         self.assertEqual(mod["overlay"]["kind"], "popup")
-        src = open(J("herdr", "open-shepherdr", "main.js"), encoding="utf-8").read()
+        src = open(J("herdr", "open-ouroboros", "main.js"), encoding="utf-8").read()
         specs = re.findall(r"""from\s+["']([^"']+)["']""", src)
         self.assertTrue(specs)
         for spec in specs:
-            self.assertIn(spec, ("herdr", "gpui-kit", "gpui-base"), f"herdr/open-shepherdr/main.js imports {spec}")
+            self.assertIn(spec, ("herdr", "gpui-kit", "gpui-base"), f"herdr/open-ouroboros/main.js imports {spec}")
         self.assertEqual(src.count(".on_click("), 1, "one button")
-        self.assertEqual(src.count('"Open Shepherdr"'), 1)
+        self.assertEqual(src.count('"Open Ouroboros"'), 1)
         self.assertIn("cx.open_url(this.link)", src)
         self.assertIn("web.json", src)
         self.assertNotIn(".tooltip(", src)
         # the key the installer merges opens this mod, by the name it installs it under
-        text = open(J("bin", "shepherdr")).read()
-        self.assertIn('BUTTON = "open-shepherdr"', text)
+        text = open(J("bin", "ouroboros")).read()
+        self.assertIn('BUTTON = "open-ouroboros"', text)
         self.assertIn('KEY = ("global", "ctrl-shift-o", f"mod.open:{BUTTON}")', text)
         if shutil.which("node"):
-            with open(J("herdr", "open-shepherdr", "main.js"), "rb") as f:
+            with open(J("herdr", "open-ouroboros", "main.js"), "rb") as f:
                 p = subprocess.run(["node", "--input-type=module", "--check"], stdin=f, capture_output=True, text=True)
             self.assertEqual(p.returncode, 0, p.stderr)
 
@@ -73,7 +73,7 @@ class Repo(unittest.TestCase):
         button that opens the web app's link (at the space a Guide tab names), never a tooltip, and it parses."""
         top = J("herdr", "window-notice")
         self.assertEqual(sorted(os.listdir(top)), ["blank.js", "full.js", "mod.json", "notice.js"])
-        self.assertEqual(json.load(open(os.path.join(top, "mod.json"))), {"place": "none", "title": "Shepherdr"})
+        self.assertEqual(json.load(open(os.path.join(top, "mod.json"))), {"place": "none", "title": "Ouroboros"})
         for f in ("blank.js", "full.js", "notice.js"):
             src = open(os.path.join(top, f), encoding="utf-8").read()
             for spec in re.findall(r"""from\s+["']([^"']+)["']""", src):
@@ -83,8 +83,8 @@ class Repo(unittest.TestCase):
                 p = subprocess.run(["node", "--input-type=module", "--check"], input=src, capture_output=True, text=True)
                 self.assertEqual(p.returncode, 0, f + p.stderr)
         src = open(os.path.join(top, "notice.js"), encoding="utf-8").read()
-        self.assertIn("Shepherdr 3.1's window views, retired", src[:200], "bin/shepherdr's is_notice() knows a notice by it")
-        self.assertIn("Shepherdr 3.1's window views, retired", open(J("bin", "shepherdr")).read())
+        self.assertIn("Ouroboros 3.1's window views, retired", src[:200], "bin/ouroboros's is_notice() knows a notice by it")
+        self.assertIn("Ouroboros 3.1's window views, retired", open(J("bin", "ouroboros")).read())
         self.assertEqual(src.count(".on_click("), 1, "one button")
         self.assertIn("web.json", src)
         if not shutil.which("node"):
@@ -95,19 +95,19 @@ class Repo(unittest.TestCase):
                 "props = () => ({}), shared = () => null; class View {}\n")
         test = """
 const out = {
-  link: linkOf('{"link":"https://box.example.ts.net/shepherdr/"}'), none: linkOf("not json"), plain: linkOf('{"link":"file:///x"}'),
-  at: linkAt("https://box.example.ts.net/shepherdr/", { space: "spa1b2" }),
-  remote: linkAt("https://box.example.ts.net/shepherdr/?x=1", { space: "vm/sp1" }),
-  bad: linkAt("https://box.example.ts.net/shepherdr/", { space: "a b<script>" }),
+  link: linkOf('{"link":"https://box.example.ts.net/ouroboros/"}'), none: linkOf("not json"), plain: linkOf('{"link":"file:///x"}'),
+  at: linkAt("https://box.example.ts.net/ouroboros/", { space: "spa1b2" }),
+  remote: linkAt("https://box.example.ts.net/ouroboros/?x=1", { space: "vm/sp1" }),
+  bad: linkAt("https://box.example.ts.net/ouroboros/", { space: "a b<script>" }),
   nolink: linkAt(null, { space: "sp1" }), words: WORDS.title };
 console.log(JSON.stringify(out));"""
         p = subprocess.run(["node", "--input-type=module", "-e", stub + body + test], capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(json.loads(p.stdout), {
-            "link": "https://box.example.ts.net/shepherdr/", "none": None, "plain": None,
-            "at": "https://box.example.ts.net/shepherdr/?place=spa1b2",
-            "remote": "https://box.example.ts.net/shepherdr/?x=1&place=vm%2Fsp1",
-            "bad": "https://box.example.ts.net/shepherdr/", "nolink": None, "words": "Shepherdr now lives in the web app"})
+            "link": "https://box.example.ts.net/ouroboros/", "none": None, "plain": None,
+            "at": "https://box.example.ts.net/ouroboros/?place=spa1b2",
+            "remote": "https://box.example.ts.net/ouroboros/?x=1&place=vm%2Fsp1",
+            "bad": "https://box.example.ts.net/ouroboros/", "nolink": None, "words": "Ouroboros now lives in the web app"})
 
     def test_every_plugin_has_its_page(self):
         """web/plugins.json lists the web app's plugins; each is a folder with its client.tsx."""
@@ -118,12 +118,12 @@ console.log(JSON.stringify(out));"""
             self.assertTrue(os.path.isfile(J("web", "plugins", name, "client.tsx")), f"web/plugins/{name}/client.tsx")
 
     def test_the_build_is_the_one_web_app(self):
-        """package.json builds the web app only (3.1's recipe viewer is gone), plus shepherdr-mcp's one file beside it (MCP
-        Apps on other machines: shepherdr-task machines sync ships web/dist/shepherdr-mcp.mjs), and what the web app no longer
+        """package.json builds the web app only (3.1's recipe viewer is gone), plus ouroboros-mcp's one file beside it (MCP
+        Apps on other machines: ouroboros-task machines sync ships web/dist/ouroboros-mcp.mjs), and what the web app no longer
         uses isn't installed."""
         pkg = json.load(open(J("package.json")))
         self.assertEqual(pkg["scripts"]["build"], "vite build --config web/vite.config.ts"
-                         " && bun build service/mcp/cli.ts --target=node --outfile web/dist/shepherdr-mcp.mjs")
+                         " && bun build service/mcp/cli.ts --target=node --outfile web/dist/ouroboros-mcp.mjs")
         deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
         for gone in ("tailwindcss", "@tailwindcss/vite", "@heroicons/react", "clsx"):
             self.assertNotIn(gone, deps)
@@ -132,7 +132,7 @@ console.log(JSON.stringify(out));"""
 
     def test_nothing_personal(self):
         # The upstream repo's public name is fine (feedback's default repo, SHEP-78); the account elsewhere isn't.
-        names = r"eliasstravik(?!/shepherdr\b)|prospecterra|thekiln|vm-stravik|skills-me"
+        names = r"eliasstravik(?!/" + "shep" + r"herdr\b)|prospecterra|thekiln|vm-stravik|skills-me"   # split: rename-upstream keeps it
         bad = re.compile(r"/home/\w|/Users/\w|\.ts\.net|" + names)
         in_tests = re.compile(names)   # a test may name a made-up home folder or tailnet host (never shipped), but nobody real
         for p in text_files():
@@ -297,14 +297,15 @@ console.log(JSON.stringify(out));"""
         self.assertFalse(found, "a component made inside openDialog's render (use openForm):\n" + "\n".join(found))
 
     def test_no_old_herdr_names_of_ours(self):
-        """3.2.27: Shepherdr's own tools, tags, labels, variables and folders say shepherdr-, never herdr- (Herdr's name:
+        """3.2.27: Ouroboros's own tools, tags, labels, variables and folders say ouroboros-, never herdr- (Herdr's name:
         herdr-core, the Herdr app and herdr.dev keep theirs). The old names stay only where old things are read or moved:
         the rename itself (rename.py), the reader of old session logs (core/legacy-names.js), the changelog, an old
         installer kept as a test fixture, the tests of those, and a line that says "old name on purpose"."""
         import sys
         sys.path.insert(0, J("mods", "tasks", "bin"))
-        from shepherdr_task.rename import old_in
-        allowed = {"mods/tasks/bin/shepherdr_task/rename.py", "core/legacy-names.js", "CHANGELOG.md", "test/test_rename.py",
+        from ouroboros_task.rename import old_in
+        allowed = {"mods/tasks/bin/ouroboros_task/rename.py", "core/legacy-names.js", "CHANGELOG.md", "test/test_rename.py",
+                   "bin/rename-upstream", "test/test_rename_upstream.py",
                    "test/home_guard.py", "core/legacy-names.test.js", "test/test_repo.py", "docs/upgrading.md",
                    "docs/agents-and-terms.md"}
         files = subprocess.run(["git", "ls-files"], cwd=ROOT, stdout=subprocess.PIPE, universal_newlines=True).stdout.split()
@@ -320,7 +321,7 @@ console.log(JSON.stringify(out));"""
             # a "\\n" or "\\t" written in a string hides the word's start from \\b: read it as a space
             bad += [f"{rel}:{i + 1}: {line.strip()[:120]}" for i, line in enumerate(lines) if old_in(re.sub(r"\\[nt]", " ", line), code=True)
                     and "old name on purpose" not in line]
-        self.assertEqual(bad, [], "old herdr- names of ours: rename them to shepherdr- (rename.py moves machines over)")
+        self.assertEqual(bad, [], "old herdr- names of ours: rename them to ouroboros- (rename.py moves machines over)")
 
     def test_no_leftovers(self):
         for p in text_files():
@@ -336,7 +337,7 @@ console.log(JSON.stringify(out));"""
                     self.assertTrue(spec.startswith("./"), f"core/{f} imports {spec}")
 
     def test_service_spawns_in_its_session(self):
-        """Every program the service starts lands in Shepherdr's own herdr-core session (SHEP-294): Bun.spawn and
+        """Every program the service starts lands in Ouroboros's own herdr-core session (SHEP-294): Bun.spawn and
         Bun.spawnSync only in service/spawn.ts (its helpers give each child an explicit env with HC_SESSION), and node's
         child_process only with an env of its own."""
         bad = []
@@ -361,10 +362,10 @@ console.log(JSON.stringify(out));"""
         self.assertEqual(bad, [])
 
     def test_every_chrome_skips_the_keychain(self):
-        """Every Chrome Shepherdr (or its tests, or a note telling an agent how) starts itself gets --use-mock-keychain
+        """Every Chrome Ouroboros (or its tests, or a note telling an agent how) starts itself gets --use-mock-keychain
         and --password-store=basic: without them a Mac asks for 'Chromium Safe Storage' in the keychain, again on every
         Deny. A launch line is one naming --user-data-dir, --headless=new or --remote-debugging-port; the flags (or
-        shepherdr-browser's $NO_KEYCHAIN) must be in it or the lines around it (one argument list)."""
+        ouroboros-browser's $NO_KEYCHAIN) must be in it or the lines around it (one argument list)."""
         launch = re.compile(r"--user-data-dir|--headless=new|--remote-debugging-port")
         files = list(text_files()) + [J("AGENTS.md")]
         for top in ("test", "docs", "web/demo"):
@@ -388,11 +389,11 @@ console.log(JSON.stringify(out));"""
                 ok = "$NO_KEYCHAIN" in near or ("--use-mock-keychain" in near and "--password-store=basic" in near)
                 self.assertTrue(ok, f"{os.path.relpath(f, ROOT)}:{i + 1} starts Chrome without the keychain flags")
         self.assertGreaterEqual(found, 5, "the launch lines were found")
-        browser = open(J("bin", "shepherdr-browser"), encoding="utf-8").read()
+        browser = open(J("bin", "ouroboros-browser"), encoding="utf-8").read()
         self.assertIn('NO_KEYCHAIN="--use-mock-keychain --password-store=basic"', browser)
 
     def test_version_everywhere(self):
-        v = re.search(r'^VERSION = "([^"]+)"', open(J("bin", "shepherdr")).read(), re.M).group(1)
+        v = re.search(r'^VERSION = "([^"]+)"', open(J("bin", "ouroboros")).read(), re.M).group(1)
         self.assertEqual(v, "3.2.33")
         self.assertEqual(json.load(open(J("package.json")))["version"], v)
         self.assertRegex(open(J("CHANGELOG.md")).read(), rf"(?m)^## {re.escape(v)}\b", "CHANGELOG's newest entry")
@@ -419,13 +420,13 @@ def shell_scripts():
 
 
 class ShippedArchetypes(unittest.TestCase):
-    """archetypes/ is the one source of the shipped archetypes. shepherdr-task carries them inside its own code
+    """archetypes/ is the one source of the shipped archetypes. ouroboros-task carries them inside its own code
     (shipped_archetypes.py, written by bin/sync-shared) so they reach every machine its one file goes to, and the
     installed folder carries the files as they are."""
 
-    def test_the_copy_in_shepherdr_task_is_the_folder(self):
+    def test_the_copy_in_ouroboros_task_is_the_folder(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location("shipped", J("mods", "tasks", "bin", "shepherdr_task", "shipped_archetypes.py"))
+        spec = importlib.util.spec_from_file_location("shipped", J("mods", "tasks", "bin", "ouroboros_task", "shipped_archetypes.py"))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         files = {}
@@ -441,8 +442,8 @@ class ShippedArchetypes(unittest.TestCase):
     def test_the_installed_folder_carries_them(self):
         from importlib.machinery import SourceFileLoader
         import importlib.util
-        loader = SourceFileLoader("shepherdr_bin", J("bin", "shepherdr"))
-        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("shepherdr_bin", loader))
+        loader = SourceFileLoader("ouroboros_bin", J("bin", "ouroboros"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("ouroboros_bin", loader))
         loader.exec_module(mod)
         rels = {rel for _g, rel, _p in mod.share_items(ROOT)}
         for f in os.listdir(J("archetypes")):
@@ -458,11 +459,11 @@ class DisplayNames(unittest.TestCase):
     # "Everything" as an English word, a notify level or a must-fix level: not the root chat
     GENERIC_EVERYTHING = re.compile(
         r"Everything (else|in this folder|recorded|the app shows|that goes into|stored|back to|it comes after|"
-        r"Shepherdr runs|runs in|that needs)|Needs me, Everything or Off|\"minor\", \"Everything\"|everything shown instead|"
+        r"Ouroboros runs|runs in|that needs)|Needs me, Everything or Off|\"minor\", \"Everything\"|everything shown instead|"
         r"may still say Everything|'Yggdrasil'?,? ?'?Everything|Yggdrasil Everything|words: 'Everything'")
     # Files whose old names are the point: the notify level, what migration shows of the old install, and the fork's
     # design, whose Names table maps old to new
-    EXEMPT = ("web/plugins/alerts/device.ts", "core/legacy-names.js", "mods/tasks/bin/shepherdr_task/rename.py",
+    EXEMPT = ("web/plugins/alerts/device.ts", "core/legacy-names.js", "mods/tasks/bin/ouroboros_task/rename.py",
               "core/grace.cases.json", "docs/ouroboros.md")
 
     def files(self):
@@ -504,11 +505,11 @@ class NoTaskNumbers(unittest.TestCase):
         for gone in ("PREFIX-n", "by its ID", "config --prefix", "The prefix is yours to pick", "by ID (", "PREFIX-An"):
             self.assertNotIn(gone, a)
         self.assertIn("name a task by its title, never by a key or a number", a)
-        self.assertIn("Every `shepherdr-task` command takes a task by its title", a)
+        self.assertIn("Every `ouroboros-task` command takes a task by its title", a)
         self.assertIn("never write it in anything the person reads", a)
         self.assertIn("which wait, by title.", a)
         # the news it gets: the title in its words, the key only in the tag
-        for line in re.findall(r"<shepherdr-news task=\"[A-Z]+-\d+\" event=\"[a-z-]+\">([^<]*)</shepherdr-news>", a):
+        for line in re.findall(r"<ouroboros-news task=\"[A-Z]+-\d+\" event=\"[a-z-]+\">([^<]*)</ouroboros-news>", a):
             self.assertNotRegex(line, r"\b[A-Z]{2,}-\d+\b", line)
         # what it says to the person, in its examples, never holds a key
         for said in re.findall(r'\("([^"]+)"\)', a):
@@ -538,8 +539,8 @@ class ShellScripts(unittest.TestCase):
         self.assertIn(os.path.join("hooks", "session-note.sh"), names)
         self.assertIn("install.sh", names)
         self.assertIn(os.path.join("hooks", "ask-hook.sh"), names)
-        self.assertIn(os.path.join("bin", "shepherdr-browser"), names)
-        self.assertIn(os.path.join("bin", "shepherdr-desktop"), names)
+        self.assertIn(os.path.join("bin", "ouroboros-browser"), names)
+        self.assertIn(os.path.join("bin", "ouroboros-desktop"), names)
 
     def test_no_here_doc_inside_command_substitution(self):
         # $( up to its first ), across lines, holding a here-doc (<< or <<-, not the <<< here-string)
@@ -582,8 +583,8 @@ class ShellScripts(unittest.TestCase):
 
 class SessionNote(unittest.TestCase):
     """SHEP-42, SHEP-48: the chat's SessionStart hook (hooks/session-note.sh) adds every agent's Reactions
-    words (shepherdr-task _session-note, on or off by its space) to its JSON: a Guide's, a task worker's, an
-    agent tab's. Outside Herdr it says nothing. hc and shepherdr-task are fakes."""
+    words (ouroboros-task _session-note, on or off by its space) to its JSON: a Guide's, a task worker's, an
+    agent tab's. Outside Herdr it says nothing. hc and ouroboros-task are fakes."""
 
     def run_hook(self, role, terminal="t5", stdin=""):
         import shutil
@@ -594,13 +595,13 @@ class SessionNote(unittest.TestCase):
         d = tempfile.mkdtemp()
         log = os.path.join(d, "asked")
         with open(os.path.join(d, "hc"), "w") as f:
-            f.write(f"#!/bin/sh\necho '{json.dumps({'labels': {'shepherdr.role': role} if role else {}})}'\n")
+            f.write(f"#!/bin/sh\necho '{json.dumps({'labels': {'ouroboros.role': role} if role else {}})}'\n")
         # what _session-note prints: JSON string content, escaped
         with open(os.path.join(d, "words"), "w") as f:
             f.write(json.dumps(' Reactions (on in Settings): <hc react="👀" to="x"/>', ensure_ascii=False)[1:-1])
-        with open(os.path.join(d, "shepherdr-task"), "w") as f:
+        with open(os.path.join(d, "ouroboros-task"), "w") as f:
             f.write(f"#!/bin/sh\necho \"$@\" >> {log}\ncat {d}/words\n")
-        for x in ("hc", "shepherdr-task"):
+        for x in ("hc", "ouroboros-task"):
             os.chmod(os.path.join(d, x), 0o755)
         env = {**os.environ, "PATH": f"{d}:{os.environ['PATH']}", "HC_TERMINAL_ID": terminal}
         if not terminal:
@@ -616,18 +617,18 @@ class SessionNote(unittest.TestCase):
 
     def test_an_assistant_gets_its_reactions_words(self):
         ctx, asked = self.run_hook("coordinator")
-        self.assertTrue(ctx.startswith("Shepherdr chat:"))
-        self.assertTrue(ctx.endswith('`shepherdr-artifact guide` first. Reactions (on in Settings): <hc react="👀" to="x"/>'), ctx[-120:])
+        self.assertTrue(ctx.startswith("Ouroboros chat:"))
+        self.assertTrue(ctx.endswith('`ouroboros-artifact guide` first. Reactions (on in Settings): <hc react="👀" to="x"/>'), ctx[-120:])
         self.assertEqual(asked.split(), ["_session-note", "t5"])
 
     def test_a_worker_and_an_agent_tab_get_theirs_too(self):
         for role, terminal in ((None, "t9"), ("", "t11")):
             ctx, asked = self.run_hook(role, terminal)
-            self.assertTrue(ctx.endswith('`shepherdr-artifact guide` first. Reactions (on in Settings): <hc react="👀" to="x"/>'), ctx[-120:])
+            self.assertTrue(ctx.endswith('`ouroboros-artifact guide` first. Reactions (on in Settings): <hc react="👀" to="x"/>'), ctx[-120:])
             self.assertEqual(asked.split(), ["_session-note", terminal])
 
     def test_it_passes_on_how_the_session_started(self):
-        """Claude Code and Codex give the hook their JSON on stdin; its source (clear, compact...) goes to shepherdr-task, so
+        """Claude Code and Codex give the hook their JSON on stdin; its source (clear, compact...) goes to ouroboros-task, so
         a Guide is pointed back at its instructions after /clear or /compact. None: asked as before."""
         for src in ("clear", "compact", "startup"):
             _, asked = self.run_hook("coordinator", stdin=json.dumps({"session_id": "x", "hook_event_name": "SessionStart", "source": src, "cwd": "/a b"}, indent=1))
@@ -653,7 +654,7 @@ class TestsOnAThrowawayHome(unittest.TestCase):
                 self.assertTrue(isinstance(first, ast.Import) and first.names[0].name == "home_guard",
                                 f"test/{f}: `import home_guard` must be its first statement")
         preload = open(J("test", "preload.ts")).read()
-        self.assertIn("SHEPHERDR_HC", preload)
+        self.assertIn("OUROBOROS_HC", preload)
         self.assertIn("HC_TERMINAL_SOCKET", preload)
 
     def test_the_run_is_on_a_throwaway_home(self):
@@ -663,7 +664,7 @@ class TestsOnAThrowawayHome(unittest.TestCase):
 
     def test_touching_the_real_home_fails_at_once(self):
         import subprocess
-        hook = os.path.join(home_guard.REAL, ".local", "share", "shepherdr-tools", "ask", "ask-hook.sh")
+        hook = os.path.join(home_guard.REAL, ".local", "share", "ouroboros-tools", "ask", "ask-hook.sh")
         with self.assertRaises(home_guard.RealHome):
             open(hook)
         with self.assertRaises(home_guard.RealHome):

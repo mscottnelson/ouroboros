@@ -69,7 +69,7 @@ const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { sta
 /** A plain link in a view to a server on its agent's machine (http://127.0.0.1:<port>/…) goes to the host as
  *  ui/open-link, which opens it through this service (local-pages.ts): opened as it is, the phone can't reach it. On
  *  window, after the view's own handlers: a link the view already handled (preventDefault) is left alone. */
-export const LINKS = `<script>(function(){var n=0;window.addEventListener("click",function(e){if(e.defaultPrevented||e.button)return;var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;var h=a.href;if(!/^http:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(:\\d+)?(\\/|[?#]|$)/i.test(h))return;e.preventDefault();parent.postMessage({jsonrpc:"2.0",id:"shepherdr-link-"+(++n),method:"ui/open-link",params:{url:h}},"*")})})()</script>`;
+export const LINKS = `<script>(function(){var n=0;window.addEventListener("click",function(e){if(e.defaultPrevented||e.button)return;var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;var h=a.href;if(!/^http:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(:\\d+)?(\\/|[?#]|$)/i.test(h))return;e.preventDefault();parent.postMessage({jsonrpc:"2.0",id:"ouroboros-link-"+(++n),method:"ui/open-link",params:{url:h}},"*")})})()</script>`;
 
 /** the sandbox proxy (spec: Sandbox proxy). Its own origin is none (opaque), so it can't reach the app's; the view
  *  is its inner frame, written from the HTML the page sends (ui/notifications/sandbox-resource-ready), and inherits
@@ -209,11 +209,11 @@ export async function mcpAppsRoute(req: Request, path: string, data: string, rem
     const b = await req.json().catch(() => null) as { op?: string; label?: unknown; tools?: unknown; rid?: unknown; result?: unknown; error?: unknown; always?: unknown } | null;
     if (!r.live) return json({ error: { code: -32000, message: "The agent that made this view has closed its link to the MCP server." } }, 410);
     let a: Awaited<ReturnType<Where["ask"]>>;
-    if (b?.op === "tools") a = await at.ask("shepherdr/app-tools", { call: id, label: String(b.label ?? "").slice(0, 120), tools: b.tools });
-    else if (b?.op === "next") a = await at.ask("shepherdr/app-next", { call: id, wait: 20_000 });
+    if (b?.op === "tools") a = await at.ask("ouroboros/app-tools", { call: id, label: String(b.label ?? "").slice(0, 120), tools: b.tools });
+    else if (b?.op === "next") a = await at.ask("ouroboros/app-next", { call: id, wait: 20_000 });
     else if (b?.op === "answer") {
       if (typeof b.always === "string" && b.always) allow(data, key, `view:${b.always}`);
-      a = await at.ask("shepherdr/app-answer", { call: id, rid: String(b.rid ?? ""), ...(b.error !== undefined ? { error: String(b.error) } : { result: b.result }) });
+      a = await at.ask("ouroboros/app-answer", { call: id, rid: String(b.rid ?? ""), ...(b.error !== undefined ? { error: String(b.error) } : { result: b.result }) });
     } else return json({ error: { code: -32602, message: "Which op?" } }, 400);
     if (a.closed) return json({ error: a.error }, 410);
     return json({ result: a.result, error: a.error });

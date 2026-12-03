@@ -9,5 +9,5 @@ export function buildId(html: string): string {
 
 /** The version a build's index.html says it is: '' for one from before it said. */
 export function buildVersion(html: string): string {
-  return /<meta name="shepherdr-version" content="([^"]*)"/.exec(html)?.[1] ?? ''
+  return /<meta name="ouroboros-version" content="([^"]*)"/.exec(html)?.[1] ?? ''
 }

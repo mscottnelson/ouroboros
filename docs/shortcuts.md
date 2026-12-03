@@ -41,7 +41,7 @@ folders, artifacts, schedules, Settings pages) and runs any command. On a phone,
 | | Rename the task | none |
 | Terminal | Open your terminal | Ctrl+\` (Control on a Mac too) |
 | | View as terminal | Ctrl+⇧+\` |
-| Voice | Talk to Shepherdr | T |
+| Voice | Talk to Ouroboros | T |
 | | Dictate | ⌘⇧Space |
 
 Menus show a row's shortcut at its end. Shortcut hints hide where a finger is the pointer.
@@ -62,7 +62,7 @@ Settings › Shortcuts lists every command by area, with a search. Click a comma
 it asks first. **×** removes a shortcut, **Reset** puts one back, **Reset all** every one. **Single-letter keys** turns
 off every shortcut without ⌘, Ctrl or ⌥.
 
-Changes are kept for you in `~/.config/shepherdr/settings.json`, the same on every device: `everywhere.shortcuts`
+Changes are kept for you in `~/.config/ouroboros/settings.json`, the same on every device: `everywhere.shortcuts`
 (`{"tasks.open": ["Mod+Shift+Y"]}`, `[]` for none) and `everywhere.shortcut_letters_off`. `Mod` is ⌘ on a Mac and
 Ctrl elsewhere.
 

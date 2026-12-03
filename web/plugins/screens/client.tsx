@@ -216,7 +216,7 @@ function BrowserView({ k, drive, ring, send, state, onFrameRef, full, remoteRef 
         onTouchEnd={(e) => touch('touchEnd', e)}
       />
       {/* why there is no page to show (its machine can't be reached, its tool isn't there), in its own line */}
-      {blank && state?.error && <div className="empty desk-why" role="status"><b>{state.error}</b><span>Shepherdr looks again by itself.</span></div>}
+      {blank && state?.error && <div className="empty desk-why" role="status"><b>{state.error}</b><span>Ouroboros looks again by itself.</span></div>}
       {!drive && !full && <button type="button" className="veil" aria-label="Live view. Take over to click and type" onClick={() => notice('Take over to click and type')} />}
     </div>
   )
@@ -260,7 +260,7 @@ function fixOf(code: string, onMac: string): { steps?: string[]; fix?: 'password
     case 'password': return { steps: ['Use the password from “VNC viewers may control screen with password” (System Settings › General › Sharing, the ⓘ beside Screen Sharing).', set, allow], fix: 'password' }
     case 'password-wrong': return { steps: [`Set it again: it must match the one in ${onMac}'s Screen Sharing settings (the ⓘ button).`], fix: 'password' }
     case 'missing': return { steps: ['Install TigerVNC there: sudo apt install tigervnc-standalone-server'] }
-    case 'no-tool': return { steps: ["It arrives with that machine's next tools update from Shepherdr."], again: 30_000 }
+    case 'no-tool': return { steps: ["It arrives with that machine's next tools update from Ouroboros."], again: 30_000 }
     default: return {}
   }
 }
@@ -303,7 +303,7 @@ function deskRemote(r: Rfb): Remote {
   }
 }
 
-/** A desktop, drawn by a screen client (VNC) through Shepherdr's own connection. On a phone: pinch to zoom, drag to
+/** A desktop, drawn by a screen client (VNC) through Ouroboros's own connection. On a phone: pinch to zoom, drag to
  *  pan, tap to click, long-press to right-click, and a keyboard button with the extra keys. Before it connects, the
  *  service says whether it can be shown: its own display is started when it has none ("Starting the desktop…"), and
  *  a reason it can't gets its own line with what fixes it. It connects again by itself when the display comes back. */
@@ -325,7 +325,7 @@ function DesktopView({ k, drive, ring, apiRef, busy, onMac, full, remoteRef }: {
     const check = async () => {
       if (gone) return
       let c: Check
-      try { c = await call<Check>({ type: 'screen', key: k, op: 'check' }) } catch { c = { ok: false, code: 'down', why: "Shepherdr can't be reached right now." } }
+      try { c = await call<Check>({ type: 'screen', key: k, op: 'check' }) } catch { c = { ok: false, code: 'down', why: "Ouroboros can't be reached right now." } }
       if (gone) return
       if (c.ok) return void connect()
       setStatus(c)
@@ -387,7 +387,7 @@ function DesktopView({ k, drive, ring, apiRef, busy, onMac, full, remoteRef }: {
           <div className="empty desk-why flow" role="status">
             <b>{failed.why}</b>
             {fx?.steps && (fx.steps.length > 1 ? <ol>{fx.steps.map((t) => <li key={t}>{t}</li>)}</ol> : <span>{fx.steps[0]}</span>)}
-            {fx?.again && failed.code !== 'starting' && <span>Shepherdr looks again by itself.</span>}
+            {fx?.again && failed.code !== 'starting' && <span>Ouroboros looks again by itself.</span>}
             <div className="acts">
               {fx?.fix === 'password' && <Btn small kind="pri" onClick={setPassword}>Set the password</Btn>}
               {/needs you to log in/.test(failed.why) && <Btn small onClick={() => { setUI({ pane: null }); openSettings('all', 'Machines') }}>Open Machines</Btn>}
@@ -567,7 +567,7 @@ function ScreenPane() {
     openMenu(anchor, [
       { icon: 'expand', label: 'Full screen', run: enterFull },
       { icon: 'ext', label: 'Open in a new tab', run: () => void window.open(`?pane=screen&screen=${encodeURIComponent(k)}`, '_blank', 'noopener') },
-      { icon: 'copy', label: 'Paste from your clipboard', run: () => void navigator.clipboard?.readText().then((text) => { if (!drive) return notice('Take over to paste'); if (src === 'd') desk.current?.paste(text); else send({ type: 'text', text }); notice('Pasted') }).catch(() => notice('This browser did not let Shepherdr read your clipboard.')) },
+      { icon: 'copy', label: 'Paste from your clipboard', run: () => void navigator.clipboard?.readText().then((text) => { if (!drive) return notice('Take over to paste'); if (src === 'd') desk.current?.paste(text); else send({ type: 'text', text }); notice('Pasted') }).catch(() => notice('This browser did not let Ouroboros read your clipboard.')) },
       // a site that refuses an automated browser: the same address in a normal browser on that agent's desktop
       ...(src === 'b' ? [{ icon: 'screen' as const, label: 'Open on the desktop instead', run: () => void act(k, 'desktop', { url: state?.url ?? sc.b?.url ?? '' }).then((ok) => ok && setScr({ src: 'd' })) }] : []),
       { icon: 'doc', label: kind === 'task' ? 'Save a screenshot to the task' : 'Save a screenshot', run: () => void shot() },

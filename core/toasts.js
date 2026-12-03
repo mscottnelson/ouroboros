@@ -32,8 +32,8 @@ export const FINISHED = "Ready for review";
 export const toastTitle = (who, what) => `${who} · ${what}`;
 // Who an Assistant is, by its space's name ("tt-repo Assistant"); a task's agent is its task's ref ("HERD-4"), on
 // another machine with that machine's name, as the chat names an agent there (core/chat-view.js): "HERD-4 on vm".
-// (3.2: the app never says Assistant: a space's chat is "#shop", Everything's is Shepherdr itself)
-export const assistantWho = (spaceName) => (spaceName && !/^(home|~)$/i.test(spaceName) ? `#${spaceName}` : "Shepherdr");
+// (3.2: the app never says Assistant: a space's chat is "#shop", Everything's is Ouroboros itself)
+export const assistantWho = (spaceName) => (spaceName && !/^(home|~)$/i.test(spaceName) ? `#${spaceName}` : "Ouroboros");
 export const taskWho = (ref, machine) => (machine ? `${ref} on ${machine}` : ref);
 
 // Several toasts at once, in one line (a phone shows one toast): "2 tasks need you" when each is a task needing

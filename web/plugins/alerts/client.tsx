@@ -8,9 +8,9 @@ import { ALERT_FRESH_MS } from '@shared/needs-you.ts'
 import { needsCount } from '@shared/view.ts'
 import { registerWorker } from './worker.ts'
 
-const TITLE = 'Shepherdr'
+const TITLE = 'Ouroboros'
 
-/** the app icon's count, and where there is no icon to mark (Linux) the window's title: "(3) Shepherdr" */
+/** the app icon's count, and where there is no icon to mark (Linux) the window's title: "(3) Ouroboros" */
 export function showCount(n: number) {
   document.title = n > 0 ? `(${n}) ${TITLE}` : TITLE
   const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> }

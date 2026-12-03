@@ -1,4 +1,4 @@
-// "Open as page" on a phone: a view's link to a server on its agent's machine opens through Shepherdr, privately.
+// "Open as page" on a phone: a view's link to a server on its agent's machine opens through Ouroboros, privately.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -7,10 +7,10 @@ import { cx, I, IB } from '@client/ui.tsx'
 import { fileType } from '@shared/files.ts'
 import { shortName, sizeWords, tileOf } from './tiles.ts'
 
-/** a file a chat names, served by Shepherdr */
+/** a file a chat names, served by Ouroboros */
 export const fileUrl = (chat: string, path: string, small = false) => `api/file?chat=${encodeURIComponent(chat)}&path=${encodeURIComponent(path)}${small ? '&thumb=1' : ''}`
 
-/** where an attachment's picture and file are: this screen's own copy first, else Shepherdr's */
+/** where an attachment's picture and file are: this screen's own copy first, else Ouroboros's */
 export function sourcesOf(chat: string, f: { name: string; path?: string; id?: string }) {
   const l = localOf(f.id, f.path)
   return {
@@ -33,7 +33,7 @@ export function openPreview(chat: string, f: { name: string; path?: string; id?:
   const { kind, label } = tileOf(f.name)
   const { full, size } = sourcesOf(chat, f)
   const inline = fileType(f.name).inline
-  // a file Shepherdr has: one it can show opens in a new tab, anything else downloads
+  // a file Ouroboros has: one it can show opens in a new tab, anything else downloads
   const href = full && f.path && !localOf(f.id, f.path)?.url ? (inline ? full : `${full}&download=1`) : full
   openDialog(
     (close) => (

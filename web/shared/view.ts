@@ -1,5 +1,5 @@
 // What the person sees, worked out from the server's data by plain rules (no model in this path): the list (Everything,
-// machines as headings, groups, spaces), a task's status from its agent's report and the facts Shepherdr knows, its
+// machines as headings, groups, spaces), a task's status from its agent's report and the facts Ouroboros knows, its
 // row's words and time, a space's "needs you" count. The app, the alerts and the voice all read it from here.
 import type { Artifact, Automation, Machine, Place, Section, Snapshot, Task } from './types.ts'
 import { taskAlerts } from './needs-you.ts'
@@ -45,7 +45,7 @@ export function spaceLabel(snap: Snapshot, id: string): string {
 export const machineOf = (snap: Snapshot, key: string): Machine | undefined => snap.machines.find((m) => m.machine === key)
 
 /** A space's folder (SHEP-302): `short` as it shows, its own machine's home as ~ (the service gives it so); `full` the
- *  whole path on its machine; `machine` named when it is not the one Shepherdr runs on. */
+ *  whole path on its machine; `machine` named when it is not the one Ouroboros runs on. */
 export function folderOf(snap: Snapshot, p: Pick<Place, 'machine' | 'where' | 'folder'>): { short: string; full: string; machine: string | null } {
   const short = (p.where || p.folder || '').replace(/(.)\/+$/, '$1')
   return { short, full: p.folder || short, machine: p.machine && p.machine !== snap.host ? machineLabel(snap, p.machine) : null }
@@ -69,9 +69,9 @@ export const unreachable = (m: Machine | undefined) => !!m && m.status === 'off'
 
 /** SHEP-310: herdr-core's why for a link whose far side answers with another core than the one it holds */
 export const staleLink = (why: string | undefined) => !!why && /a different core answers there/.test(why)
-/** what the Machines page says of such a link (shepherdr-task's words: machines.STALE_WORDS) */
+/** what the Machines page says of such a link (ouroboros-task's words: machines.STALE_WORDS) */
 export const STALE_LINK = 'A different herdr-core answers there now (it was set up again since it was linked), so nothing gets through. ' +
-  'Run shepherdr-task carry-over on the computer that serves this app to link it again.'
+  'Run ouroboros-task carry-over on the computer that serves this app to link it again.'
 
 /** the machine a space is on can't be reached */
 export function placeDown(snap: Snapshot, id: string): Machine | undefined {
@@ -240,7 +240,7 @@ export function dayTime(ms: number): string {
   return today ? `today ${time}` : `${d.toLocaleDateString('en', { weekday: 'short' })} ${time}`
 }
 
-/** A task's time left as its agent reports it (shepherdr-task status --left, counted down by the service), in minutes:
+/** A task's time left as its agent reports it (ouroboros-task status --left, counted down by the service), in minutes:
  *  only while it works (frozen and not shown while it waits on you); none when it gave none. 0: under a minute. */
 export function etaOf(t: Task): number | null {
   const eta = t.report?.eta
@@ -321,10 +321,10 @@ export const taskInSpace = (t: Task, placeId: string) => t.place === placeId || 
 /** a task's folder as one key: its machine and folder */
 export const workKey = (t: Task) => (t.work ? `${t.on}:${t.work.folder}` : '')
 
-/** "shepherdr", "~", "~/notes": a repo by its name, any other folder by its path */
+/** "ouroboros", "~", "~/notes": a repo by its name, any other folder by its path */
 export const workName = (t: Task) => (t.work ? (t.work.repo ? t.work.name : folderName(t.work.short || t.work.name)) : '')
 
-/** what a task's tag says: where it works, and its machine only when there is more than one ("shepherdr · mac-mini") */
+/** what a task's tag says: where it works, and its machine only when there is more than one ("ouroboros · mac-mini") */
 export function workWords(snap: Snapshot, t: Task): string {
   const name = workName(t)
   if (!name) return ''

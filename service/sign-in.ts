@@ -50,6 +50,6 @@ export class SignInWatch {
   }
 
   private cli(t: CoreTerminal): "claude" | "codex" | null {
-    return cliOf(t) ?? (t.labels?.["shepherdr.agent"] === "claude" || t.labels?.["shepherdr.agent"] === "codex" ? t.labels["shepherdr.agent"] : null);
+    return cliOf(t) ?? (t.labels?.["ouroboros.agent"] === "claude" || t.labels?.["ouroboros.agent"] === "codex" ? t.labels["ouroboros.agent"] : null);
   }
 }

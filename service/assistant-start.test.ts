@@ -11,8 +11,8 @@ function machine(clis: string[], task?: string) {
   mkdirSync(bin); mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "assistant.md"), "---\nname: assistant\ndescription: The Guide\ncommand: claude\n---\nYou are the Guide.\n");
   for (const c of clis) { writeFileSync(join(bin, c), "#!/bin/sh\n"); chmodSync(join(bin, c), 0o755); }
-  // a fake shepherdr-task there: what `archetypes guide --space <id> --json` answers (the space's Guide archetype)
-  if (task !== undefined) { writeFileSync(join(bin, "shepherdr-task"), `#!/bin/sh\n${task}`); chmodSync(join(bin, "shepherdr-task"), 0o755); }
+  // a fake ouroboros-task there: what `archetypes guide --space <id> --json` answers (the space's Guide archetype)
+  if (task !== undefined) { writeFileSync(join(bin, "ouroboros-task"), `#!/bin/sh\n${task}`); chmodSync(join(bin, "ouroboros-task"), 0o755); }
   const hub: any = {
     call: async (_: string, a: { argv: string[] }) => {
       // hermetic: where agents install system-wide (core/clean-env.js AGENT_PATH) left out, this VM has them there
@@ -40,13 +40,13 @@ test("the Guide runs the agent its settings choose, with its model, effort and p
 test("no choice: the template's own command, as before", async () => {
   const { hub, made } = machine(["claude"]);
   await execTemplate(hub, "assistant", null, null);
-  expect(commandOf(made()[0])).toMatch(/set -- claude; .*shepherdr-mcp --wrap .*exec "\$@"$/);
+  expect(commandOf(made()[0])).toMatch(/set -- claude; .*ouroboros-mcp --wrap .*exec "\$@"$/);
 });
 
 test("the chosen agent missing there: the template's own; neither there: a plain refusal, never a dead start", async () => {
   const a = machine(["claude"]);
   await execTemplate(a.hub, "assistant", null, { agent: "codex", model: null, effort: null, fast: false, perm: "auto" });
-  expect(commandOf(a.made()[0])).toMatch(/set -- claude; .*shepherdr-mcp --wrap .*exec "\$@"$/);
+  expect(commandOf(a.made()[0])).toMatch(/set -- claude; .*ouroboros-mcp --wrap .*exec "\$@"$/);
   const b = machine([]);
   await expect(execTemplate(b.hub, "assistant", null, { agent: "codex", perm: "full" })).rejects.toThrow("Codex isn't installed on this computer");
   expect(b.made()).toEqual([]);
@@ -62,8 +62,8 @@ test("a space whose Guide has an archetype: its composed words are the first mes
   expect(commandOf(file)).toMatch(/set -- claude; /);
 });
 
-test("none named, a broken one, or a shepherdr-task without archetypes: the template's own words", async () => {
-  for (const task of [`echo '{"name":null}'\n`, "echo 'shepherdr-task: No archetype' >&2; exit 1\n", "exit 2\n", undefined]) {
+test("none named, a broken one, or a ouroboros-task without archetypes: the template's own words", async () => {
+  for (const task of [`echo '{"name":null}'\n`, "echo 'ouroboros-task: No archetype' >&2; exit 1\n", "exit 2\n", undefined]) {
     const { hub, made } = machine(["claude"], task);
     const t = await execTemplate(hub, "assistant", null, null, { space: "sp1", root: false });
     expect(t.words).toBe("You are the Guide.");

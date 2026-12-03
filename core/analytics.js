@@ -1,8 +1,8 @@
 // Personal analytics' rules (SHEP-453), for the service and the page: which events there are and the only fields an
 // event may carry. Events and timings, never content: a field is a number, true/false or a short id-like word, so no
 // message text, prompt, title, secret or file content can fit. The same lists are in
-// mods/tasks/bin/shepherdr_task/analytics.py (test/test_analytics.py checks they agree). Nothing here, or in what writes
-// and reads the record (service/analytics.ts, shepherdr-task analytics), sends it anywhere: it stays on the person's own
+// mods/tasks/bin/ouroboros_task/analytics.py (test/test_analytics.py checks they agree). Nothing here, or in what writes
+// and reads the record (service/analytics.ts, ouroboros-task analytics), sends it anywhere: it stays on the person's own
 // machines.
 // Shared core: the source is core/analytics.js.
 
@@ -28,7 +28,7 @@ export const EVENTS = {
   "schedule.ran": "a schedule added its task",
   "schedule.failed": "a schedule's run failed",
   "settings.changed": "a setting changed (key: which one, never its value)",
-  "shepherdr.updated": "Shepherdr updated on a machine",
+  "ouroboros.updated": "Ouroboros updated on a machine",
   "analytics.on": "personal analytics switched on",
 };
 
@@ -60,4 +60,4 @@ export function clean(fields) {
 }
 
 /** The words Settings and the docs say: the promise. */
-export const PROMISE = "Stays on your machines. Never sent to anyone, not to Shepherdr's makers either.";
+export const PROMISE = "Stays on your machines. Never sent to anyone, not to Ouroboros's makers either.";

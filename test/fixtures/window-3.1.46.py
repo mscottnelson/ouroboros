@@ -1,22 +1,22 @@
-# A Shepherdr 3.1.46 Herdr-window install, as its installer left a home (bin/shepherdr 3.1.46, cmd_install), kept here for
-# test/test_install.py's switch tests: 3.2 finds its record (.config/herdr-app/data/shepherdr/installed.json) and takes
+# A Ouroboros 3.1.46 Herdr-window install, as its installer left a home (bin/ouroboros 3.1.46, cmd_install), kept here for
+# test/test_install.py's switch tests: 3.2 finds its record (.config/herdr-app/data/ouroboros/installed.json) and takes
 # out what 3.1 put in the Herdr app. The names, the record's shape and the hooks' and keys' form are 3.1.46's own; the
 # files' contents are short stand-ins. Never edited to fit a newer installer: it is what older installs really look like.
 #
 #   build(root) -> the record it wrote. The home it builds:
 #     the person's own, from before 3.1: a Herdr mod (mods/changes), two keys, a Claude setting, an older herdr-task
-#     3.1's: the 28 mods, layouts/shepherdr.json, lib/, core/, bin/, 31 keys merged into keys.json (one took over the
+#     3.1's: the 28 mods, layouts/ouroboros.json, lib/, core/, bin/, 31 keys merged into keys.json (one took over the
 #     person's alt-1 with --keys ours, their ctrl-k was kept), the chat hooks, the --guard link, the helpers' links,
 #     the service's folder, the role instructions, the service's unit
 
 import hashlib, json, os
 
-APP, BIN, SHARE, TPL = ".config/herdr-app", ".local/bin", ".local/share/shepherdr", ".config/herdr-core/templates"
-UNIT = ".config/systemd/user/shepherdr.service"
+APP, BIN, SHARE, TPL = ".config/herdr-app", ".local/bin", ".local/share/ouroboros", ".config/herdr-core/templates"
+UNIT = ".config/systemd/user/ouroboros.service"
 MODS = ["accept-card", "artifacts", "chat", "chat-call", "chat-image", "chat-models", "chat-react", "confirm-chat", "coordinator",
         "jump", "keybinds", "machine-add-chat", "menu-tasks", "new-menu-tasks", "newspace", "pane-chat", "prompt-chat",
-        "shepherdr-settings", "spaces-chat", "tabs-tasks", "task-artifacts", "task-browser", "task-pr", "tasks", "tasks-menu",
-        "toasts", "workspace-chrome-shepherdr", "workspace-status-chat"]
+        "ouroboros-settings", "spaces-chat", "tabs-tasks", "task-artifacts", "task-browser", "task-pr", "tasks", "tasks-menu",
+        "toasts", "workspace-chrome-ouroboros", "workspace-status-chat"]
 KEYS = {
     "global": {**{f"alt-{n}": f"tab.select:{n}" for n in range(1, 10)}, "alt-left": "tab.prev", "alt-right": "tab.next",
                "alt-down": "space.next", "alt-up": "space.prev", "alt-enter": "pane.split:right", "alt-shift-enter": "pane.split:down",
@@ -25,13 +25,13 @@ KEYS = {
                "ctrl-shift-/": "mod.open:keybinds", "ctrl-shift-?": "mod.open:keybinds"},
     "terminal": {"ctrl-v": "terminal.paste"},
     "mod:chat": {"ctrl-shift-d": "chat.dictate", "ctrl-shift-space": "chat.call", "ctrl-f": "chat.find"},
-    "layout:shepherdr": {"ctrl-shift-w": "tabs-tasks.close", "ctrl-shift-n": "tabs-tasks.newspace", "f2": "tabs-tasks.rename-tab",
+    "layout:ouroboros": {"ctrl-shift-w": "tabs-tasks.close", "ctrl-shift-n": "tabs-tasks.newspace", "f2": "tabs-tasks.rename-tab",
                          "shift-f2": "tabs-tasks.rename-space"},
 }
 LIVE_BLOCKS = ("tasks-thread-term", "artifacts-view-body")
 LAYOUT = {"id": "root", "type": "row", "children": [
     {"id": "sidebar", "type": "column", "size": {"px": 280}, "children": [
-        {"id": "brand", "content": {"mod": "workspace-chrome-shepherdr"}}, {"id": "spaces", "content": {"mod": "spaces-chat"}}]},
+        {"id": "brand", "content": {"mod": "workspace-chrome-ouroboros"}}, {"id": "spaces", "content": {"mod": "spaces-chat"}}]},
     {"id": "work", "type": "column", "children": [
         {"id": "tabs", "content": {"mod": "tabs-tasks"}}, {"id": "main", "content": {"mod": "pane-chat"}},
         {"id": "tasks-thread-term", "content": None}, {"id": "artifacts-view-body", "content": None}]}]}
@@ -68,7 +68,7 @@ def build(root, stamp="20260101-120000"):
         if record:
             files[rel] = sha(rel, text.encode())
 
-    backup = P(APP, ".shepherdr-backup", stamp)
+    backup = P(APP, ".ouroboros-backup", stamp)
     # ---- the person's own, from before 3.1
     write(f"{APP}/mods/changes/main.js", "// Herdr's own mod\n", record=False)
     write(".claude/settings.json", json.dumps({"model": "x"}), record=False)
@@ -89,17 +89,17 @@ def build(root, stamp="20260101-120000"):
     write(f"{APP}/mods/chat/session-note.sh", "#!/bin/sh\nexit 0\n", 0o755)
     write(f"{APP}/mods/coordinator/restart.sh", "#!/bin/bash\nexit 0\n", 0o755)
     # ---- the layout, lib/, core/, bin/
-    write(f"{APP}/layouts/shepherdr.json", json.dumps(LAYOUT, indent=2) + "\n")
+    write(f"{APP}/layouts/ouroboros.json", json.dumps(LAYOUT, indent=2) + "\n")
     for f in ("addons.json", "features.json", "COPIES", "ui.js", "dirs.js"):
         write(f"{APP}/lib/{f}", "{}\n" if f.endswith(".json") else f"// lib/{f}\n")
     for f in ("paths.js", "tasks.js"):
         write(f"{APP}/core/{f}", f"// core/{f}\n")
-    for f in ("shepherdr", "herdr-secret", "herdr-browser", "herdr-browser-view", "sync-shared"):
+    for f in ("ouroboros", "herdr-secret", "herdr-browser", "herdr-browser-view", "sync-shared"):
         write(f"{APP}/bin/{f}", f"#!/bin/sh\necho {f} 3.1.46\n", 0o755)
     # ---- the service's folder (a whole source for a web-only install), the role instructions, the unit
     for f in ("package.json", "lib/addons.json", "service/main.ts", "service/layout-scripts.ts", "core/paths.js", "web/shared/types.ts",
               "mods/tasks/bin/herdr-task", "mods/artifacts/bin/herdr-artifact", "mods/artifacts/recipe-view.js", "mods/artifacts/markup.js",
-              "mods/artifacts/core/recipe.js", "mods/coordinator/restart.sh", "bin/shepherdr", "templates/worker.md", "install.sh"):
+              "mods/artifacts/core/recipe.js", "mods/coordinator/restart.sh", "bin/ouroboros", "templates/worker.md", "install.sh"):
         write(f"{SHARE}/{f}", f"// 3.1.46 {f}\n")
     for f in ("assistant.md", "worker.md", "reviewer.md"):
         write(f"{TPL}/{f}", f"# {f} 3.1.46\n")
@@ -131,15 +131,15 @@ def build(root, stamp="20260101-120000"):
              [".codex/hooks.json", "SessionStart", note], [".codex/hooks.json", "PermissionRequest", ask]]
     # ---- the helpers' links into the app, and the --guard
     links = {"herdr-task": P(APP, "mods/tasks/bin/herdr-task"), "herdr-artifact": P(APP, "mods/artifacts/bin/herdr-artifact"),
-             "herdr-secret": P(APP, "bin/herdr-secret"), "herdr-browser": P(APP, "bin/herdr-browser"), "shepherdr": P(APP, "bin/shepherdr")}
+             "herdr-secret": P(APP, "bin/herdr-secret"), "herdr-browser": P(APP, "bin/herdr-browser"), "ouroboros": P(APP, "bin/ouroboros")}
     os.makedirs(P(BIN), exist_ok=True)
     for name, dest in links.items():
         os.symlink(dest, P(BIN, name))
     write(f"{BIN}/herdr-app", "#!/bin/sh\n# herdr-app guard (HERD-55)\n", 0o755)
-    rec = {"version": "3.1.46", "source": P("src", "shepherdr"), "at": stamp, "root": root, "files": files,
+    rec = {"version": "3.1.46", "source": P("src", "ouroboros"), "at": stamp, "root": root, "files": files,
            "mods": {m: True for m in MODS}, "keys": keys, "links": links, "hooks": hooks, "created": [".codex/hooks.json"],
            "replaced": {f"{BIN}/herdr-task": os.path.join(backup, BIN, "herdr-task")}}
-    os.makedirs(P(APP, "data", "shepherdr"), exist_ok=True)
-    with open(P(APP, "data", "shepherdr", "installed.json"), "w") as f:
+    os.makedirs(P(APP, "data", "ouroboros"), exist_ok=True)
+    with open(P(APP, "data", "ouroboros", "installed.json"), "w") as f:
         f.write(json.dumps(rec, indent=2, sort_keys=True) + "\n")
     return rec

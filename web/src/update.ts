@@ -5,14 +5,14 @@
 // reload that brought the same old page back from trying again and again.
 
 /** the version this page was built as: its index.html says (vite.config.ts; none under test) */
-export const OWN_VERSION = typeof document === 'undefined' ? '' : (document.querySelector<HTMLMetaElement>('meta[name="shepherdr-version"]')?.content ?? '')
+export const OWN_VERSION = typeof document === 'undefined' ? '' : (document.querySelector<HTMLMetaElement>('meta[name="ouroboros-version"]')?.content ?? '')
 
 /** on screen and untouched this long counts as idle */
 export const IDLE_AFTER = 60_000
 /** a reload that brought the same page back: no new try by itself for this long (the chip still works) */
 export const RETRY_AFTER = 10 * 60_000
 
-export const MARK_KEY = 'shepherdr.updating'
+export const MARK_KEY = 'ouroboros.updating'
 export type Mark = { from: string; to: string; at: number }
 
 /** what could be lost by reloading now */

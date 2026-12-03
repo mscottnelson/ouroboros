@@ -2,7 +2,7 @@
 // (web/shared/view.ts works its status out from them by plain rules: no model in that path), the settings window's
 // values for everything and each space, the picker's lists read from each agent's own catalog, the plans' use and
 // the warnings line. And the app's own actions on them. The service only says what is so; behaviour stays words the
-// agents read (shepherdr-task turns Settings into lines of a brief).
+// agents read (ouroboros-task turns Settings into lines of a brief).
 import type { Automation, Catalog, CatalogAgent, Config, LevelConfig, Place, Snapshot, Task, AgentPick } from "../web/shared/types.ts";
 import { HOME } from "./paths.ts";
 import { oldNamesLeft } from "./old-names.ts";
@@ -63,7 +63,7 @@ function setShortcut(next: any, key: string, value: unknown) {
 const ROLE = { Chats: "coordinator", Tasks: "worker", Reviews: "reviewer" } as const;
 const MERGE: Record<string, LevelConfig["merge"]> = { ask: "done", checks: "checks", auto: "now" };
 const MERGE_BACK: Record<LevelConfig["merge"], string> = { done: "ask", checks: "checks", now: "auto" };
-// Both reviewers: the two CLIs Shepherdr runs, each reviewing every task in parallel
+// Both reviewers: the two CLIs Ouroboros runs, each reviewing every task in parallel
 const BOTH = ["claude", "codex"];
 const pickOf = (v: any): AgentPick | null => (v && typeof v === "object" && typeof v.agent === "string" ? { agent: v.agent, model: v.model ?? null, effort: v.effort ?? null, fast: v.fast === "ultrafast" ? "ultrafast" : !!v.fast, perm: v.perm ?? null } : null);
 
@@ -82,7 +82,7 @@ function levelOf(layer: any, base: LevelConfig): { lv: LevelConfig; own: string[
   if (has("review_rounds")) own.push("review");
   if (has("merge")) own.push("merge");
   if (has("proof")) own.push("proof");
-  // several reviewers (reviewer.agents, a list of CLIs: shepherdr-task's settings.reviewer_picks); [] is "one", set here
+  // several reviewers (reviewer.agents, a list of CLIs: ouroboros-task's settings.reviewer_picks); [] is "one", set here
   const several = Array.isArray(layer?.reviewer?.agents) ? layer.reviewer.agents : null;
   if (several) own.push("reviewBoth");
   return {
@@ -117,9 +117,9 @@ const repoFolder = (sp: { folder?: string; git?: { repo?: string } | null }) => 
 export const spaceRepo = (sp: { folder?: string; machine?: string | null; git?: { repo?: string } | null } | null | undefined) =>
   sp?.folder ? repoKey(sp.machine ?? null, repoFolder(sp)) : null;
 
-/** The repos and folders tasks work in or a space sits on, per machine (spaces: Shepherdr's, their machine null here; tasks:
+/** The repos and folders tasks work in or a space sits on, per machine (spaces: Ouroboros's, their machine null here; tasks:
  *  the snapshot's, `on` their machine by name; host: this machine's name). A space in a repo's subfolder or worktree is
- *  on the repo's main checkout, as shepherdr-task keys a folder's tasks. Most tasks first. */
+ *  on the repo's main checkout, as ouroboros-task keys a folder's tasks. Most tasks first. */
 export function reposOf(spaces: { id: string; folder?: string; machine?: string | null; git?: { repo?: string } | null; archived?: boolean }[],
   tasks: { on?: string; taskFolder?: string }[], host: string | null): RepoInfo[] {
   const out = new Map<string, RepoInfo>();
@@ -187,7 +187,7 @@ export function setConfig(place: string, key: string, value: unknown, scope?: { 
     return writeSettings(next);
   }
   if (key === "codexPerm") {
-    // SHEP-565: Settings › Agents › Codex permission, for every machine; Auto (Shepherdr's default) unsets it
+    // SHEP-565: Settings › Agents › Codex permission, for every machine; Auto (Ouroboros's default) unsets it
     if (place !== "all") throw new Error("The Codex permission is set for every space at once.");
     const id = value === null ? "auto" : String(value);
     if (!(SC as any).CODEX_PERMS.some(([x]: string[]) => x === id)) throw new Error("Not one of its choices.");
@@ -253,7 +253,7 @@ export function setConfig(place: string, key: string, value: unknown, scope?: { 
 
 const PERM_ABOUT: Record<string, Record<string, string>> = {
   claude: { manual: "Asks before edits and commands", default: "Asks before edits and commands", acceptEdits: "Edits files without asking", plan: "Plans first and changes nothing", auto: "Decides by itself what is safe to run", bypassPermissions: "Never asks" },
-  codex: { "read-only": "Reads, and asks before anything else", auto: "Can edit the workspace. Uses Shepherdr’s setting to ask when it needs more access.", approve: "Its own review allows safe steps, asks you about risky ones", full: "Runs outside the sandbox without asking. Matches danger-full-access with approvals off." },
+  codex: { "read-only": "Reads, and asks before anything else", auto: "Can edit the workspace. Uses Ouroboros’s setting to ask when it needs more access.", approve: "Its own review allows safe steps, asks you about risky ones", full: "Runs outside the sandbox without asking. Matches danger-full-access with approvals off." },
 };
 const PERM_LABEL: Record<string, string> = { manual: "Default", bypassPermissions: "Bypass" };
 
@@ -274,7 +274,7 @@ export function catalogOf(machine: string, choices: any[], installed: Record<str
       defaultModel: c.defaultModel ?? c.models?.[0]?.id,
     };
   });
-  // the agents herdr-core can run that Shepherdr can't hold a chat with yet: listed, greyed, with why
+  // the agents herdr-core can run that Ouroboros can't hold a chat with yet: listed, greyed, with why
   for (const k of known) if (!agents.some((a) => a.id === k.key)) agents.push({ id: k.key, name: k.name, installed: false, why: k.installed === false ? "Not installed" : "No chat yet", models: [], efforts: [], perms: [] });
   return { machine, agents };
 }
@@ -301,9 +301,9 @@ export function warningsOf(snap: Snapshot, plans: Config["plans"]): NonNullable<
     if (w && w.used > 75) out.push({ id: `u:${p.name}:${w.name}`, kind: "usage", text: `You've used ${w.used}% of ${/week/i.test(w.name) ? "this week's" : "your"} ${p.name.split(" ")[0]} plan` });
   }
   const old = oldNamesLeft();
-  if (old.length) out.push({ id: "rename", kind: "machine", text: `Old herdr- names are left on this computer (${old.length}): run shepherdr-task rename` });
+  if (old.length) out.push({ id: "rename", kind: "machine", text: `Old herdr- names are left on this computer (${old.length}): run ouroboros-task rename` });
   for (const m of snap.machines) {
-    if (m.status === "off" && !m.connecting) { out.push({ id: `m:${m.machine}:down`, kind: "machine", text: `Can't reach ${m.name}${m.unreachableSince ? ` · last seen ${m.unreachableSince}` : ""}${m.linkWhy ? " · its link is broken: run shepherdr-task carry-over to link it again" : ""}` }); continue; }
+    if (m.status === "off" && !m.connecting) { out.push({ id: `m:${m.machine}:down`, kind: "machine", text: `Can't reach ${m.name}${m.unreachableSince ? ` · last seen ${m.unreachableSince}` : ""}${m.linkWhy ? " · its link is broken: run ouroboros-task carry-over to link it again" : ""}` }); continue; }
     const hot = m.health?.meters.find((x) => /disk|memory/i.test(x.name) && x.pct > 90);
     if (hot) out.push({ id: `m:${m.machine}:${hot.name.toLowerCase()}`, kind: "machine", text: `${m.name}: ${/disk/i.test(hot.name) ? "disk" : "memory"} nearly full` });
   }
@@ -331,7 +331,7 @@ export interface Facts {
   screens?: Snapshot["screens"];
   /** the screen keys ("task:<id>") waiting for a Mac's one desktop */
   waiting?: string[];
-  /** every schedule as shepherdr-task keeps it (its list's folder and machine with it) */
+  /** every schedule as ouroboros-task keeps it (its list's folder and machine with it) */
   schedules?: any[];
 }
 

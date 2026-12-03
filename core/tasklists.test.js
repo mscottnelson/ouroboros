@@ -8,7 +8,7 @@ import { PANEL_WARN, READ_CHANGES, READ_LISTS, READ_PANEL, SLIM_CUT, changedList
 // a 6 MiB string): a busy list of archived tasks with their whole prompts left the Tasks panel empty, saying nothing.
 function home() {
   const h = mkdtempSync(join(tmpdir(), "shep-lists-"));
-  const dir = join(h, ".herdr", "tasks");
+  const dir = join(h, ".ouroboros", "tasks");
   mkdirSync(dir, { recursive: true });
   return { h, dir };
 }

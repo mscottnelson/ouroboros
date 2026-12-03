@@ -1,7 +1,7 @@
 // Settings in step with the machine that serves the web app (Serve from, core/host.js). The host holds the truth:
-// the settings file (~/.config/shepherdr/settings.json), the role instructions (~/.config/herdr-core/templates/*.md)
+// the settings file (~/.config/ouroboros/settings.json), the role instructions (~/.config/herdr-core/templates/*.md)
 // and the person's archetypes (~/.config/ouroboros/archetypes/*.md, every one there). This machine's window and
-// shepherdr-task go on reading and writing their own copies here, so every 5 s, while the host can be reached, this
+// ouroboros-task go on reading and writing their own copies here, so every 5 s, while the host can be reached, this
 // service merges the two: each side's own changes since they were last the same go to the other (the host's when both
 // changed one; the settings' keys one by one, the role instructions and archetypes whole files, see folder()). The file is moved between the two machines' names (core/host.js relocateSettings); what they were
 // last is kept in host-base.json in the service's folder. The host itself, or no host set: nothing to do.
@@ -15,7 +15,7 @@ import * as HC from "../core/host.js";
 import { ARCHETYPE_FILE, ARCHETYPES_LIST, ARCHETYPES_SH, archetypesDir, listed, SH, TEMPLATES_LIST, TEMPLATES_SH } from "../core/paths.js";
 
 const { relocateSettings, merge3, pickFile } = HC as any;
-const REL = ".herdr/shepherdr.json";   // the settings file: its old place, as a name (read and written through SH)
+const REL = ".ouroboros/ouroboros.json";   // the settings file: its old place, as a name (read and written through SH)
 const TEMPLATE_FILE = /^(assistant|worker|reviewer)\.md$/;
 const TPL_REL = ".config/herdr-core/templates";   // a template's name here; on each machine it is where herdr-core reads it (#1182)
 const TPL_SH = TEMPLATES_SH + 'f="$SHEP_TEMPLATES/$(basename "$1")"; ';
@@ -152,7 +152,7 @@ export class Sync {
   /** A file on the host (its home), or null when there is none; throws when it can't be read now. */
   private async read(on: string, rel: string, sh?: string): Promise<string | null> {
     if (rel === REL) {
-      // the settings file wherever the host keeps it (its Shepherdr folders, or ~/.herdr on an older one)
+      // the settings file wherever the host keeps it (its Ouroboros folders, or ~/.ouroboros on an older one)
       const r = await this.hub.call<{ code: number; stdout: string; stderr: string }>("machine.exec", { on, argv: ["sh", "-c", SH + '[ -e "$SHEP_SETTINGS" ] || exit 3; cat "$SHEP_SETTINGS"'], timeout: 20 }, 25_000);
       if (r.code === 3) return null;
       if (r.code !== 0) throw new Error("couldn't read the settings there");

@@ -35,7 +35,7 @@ export function withoutSpace(bar: any, id: string) {
 }
 
 async function run(cmd: string[]) {
-  if (cmd[0] === "hc" && process.env.SHEPHERDR_HC) cmd = [process.env.SHEPHERDR_HC, ...cmd.slice(1)];
+  if (cmd[0] === "hc" && process.env.OUROBOROS_HC) cmd = [process.env.OUROBOROS_HC, ...cmd.slice(1)];
   const p = spawn(cmd, { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   return { code: await p.exited, out, err };
@@ -81,7 +81,7 @@ export async function newSpaceInfo(hub: Hub, machine: string | null, at: string 
  *  one-off copy, removed by done() once it has started, whose command first clears a parent Claude Code session's
  *  markers the holder may carry (SHEP-86, core/clean-env.js), then execs it: hc runs a template's command under sh -c,
  *  and where sh is dash (Debian, Ubuntu) the shell would stay the terminal's program, so no chat would know its CLI.
- *  pick: the agent Shepherdr settings choose for it ({ agent, model, effort, fast, perm }, as the window's chat starts
+ *  pick: the agent Ouroboros settings choose for it ({ agent, model, effort, fast, perm }, as the window's chat starts
  *  it): its command in place of the template's own (#1051: the web started the stock `claude`), unless that agent
  *  isn't installed there (then the template's own, as the window). Neither installed: refused in plain words, never a
  *  start that ends at once ("exec: claude: not found") and leaves the chat on Starting.
@@ -103,25 +103,25 @@ export async function execTemplate(hub: Hub, name: string, machine: string | nul
     }
   }
   const body = (guide && (await guideWords(hub, machine, guide))) || src.slice(head[0].length);
-  const one = `shepherdr-${name}-${Date.now().toString(36)}`;
-  const file = `---\nname: ${one}\ndescription: A one-off ${name} start that execs its command (Shepherdr's service), removed after use.\ncommand: ${startCommand(cmd)}\n---\n${body}`;
+  const one = `ouroboros-${name}-${Date.now().toString(36)}`;
+  const file = `---\nname: ${one}\ndescription: A one-off ${name} start that execs its command (Ouroboros's service), removed after use.\ncommand: ${startCommand(cmd)}\n---\n${body}`;
   const w = await exec(hub, ["sh", "-c", DIR + 'printf "%s" "$2" > "$dir/$1.md"', "x", one, file], machine).catch(() => null);
   if (w?.code !== 0) return plain;
   return { name: one, words: body.trim(), done: () => void exec(hub, ["sh", "-c", DIR + 'rm -f "$dir/$1.md"', "x", one], machine).catch(() => null) };
 }
 
-/** A space's Guide archetype composed on its machine (shepherdr-task archetypes guide: its guide.archetype setting,
+/** A space's Guide archetype composed on its machine (ouroboros-task archetypes guide: its guide.archetype setting,
  *  Yggdrasil's `yggdrasil`; root: whether it is Yggdrasil's, which the service knows), as a template's words; "" for
- *  none, a broken one or a shepherdr-task without them there. */
+ *  none, a broken one or a ouroboros-task without them there. */
 async function guideWords(hub: Hub, machine: string | null, guide: { space: string; root: boolean }) {
-  const argv = ["sh", "-c", `${AGENT_PATH} exec shepherdr-task archetypes guide --space "$1" "$2" --json`, "x", guide.space, guide.root ? "--yggdrasil" : "--not-yggdrasil"];
+  const argv = ["sh", "-c", `${AGENT_PATH} exec ouroboros-task archetypes guide --space "$1" "$2" --json`, "x", guide.space, guide.root ? "--yggdrasil" : "--not-yggdrasil"];
   const r = await exec(hub, argv, machine).catch(() => null);
   try { const t = r?.code === 0 ? JSON.parse(r.stdout).text : ""; return typeof t === "string" && t.trim() ? `${t.trim()}\n` : ""; }
   catch { return ""; }
 }
 
-/** A template's command as it starts: an agent's own (claude, codex) with its MCP servers behind shepherdr-mcp (MCP Apps,
- *  core/clean-env.js MCP_WRAP; shepherdr-mcp there decides whether it is on), anything else as it was. */
+/** A template's command as it starts: an agent's own (claude, codex) with its MCP servers behind ouroboros-mcp (MCP Apps,
+ *  core/clean-env.js MCP_WRAP; ouroboros-mcp there decides whether it is on), anything else as it was. */
 export const startCommand = (cmd: string) =>
   (/^(exec\s+)?(\S*\/)?(claude|codex)(\s|$)/.test(cmd.trim()) ? wrappedCommand(cmd) : cleanCommand(cmd));
 
@@ -180,7 +180,7 @@ export async function newSpace(hub: Hub, opts: { machine: string | null; path: s
   const root = !machine && SP.everythingOf([...list, entry], home)?.id === id;
   try { t = await execTemplate(hub, "assistant", machine, chosen, { space: id, root }); } catch (e) { await keep(); throw e; }
   const r = await run(["hc", "run", "--bg", "--keep", "--no-parent", ...(machine ? ["--on", machine] : []), "--cwd", abs,
-    "--label", "shepherdr.role=coordinator", "--label", `shepherdr.coordinator.space=${id}`, "--label", `shepherdr.space=${id}`, t.name]).catch((e) => ({ code: 127, out: "", err: String(e) }));
+    "--label", "ouroboros.role=coordinator", "--label", `ouroboros.coordinator.space=${id}`, "--label", `ouroboros.space=${id}`, t.name]).catch((e) => ({ code: 127, out: "", err: String(e) }));
   t.done();
   // its Assistant didn't start (SHEP-294): the space stays, and its chat starts one with its first message (actions.ts)
   if (r.code !== 0) await keep();

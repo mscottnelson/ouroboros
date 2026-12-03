@@ -1,7 +1,7 @@
 import type { SignInCard, SignInWatch } from "./sign-in.ts";
 import { signInWords } from "./sign-in-screen.ts";
-// The web app is Shepherdr 2.1's screen (its design, phone layout and motion, kept as they were), fed with
-// Shepherdr 3's data: this turns what the service builds with the shared core (spaces, tasks, chats) into the
+// The web app is Ouroboros 2.1's screen (its design, phone layout and motion, kept as they were), fed with
+// Ouroboros 3's data: this turns what the service builds with the shared core (spaces, tasks, chats) into the
 // shapes 2.1's screen reads (web/shared/types.ts: Snapshot, Chat), and its chat keys back into terminals.
 //   a space's chat (its Assistant):  p:<space id, "/" as ":">     a task's chat:  <task id>/worker
 // A task id is its ref ("SHEP-7"), "<machine>:<ref>" on another machine, as 2.1 wrote them.
@@ -119,9 +119,9 @@ export async function activity(reader: any, id: string): Promise<ActivityAnswer>
   return { steps: steps.map((s: any, i: number) => ({ id: `${s.id ?? i}`, kind: STEP[s.kind] ?? "other", tool: s.kind, at: 0, end: 1, title: s.line, doing: s.line, target: "", ...(outs.has(s.id) ? { out: outs.get(s.id) } : {}) })) };
 }
 
-/** An artifact (shepherdr-artifact list) as 2.1's: its versions newest first, which space it belongs to (its folder's,
+/** An artifact (ouroboros-artifact list) as 2.1's: its versions newest first, which space it belongs to (its folder's,
  *  here), and whether the web can draw it (a recipe) or only the window (an older GPUI one). */
-/** shepherdr-task's automations as each space's (by its folder): the window's row words, its name, Paused or Didn't
+/** ouroboros-task's automations as each space's (by its folder): the window's row words, its name, Paused or Didn't
  *  start, and when it runs next */
 export function automationsBySpace(list: any[], spaces: Space[], spaceName: (s: Space) => string = (s) => s.name) {
   const out: Record<string, any[]> = {};
@@ -152,17 +152,17 @@ export function fromOf(a: any, spaces: Space[], spaceName: (s: Space) => string 
   return { machine, place: s ? spaceName(s) : folder.split("/").filter(Boolean).pop() ?? folder, events: Array.isArray(a.on) ? a.on.map(String) : [] };
 }
 
-/** Where a space's artifacts are kept, as shepherdr-artifact's locate(): a repo's main folder (a worktree's too), else its
+/** Where a space's artifacts are kept, as ouroboros-artifact's locate(): a repo's main folder (a worktree's too), else its
  *  own folder; named by its last part ("~" at home), as the window's Artifacts header names it. */
 export function artifactStore(s: { folder: string; machine?: string | null; git?: { repo?: string } | null }, home = HOME) {
   const repo = s.git?.repo ?? "";
   const folder = repo.endsWith("/.git") ? repo.slice(0, -5) : s.folder;
-  // another machine's home: /home/<user>, /Users/<user> or /root, as shepherdr-artifact there names it "~"
+  // another machine's home: /home/<user>, /Users/<user> or /root, as ouroboros-artifact there names it "~"
   const atHome = s.machine ? /^\/(home\/[^/]+|Users\/[^/]+|root)\/?$/.test(folder) : folder === home;
   return { folder, key: `${s.machine ?? ""}|${folder}`, name: !repo && atHome ? "~" : folder.split("/").filter(Boolean).pop() ?? "/" };
 }
 
-/** unread: a space's chat counts as new until its Assistant's turn is read (core label shepherdr.chat.read). last is that
+/** unread: a space's chat counts as new until its Assistant's turn is read (core label ouroboros.chat.read). last is that
  *  turn, so a page's read mark (web/src/read-marks.ts) knows a newer reply from the one it marked: a fixed "new" (2)
  *  once made a page that had read a space never mark it again, and its row stayed bold (SHEP-19). */
 export function unreadMarks(spaces: Space[], keyOf: (id: string) => string) {
@@ -187,7 +187,7 @@ export function artifactOf(a: any, spaces: Space[], program: (addr: string) => s
   // its row: "v3 · Claude Code · 2h ago": the program of the agent that published it while it runs, else nothing;
   // a note on it goes to that agent ("the agent" when it isn't known)
   const by = (a.publisher && program(m ? `${m}/${a.publisher}` : a.publisher)) || "";
-  // its folder's name as its registry has it (another machine's), else as shepherdr-artifact names it
+  // its folder's name as its registry has it (another machine's), else as ouroboros-artifact names it
   const name = a.folderName || (!m && a.folder === HOME ? "~" : String(a.folder ?? "").split("/").filter(Boolean).pop() ?? "");
   const versions: any[] = Array.isArray(a.versions) ? a.versions : [];
   // one kind only (3.2): a web page. A task's proof stays on its task until kept; its picture is its newest version's
@@ -236,13 +236,13 @@ export class Compat {
   machineNames = new Map<string, string>();
   /** chat key -> terminal address, from the last build */
   private chats = new Map<string, string>();
-  /** task id -> where shepherdr-task finds it */
+  /** task id -> where ouroboros-task finds it */
   private tasks = new Map<string, { ref: string; folder: string; machine: string | null; key: string; pin: string; where: Where }>();
 
   taskOf(id: string) { return this.tasks.get(id) ?? null; }
 
   private rows: Row[] = [];
-  /** the artifacts' registries as shepherdr-artifact lists them (versions with who published them), for a chat's publishes */
+  /** the artifacts' registries as ouroboros-artifact lists them (versions with who published them), for a chat's publishes */
   private rawArts: any[] = [];
   /** the artifact ids each chat log says were published (service/task-logs.ts), set by main */
   taskLogs: { ids(path: string): string[] } | null = null;
@@ -278,10 +278,10 @@ export class Compat {
   /** Update <agent> (service/agent-update.ts), set by main. */
   updates: { available(kind: string, t: any, meta: any, machine: string | null): string | null; update(addr: string, reader: any): Promise<{ terminal: string; version: string; words: string }> } | null = null;
   /** The model menu and restarts (service/agents.ts), set by main. */
-  /** The agent Shepherdr settings choose for a space's Assistant (main.ts: Settings.role), for a start from the web. */
+  /** The agent Ouroboros settings choose for a space's Assistant (main.ts: Settings.role), for a start from the web. */
   assistantPick: ((space: string) => any) | null = null;
   /** A space's Assistant chat with no Assistant yet (SHEP-263): nothing said, and what its first message starts it
-   *  on, as the window's chat says it on its model button before then (the choice kept for the space, else Shepherdr
+   *  on, as the window's chat says it on its model button before then (the choice kept for the space, else Ouroboros
    *  settings' Assistant, else the CLI's own), with its CLI. null: the key is no space's, or its Assistant runs. */
   /** Each task's whole prompt by its key (service/model.ts prompts), set by main. */
   promptOf: ((key: string) => string | null) | null = null;
@@ -317,7 +317,7 @@ export class Compat {
     try {
       const t: any = (this as any).terminalsOf?.(addr);
       if (!t) return;
-      const kind = kindOfTerm(t) ?? JSON.parse(t.labels?.["shepherdr.resume"] || "{}").kind;
+      const kind = kindOfTerm(t) ?? JSON.parse(t.labels?.["ouroboros.resume"] || "{}").kind;
       if (kind !== "claude" && kind !== "codex") return;
       const { flags: _, ...agent } = this.agentNow(kind, t, this.reader?.(addr)?.conv?.meta, machine, addr);
       return agent;
@@ -340,7 +340,7 @@ export class Compat {
   /** A secret ask as 2.1's masked card: kept for this space, this machine, or Everywhere. */
   secretAsk(a: { address: string; name: string; why: string }) {
     const t: any = (this as any).terminalsOf?.(a.address);
-    const sp = ["shepherdr.space", "shepherdr.task.space", "shepherdr.coordinator.space"].map((k) => t?.labels?.[k]).find(Boolean);
+    const sp = ["ouroboros.space", "ouroboros.task.space", "ouroboros.coordinator.space"].map((k) => t?.labels?.[k]).find(Boolean);
     const m = a.address.includes("/") ? a.address.split("/")[0] : "";
     return { id: `secret:${a.address}:${a.name}`, name: a.name, ...(a.why ? { why: a.why } : {}),
       levels: [...(sp ? [{ id: `p:${m}:${sp}`, label: "This space" }] : []), { id: `m:${m}`, label: m || "This computer" }, { id: "all", label: "Everywhere" }] };
@@ -425,7 +425,7 @@ export class Compat {
       if (!m.here) this.machineNames.set(m.name, machineLabel(m.name, look.name));
       return { id: `m:${key}`, machine: key, name: machineLabel(m.here ? null : m.name, look.name), ownName: m.here ? "This computer" : m.name, ...(look.icon ? { emoji: look.icon } : {}), status: m.state === "connected" ? "idle" : "off", ...(m.here ? { here: true } : {}), ...(m.state === "connecting" ? { connecting: true } : {}), ...(m.state !== "connected" && staleLink(m.why) ? { linkWhy: STALE_LINK } : {}), ...(this.machineStats?.(m.here ? null : m.name) ?? {}) } as Machine;
     });
-    // a task's space: the one that started it (shepherdr-task keeps it), else the one in its folder, as the window places it
+    // a task's space: the one that started it (ouroboros-task keeps it), else the one in its folder, as the window places it
     // what its row says it is in, as the window's Tasks: the space working in its list's folder, else the list's name
     // in the home folder here: Everything's, never this computer's own ~ space beside it (3.2.8) unless that one started it
     const tildeId = SPc.tildeOf(spaces, HOME)?.id;
@@ -599,7 +599,7 @@ export class Compat {
 
     this.chats = chats;
     this.last = {
-      terminalTransport: "core", name: "Shepherdr", host, user: input.user, places, machines, tasks, automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: input.settings ?? [],
+      terminalTransport: "core", name: "Ouroboros", host, user: input.user, places, machines, tasks, automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: input.settings ?? [],
       artifacts: this.rawArts.map((a) => {
         const taskSpace = a.task ? artifactTaskSpaces.get(artifactTaskKey(a.machine ?? null, a.folder, a.task)) : undefined;
         return artifactOf(a, spaces, (addr) => {
@@ -691,7 +691,7 @@ export class Compat {
     const sender = (from: string, text: string) => senderName(from, text, { find: term, machine, taskOf: (a: string) => workerOf.get(a) ?? null, here, machineName: (m: string) => this.machineNames.get(m) ?? null });
     // agent to agent as a group chat (SHEP-27): who sent a message (another Assistant by its machine and space), and
     // who this chat's own agent is when it sends one ("Assistant → SHEP-4")
-    const taskLabel = String(t?.labels?.["shepherdr.task"] ?? "");
+    const taskLabel = String(t?.labels?.["ouroboros.task"] ?? "");
     const peers = { machineName: (m: string) => this.machineNames.get(m) ?? null, here: machine ?? here };
     // a reply or a fix the chat's agent sent a task, by its id ("4", "#4", "SHOP-4"): that task's title
     const taskTitle = (id: string) => {
@@ -713,7 +713,7 @@ export class Compat {
     // a task's chat: its brief is its first message (SHEP-330), read once its log has it (a finished task's log too,
     // whose terminal is gone)
     const taskRow = this.taskRowOf(key);
-    const template = t?.template ?? null, task = Boolean(t?.labels?.["shepherdr.task"]) || !!taskRow;
+    const template = t?.template ?? null, task = Boolean(t?.labels?.["ouroboros.task"]) || !!taskRow;
     let briefShown = false;
     const mentionable = this.tasksFor(key);
     const own = this.chats.get(key);
@@ -729,7 +729,7 @@ export class Compat {
     // an Assistant started from its chat with the person's words: what they asked (data/chat-first, as the window's)
     // the session's first message: the first user item (core/chat-view.js firstUser)
     const fi = firstUser(items);
-    // the calls shepherdr-mcp kept of tools with a view (MCP Apps), for this chat's MCP steps (main sets mcpCalls)
+    // the calls ouroboros-mcp kept of tools with a view (MCP Apps), for this chat's MCP steps (main sets mcpCalls)
     // (an agent on another machine: the calls its gateway kept there, read over the machine link, mcp/remote.ts)
     const mcpCalls: any[] = (machine ? (this as any).mcpCallsOn?.(machine) : (this as any).mcpCalls?.()) ?? [];
     const takenCalls = new Set<string>();
@@ -821,12 +821,12 @@ export class Compat {
       else if (x.kind === "async-ask") messages.push({ id: queuedQuestionId(x), who: "agent", at: x.at,
         ...(queued.has(x.id) && !x.closed ? { question: queuedQuestion(x, key) } : { text: x.text, asked: x.closed === "answered" ? "answered" : "dismissed" }) });
       else if (x.kind === "news" && x.ref) {
-        // a task's news line in its Assistant's chat (<shepherdr-news task=… event=…>), as it was said
+        // a task's news line in its Assistant's chat (<ouroboros-news task=… event=…>), as it was said
         const e = inline.get(x.id);
         if (e) messages.push(newsLine(e));
       // (kind "pilot": an older log's Autopilot wake, which no chat shows)
       } else if (x.kind === "app") {
-        // a call to an MCP tool: its view, when shepherdr-mcp kept the call (service/mcp-apps.ts)
+        // a call to an MCP tool: its view, when ouroboros-mcp kept the call (service/mcp-apps.ts)
         const id = mcpCalls.length ? matchCall(mcpCalls, { server: x.server, tool: x.tool, input: x.input, at: x.at ?? 0 }, machine ? null : ownTerm, takenCalls) : null;
         if (id) {
           takenCalls.add(id);

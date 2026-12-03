@@ -35,7 +35,7 @@ afterEach(() => {
 })
 
 test('idle: the mic, then the round button: the voice call while the box is empty, Send once it has something', () => {
-  expect(pairs({ k: 'idle', filled: false })).toEqual([['mic', 'Dictate'], ['main', 'Talk to Shepherdr']])
+  expect(pairs({ k: 'idle', filled: false })).toEqual([['mic', 'Dictate'], ['main', 'Talk to Ouroboros']])
   expect(pairs({ k: 'idle', filled: true })).toEqual([['mic', 'Dictate'], ['main', 'Send']])
   // same button, same size: only its icon changes, fading in
   for (const filled of [false, true]) {
@@ -141,7 +141,7 @@ test('the voice call button is gone from the header and the phone bottom bar; it
   expect(voice).not.toMatch(/reg\.(header|bar|barEnd|barAbove)\b/)
   expect(voice).toContain('reg.views.boxEnd = BoxEnd')
   expect('barEnd' in registry || 'barAbove' in registry).toBe(false)
-  expect(app).not.toMatch(/barEnd|barAbove|Talk to Shepherdr/)
+  expect(app).not.toMatch(/barEnd|barAbove|Talk to Ouroboros/)
 })
 
 test('the bubbles are one line of pills that scroll sideways, a long one wrapping in its pill, never cut', () => {

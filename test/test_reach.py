@@ -1,7 +1,7 @@
 """#967: the reach map contacts only machines the person added. The scheduler's map is built from herdr-core's own
 links (`hc machine ls` on each machine, hops over those links): no ssh, no Tailscale, nothing else. With the Other
 machines add-on off it follows no link at all. Trying the ssh config's hosts and the online Tailscale peers happens
-only when the person asks (`shepherdr-task machines find`): once, rate-limited, after saying what it will contact.
+only when the person asks (`ouroboros-task machines find`): once, rate-limited, after saying what it will contact.
 
 Fake ssh, tailscale and hc on PATH log every call; the probe runs for real, hops included (the fake hc runs a hop's
 command here)."""
@@ -18,7 +18,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
-from shepherdr_task import archetypes, base, launch, machines  # noqa: E402
+from ouroboros_task import archetypes, base, launch, machines  # noqa: E402
 
 FAKE_HC = r"""#!/bin/sh
 echo "hc $*" >> "$FAKE_LOG"
@@ -40,7 +40,7 @@ case "$1" in
     exit 0 ;;
   get)
     if [ "$FAKE_VM" = remote ]; then space=foreign; elif [ "$2" = t1 ]; then space=home; else space=work; fi
-    echo '{"state": "live", "labels": {"shepherdr.role": "coordinator", "shepherdr.space": "'"$space"'"}}'
+    echo '{"state": "live", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "'"$space"'"}}'
     exit 0 ;;
   exec)
     if [ "$FAKE_VM" = yes ]; then export FAKE_VM=remote XDG_STATE_HOME="$HOME/vm-state"; fi
@@ -134,17 +134,17 @@ class Reach(unittest.TestCase):
 
     def write_spaces(self):
         home = os.environ["HOME"]
-        path = os.path.join(home, ".local/state/herdr-core", os.environ.get("HC_SESSION") or "shepherdr")
+        path = os.path.join(home, ".local/state/herdr-core", os.environ.get("HC_SESSION") or "ouroboros")
         os.makedirs(path)
         with open(os.path.join(path, "docs.json"), "w") as f:
             json.dump({
-                "shepherdr": {"value": {"spaces": [
+                "ouroboros": {"value": {"spaces": [
                     {"id": "home", "name": "Home", "folder": home},
                     {"id": "work", "name": "Named project", "folder": home + "/repo"},
                     {"id": "foreign", "name": "Other machine", "machine": "vm1", "folder": home},
                 ]}},
                 "herdr-app": {"value": {"spaces": [{"id": "home"}]}},
-                "shepherdr.node": {"value": {"id": "c-here", "links": {"vm1": "c-vm1"}, "at": 1}},
+                "ouroboros.node": {"value": {"id": "c-here", "links": {"vm1": "c-vm1"}, "at": 1}},
             }, f)
 
     def test_find_says_what_it_will_contact_first(self):
@@ -192,7 +192,7 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
         home = os.environ["HOME"]
         state = tempfile.mkdtemp(dir=self.tmp)
         with mock.patch.dict(os.environ, {"XDG_STATE_HOME": state}):
-            self.assertEqual(machines.SESSION, os.environ.get("HC_SESSION") or "shepherdr")
+            self.assertEqual(machines.SESSION, os.environ.get("HC_SESSION") or "ouroboros")
             path = os.path.join(state, "herdr-core", machines.SESSION)
             os.makedirs(path)
             for name, v in (("docs.json", docs), ("core.json", {"id": "c-here"} if core == "here" else None)):
@@ -207,14 +207,14 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
 
     def listed(self, *more):
         h = os.environ["HOME"]
-        return {"shepherdr": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "work", "folder": h + "/repo"},
+        return {"ouroboros": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "work", "folder": h + "/repo"},
                                                   {"id": "far", "folder": "/x", "machine": "vm1"}, *more]}}}
 
     def test_they_agree(self):
         h = os.environ["HOME"]
         t = int(time.time() * 1000)
-        host = lambda i, **kw: {"shepherdr.host": {"value": {"id": i, "at": t, **kw}}}
-        node = {"shepherdr.node": {"value": {"id": "c-here", "links": {"vm1": "c-vm1"}, "at": t}}}   # what a service writes
+        host = lambda i, **kw: {"ouroboros.host": {"value": {"id": i, "at": t, **kw}}}
+        node = {"ouroboros.node": {"value": {"id": "c-here", "links": {"vm1": "c-vm1"}, "at": t}}}   # what a service writes
         old = {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "old", "folder": "/o"}]}}}
         two = {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "tilde", "folder": h}]}}}
         own, wide, none, oldids = ["home", "work"], ["home", "work", "far"], [], ["home", "old"]
@@ -226,8 +226,8 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
             ("linked, no list", {**old, **node, **host("c-vm1")}, oldids, None, none, none),
             ("linked, before 3.2, a ~ space beside", {**two, **host("c-vm1")}, ["home", "tilde"], None, none, none),
             ("serving, before 3.2", {**old, **node}, oldids, None, oldids, oldids),
-            ("malformed shepherdr beside the old list", {"shepherdr": "x", **old, **node}, oldids, None, oldids, oldids),
-            ("malformed shepherdr value beside the old list", {"shepherdr": {"value": "x"}, **old, **node}, oldids, None, oldids, oldids),
+            ("malformed ouroboros beside the old list", {"ouroboros": "x", **old, **node}, oldids, None, oldids, oldids),
+            ("malformed ouroboros value beside the old list", {"ouroboros": {"value": "x"}, **old, **node}, oldids, None, oldids, oldids),
             # a ~ space beside it: the probe names Everything, so does root_here (Yggdrasil is the root Guide over everything)
             ("serving, before 3.2, a ~ space beside Everything", {**two, **node}, ["home", "tilde"], "home", ["home", "tilde"], ["home", "tilde"]),
             ("the old list names another machine's space", {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "vm/x", "folder": "/x"}]}}, **node},
@@ -237,7 +237,7 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
             ("tasks only, a list and no host record", self.listed(), own, None, none, none),
             # service/host.ts sane(): a record that isn't believed is as if there were none (this machine serves)
             ("host removed (hc machine rm)", {**self.listed(), **node, **host("c-gone")}, own, "home", own, wide),
-            ("host record with no at", {**self.listed(), **node, "shepherdr.host": {"value": {"id": "c-vm1"}}}, own, "home", own, wide),
+            ("host record with no at", {**self.listed(), **node, "ouroboros.host": {"value": {"id": "c-vm1"}}}, own, "home", own, wide),
             ("host record over 60 s ahead", {**self.listed(), **node, **host("c-vm1", at=t + 120000)}, own, "home", own, wide),
             ("host record with a string at", {**self.listed(), **node, **host("c-vm1", at="1")}, own, "home", own, wide),
             ("host record with a bool at", {**self.listed(), **node, **host("c-vm1", at=True)}, own, "home", own, wide),
@@ -248,7 +248,7 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
             ("host record months old, this machine", {**self.listed(), **node, **host("c-here", at=t - 90 * 86400000)}, own, "home", own, wide),
             ("no docs.json", None, none, None, none, none),
             ("docs.json not a dict", ["x"], none, None, none, none),
-            ("odd shepherdr, linked host", {"shepherdr": "x", **node, **host("c-vm1")}, none, None, none, none),
+            ("odd ouroboros, linked host", {"ouroboros": "x", **node, **host("c-vm1")}, none, None, none, none),
         ):
             with self.subTest(name):
                 probe, spaces, root, home_there, all_there = self.run_both(docs)
@@ -261,12 +261,12 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
         self.assertEqual((p_ids, spaces), (["home", "work", "bare", "a/b"], ["home", "work", "a/b"]))
         # No core.json but a host record for the id hc reports: the probe (core from `hc server status`) serves, launch
         # (core.json) can't tell it is this machine, so it never guesses Yggdrasil.
-        (_, p_every), _, root, *_ = self.run_both({**self.listed(), "shepherdr.host": {"value": {"id": "c-here", "at": 1}}}, core=None)
+        (_, p_every), _, root, *_ = self.run_both({**self.listed(), "ouroboros.host": {"value": {"id": "c-here", "at": 1}}}, core=None)
         self.assertEqual((p_every, root), ("home", None))
         # The node record's links go stale while the service is down (until its next poll); the probe asks hc now.
         t = int(time.time() * 1000)
-        node = lambda links: {"shepherdr.node": {"value": {"id": "c-here", "links": links, "at": t}}}
-        host = lambda i: {"shepherdr.host": {"value": {"id": i, "at": t}}}
+        node = lambda links: {"ouroboros.node": {"value": {"id": "c-here", "links": links, "at": t}}}
+        host = lambda i: {"ouroboros.host": {"value": {"id": i, "at": t}}}
         #   the old host was removed meanwhile: the probe ignores its record (serves), launch still believes it
         (_, p_every), _, root, *_ = self.run_both({**self.listed(), **node({"gone": "c-gone"}), **host("c-gone")})
         self.assertEqual((p_every, root), ("home", None))

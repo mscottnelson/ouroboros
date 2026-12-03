@@ -10,7 +10,7 @@ const now = Date.now();
 const pick = { agent: "claude", model: "opus", effort: "high", fast: false, perm: null };
 const base = { age: "", state: "", on: "", created: "" };
 const snap: any = {
-  host: "box", name: "Shepherdr", user: "You", everything: "home",
+  host: "box", name: "Ouroboros", user: "You", everything: "home",
   machines: [{ id: "m:box", machine: "box", name: "box", status: "idle", here: true }, { id: "m:mini", machine: "mini", name: "Mac mini", status: "off", unreachableSince: "14:02" }],
   places: [
     { id: "home", name: "home", home: true, machine: "box", chat: "p:home", level: 0, status: "idle" },
@@ -87,10 +87,10 @@ test("the words: nothing a tool says names what 3.2 dropped, or a task's id", as
   expect(all).not.toContain("This computer");
 });
 
-test("look here: the app, a call with Shepherdr, what is on screen, and how much needs the person", async () => {
+test("look here: the app, a call with Ouroboros, what is on screen, and how much needs the person", async () => {
   const a = await look({ what: "here" });
-  expect(a).toContain("the Shepherdr app on a phone");
-  expect(a).toContain("It is with Shepherdr, not one agent");
+  expect(a).toContain("the Ouroboros app on a phone");
+  expect(a).toContain("It is with Ouroboros, not one agent");
   expect(a).toContain('the task "Voice reads the new app" (Working), in the space #shop on box');
   // the Tasks button's own count (needsCount): three tasks under Needs you, one chat asking
   expect(a).toContain("Overall: 5 need the person (1 ready for review), 1 working.");
@@ -189,7 +189,7 @@ test("look spaces, machines, news, schedules", async () => {
   expect(spaces).toContain("On Mac mini (can't reach it): #garden: 2 need you; its home space (~).");
   expect(spaces).toContain("Archived: #attic.");
   const machines = await look({ what: "machines" });
-  expect(machines).toContain("box (serves Shepherdr): online, 1 space, 1 task working.");
+  expect(machines).toContain("box (serves Ouroboros): online, 1 space, 1 task working.");
   expect(machines).toContain("Mac mini: can't reach it, last seen 14:02, 2 spaces, 0 tasks working.");
   expect(machines).toContain("Warnings: You've used 81% of this week's Claude plan.");
   const news = await look({ what: "news", count: 3 });
@@ -519,12 +519,12 @@ test("screen: checked here, done by the page that started the call, its answer t
   expect((await voiceTool("screen", { do: "click" }, web, io())).error).toBe(true);
   const a = await voiceTool("screen", { do: "click", ref: "e4" }, web, io());
   expect(a.nav).toMatchObject({ kind: "screen", do: "click", ref: "e4", confirmed: false });
-  const r = await shown(a, async () => ({ ok: true, did: 'Pressed the button "Scheduled"', screen: "Screen: Shepherdr on a phone." }));
-  expect(r.result).toBe('Pressed the button "Scheduled". The screen now, for your next step only (don\'t read it out):\nScreen: Shepherdr on a phone.');
+  const r = await shown(a, async () => ({ ok: true, did: 'Pressed the button "Scheduled"', screen: "Screen: Ouroboros on a phone." }));
+  expect(r.result).toBe('Pressed the button "Scheduled". The screen now, for your next step only (don\'t read it out):\nScreen: Ouroboros on a phone.');
   const held = await shown(a, async () => ({ ok: false, ask: "Press Delete?", screen: "" }));
   expect(held.result).toContain("Ask the person first");
   expect((await shown(a, async () => null)).error).toBe(true);
-  // nothing changes in Shepherdr itself: no action was sent
+  // nothing changes in Ouroboros itself: no action was sent
   const x = io();
   await voiceTool("screen", { do: "look" }, web, x);
   expect(x.calls).toEqual([]);

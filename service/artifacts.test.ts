@@ -29,9 +29,9 @@ const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000
 put("files/picks-3c4d/v1/index.html", `<h2>The best matches</h2>${[1, 2, 3, 4].map((n) => `<section><h3>Pick ${n}</h3><img src="pic${n}.png"><p>${"More words. ".repeat(80)}</p></section>`).join("")}<p id="end">The end.</p>`);
 for (const n of [1, 2, 3, 4]) { mkdirSync(join(store, "files/picks-3c4d/v1"), { recursive: true }); writeFileSync(join(store, `files/picks-3c4d/v1/pic${n}.png`), PNG); }
 
-// shepherdr-artifact, faked: says what it was asked and answers as the real one does
+// ouroboros-artifact, faked: says what it was asked and answers as the real one does
 const log = join(dir, "asked.log");
-const fake = join(dir, "shepherdr-artifact");
+const fake = join(dir, "ouroboros-artifact");
 writeFileSync(fake, `#!/bin/sh
 sep=$(printf '\\037'); line=""; for a in "$@"; do line="$line$a$sep"; done; printf '%s\\n' "$line" >> "${log}"
 [ "$1" = "--on" ] && shift 2
@@ -43,7 +43,7 @@ case "$1" in
   *) echo '{"id": "plan-1a2b"}';;
 esac
 `, { mode: 0o755 });
-process.env.SHEPHERDR_HERDR_ARTIFACT = fake;
+process.env.OUROBOROS_HERDR_ARTIFACT = fake;
 // (the list is read again after each action, in its own time: not what these tests ask about)
 const asked = () => readFileSync(log, "utf8").trim().split("\n").map((l) => l.split("\x1f").slice(0, -1)).filter((l) => l[0] !== "list");
 const lastAsked = () => asked().pop();
@@ -56,7 +56,7 @@ const get = (path: string, init: RequestInit = {}) => { const url = new URL(`htt
 const refused = async (path: string) => { const r = await get(path); if (r) expect(r.headers.get("content-security-policy")).toBe(SANDBOX); return !r || r.status === 404; };
 const page = (rest = "", v = 2, id = "plan-1a2b", on: string | null = null) => `/api/artifacts/${id}/v/${v}/${on ? `on/${on}/` : ""}k/${pageKey(id, on)}/page/${rest}`;
 
-test("a space's artifact store is shepherdr-artifact's: the repo's main folder, named as the Artifacts header", () => {
+test("a space's artifact store is ouroboros-artifact's: the repo's main folder, named as the Artifacts header", () => {
   expect(artifactStore({ folder: "/h/u" }, "/h/u")).toEqual({ folder: "/h/u", key: "|/h/u", name: "~" });
   expect(artifactStore({ folder: "/h/u/wt/x", git: { repo: "/h/u/dev/app/.git" } }, "/h/u")).toEqual({ folder: "/h/u/dev/app", key: "|/h/u/dev/app", name: "app" });
   // another machine's home reads "~" there too; its key names the machine
@@ -78,7 +78,7 @@ test("an artifact on the wire: a page, with its proof and pin marks, its picture
   expect(artifactOf({ id: "z-1a2b", title: "Plan", version: 1, at: 1, folder: "/root", versions: [{ v: 1, at: 1 }] }, []).thumb).toBeUndefined();
 });
 
-test("shepherdr-artifact's error is plain words, never JSON in JSON (#1213)", () => {
+test("ouroboros-artifact's error is plain words, never JSON in JSON (#1213)", () => {
   const hc = JSON.stringify({ error: { hint: "typing would answer its dialog", kind: "blocked", message: "t7 is blocked (question)" } });
   expect(plainError(JSON.stringify({ error: hc }))).toBe("t7 is blocked (question)");
   expect(plainError(JSON.stringify({ error: "The agent that made this artifact has ended." }))).toBe("The agent that made this artifact has ended.");
@@ -91,10 +91,10 @@ test("the link the app frames redirects to the page's own address: its version, 
   let r = (await get("/api/artifacts/plan-1a2b/page/"))!;
   expect(r.status).toBe(302);
   expect(r.headers.get("location")).toBe(`../v/2/k/${pageKey("plan-1a2b")}/page/`);
-  expect(new URL(r.headers.get("location")!, "https://box.example.test/shepherdr/api/artifacts/plan-1a2b/page/").pathname).toBe(`/shepherdr${page()}`);
+  expect(new URL(r.headers.get("location")!, "https://box.example.test/ouroboros/api/artifacts/plan-1a2b/page/").pathname).toBe(`/ouroboros${page()}`);
   // the version asked for, a file deeper in, another machine's, and under the app's own prefix
-  r = (await get("/shepherdr/api/artifacts/plan-1a2b/page/sub/index.html?v=1"))!;
-  expect(new URL(r.headers.get("location")!, "https://box.example.test/shepherdr/api/artifacts/plan-1a2b/page/sub/index.html").pathname).toBe(`/shepherdr${page("sub/index.html", 1)}`);
+  r = (await get("/ouroboros/api/artifacts/plan-1a2b/page/sub/index.html?v=1"))!;
+  expect(new URL(r.headers.get("location")!, "https://box.example.test/ouroboros/api/artifacts/plan-1a2b/page/sub/index.html").pathname).toBe(`/ouroboros${page("sub/index.html", 1)}`);
   r = (await get("/api/artifacts/plan-1a2b/page?v=2&on=vm-2"))!;
   expect(new URL(r.headers.get("location")!, "https://box.example.test/api/artifacts/plan-1a2b/page").pathname).toBe(page("", 2, "plan-1a2b", "vm-2"));
   expect(pageKey("plan-1a2b", "vm-2")).not.toBe(pageKey("plan-1a2b"));
@@ -203,7 +203,7 @@ test("another machine's version 2 picture is read there, its bytes whole; none t
   arts.hub = null;
 });
 
-test("what the person does with an artifact runs shepherdr-artifact", async () => {
+test("what the person does with an artifact runs ouroboros-artifact", async () => {
   expect(await artifactAction({ type: "artifact-rename", place: "p1", artifact: "plan-1a2b", name: " -The plan " })).toEqual({ ok: true });
   expect(lastAsked()).toEqual(["rename", "--json", "--", "plan-1a2b", "-The plan"]);
   expect(await artifactAction({ type: "artifact-pin", artifact: "plan-1a2b", on: true })).toEqual({ ok: true });
@@ -284,7 +284,7 @@ function catcher(at: string) {
     return { stopped: e.defaultPrevented, said: [...said] };
   };
   /** the app turns Mark up on or off, as the frame's parent (or another window pretends to) */
-  const markup = (v: boolean, from: any = win.parent) => on.message!({ source: from, data: { shepherdr: "markup", on: v } });
+  const markup = (v: boolean, from: any = win.parent) => on.message!({ source: from, data: { ouroboros: "markup", on: v } });
   /** a tap on the page at (x, y) of the whole page: whether it was stopped from doing what it would */
   const tap = (x: number, y: number) => {
     const e = { pageX: x, pageY: y, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopImmediatePropagation() { this.stopped = true; } };
@@ -302,21 +302,21 @@ function catcher(at: string) {
 }
 
 test("in an artifact, another site's link goes to the app (a new tab), never into the frame; its own links stay", () => {
-  const at = `https://box.example.test/shepherdr${page("index.html")}`;
+  const at = `https://box.example.test/ouroboros${page("index.html")}`;
   const c = catcher(at);
   // it says it shows a page of the artifact as it starts and again on its load (the app looks for that word near a load)
-  expect(c.said).toEqual([{ shepherdr: "page" }]);
+  expect(c.said).toEqual([{ ouroboros: "page" }]);
   c.load();
-  expect(c.said).toEqual([{ shepherdr: "page" }, { shepherdr: "page" }]);
+  expect(c.said).toEqual([{ ouroboros: "page" }, { ouroboros: "page" }]);
   // another site, with or without a target of its own: the app opens it, the frame stays
-  expect(c.click("https://www.youtube.com/watch?v=abc")).toEqual({ stopped: true, said: [{ shepherdr: "link", href: "https://www.youtube.com/watch?v=abc" }] });
-  expect(c.click("//example.com/x", { target: "_blank" })).toEqual({ stopped: true, said: [{ shepherdr: "link", href: "https://example.com/x" }] });
+  expect(c.click("https://www.youtube.com/watch?v=abc")).toEqual({ stopped: true, said: [{ ouroboros: "link", href: "https://www.youtube.com/watch?v=abc" }] });
+  expect(c.click("//example.com/x", { target: "_blank" })).toEqual({ stopped: true, said: [{ ouroboros: "link", href: "https://example.com/x" }] });
   // this app's own links (another artifact, a task): to the app, which opens them in place
-  expect(c.click("https://box.example.test/shepherdr/?artifact=plan-9z9z")).toEqual({ stopped: true, said: [{ shepherdr: "link", href: "https://box.example.test/shepherdr/?artifact=plan-9z9z" }] });
+  expect(c.click("https://box.example.test/ouroboros/?artifact=plan-9z9z")).toEqual({ stopped: true, said: [{ ouroboros: "link", href: "https://box.example.test/ouroboros/?artifact=plan-9z9z" }] });
   // an anchor, and the artifact's own pages and files: left to the frame
   expect(c.click("#end")).toEqual({ stopped: false, said: [] });
-  expect(c.click("sub/")).toEqual({ stopped: false, said: [{ shepherdr: "inside" }] });
-  expect(c.click("img/a%20b.png")).toEqual({ stopped: false, said: [{ shepherdr: "inside" }] });
+  expect(c.click("sub/")).toEqual({ stopped: false, said: [{ ouroboros: "inside" }] });
+  expect(c.click("img/a%20b.png")).toEqual({ stopped: false, said: [{ ouroboros: "inside" }] });
   // mail, a ctrl-click or a middle click: as the browser does them
   expect(c.click("mailto:someone@example.test")).toEqual({ stopped: false, said: [] });
   expect(c.click("https://example.com/", { ctrlKey: true })).toEqual({ stopped: false, said: [] });
@@ -326,7 +326,7 @@ test("in an artifact, another site's link goes to the app (a new tab), never int
 // SHEP-464: Mark up laid a layer over the frame, so the page could not scroll while its box was open: the page's own
 // catcher takes the tap now, draws the pin in the page and says where, and the page scrolls as ever.
 test("marking up, a tap on the page drops a pin there and says where on the whole page; off again, taps are the page's", () => {
-  const c = catcher(`https://box.example.test/shepherdr${page("index.html")}`);
+  const c = catcher(`https://box.example.test/ouroboros${page("index.html")}`);
   expect(c.tap(100, 500)).toEqual({ stopped: false, said: [] });
   // only the app (the frame's parent) turns it on
   c.markup(true, {});
@@ -334,12 +334,12 @@ test("marking up, a tap on the page drops a pin there and says where on the whol
   c.markup(true);
   // a style (the crosshair) and, on the tap, the pin
   expect(c.added.length).toBe(1);
-  expect(c.tap(100, 500)).toEqual({ stopped: true, said: [{ shepherdr: "spot", x: 0.25, y: 0.25 }] });
+  expect(c.tap(100, 500)).toEqual({ stopped: true, said: [{ ouroboros: "spot", x: 0.25, y: 0.25 }] });
   expect(c.added.length).toBe(2);
   expect(c.added[1].style.left).toBe("100px");
   expect(c.added[1].style.top).toBe("500px");
   // a second tap moves the same pin
-  expect(c.tap(200, 1500).said).toEqual([{ shepherdr: "spot", x: 0.5, y: 0.75 }]);
+  expect(c.tap(200, 1500).said).toEqual([{ ouroboros: "spot", x: 0.5, y: 0.75 }]);
   expect(c.added.length).toBe(2);
   // off: the pin and the crosshair go, and a tap is the page's again
   c.markup(false);
@@ -350,7 +350,7 @@ test("marking up, a tap on the page drops a pin there and says where on the whol
 // SHEP-464: a proof's Reply box (a form whose script sends the answer) went on to send the form too, and the frame
 // ended on the service's "read only" answer: "Couldn't show this page". A form sent to the artifact never moves it.
 test("a form sent to the artifact itself never moves the frame; one to another site, or one its page handles, is left alone", () => {
-  const c = catcher(`https://box.example.test/shepherdr${page("index.html")}`);
+  const c = catcher(`https://box.example.test/ouroboros${page("index.html")}`);
   expect(c.submit(null)).toBe(true);
   expect(c.submit("")).toBe(true);
   expect(c.submit("sub/send.html")).toBe(true);

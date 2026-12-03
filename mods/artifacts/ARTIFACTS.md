@@ -2,7 +2,7 @@
 
 An artifact is a web page you write to show the person something: a report, a comparison, a
 board, a plan, a form, a task's proof. It is a folder with an `index.html` and the files beside
-it (css, js, pictures, clips, data). The person opens it in Shepherdr, on a phone as often as on
+it (css, js, pictures, clips, data). The person opens it in Ouroboros, on a phone as often as on
 a desktop, and your chat shows its tile: a small picture of the page, taken when you publish.
 
 Make one when a page says it better than a chat message. A sentence or one picture goes in the
@@ -11,10 +11,10 @@ chat.
 ## Make one
 
 ```sh
-shepherdr-artifact new ./report                                   # a starting index.html with the starter style
-shepherdr-artifact publish ./report --title "Coverage by package" # prints its id
-shepherdr-artifact preview <id>                                   # its link on this machine: look at it
-shepherdr-artifact update <id> ./report --note "what changed"     # a new version; the last 20 are kept
+ouroboros-artifact new ./report                                   # a starting index.html with the starter style
+ouroboros-artifact publish ./report --title "Coverage by package" # prints its id
+ouroboros-artifact preview <id>                                   # its link on this machine: look at it
+ouroboros-artifact update <id> ./report --note "what changed"     # a new version; the last 20 are kept
 ```
 
 - Name files from the folder (`<img src="after.png">`, `<script src="app.js">`): no paths from
@@ -22,10 +22,10 @@ shepherdr-artifact update <id> ./report --note "what changed"     # a new versio
   you which won't load.
 - At most 50 MB and 500 files. No links (copy the file in). Files that start with a dot are
   left out.
-- The page runs on its own: its scripts work, but it can't reach Shepherdr, your files or its
+- The page runs on its own: its scripts work, but it can't reach Ouroboros, your files or its
   own earlier state. Put the data in the page; what the person types is not remembered.
-- Check it before you say it's done: open `shepherdr-artifact preview <id>`'s link in your task's
-  browser at a phone's width (`shepherdr-browser set viewport 390 844`) and a desktop's (`1280 800`),
+- Check it before you say it's done: open `ouroboros-artifact preview <id>`'s link in your task's
+  browser at a phone's width (`ouroboros-browser set viewport 390 844`) and a desktop's (`1280 800`),
   and fix what is cut off, tiny or unreadable.
 - The page's title is shown above it: start with the content. No emojis.
 
@@ -57,8 +57,8 @@ button { font: inherit; padding: 8px 14px; border: 1px solid var(--fg); border-r
 ```
 
 Put `<meta name="viewport" content="width=device-width, initial-scale=1">` in the head
-(`shepherdr-artifact new` does). Pictures: take only what matters (`shepherdr-browser screenshot
-'<css selector>' /abs/shot.png`), or cut one with `shepherdr-artifact crop in.png out.png --rect
+(`ouroboros-artifact new` does). Pictures: take only what matters (`ouroboros-browser screenshot
+'<css selector>' /abs/shot.png`), or cut one with `ouroboros-artifact crop in.png out.png --rect
 x,y,w,h`. A short clip (`<video controls src="flow.mp4">`) beats a GIF.
 
 ## Answers and notes
@@ -66,7 +66,7 @@ x,y,w,h`. A short clip (`<video controls src="flow.mp4">`) beats a GIF.
 The page can send the person's answer back to you: a button, a choice, a form.
 
 ```html
-<button onclick="parent.postMessage({ shepherdr: 'answer', text: 'Ship it' }, '*')">Ship it</button>
+<button onclick="parent.postMessage({ ouroboros: 'answer', text: 'Ship it' }, '*')">Ship it</button>
 ```
 
 `text` is what reaches you, so make it say the whole answer ("Ship it?: Wait, the price is
@@ -88,7 +88,7 @@ it. When you have ended, answers and notes go to the space's chat instead.
 A proof is a page like any other, published as its task's proof:
 
 ```sh
-shepherdr-artifact publish ./proof --task SHOP-4 --proof --title "<the task's full title> · Proof"
+ouroboros-artifact publish ./proof --task SHOP-4 --proof --title "<the task's full title> · Proof"
 ```
 
 It stays on its task (its card and thread), not in Artifacts, until the person keeps it. On the
@@ -116,8 +116,8 @@ For example:
 
 ## Other commands
 
-`shepherdr-artifact list` (this folder's; `--all` every folder's), `show <id>` (its versions and
+`ouroboros-artifact list` (this folder's; `--all` every folder's), `show <id>` (its versions and
 where its files are), `rename <id> "New title"`, `pin <id>` / `unpin <id>`, `restore <id>
 --version 3` (a copy of v3 becomes the newest), `keep <id>` (a proof kept in Artifacts),
 `rm <id>`, `open <id>` (shows it on the person's screen) and `link <id>`. Another machine's
-folder: `shepherdr-artifact --on <machine> <command> …`.
+folder: `ouroboros-artifact --on <machine> <command> …`.

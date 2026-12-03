@@ -1,8 +1,8 @@
-// MCP Apps views from agents on another machine: the shepherdr-mcp gateway there keeps its calls there, in that machine's
+// MCP Apps views from agents on another machine: the ouroboros-mcp gateway there keeps its calls there, in that machine's
 // own folder. This service reads them over herdr-core's machine link (machine.exec, the same link other machines'
-// artifacts and tasks come over: the tailnet, private), by running shepherdr-mcp there (gateway.ts cli()):
-//   shepherdr-mcp --list <since>   the calls started since then: the chats of that machine's agents match their MCP steps
-//   shepherdr-mcp --get <id>       a call, --html <id> its view, --call <id> <b64> a view's own request to that gateway
+// artifacts and tasks come over: the tailnet, private), by running ouroboros-mcp there (gateway.ts cli()):
+//   ouroboros-mcp --list <since>   the calls started since then: the chats of that machine's agents match their MCP steps
+//   ouroboros-mcp --get <id>       a call, --html <id> its view, --call <id> <b64> a view's own request to that gateway
 // A view's tool calls still ask the person here first (mcp-apps.ts): only a yes goes to that machine.
 import { createHash } from "node:crypto";
 import type { Hub } from "../hub.ts";
@@ -12,8 +12,8 @@ export type CallIndexRow = { id: string; server: string; tool: string; args: Rec
 export const MACHINE = /^[\w.-]{1,64}$/;
 const KEEP_MS = 30 * 86400_000;
 const PAGES_MAX = 32 * 1024 * 1024;
-// hc exec has a bare PATH there: shepherdr-mcp in ~/.local/bin, Bun in ~/.bun/bin
-const SH = 'PATH="$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; exec shepherdr-mcp "$@"';
+// hc exec has a bare PATH there: ouroboros-mcp in ~/.local/bin, Bun in ~/.bun/bin
+const SH = 'PATH="$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; exec ouroboros-mcp "$@"';
 
 export type Exec = (machine: string, argv: string[], timeout: number, input?: Uint8Array) => Promise<{ code: number; out: Buffer; err: string }>;
 
@@ -32,12 +32,12 @@ export class RemoteCalls {
   private there = new Map<string, CallIndexRow[]>();
   private reading = new Set<string>();
   private listeners = new Set<() => void>();
-  /** machines whose shepherdr-mcp isn't there (or fails): not asked again for a while */
+  /** machines whose ouroboros-mcp isn't there (or fails): not asked again for a while */
   private off = new Map<string, number>();
   machines: () => string[] = () => [];
   watched: () => boolean = () => true;
-  /** every linked machine, and whether MCP Apps is on (Settings › Plugins): the switch each machine's shepherdr-mcp --wrap
-   *  obeys, so agents started there put their MCP servers behind shepherdr-mcp only while it is on */
+  /** every linked machine, and whether MCP Apps is on (Settings › Plugins): the switch each machine's ouroboros-mcp --wrap
+   *  obeys, so agents started there put their MCP servers behind ouroboros-mcp only while it is on */
   allMachines: () => string[] = () => [];
   appsOn: () => boolean = () => true;
   /** views' HTML kept by its sha (sha256): many calls show one view (every Workbench view is the same page, ~1 MB), so
@@ -45,7 +45,7 @@ export class RemoteCalls {
   private pages = new Map<string, string>();
   /** calls read lately, with their view known: a card's HTML and sandbox right after its call need no new read there */
   private recent = new Map<string, { at: number; call: any }>();
-  /** what each machine was last told (shepherdr-mcp --switch), so only a change goes again */
+  /** what each machine was last told (ouroboros-mcp --switch), so only a change goes again */
   private told = new Map<string, "on" | "off">();
 
   constructor(private exec: Exec, private now = Date.now) {}
@@ -103,7 +103,7 @@ export class RemoteCalls {
     if (changed) for (const fn of this.listeners) fn();
   }
 
-  /** shepherdr-mcp's answer there: its output, null when it said there is no such call or view (its own JSON no), and
+  /** ouroboros-mcp's answer there: its output, null when it said there is no such call or view (its own JSON no), and
    *  a throw when that machine couldn't be asked or answered something else: a link that failed for a moment (many
    *  views opening at once) is no reason to tell the person the view is gone */
   private async answer(machine: string, args: string[]): Promise<Buffer | null> {

@@ -1,4 +1,4 @@
-// What a voice call hears (SHEP-105): a call is with Shepherdr as a whole, not one chat, so it follows the chats it sent
+// What a voice call hears (SHEP-105): a call is with Ouroboros as a whole, not one chat, so it follows the chats it sent
 // to during the call and the one on screen (their replies said briefly, their status as quiet notes), and says anything
 // new anywhere that needs the person, once, in one short line and in the app's words: a question, a command to allow,
 // a step that needs their hands, a task Ready for review, a task Stopped. Updates wait in a queue: the call takes them

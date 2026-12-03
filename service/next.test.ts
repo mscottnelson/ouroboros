@@ -58,7 +58,7 @@ test("the warnings line: a plan past 75%, a disk nearly full, a machine out of r
   expect(w.map((x) => x.text)).toEqual(["You've used 76% of this week's Claude plan", "vm: disk nearly full", "Can't reach old · last seen 14:02"]);
 });
 
-test("the picker's lists come from each agent's own menus; an agent Shepherdr can't hold a chat with is greyed", () => {
+test("the picker's lists come from each agent's own menus; an agent Ouroboros can't hold a chat with is greyed", () => {
   const c = catalogOf("mini", [{ kind: "claude", name: "Claude Code", models: [{ id: "opus", label: "Opus 5.5", efforts: ["low", "high"], fast: true }], perms: [{ id: "manual", label: "Manual" }, { id: "plan", label: "Plan" }], permDefault: "manual" }], { claude: true }, [{ key: "pi", name: "Pi" }]);
   expect(c.agents[0]!.models[0]).toEqual({ id: "opus", name: "Opus 5.5", speeds: ["regular", "fast"], efforts: ["low", "high"] });
   expect(c.agents[0]!.perms[0]).toEqual({ id: "manual", label: "Default", about: "Asks before edits and commands" });

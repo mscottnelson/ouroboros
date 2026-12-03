@@ -99,7 +99,7 @@ async function scene(browser: Awaited<ReturnType<typeof chromium.launch>>, base:
   await ctx.addInitScript((swapped: boolean) => {
     try {
       localStorage.clear()
-      if (swapped) localStorage.setItem('shepherdr.sides', JSON.stringify({ tablet: 'right', desktop: 'right' }))
+      if (swapped) localStorage.setItem('ouroboros.sides', JSON.stringify({ tablet: 'right', desktop: 'right' }))
     } catch { /* none */ }
   }, s.panel === 'swapped')
   const page = await ctx.newPage()

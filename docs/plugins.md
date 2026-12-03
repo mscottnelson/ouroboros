@@ -22,7 +22,7 @@ the rest. [`web/plugins.json`](../web/plugins.json) is the list, in order.
 | files | yes, off until switched on | Files: the shown space's folder as a tree, on its machine ([below](#files)) | No Files button, pane or bar item |
 | diff | yes, off until switched on | Diff viewer: the Changes pane beside Tasks and Artifacts. What a task changed against its base, or what isn't committed in a space's folder, file by file; read only. A Ready card's files open there | No Changes button, pane or menu row |
 
-Settings › Plugins has the switches. They are kept as `everywhere.plugins_off` in `~/.config/shepherdr/settings.json`
+Settings › Plugins has the switches. They are kept as `everywhere.plugins_off` in `~/.config/ouroboros/settings.json`
 (`service/next.ts` `PLUGINS`). A plugin marked `offByDefault` there stays off until switched on, kept as
 `everywhere.plugins_on`. An open page starts again when a switch flips.
 
@@ -35,7 +35,7 @@ Settings › Plugins has the switches. They are kept as `everywhere.plugins_off`
   move it (on a computer). A right click, or a long press on a phone, has Download: a file as it is, a folder as a zip.
 - Only inside the space's folder: a path never leaves it, and a link that leads out of it is shown greyed and never
   followed. `.git` is left out of the tree and of a zip. Dropped folders aren't uploaded: zip them first.
-- Sizes: text shows its first 400 KB. On the machine that serves Shepherdr, an upload is at most 100 MB. On another
+- Sizes: text shows its first 400 KB. On the machine that serves Ouroboros, an upload is at most 100 MB. On another
   machine, a file or zip is at most 8 MB either way (what herdr-core carries in one call).
 - Each step runs a small Python program on the space's machine through herdr-core (`service/files.ts`); nothing is
   public, the same private link as the rest of the app.
@@ -51,13 +51,13 @@ Settings › Plugins has the switches. They are kept as `everywhere.plugins_off`
 ## Screens
 
 - Each space has one browser with one profile, so its agents share the sign-ins. Each chat and each task has its own
-  page in it: `shepherdr-browser <agent-browser command>`.
-- Each agent has a desktop too: `shepherdr-desktop <agent-desktop command>`. On Linux it is the agent's own virtual
+  page in it: `ouroboros-browser <agent-browser command>`.
+- Each agent has a desktop too: `ouroboros-desktop <agent-desktop command>`. On Linux it is the agent's own virtual
   display (Xvnc, or Xvfb with x11vnc). A Mac has one real screen, shared by its agents one at a time.
 - You watch a screen live and Take over; the agent's commands are refused until you Hand back. An agent asks for a
-  step only a person can do with `shepherdr-browser hands "<what>"`.
-- For now, live views and actions work only for agents on the machine that serves Shepherdr.
-- The streams listen on the machine itself only (127.0.0.1) and reach the page through the Shepherdr service.
+  step only a person can do with `ouroboros-browser hands "<what>"`.
+- For now, live views and actions work only for agents on the machine that serves Ouroboros.
+- The streams listen on the machine itself only (127.0.0.1) and reach the page through the Ouroboros service.
 
 ## The places
 

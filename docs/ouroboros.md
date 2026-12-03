@@ -1,12 +1,12 @@
 # ouroboros: a team that measures itself
 
-snakeherdr is Shepherdr with one change of shape: the fixed Assistant, worker and reviewer become a team of
+Ouroboros (codename snakeherdr) is upstream `eliasstravik/shepherdr` with one change of shape: the fixed Assistant, worker and reviewer become a team of
 archetypes, arranged into streams, with context arriving when it is needed, and a permanent group that watches how
 well it all works and changes it. This page is the design. Nothing on it is built until "Built in order" says so.
 
 ## Names
 
-| Shepherdr | snakeherdr | What it is |
+| Upstream | Ouroboros | What it is |
 |---|---|---|
 | Everything | **Yggdrasil** | The root Guide: every stream, space and machine, from one chat |
 | a space's Assistant | **Guide** | A long-lived team member of a stream or space |
@@ -14,8 +14,12 @@ well it all works and changes it. This page is the design. Nothing on it is buil
 | (none) | **Dreamers** | The permanent stream that arranges the others and dreams |
 | `assistant.md`, `worker.md`, `reviewer.md` | **archetypes** | Personas that start generic and specialise |
 
-Only what the person reads changes. Internal ids (`coordinator`, the `shepherdr.*` labels, settings keys) stay, so
-an existing install carries over and upstream releases can still be merged.
+Upstream's product name is Ouroboros's everywhere: commands, env variables, labels, the herdr-core session, folders,
+the service and its port (7790), so an upstream install can run beside this one. `bin/rename-upstream` makes that
+rename the same way every time, which keeps upstream releases mergeable (see Upstream); `test/test_rename_upstream.py`
+fails while any upstream name is left. Other internal ids (`coordinator`, settings keys) stay upstream's. Not yet
+separate: the role templates in herdr-core's one templates folder, which both installs name `assistant`, `worker` and
+`reviewer`.
 
 ## Shape
 
@@ -57,12 +61,12 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
   the parents' bodies then its own; settings merge, the child's win.
 - The bases are the role instructions, so Settings still edits them: `guide` (`assistant.md`), `worker` and
   `reviewer`. Shipped archetypes (`archetypes/` here: `lead`, `yggdrasil`, `dreamer`, `helper`) build on them and are
-  overridden by name from `~/.config/ouroboros/archetypes/`. shepherdr-task carries the shipped ones inside its one
+  overridden by name from `~/.config/ouroboros/archetypes/`. ouroboros-task carries the shipped ones inside its one
   file, so every machine that runs tasks has them; nothing is copied into the person's folder, so an update never
   meets an edit there.
 - A Guide starts as its space's `guide.archetype` setting (`spaces` → its id in the settings file; no Settings
   editor yet), Yggdrasil's as `yggdrasil` when it names none, any other as plain `assistant.md`. Guides are still
-  known by the `shepherdr.role=coordinator` label.
+  known by the `ouroboros.role=coordinator` label.
 - A version is the composed chain's content hash; every task records `name@hash`.
 - **On the fly:** a Guide that finds no archetype fitting a task writes one, extending the closest, as `draft`.
 - **Winners are left alone.** An archetype that scores well is never rewritten. One not picked within its scope for a
@@ -99,7 +103,7 @@ A sidecar is a context overlay bound by scope, like a chezmoi base with a `.work
 
 - **Scope:** path globs and git remote owners. `work` covers the employer's folders; `personal` the rest.
 - **Holds:** context rules, a memory store, identity (git author, `gh` account), secret names (values stay in
-  `shepherdr-secret` or the person's vault), and archetype overrides.
+  `ouroboros-secret` or the person's vault), and archetype overrides.
 - Memory written inside a sidecar's scope stays there. A session sees the shared base and its own sidecar, never the
   other.
 - The base syncs to every machine. A sidecar marked `local` stays on the machines that have it.
@@ -201,21 +205,23 @@ The serving machine stays the truth. The person's archetypes and the three role 
 file at a time against what the two last agreed with that serving machine (a new one is a first contact). A copy that
 loses is kept beside it as `.<name>.conflict-<ms>`, and a delete goes into `.deleted/`, so neither is gone. The role
 files are the exception to deletes: every install needs them, so a delete on one side is undone from the other, never
-followed (to get Shepherdr's copy back, copy the installer's `.new` over it). Machines that only run tasks get the
+followed (to get Ouroboros's copy back, copy the installer's `.new` over it). Machines that only run tasks get the
 person's archetypes with the role files, kept where someone changed them there. Shipped archetypes travel inside
-shepherdr-task and are never copied into the person's folder, so there is no `.new` for them; a role file the installer
+ouroboros-task and are never copied into the person's folder, so there is no `.new` for them; a role file the installer
 writes on a linked machine is an edit like the person's, and the serving machine's copy wins the first contact (the
 installer's own `.new` still applies where the file was changed). Still to come the same way: context rules, sidecars not marked `local`, `streams.json`, `routing.json` and the dream journal.
 
 ## Upstream
 
-Shepherdr releases almost daily. A weekly check-in (`.claude/hooks/upstream-checkin.sh`) says what upstream has
-that `main` hasn't taken, and changes come in by choice. The internal ids stay Shepherdr's so that merging stays possible.
+Upstream (`eliasstravik/shepherdr`) releases almost daily. A weekly check-in (`.claude/hooks/upstream-checkin.sh`) says
+what upstream has that `main` hasn't taken, and changes come in by choice: as their renamed tree, committed onto the
+`upstream-renamed` branch and merged from there, so only real conflicts surface (`bin/rename-upstream`'s header has the
+commands).
 
 ## Built in order
 
 1. Built: names (Guide and Yggdrasil, display only).
-2. Built: an archetype registry over the role files (`shepherdr-task archetypes`), `--archetype` on tasks, ledger
+2. Built: an archetype registry over the role files (`ouroboros-task archetypes`), `--archetype` on tasks, ledger
    columns in analytics, the person's archetypes synced with the serving machine, a Guide's archetype by space.
    Settings' three role editors stay as they are.
 3. The hook dispatcher, context rules and sidecars.

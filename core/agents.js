@@ -15,7 +15,7 @@ const CLAUDE_MODELS = [
 ];
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 // Codex's models as OpenAI publishes them (https://learn.chatgpt.com/docs/models and /docs/agent-configuration/speed,
-// read 2026-11-27). Shepherdr no longer asks Codex's App Server for its list: OpenAI says App Server sign-in was never
+// read 2026-11-27). Ouroboros no longer asks Codex's App Server for its list: OpenAI says App Server sign-in was never
 // meant for commercial or hosted services. Codex itself decides what the account can use (its own /model).
 const CODEX_EFFORTS = ["low", "medium", "high", "xhigh"];
 const CODEX_MODELS = [
@@ -162,7 +162,7 @@ export const speedFor = (m, fast) => (fast === "ultrafast" ? (m?.ultrafast ? "ul
 // { [space id]: { agent, model, effort, fast, perm, at } }. The window's chat keeps it there when its model button's
 // pick changes (mods/chat freshPick), the web's model menu too (service/actions.ts), and each follows the other.
 // Whoever starts the Assistant (the window's chat, or the service for a first message from the web) starts it on
-// that and forgets it. None kept: what Shepherdr settings say for the space's Assistant.
+// that and forgets it. None kept: what Ouroboros settings say for the space's Assistant.
 export const CHOICE_KEY = "coordinator.choice";
 // A space's choice as { agent, model, effort, fast, perm }, or null when none (or none that names an agent) is kept.
 export function choiceOf(all, space) {
@@ -228,7 +228,7 @@ export function typedModel(agent, id) {
 
 // The person's picks in the model menus (the window's and the web's alike), in PICKS_FILE under the
 // home of the machine the menu runs on: { pinned: ["codex:gpt-6-sol"], recent: [...] }, recent newest first.
-export const PICKS_FILE = ".herdr/model-picks.json";
+export const PICKS_FILE = ".ouroboros/model-picks.json";
 const RECENT = 5;
 export const pickKey = (agent, id) => `${agent}:${id}`;
 export function parsePicks(text) {
@@ -357,8 +357,8 @@ function kept(kind, argv) {
   return out.filter((x) => x !== undefined);
 }
 
-// The extra flags a task's agent was started with (#1222: shepherdr-task's flags.py keeps them one word each,
-// --advisor=opus, or a bare --verbose), for the line under the box: none of what Shepherdr sets itself, a flag's
+// The extra flags a task's agent was started with (#1222: ouroboros-task's flags.py keeps them one word each,
+// --advisor=opus, or a bare --verbose), for the line under the box: none of what Ouroboros sets itself, a flag's
 // separate value or a first message.
 const OWN_BARE = new Set(["--dangerously-skip-permissions", "--continue", "--fork-session", "--no-daemon", "--dangerously-bypass-approvals-and-sandbox", "--approve-for-me", "--not-so-yolo", "--last"]);
 export function extraFlags(kind, argv) {
@@ -426,7 +426,7 @@ export function argvFor(pick, old) {
     if (same && old.session) return { argv: [...a, "--resume", old.session], resume: true, base: a };
     return { argv: a, resume: false, base: a };
   }
-  // Codex runs its commands outside hc without --no-daemon (as shepherdr-task and restart.sh add).
+  // Codex runs its commands outside hc without --no-daemon (as ouroboros-task and restart.sh add).
   const a = [...flags, "--no-daemon"];
   if (pick.model) a.push("-m", pick.model);
   if (pick.effort) a.push("-c", `model_reasoning_effort="${pick.effort}"`);
@@ -475,10 +475,10 @@ const AGENT_APPS = new Set(["claude-code", "claude", "codex"]);
 // a foreground program's own name, Nix's ".claude-wrapped" as "claude" (#1410; core/send.js progName)
 const progName = (name) => String(name ?? "").split("/").pop().replace(/^\.(.+)-wrapped$/, "$1");
 export function liveTaskAgent(t, all) {
-  const task = t?.labels?.["shepherdr.task"];
+  const task = t?.labels?.["ouroboros.task"];
   if (!task) return null;
-  return [...(all ?? [])].find((k) => k?.state === "live" && k.labels?.["shepherdr.task"] === task
-    && !["reviewer", "helper"].includes(k.labels?.["shepherdr.role"])
+  return [...(all ?? [])].find((k) => k?.state === "live" && k.labels?.["ouroboros.task"] === task
+    && !["reviewer", "helper"].includes(k.labels?.["ouroboros.role"])
     // an agent runs there (a record that doesn't say what runs counts: better to ask once too often)
     && (AGENT_APPS.has(k.status?.app) || AGENT_APPS.has(progName(k.foreground?.name)) || (!k.status?.app && !k.foreground))) ?? null;
 }
@@ -491,12 +491,12 @@ export const FORK_LIVE = {
 };
 
 // The arguments an agent's terminal runs with (SHEP-298): its CLI's own while it runs, else the ones its resume label
-// kept (shepherdr.resume argv: an Assistant started from a template runs under `sh -c "… exec claude --model …"`, so the
+// kept (ouroboros.resume argv: an Assistant started from a template runs under `sh -c "… exec claude --model …"`, so the
 // terminal's own argv names no model once it ended), else the terminal's.
 export function argvOf(t) {
   if (Array.isArray(t?.foreground?.argv) && t.foreground.argv.length) return t.foreground.argv;
   try {
-    const r = JSON.parse(t?.labels?.["shepherdr.resume"] || "{}");
+    const r = JSON.parse(t?.labels?.["ouroboros.resume"] || "{}");
     if (Array.isArray(r?.argv) && r.argv.length) return r.argv;
   } catch {}
   return Array.isArray(t?.argv) ? t.argv : [];

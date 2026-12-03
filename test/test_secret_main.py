@@ -1,4 +1,4 @@
-"""Which machine keeps the secrets (SHEP-11): herdr-core's record "shepherdr.secrets" names it, the remote mark counts
+"""Which machine keeps the secrets (SHEP-11): herdr-core's record "ouroboros.secrets" names it, the remote mark counts
 only while none is named, a copy installed elsewhere is never marked remote on the machine that keeps them, and
 another machine's set/rm/names go there over hc with the value on stdin and the scopes in that machine's words.
 Everything runs on throwaway folders; hc is a recorder."""
@@ -19,7 +19,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
-from shepherdr_task import machines  # noqa: E402
+from ouroboros_task import machines  # noqa: E402
 
 
 def load(name, path):
@@ -30,17 +30,17 @@ def load(name, path):
     return module
 
 
-secret = load("shepherdr_secret_main_under_test", os.path.join(ROOT, "bin", "shepherdr-secret"))
+secret = load("ouroboros_secret_main_under_test", os.path.join(ROOT, "bin", "ouroboros-secret"))
 
 M3, MINI, VM = "id-m3", "id-mini", "id-vm"
 
 
 class Machine(unittest.TestCase):
-    """A throwaway machine: its ~/.herdr and herdr-core state folder."""
+    """A throwaway machine: its ~/.ouroboros and herdr-core state folder."""
 
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="shep-secret-main-")
-        self.herdr = os.path.join(self.dir, "home", ".herdr")
+        self.herdr = os.path.join(self.dir, "home", ".ouroboros")
         self.core = os.path.join(self.dir, "state", "herdr-core", "default")
         os.makedirs(self.herdr)
         os.makedirs(self.core)
@@ -49,7 +49,7 @@ class Machine(unittest.TestCase):
                         mock.patch.object(secret, "REMOTE_MARK", os.path.join(self.herdr, "secret-remote")),
                         mock.patch.object(secret, "DROP", os.path.join(self.herdr, "secret-drop")),
                         mock.patch.object(machines, "HOME", os.path.join(self.dir, "home")),
-                        # its Shepherdr paths: that home's, not moved yet (the old ~/.herdr ones)
+                        # its Ouroboros paths: that home's, not moved yet (the old ~/.ouroboros ones)
                         mock.patch.object(machines, "WHERE", machines.layout.Where(home=os.path.join(self.dir, "home"), env={})),
                         mock.patch.dict(os.environ, {"XDG_STATE_HOME": os.path.join(self.dir, "state")})]
         for p in self.patches:
@@ -64,9 +64,9 @@ class Machine(unittest.TestCase):
     def be(self, me, record=None, mark=False, vault=None, host=None):
         with open(os.path.join(self.core, "core.json"), "w") as f:
             json.dump({"id": me, "name": me[3:]}, f)
-        docs = {"shepherdr.secrets": {"value": record, "version": 1}} if record else {}
+        docs = {"ouroboros.secrets": {"value": record, "version": 1}} if record else {}
         if host:
-            docs["shepherdr.host"] = {"value": {"id": host, "at": 1}, "version": 1}
+            docs["ouroboros.host"] = {"value": {"id": host, "at": 1}, "version": 1}
         with open(os.path.join(self.core, "docs.json"), "w") as f:
             json.dump(docs, f)
         mk = os.path.join(self.herdr, "secret-remote")
@@ -86,14 +86,14 @@ class Record(Machine):
         service_vault = os.path.join(self.dir, "service", "vault.json")
         self.be(M3, vault=[])
         with open(os.path.join(self.core, "docs.json"), "w") as f:
-            json.dump({"shepherdr.secret-vault": {"value": service_vault}}, f)
+            json.dump({"ouroboros.secret-vault": {"value": service_vault}}, f)
         with mock.patch.object(secret, "me", return_value={"address": "t1"}), contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(secret.values([], list_only=True), {"names": {}})
         self.assertIn(secret.VAULT, err.getvalue())
         self.assertIn(service_vault, err.getvalue())
 
     def test_the_record_wins_over_the_mark(self):
-        # m3 named as the main one keeps them, a stray mark or not (it once made `shepherdr-secret set` refuse there)
+        # m3 named as the main one keeps them, a stray mark or not (it once made `ouroboros-secret set` refuse there)
         self.be(M3, {"id": M3, "at": 1}, mark=True)
         self.assertFalse(secret.remote())
         self.be(M3, {"id": MINI, "at": 2}, mark=False, vault=[])
@@ -113,27 +113,27 @@ class Record(Machine):
         for rec, want in (({"id": MINI, "at": 1}, None), ({"id": VM, "at": 1}, VM), ({"id": M3, "at": 1}, M3),
                           ({"id": VM}, None), ({"id": VM, "at": time.time() * 1000 + 120000}, None)):
             with open(os.path.join(self.core, "docs.json"), "w") as f:
-                json.dump({"shepherdr.host": {"value": rec}, "shepherdr.node": {"value": {"id": M3, "links": {"vm": VM}}}}, f)
+                json.dump({"ouroboros.host": {"value": rec}, "ouroboros.node": {"value": {"id": M3, "links": {"vm": VM}}}}, f)
             self.assertEqual(secret.host_id(), want, rec)
 
     def test_host_id_is_machines_host_of_clause_by_clause(self):
-        """bin/shepherdr-secret's host_id is written out beside shepherdr_task's machines.host_of (it can't import it):
+        """bin/ouroboros-secret's host_id is written out beside ouroboros_task's machines.host_of (it can't import it):
         one table of cases over every clause, and the two must answer alike, so a change to either copy fails here."""
         t = time.time() * 1000
-        node = lambda links: {"shepherdr.node": {"value": {"id": M3, "links": links}}}
-        rec = lambda **kw: {"shepherdr.host": {"value": {"id": VM, "at": 1, **kw}}}
+        node = lambda links: {"ouroboros.node": {"value": {"id": M3, "links": links}}}
+        rec = lambda **kw: {"ouroboros.host": {"value": {"id": VM, "at": 1, **kw}}}
         ln = node({"vm": VM})
         for name, docs, want in (
             ("valid, linked", {**rec(), **ln}, VM), ("no node record", rec(), VM), ("own id", {**rec(id=M3), **node({})}, M3),
             ("removed host", {**rec(), **node({"other": MINI})}, None), ("string at", {**rec(at="1"), **ln}, None),
             ("bool at", {**rec(at=True), **ln}, None), ("infinite at", {**rec(at=float("inf")), **ln}, None),
             ("negative infinite at", {**rec(at=float("-inf")), **ln}, None), ("NaN at", {**rec(at=float("nan")), **ln}, None),
-            ("no at", {"shepherdr.host": {"value": {"id": VM}}, **ln}, None),
+            ("no at", {"ouroboros.host": {"value": {"id": VM}}, **ln}, None),
             # no node record in these two, so only the id clauses can refuse them
             ("empty id", rec(id=""), None), ("id not a string", rec(id=5), None),
             ("links not a dict", {**rec(), **node("x")}, VM), ("links of non-strings", {**rec(), **node({"vm": 5})}, None),
             ("30 s ahead", {**rec(at=t + 30000), **ln}, VM), ("90 s ahead", {**rec(at=t + 90000), **ln}, None),
-            ("a month old", {**rec(at=t - 30 * 86400000), **ln}, VM), ("record not a dict", {"shepherdr.host": {"value": "x"}}, None),
+            ("a month old", {**rec(at=t - 30 * 86400000), **ln}, VM), ("record not a dict", {"ouroboros.host": {"value": "x"}}, None),
             ("no docs", {}, None),
         ):
             with self.subTest(name):
@@ -161,22 +161,22 @@ class Record(Machine):
 
 
 class OwnSession(Machine):
-    """3.2: shepherdr-secret lives in Shepherdr's own herdr-core session, as shepherdr-task and the service do: the record of
-    who keeps the secrets, this machine's id and the machines are that session's. Until `shepherdr-task carry-over` brought
+    """3.2: ouroboros-secret lives in Ouroboros's own herdr-core session, as ouroboros-task and the service do: the record of
+    who keeps the secrets, this machine's id and the machines are that session's. Until `ouroboros-task carry-over` brought
     the record over, the default session's is read (with that session's ids)."""
 
     def test_which_session_a_call_belongs_in(self):
         s = secret.session_of
-        self.assertEqual(s({}), "shepherdr")                                   # a shell
-        self.assertEqual(s({"HC_SESSION": "default"}), "shepherdr")
-        self.assertEqual(s({"HC_SESSION": "shepherdr", "HC_TERMINAL_SOCKET": "/run/hc/shepherdr.sock"}), "shepherdr")  # Shepherdr's agent
+        self.assertEqual(s({}), "ouroboros")                                   # a shell
+        self.assertEqual(s({"HC_SESSION": "default"}), "ouroboros")
+        self.assertEqual(s({"HC_SESSION": "ouroboros", "HC_TERMINAL_SOCKET": "/run/hc/ouroboros.sock"}), "ouroboros")  # Ouroboros's agent
         # an agent still running in the default session (a machine that hasn't switched): where its terminal is
         self.assertEqual(s({"HC_TERMINAL_SOCKET": "/run/hc/default.sock"}), "default")
         self.assertEqual(s({"HC_SESSION": "mine", "HC_TERMINAL_SOCKET": "/run/hc/mine.sock"}), "mine")                 # a test's own
-        self.assertEqual(os.path.basename(load("shepherdr_secret_fresh", os.path.join(ROOT, "bin", "shepherdr-secret")).CORE), "shepherdr")
+        self.assertEqual(os.path.basename(load("ouroboros_secret_fresh", os.path.join(ROOT, "bin", "ouroboros-secret")).CORE), "ouroboros")
 
     def sessions(self):
-        new = os.path.join(os.path.dirname(self.core), "shepherdr")
+        new = os.path.join(os.path.dirname(self.core), "ouroboros")
         os.makedirs(new, exist_ok=True)
         p = mock.patch.object(secret, "CORE", new)
         p.start()
@@ -187,12 +187,12 @@ class OwnSession(Machine):
         with open(os.path.join(core, "core.json"), "w") as f:
             json.dump({"id": me, "name": "x"}, f)
         with open(os.path.join(core, "docs.json"), "w") as f:
-            json.dump({"shepherdr.secrets": {"value": record, "version": 1}} if record else {}, f)
+            json.dump({"ouroboros.secrets": {"value": record, "version": 1}} if record else {}, f)
 
     def test_the_old_sessions_record_until_it_is_carried_over(self):
         self.be("old-m3", {"id": "old-mini", "at": 2})       # the default session: the mini keeps them
         new = self.sessions()
-        self.put(new, "new-m3")                              # Shepherdr's: no record yet
+        self.put(new, "new-m3")                              # Ouroboros's: no record yet
         asked = []
 
         def hc_json(*a, session=None):
@@ -203,7 +203,7 @@ class OwnSession(Machine):
             self.assertTrue(secret.remote())
             self.assertEqual(secret.main_machine()["name"], "mac-mini")
             self.assertEqual(asked, ["default"], "its machines too are the default session's, by that session's ids")
-            # carried over: Shepherdr's own record, ids and machines from then on
+            # carried over: Ouroboros's own record, ids and machines from then on
             self.put(new, "new-m3", {"id": "new-mini", "at": 2})
             self.assertEqual(secret.side(), (new, None))
             self.assertEqual(secret.main_machine(), {"here": False, "set": True, "auto": False, "serve": "", "id": "new-mini", "name": "mac-mini"})
@@ -243,7 +243,7 @@ class Mark(Machine):
                 mock.patch.object(secret, "sync_held", lambda: None), mock.patch("sys.stdout"):
             secret.cmd_install("m3")
         script = calls[-1][-1]
-        self.assertIn("shepherdr-secret\" mark-remote", script)
+        self.assertIn("ouroboros-secret\" mark-remote", script)
         self.assertNotIn("secret-remote", script, "no blind mark there")
 
     def test_install_from_a_machine_without_secrets_marks_nothing_there(self):
@@ -272,22 +272,22 @@ class Mark(Machine):
 
     def test_manifest_touch(self):
         os.makedirs(os.path.join(self.dir, "home", ".local", "bin"))
-        tool = os.path.join(self.dir, "home", ".local", "bin", "shepherdr-secret")
-        shutil.copy(os.path.join(ROOT, "bin", "shepherdr-secret"), tool)
-        with mock.patch.object(machines, "_real", lambda rel: tool if rel.endswith("shepherdr-secret") else None), \
+        tool = os.path.join(self.dir, "home", ".local", "bin", "ouroboros-secret")
+        shutil.copy(os.path.join(ROOT, "bin", "ouroboros-secret"), tool)
+        with mock.patch.object(machines, "_real", lambda rel: tool if rel.endswith("ouroboros-secret") else None), \
                 mock.patch.object(machines, "bundle", lambda: b"x"), mock.patch.object(machines, "ROLES", []):
             self.be(MINI, None, mark=True)
             self.assertEqual(machines.manifest()["touch"], [])
             self.be(M3, {"id": M3, "at": 1})
-            self.assertEqual(machines.manifest()["touch"], [{"path": ".herdr/secret-remote", "unless": ".herdr/vault.json", "unless_main": True}])
+            self.assertEqual(machines.manifest()["touch"], [{"path": ".ouroboros/secret-remote", "unless": ".ouroboros/vault.json", "unless_main": True}])
 
     def test_the_sync_there_skips_the_machine_its_record_names(self):
         # INSTALL runs there (python3, its own home): touch only where the record doesn't name that machine
         home = os.path.join(self.dir, "home")
-        payload = {"op": "install", "stamp": ".herdr/tasks/.sync-stamp.json", "files": [], "links": [], "version": "v", "from": "m3",
-                   "touch": [{"path": ".herdr/secret-remote", "unless": ".herdr/vault.json", "unless_main": True}]}
+        payload = {"op": "install", "stamp": ".ouroboros/tasks/.sync-stamp.json", "files": [], "links": [], "version": "v", "from": "m3",
+                   "touch": [{"path": ".ouroboros/secret-remote", "unless": ".ouroboros/vault.json", "unless_main": True}]}
         env = {"PATH": os.environ.get("PATH", ""), "HOME": home, "XDG_STATE_HOME": os.path.join(self.dir, "state")}
-        mark = os.path.join(home, ".herdr", "secret-remote")
+        mark = os.path.join(home, ".ouroboros", "secret-remote")
         for me, rec, marked in ((MINI, {"id": MINI, "at": 2}, False), (VM, {"id": MINI, "at": 2}, True), (VM, None, True)):
             self.be(me, rec)
             r = subprocess.run([sys.executable, "-c", machines.INSTALL], input=json.dumps(payload), env=env, capture_output=True, text=True)
@@ -307,7 +307,7 @@ class Forward(Machine):
     def hc(self, answer=b'', code=0):
         def run(argv, **k):
             self.calls.append((list(argv), k.get("input")))
-            return types.SimpleNamespace(returncode=code, stdout=answer, stderr=b"shepherdr-secret: refused there" if code == 1 else b"offline")
+            return types.SimpleNamespace(returncode=code, stdout=answer, stderr=b"ouroboros-secret: refused there" if code == 1 else b"offline")
         return run
 
     def args(self, *a):
@@ -329,7 +329,7 @@ class Forward(Machine):
 
     def test_none_named_set_goes_to_the_linked_machine_that_keeps_them(self):
         # SHEP-33: the web app's machine is marked remote and no keeper is named yet: Settings › Secrets › Add there
-        # finds the linked machine that keeps them (shepherdr-secret where there) and hands it the value on stdin
+        # finds the linked machine that keeps them (ouroboros-secret where there) and hands it the value on stdin
         self.be(MINI, None, mark=True)
         links = [{"name": "vm", "id": VM, "state": "connected"}, {"name": "m3", "id": M3, "state": "connected"}]
 
@@ -423,7 +423,7 @@ class Forward(Machine):
 
 
 class Cancel(unittest.TestCase):
-    """An agent withdraws an ask it no longer needs (the plan changed): shepherdr-secret cancel clears its label, and its
+    """An agent withdraws an ask it no longer needs (the plan changed): ouroboros-secret cancel clears its label, and its
     box closes (the service shows it as No longer needed). hc is a recorder."""
 
     def run_cancel(self, labels):
@@ -437,8 +437,8 @@ class Cancel(unittest.TestCase):
         return calls, out
 
     def test_withdraws_its_own_ask(self):
-        calls, out = self.run_cancel({"shepherdr.secret.ask.SLACK_CLIENT_SECRET": "for the Slack app"})
-        self.assertEqual(calls, [["hc", "label", "t1", "shepherdr.secret.ask.SLACK_CLIENT_SECRET="]])
+        calls, out = self.run_cancel({"ouroboros.secret.ask.SLACK_CLIENT_SECRET": "for the Slack app"})
+        self.assertEqual(calls, [["hc", "label", "t1", "ouroboros.secret.ask.SLACK_CLIENT_SECRET="]])
         self.assertIn("Withdrawn", out[0])
 
     def test_nothing_asked_nothing_done(self):

@@ -2,7 +2,7 @@
 # SessionStart (startup): once a week, fetch Shepherdr (the `upstream` remote) and say what main hasn't taken.
 # The stamp lives in the shared git dir, so every worktree shares one check-in. Taking changes is Michael's call.
 set -u
-[ -n "${SHEPHERDR_BROWSER_TASK:-}" ] && exit 0   # a Shepherdr task's worker
+[ -n "${SHEPHERDR_BROWSER_TASK:-}${OUROBOROS_BROWSER_TASK:-}" ] && exit 0   # a task's worker
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null && git remote get-url upstream >/dev/null 2>&1 || exit 0
 days=${OURO_UPSTREAM_DAYS:-7}
 stamp="$(git rev-parse --git-common-dir)/ouroboros-upstream-checkin"
@@ -16,4 +16,4 @@ wait "$pid" || retry
 echo "$now" > "$stamp"
 n=$(git rev-list --count main..upstream/main 2>/dev/null) && [ "$n" -gt 0 ] || exit 0
 ver() { git show "$1:package.json" 2>/dev/null | sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p'; }
-echo "Shepherdr check-in (weekly): upstream/main has $n commit$([ "$n" = 1 ] || echo s) this fork's main hasn't taken, Shepherdr $(ver main) -> $(ver upstream/main). At a natural pause, tell Michael in one line and offer to go through them for what is worth taking (\`git log --oneline main..upstream/main\`, upstream's CHANGELOG.md). Taking them is his call."
+echo "Shepherdr check-in (weekly): upstream/main has $n commit$([ "$n" = 1 ] || echo s) this fork's main hasn't taken, Shepherdr $(ver main) -> $(ver upstream/main). At a natural pause, tell Michael in one line and offer to go through them for what is worth taking (\`git log --oneline main..upstream/main\`, upstream's CHANGELOG.md). Taking them is his call; bin/rename-upstream's header says how."

@@ -1,4 +1,4 @@
-// GitHub #1261: opened without its trailing slash (/shepherdr), the page's relative files missed and it stayed
+// GitHub #1261: opened without its trailing slash (/ouroboros), the page's relative files missed and it stayed
 // blank. index.html's first script adds the slash before any relative address is read.
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -14,14 +14,14 @@ function run(path: string, search = '', hash = '') {
 }
 
 test('a path without its slash gets one, keeping the query and the #part', () => {
-  expect(run('/shepherdr', '?task=t1', '#accept=T-1')).toBe('/shepherdr/?task=t1#accept=T-1')
-  expect(run('/shepherdr')).toBe('/shepherdr/')
+  expect(run('/ouroboros', '?task=t1', '#accept=T-1')).toBe('/ouroboros/?task=t1#accept=T-1')
+  expect(run('/ouroboros')).toBe('/ouroboros/')
 })
 
 test('a path with its slash, the root, or a file is left alone', () => {
-  expect(run('/shepherdr/')).toBeNull()
+  expect(run('/ouroboros/')).toBeNull()
   expect(run('/')).toBeNull()
-  expect(run('/shepherdr/index.html')).toBeNull()
+  expect(run('/ouroboros/index.html')).toBeNull()
 })
 
 test('it runs before anything in the page is loaded by a relative address', () => {

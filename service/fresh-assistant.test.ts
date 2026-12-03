@@ -24,7 +24,7 @@ const home = mkdtempSync(join(tmpdir(), "shep-fresh-")), bin = join(home, "bin")
 mkdirSync(bin); mkdirSync(tpl, { recursive: true }); mkdirSync(join(home, ".codex"));
 writeFileSync(join(tpl, "assistant.md"), "---\nname: assistant\ndescription: The Guide\ncommand: claude\n---\nYou are the Guide.\n");
 for (const c of ["claude", "codex"]) { writeFileSync(join(bin, c), "#!/bin/sh\n"); chmodSync(join(bin, c), 0o755); }
-// Codex's models come from OpenAI's published list (core/agents.js): Shepherdr never asks Codex's App Server.
+// Codex's models come from OpenAI's published list (core/agents.js): Ouroboros never asks Codex's App Server.
 const appServer = join(home, "app-server-called");
 writeFileSync(join(bin, "codex"), `#!/bin/sh\n[ "$1" = app-server ] && touch "${appServer}"\nexit 1\n`, { mode: 0o755 });
 afterAll(() => expect(existsSync(appServer)).toBe(false));
@@ -39,15 +39,15 @@ if [ "$1" = run ]; then
 fi
 exit 0
 `, { mode: 0o755 });
-// shepherdr-task: what `archetypes guide` was asked (a space's Guide archetype); Yggdrasil's has words of its own
+// ouroboros-task: what `archetypes guide` was asked (a space's Guide archetype); Yggdrasil's has words of its own
 const asked = join(home, "guide-args");
-writeFileSync(join(bin, "shepherdr-task"), `#!/bin/sh
+writeFileSync(join(bin, "ouroboros-task"), `#!/bin/sh
 printf '%s\\n' "$*" >> "${asked}"
 case "$*" in *--yggdrasil*) printf '%s\\n' '{"name":"yggdrasil","text":"ROOT WORDS"}' ;; *) printf '%s\\n' '{"name":null}' ;; esac
 `, { mode: 0o755 });
-const hcWas = process.env.SHEPHERDR_HC;
-process.env.SHEPHERDR_HC = hcFile;
-afterAll(() => { if (hcWas === undefined) delete process.env.SHEPHERDR_HC; else process.env.SHEPHERDR_HC = hcWas; });
+const hcWas = process.env.OUROBOROS_HC;
+process.env.OUROBOROS_HC = hcFile;
+afterAll(() => { if (hcWas === undefined) delete process.env.OUROBOROS_HC; else process.env.OUROBOROS_HC = hcWas; });
 
 const hub: any = {
   terminals: new Map(),
@@ -122,7 +122,7 @@ test("the first message starts it on the choice (Codex, its model, service_tier 
   expect(compat.sends.get("t9")).toMatchObject([{ cid: "c1", text: "hello" }]);
   const { args, template } = JSON.parse(readFileSync(ran, "utf8"));
   expect(args.slice(0, 2)).toEqual(["run", "--bg"]);
-  expect(args).toContain("shepherdr.role=coordinator");
+  expect(args).toContain("ouroboros.role=coordinator");
   expect(args.at(-1)).toBe("hello");
   const command = /^command:(.*)$/m.exec(template)?.[1] ?? "";
   expect(command).toContain("set -- codex --no-daemon -m gpt-6.2-sol");
@@ -165,12 +165,12 @@ test("a page with the chat open is sent the fresh chat, again only when it chang
 }, 15_000);
 
 test("Settings changed outside the service (the window's Settings) are what the next start runs on", async () => {
-  // the file by the name it really has: the watcher waited for "shepherdr.json", its name before the move
+  // the file by the name it really has: the watcher waited for "ouroboros.json", its name before the move
   const file = join(mkdtempSync(join(tmpdir(), "shep-fresh-settings-")), "settings.json");
   const write = (fast: unknown) => writeFileSync(file, JSON.stringify({ version: 1, spaces: { sp1: { coordinator: { ...SOL, fast } } } }));
   write(true);
-  const was = process.env.SHEPHERDR_TASK_SETTINGS;
-  process.env.SHEPHERDR_TASK_SETTINGS = file;
+  const was = process.env.OUROBOROS_TASK_SETTINGS;
+  process.env.OUROBOROS_TASK_SETTINGS = file;
   try {
     const { Settings } = await import("./settings.ts");
     const s = new Settings();
@@ -187,7 +187,7 @@ test("Settings changed outside the service (the window's Settings) are what the 
     // heard through the watcher too (the snapshot's Settings pages follow)
     expect(told).toBeGreaterThanOrEqual(2);
   } finally {
-    if (was === undefined) delete process.env.SHEPHERDR_TASK_SETTINGS; else process.env.SHEPHERDR_TASK_SETTINGS = was;
+    if (was === undefined) delete process.env.OUROBOROS_TASK_SETTINGS; else process.env.OUROBOROS_TASK_SETTINGS = was;
   }
 });
 

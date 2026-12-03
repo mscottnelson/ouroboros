@@ -1,7 +1,7 @@
 // Personal analytics (SHEP-453): the app's own events (opened, messages sent and how, questions answered, settings
-// changed, updates, errors), appended to this machine's record. shepherdr-task records task changes into the same folder
-// (shepherdr_task/analytics.py) and reads it all back (`shepherdr-task analytics`), over the person's own machines' links.
-// The promise: nothing here sends anything anywhere. Only files in Shepherdr's own data folder; test/test_analytics.py
+// changed, updates, errors), appended to this machine's record. ouroboros-task records task changes into the same folder
+// (ouroboros_task/analytics.py) and reads it all back (`ouroboros-task analytics`), over the person's own machines' links.
+// The promise: nothing here sends anything anywhere. Only files in Ouroboros's own data folder; test/test_analytics.py
 // fails if this file (or core/analytics.js) reaches for the network.
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,8 +13,8 @@ import { spawn } from "./spawn.ts";
 const DAY_MAX = 4 * 1024 * 1024;
 
 export function folder(env: Record<string, string | undefined> = process.env): string {
-  if (env.SHEPHERDR_ANALYTICS_DIR) return env.SHEPHERDR_ANALYTICS_DIR;
-  if (env.SHEPHERDR_TASK_STORE) return join(env.SHEPHERDR_TASK_STORE, ".analytics");
+  if (env.OUROBOROS_ANALYTICS_DIR) return env.OUROBOROS_ANALYTICS_DIR;
+  if (env.OUROBOROS_TASK_STORE) return join(env.OUROBOROS_TASK_STORE, ".analytics");
   return where().analytics;
 }
 
@@ -38,7 +38,7 @@ export function record(event: string, fields: Record<string, unknown> = {}, at =
   } catch { return false; }
 }
 
-/** Shepherdr's version changed since this machine's service last ran: an update. */
+/** Ouroboros's version changed since this machine's service last ran: an update. */
 export function noteVersion(version: string) {
   try {
     if (!isOn()) return;
@@ -46,7 +46,7 @@ export function noteVersion(version: string) {
     let was = "";
     try { was = readFileSync(p, "utf8").trim(); } catch {}
     if (was === version) return;
-    if (was) record("shepherdr.updated", { version });
+    if (was) record("ouroboros.updated", { version });
     mkdirSync(folder(), { recursive: true, mode: 0o700 });
     writeFileSync(p, version, { mode: 0o600 });
   } catch {}
@@ -57,12 +57,12 @@ export const howOf = (v: unknown) => (v === "dictated" || v === "bubble" || v ==
 
 const PAGE_EVENTS = new Set(["app.opened", "app.link_lost", "message.failed"]);
 
-async function shepherdrTask(args: string[]): Promise<any> {
-  const p = spawn(["shepherdr-task", "analytics", ...args, "--json"], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+async function ouroborosTask(args: string[]): Promise<any> {
+  const p = spawn(["ouroboros-task", "analytics", ...args, "--json"], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   await p.exited;
   try { return JSON.parse(out.trim().split("\n").pop() || ""); }
-  catch { throw new Error(err.trim().split("\n").pop()?.replace(/^shepherdr-task: /, "") || "The analytics couldn't be read."); }
+  catch { throw new Error(err.trim().split("\n").pop()?.replace(/^ouroboros-task: /, "") || "The analytics couldn't be read."); }
 }
 
 /** Settings › Personal analytics, and the page's own events. `set(key, value)` writes a setting (next.ts setConfig). */
@@ -84,11 +84,11 @@ export async function analyticsAction(b: any, set: (key: string, value: unknown)
     case "noted":
       set("analytics.noted", true);
       return { ok: true };
-    case "show": return { ok: true, ...(await shepherdrTask(["show", "--days", String(days)])) };
-    case "raw": return { ok: true, ...(await shepherdrTask(["raw", "--days", String(days)])) };
-    case "export": return { ok: true, ...(await shepherdrTask(["export", "--days", "3660"])) };
+    case "show": return { ok: true, ...(await ouroborosTask(["show", "--days", String(days)])) };
+    case "raw": return { ok: true, ...(await ouroborosTask(["raw", "--days", String(days)])) };
+    case "export": return { ok: true, ...(await ouroborosTask(["export", "--days", "3660"])) };
     case "delete": {
-      const r = await shepherdrTask(["delete"]);
+      const r = await ouroborosTask(["delete"]);
       return { ok: Object.values(r.deleted ?? {}).every(Boolean), deleted: r.deleted ?? {} };
     }
   }

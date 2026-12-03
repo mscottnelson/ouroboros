@@ -1,5 +1,5 @@
 // MCP Apps in the chat (spec 2026-01-26): a call an agent made to an MCP tool that has a view shows that view under
-// its step, the way an MCP Apps host does. The agent reached the server through shepherdr-mcp (service/mcp/gateway.ts),
+// its step, the way an MCP Apps host does. The agent reached the server through ouroboros-mcp (service/mcp/gateway.ts),
 // which kept the call; the view runs in a sandbox with no origin of its own (service/mcp-apps.ts) and talks to the
 // page over postMessage (bridge.ts). A tool the view calls asks the person first (Allow once, Always, No), unless
 // they said Always for that tool before.
@@ -89,7 +89,7 @@ export async function getView(url: string, text = false, tries = 8, wait = (n: n
   for (let n = 1; ; n++) {
     const again = n < tries
     try {
-      const r = await fetch(url, { headers: { 'x-shepherdr': '1' }, cache })
+      const r = await fetch(url, { headers: { 'x-ouroboros': '1' }, cache })
       if (r.ok) return text ? r.text() : r.json()
       const j = await r.json().catch(() => null)
       if (r.status !== 503 || !again) throw Object.assign(new Error(j?.error ?? `${r.status}`), { final: true })
@@ -105,7 +105,7 @@ export async function getView(url: string, text = false, tries = 8, wait = (n: n
  *  never changes for its sha), so the next visit's cards need nothing from the machine; a browser without it (or with
  *  it refused) just reads it. */
 const pages = new Map<string, Promise<string>>()
-const KEPT = 'shepherdr-views'
+const KEPT = 'ouroboros-views'
 const KEEP = 6
 async function kept(url: string, key: string, get: typeof getView): Promise<string> {
   const store = await (typeof caches === 'undefined' ? null : caches.open(KEPT).catch(() => null))
@@ -271,7 +271,7 @@ function AppView({ msg, chat, thread }: { msg: Message; chat: Chat; thread: Thre
     if (!sha || src) return
     if (!own) return void setSrc(`${base}/sandbox`)
     let stop = false
-    fetch(`${base}/origin`, { method: 'POST', headers: { 'x-shepherdr': '1' } })
+    fetch(`${base}/origin`, { method: 'POST', headers: { 'x-ouroboros': '1' } })
       .then((r) => r.json())
       .then((j) => !stop && setSrc(typeof j?.origin === 'string' ? `${j.origin}/sandbox?id=${id}${msg.app?.machine ? `&machine=${encodeURIComponent(msg.app.machine)}` : ''}` : `${base}/sandbox`))
       .catch(() => !stop && setSrc(`${base}/sandbox`))
@@ -304,7 +304,7 @@ function AppView({ msg, chat, thread }: { msg: Message; chat: Chat; thread: Thre
         containerDimensions: dims(),
         locale: navigator.language,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        userAgent: 'Shepherdr',
+        userAgent: 'Ouroboros',
         platform: matchMedia('(max-width: 700px)').matches ? 'mobile' : 'web',
         deviceCapabilities: { touch: matchMedia('(pointer: coarse)').matches, hover: matchMedia('(hover: hover)').matches },
       }
@@ -316,7 +316,7 @@ function AppView({ msg, chat, thread }: { msg: Message; chat: Chat; thread: Thre
         async server(method, params) {
           let ok: 'once' | 'always' | undefined
           for (;;) {
-            const r = await fetch(`${base}/call`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-shepherdr': '1' }, body: JSON.stringify({ method, params, ok }) })
+            const r = await fetch(`${base}/call`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ouroboros': '1' }, body: JSON.stringify({ method, params, ok }) })
             const j = await r.json().catch(() => ({}))
             if (j.ask) {
               const answer = await new Promise<'once' | 'always' | null>((answer) => setAsks((l) => [...l, { tool: String(params?.name ?? ''), args: params?.arguments, answer }]))
@@ -329,12 +329,12 @@ function AppView({ msg, chat, thread }: { msg: Message; chat: Chat; thread: Thre
           }
         },
         async openLink(url) {
-          // a page on the agent's own machine: opened through Shepherdr, privately, as 127.0.0.1 is no use elsewhere
+          // a page on the agent's own machine: opened through Ouroboros, privately, as 127.0.0.1 is no use elsewhere
           if (loopback(url)) {
             setGone(null)
-            const r = await fetch(`${base}/page`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-shepherdr': '1' }, body: JSON.stringify({ url }) })
+            const r = await fetch(`${base}/page`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ouroboros': '1' }, body: JSON.stringify({ url }) })
               .then((x) => x.json())
-              .catch(() => ({ error: "Shepherdr couldn't be reached to open that page." }))
+              .catch(() => ({ error: "Ouroboros couldn't be reached to open that page." }))
             if (typeof r?.url !== 'string') return setGone(String(r?.error ?? "That page couldn't be opened."))
             url = r.url
           }
@@ -433,7 +433,7 @@ function AppView({ msg, chat, thread }: { msg: Message; chat: Chat; thread: Thre
     let stop = false
     let polling = false
     const post = (b: unknown) =>
-      fetch(`${base}/app`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-shepherdr': '1' }, body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, j: await r.json().catch(() => ({})) }))
+      fetch(`${base}/app`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ouroboros': '1' }, body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, j: await r.json().catch(() => ({})) }))
     const run = async (job: { rid: string; name: string; title?: string; input: unknown }) => {
       const key = `view:${job.name}`
       let ok: 'once' | 'always' | null = always.current.has(job.name) ? 'once' : null

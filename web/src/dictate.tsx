@@ -223,7 +223,7 @@ export function DictRow({ s }: { s: DictState }) {
 export const TEXT_IN_CALL = false
 
 /** The box's two buttons at its right end, the same size and place in every state, icons only (SHEP-363): the mic, and
- *  the round button where Send is. Idle: Dictate, and Talk to Shepherdr while the box is empty (a suggested reply
+ *  the round button where Send is. Idle: Dictate, and Talk to Ouroboros while the box is empty (a suggested reply
  *  doesn't count), Send once it has words or files. Dictating: the mic is Done (a green check; a spinner while the
  *  words are written), the round one Cancel (a red X); after a failure, Try again and Close. In a call: Mute or Unmute
  *  yourself, and End call (red). round: false is Feedback's box, which has its own Send: its second button shows only
@@ -248,7 +248,7 @@ export function SlotsView({ at, round, on }: { at: Slots; round: boolean; on: { 
     at.k === 'idle'
       ? at.filled
         ? { icon: 'send' as const, label: 'Send', c: '' }
-        : { icon: 'wave' as const, label: 'Talk to Shepherdr', c: '' }
+        : { icon: 'wave' as const, label: 'Talk to Ouroboros', c: '' }
       : at.k === 'call'
         ? { icon: 'end' as const, label: 'End call', c: 'end' }
         : at.d === 'error'

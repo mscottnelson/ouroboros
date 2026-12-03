@@ -8,7 +8,7 @@ import type { HearIO } from "./voice-hear.ts";
 
 const now = Date.now();
 const snap: any = {
-  host: "eliass-mac-mini", name: "Shepherdr", user: "You",
+  host: "eliass-mac-mini", name: "Ouroboros", user: "You",
   everything: "h1",
   machines: [{ id: "m:eliass-mac-mini", machine: "eliass-mac-mini", name: "mac-mini", status: "idle", here: true },
     { id: "m:mbp", machine: "eliass-macbook-pro", name: "MacBook Pro", status: "idle" }],
@@ -138,7 +138,7 @@ test("SHEP-67, SHEP-173: a call the voice service ends by itself says why in pla
 });
 
 // SHEP-173: ElevenLabs' records showed the model ending calls on its own right after "Passed it to ...". hang_up is
-// Shepherdr's: it ends the call only right after the person's yes to a question, else it's refused and the call goes on.
+// Ouroboros's: it ends the call only right after the person's yes to a question, else it's refused and the call goes on.
 test("SHEP-173: hang_up after a send is refused and the call goes on; after the person's yes it ends with no note", async () => {
   agent = null;
   const phone = page(null);
@@ -251,9 +251,9 @@ test("SHEP-105: updates wait while the person talks, then come together; a send 
   const c = voiceCall({} as any, { io: { ...io, send: async (k) => { sent.push(k); } }, hear: hearIO, where: { client: "web", device: "phone", machine: "box" }, dial: async () => `ws://127.0.0.1:${server.port}/` }, p as any);
   await until(() => !!agent);
   await Bun.sleep(100);
-  // a sidebar call with no chat: the opening says it is with Shepherdr
+  // a sidebar call with no chat: the opening says it is with Ouroboros
   const open = heard.findLast((m) => m.type === "conversation_initiation_client_data");
-  expect(open.conversation_config_override.agent.prompt.prompt).toContain("It is with Shepherdr, not one agent");
+  expect(open.conversation_config_override.agent.prompt.prompt).toContain("It is with Ouroboros, not one agent");
   // send to Everything: followed from now on
   const n = results.length;
   agent.send(JSON.stringify({ type: "client_tool_call", client_tool_call: { tool_name: "send", tool_call_id: "s1", parameters: { to: "Yggdrasil", text: "Check the build" } } }));
@@ -344,7 +344,7 @@ test("SHEP-251: pageWhere keeps Wake's locked and screen; a where without them a
   expect("locked" in pageWhere({ locked: "yes" })).toBe(false);
 });
 
-test("SHEP-251: the phone locks: its page hands the call to Shepherdr Wake, which comes back to it; Take it back hands it again", async () => {
+test("SHEP-251: the phone locks: its page hands the call to Ouroboros Wake, which comes back to it; Take it back hands it again", async () => {
   agent = null;
   const who = "person@example.com";
   const tab = bare();

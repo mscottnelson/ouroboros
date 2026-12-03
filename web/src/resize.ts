@@ -7,7 +7,7 @@ import type { PointerEvent as RPE } from 'react'
 // app: the edge of a wide pane (an MCP App's view beside the chat), kept apart from the other panes' width
 type Edge = 'side' | 'pane' | 'app' | 'term'
 const VAR: Record<Edge, string> = { side: '--side-w', pane: '--pane-w', app: '--app-w', term: '--term-h' }
-const KEY = 'shepherdr.sizes'
+const KEY = 'ouroboros.sizes'
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
 function load(): Partial<Record<Edge, number>> {

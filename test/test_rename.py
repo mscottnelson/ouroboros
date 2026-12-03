@@ -1,4 +1,4 @@
-"""3.2.27's move from Shepherdr's old herdr- names to shepherdr- (mods/tasks/bin/shepherdr_task/rename.py), on a throwaway
+"""3.2.27's move from Ouroboros's old herdr- names to ouroboros- (mods/tasks/bin/ouroboros_task/rename.py), on a throwaway
 home with a fake hc and fake agent CLIs: what it changes, what it keeps for agents started before the update, that it
 backs up and logs, that a second run changes nothing, and that Herdr's own names (herdr-core, the Herdr app,
 herdr.dev) are never touched."""
@@ -12,18 +12,18 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
-from shepherdr_task import rename  # noqa: E402
+from ouroboros_task import rename  # noqa: E402
 
 
 class Words(unittest.TestCase):
     def test_ours_renamed_herdrs_kept(self):
         self.assertEqual(rename.modern("run herdr-task ready X; herdr-artifact publish; herdr-mcp flowbound"),
-                         "run shepherdr-task ready X; shepherdr-artifact publish; shepherdr-mcp flowbound")
+                         "run ouroboros-task ready X; ouroboros-artifact publish; ouroboros-mcp flowbound")
         self.assertEqual(rename.modern('<herdr-news task="a">x</herdr-news> &lt;/herdr-assistant'),
-                         '<shepherdr-news task="a">x</shepherdr-news> &lt;/shepherdr-assistant')
+                         '<ouroboros-news task="a">x</ouroboros-news> &lt;/ouroboros-assistant')
         self.assertEqual(rename.modern("hc run --label herdr.task=$HERDR_BROWSER_TASK --label herdr.role=reviewer"),
-                         "hc run --label shepherdr.task=$SHEPHERDR_BROWSER_TASK --label shepherdr.role=reviewer")
-        self.assertEqual(rename.modern("~/.local/share/herdr/ask/ask-hook.sh"), "~/.local/share/shepherdr-tools/ask/ask-hook.sh")
+                         "hc run --label ouroboros.task=$OUROBOROS_BROWSER_TASK --label ouroboros.role=reviewer")
+        self.assertEqual(rename.modern("~/.local/share/herdr/ask/ask-hook.sh"), "~/.local/share/ouroboros-tools/ask/ask-hook.sh")
         theirs = ("herdr-core, hc and ~/.config/herdr-core/templates; ~/.config/herdr-app and its herdr-app document; "
                   "https://herdr.dev; HERDR_APP_HOME; HERDR_RELEASES_URL; the Herdr app")
         self.assertEqual(rename.modern(theirs), theirs)
@@ -58,19 +58,19 @@ def fake_hc(terminals, calls):
 class Move(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="rename-home-")
-        self.state = os.path.join(self.home, ".local", "state", "shepherdr")
-        self.store = os.path.join(self.home, ".local", "share", "shepherdr", "tasks")
+        self.state = os.path.join(self.home, ".local", "state", "ouroboros")
+        self.store = os.path.join(self.home, ".local", "share", "ouroboros", "tasks")
         os.makedirs(self.store)
         self.bin = os.path.join(self.home, ".local", "bin")
         os.makedirs(self.bin)
-        self.src = os.path.join(self.home, ".local", "share", "shepherdr", "bin")
+        self.src = os.path.join(self.home, ".local", "share", "ouroboros", "bin")
         os.makedirs(self.src)
         for tool in rename.TOOLS:
-            new = os.path.join(self.src, f"shepherdr-{tool}")
+            new = os.path.join(self.src, f"ouroboros-{tool}")
             with open(new, "w") as f:   # prints its name, its arguments and the variable an old agent gives it
-                f.write(f'#!/bin/sh\necho "shepherdr-{tool} $* task=${{SHEPHERDR_BROWSER_TASK:-}}"\n')
+                f.write(f'#!/bin/sh\necho "ouroboros-{tool} $* task=${{OUROBOROS_BROWSER_TASK:-}}"\n')
             os.chmod(new, 0o755)
-            os.symlink(new, os.path.join(self.bin, f"shepherdr-{tool}"))
+            os.symlink(new, os.path.join(self.bin, f"ouroboros-{tool}"))
             os.symlink("/gone/herdr-" + tool, os.path.join(self.bin, f"herdr-{tool}"))   # the old install's, dangling
         with open(os.path.join(self.bin, "herdr-task.bak"), "w") as f:
             f.write("old copy\n")
@@ -120,12 +120,12 @@ class Move(unittest.TestCase):
         with open(os.path.join(self.store, "home.json"), "w") as f:
             json.dump({"prefix": "H", "folder": self.home, "tasks": []}, f)
         self.cli_calls = []
-        self.sessions = ["herdr-s-sp1", "shepherdr-s-sp2", "herdr-dev-x-1"]
+        self.sessions = ["herdr-s-sp1", "ouroboros-s-sp2", "herdr-dev-x-1"]
         self.terminals = [
             {"address": "t1", "name": "x-1-fix", "state": "live", "labels": {"herdr.task": "dev-x#1", "herdr.role": "worker", "keep.me": "1"},
              "argv": ["sh", "-c", "exec \"$@\"", "herdr-low", "env", "HERDR_BROWSER_TASK=dev-x#1", "claude"], "status": {"state": "idle"}},
             {"address": "t2", "name": "herdr-automations", "state": "live", "labels": {}, "argv": ["python3", "/u/.local/bin/herdr-task", "scheduler"]},
-            {"address": "t3", "name": "", "state": "live", "labels": {"shepherdr.role": "coordinator"}, "argv": ["claude"], "template": "assistant"},
+            {"address": "t3", "name": "", "state": "live", "labels": {"ouroboros.role": "coordinator"}, "argv": ["claude"], "template": "assistant"},
         ]
         self.hc_calls = []
 
@@ -178,29 +178,29 @@ class Move(unittest.TestCase):
         # the stand-in runs the new tool with the old agent's variable passed on
         out = subprocess.run([os.path.join(self.bin, "herdr-task"), "status", "X-1"], env={"PATH": "/usr/bin:/bin", "HOME": self.home,
                              "HERDR_BROWSER_TASK": "dev-x#1"}, stdout=subprocess.PIPE, universal_newlines=True).stdout
-        self.assertEqual(out.strip(), "shepherdr-task status X-1 task=dev-x#1")
+        self.assertEqual(out.strip(), "ouroboros-task status X-1 task=dev-x#1")
         # the synced tools' folder moved; while the old agent runs, the old path links there
-        new = os.path.join(self.home, ".local", "share", "shepherdr-tools")
+        new = os.path.join(self.home, ".local", "share", "ouroboros-tools")
         self.assertTrue(os.path.isfile(os.path.join(new, "ask", "ask-hook.sh")))
         self.assertFalse(os.path.lexists(os.path.join(new, "mcp", "bin", "herdr-mcp")))
         self.assertEqual(os.path.realpath(os.path.join(self.home, ".local", "share", "herdr")), os.path.realpath(new))
         # templates: our words renamed, the person's own line kept, herdr-core kept; the old per-start one gone
         with open(os.path.join(self.tpl, "worker.md")) as f:
-            self.assertEqual(f.read(), "You work on one task. My own line. Run `shepherdr-task ready` and label "
-                                       "shepherdr.task=$SHEPHERDR_BROWSER_TASK in herdr-core.\n")
+            self.assertEqual(f.read(), "You work on one task. My own line. Run `ouroboros-task ready` and label "
+                                       "ouroboros.task=$OUROBOROS_BROWSER_TASK in herdr-core.\n")
         self.assertFalse(os.path.exists(os.path.join(self.tpl, "herdr-assistant-x-1.md")))
         with open(os.path.join(self.tpl, "mine.md")) as f:
             self.assertIn("herdr-core", f.read())
-        # the store: tags renamed; Shepherdr's own marks renamed, the person's words kept
+        # the store: tags renamed; Ouroboros's own marks renamed, the person's words kept
         with open(os.path.join(self.store, ".news.json")) as f:
-            self.assertIn("<shepherdr-news", f.read())
+            self.assertIn("<ouroboros-news", f.read())
         with open(os.path.join(self.store, "dev-x.json")) as f:
             t = json.load(f)["tasks"][0]
         self.assertEqual((t["title"], t["prompt"]), (self.brief, self.brief))
-        self.assertEqual(t["progress"]["by"], "shepherdr")
-        self.assertIn("shepherdr-task _allow", t["agents"][0]["argv"][2])
+        self.assertEqual(t["progress"]["by"], "ouroboros")
+        self.assertIn("ouroboros-task _allow", t["agents"][0]["argv"][2])
         # the live terminals: labels renamed (others kept), the old scheduler ended
-        self.assertEqual(self.terminals[0]["labels"], {"shepherdr.task": "dev-x#1", "shepherdr.role": "worker", "keep.me": "1"})
+        self.assertEqual(self.terminals[0]["labels"], {"ouroboros.task": "dev-x#1", "ouroboros.role": "worker", "keep.me": "1"})
         self.assertNotIn("t2", [k["address"] for k in self.terminals])
         self.assertIn(["kill", "t2"], self.hc_calls)
         # browsers wait for the old agent (it may be using its own)
@@ -208,16 +208,16 @@ class Move(unittest.TestCase):
         # MCP: Claude's user and local scope and Codex's, through their CLIs; the folder's own file; others untouched
         with open(os.path.join(self.home, ".claude.json")) as f:
             d = json.load(f)
-        self.assertEqual(d["mcpServers"]["fb"]["command"], "shepherdr-mcp")
+        self.assertEqual(d["mcpServers"]["fb"]["command"], "ouroboros-mcp")
         self.assertEqual(d["mcpServers"]["other"]["command"], "npx")
-        self.assertEqual(d["projects"][self.proj]["mcpServers"]["loc"]["command"], "/u/.local/bin/shepherdr-mcp")
+        self.assertEqual(d["projects"][self.proj]["mcpServers"]["loc"]["command"], "/u/.local/bin/ouroboros-mcp")
         fb = next(s for s in self.codex if s["name"] == "fb")
         self.assertEqual((fb["transport"]["command"], fb["transport"]["args"], fb["transport"]["env"]),
-                         ("shepherdr-mcp", ["fb", "--", "npx", "fb"], {"PATH": "/bin"}))
+                         ("ouroboros-mcp", ["fb", "--", "npx", "fb"], {"PATH": "/bin"}))
         with open(os.path.join(self.proj, ".mcp.json")) as f:
-            self.assertIn('"shepherdr-mcp"', f.read())
+            self.assertIn('"ouroboros-mcp"', f.read())
         with open(os.path.join(self.home, ".codex", "config.toml")) as f:
-            self.assertEqual(f.read(), self.codex_toml)   # never written by Shepherdr (the fake CLI keeps its own list)
+            self.assertEqual(f.read(), self.codex_toml)   # never written by Ouroboros (the fake CLI keeps its own list)
         # backed up and logged
         backups = os.path.join(self.state, "rename-backup")
         self.assertTrue(os.path.isdir(backups))
@@ -225,12 +225,12 @@ class Move(unittest.TestCase):
             self.assertIn("changed:", f.read())
         # only the old agent (and its stand-ins) left; then it restarts (a new terminal) and the next run finishes
         self.assertTrue(all("stand-in" in x or "restarted once idle" in x for x in self.left()), self.left())
-        self.terminals[0] = {**self.terminals[0], "address": "t9", "argv": ["sh", "-c", "exec \"$@\"", "shepherdr-low", "claude"]}
+        self.terminals[0] = {**self.terminals[0], "address": "t9", "argv": ["sh", "-c", "exec \"$@\"", "ouroboros-low", "claude"]}
         res = self.run_it()
         self.assertEqual(res["waiting"], 0)
         self.assertFalse(os.path.lexists(os.path.join(self.bin, "herdr-task")))
         self.assertFalse(os.path.lexists(os.path.join(self.home, ".local", "share", "herdr")))
-        self.assertEqual(self.sessions, ["shepherdr-s-sp2"])
+        self.assertEqual(self.sessions, ["ouroboros-s-sp2"])
         self.assertEqual(self.left(), [])
         # idempotent: once more changes nothing
         again = self.run_it()
@@ -279,11 +279,11 @@ class NeverRevived(unittest.TestCase):
                       {"id": 7, "state": "done", "archived": 1}]
         with open(os.path.join(self.store, "dev-x.json"), "w") as f:
             json.dump({"prefix": "X", "folder": self.folder, "tasks": self.tasks}, f)
-        self.terminals = [{"address": f"t{t['id']}", "state": "live", "labels": {"shepherdr.task": f"dev-x#{t['id']}"},
+        self.terminals = [{"address": f"t{t['id']}", "state": "live", "labels": {"ouroboros.task": f"dev-x#{t['id']}"},
                            "argv": ["env", f"HERDR_BROWSER_TASK=dev-x#{t['id']}", "claude"], "status": {"state": "idle"}}
                           for t in self.tasks]
         self.terminals.append({"address": "ta", "state": "live", "argv": ["env", "HERDR_TASK_X=1", "claude"],
-                               "status": {"state": "idle"}, "labels": {"shepherdr.role": "coordinator"}})
+                               "status": {"state": "idle"}, "labels": {"ouroboros.role": "coordinator"}})
         self.c = rename.Ctx(self.home, state=self.state, store=self.store, hc=fake_hc(self.terminals, []), cli=False)
 
     def test_at_work(self):
@@ -295,7 +295,7 @@ class NeverRevived(unittest.TestCase):
 
     def test_done_stopped_archived_and_accepted_tasks_are_never_restarted(self):
         from unittest import mock
-        from shepherdr_task import agents, base
+        from ouroboros_task import agents, base
         switched, assistants = [], []
 
         def run(argv, *a, **kw):
@@ -345,7 +345,7 @@ class NeverTheLiveCore(unittest.TestCase):
         self.assertFalse(c.hc_on)
         self.assertFalse(c.cli_on)
         self.assertEqual(c.hc("ls", "--json"), (1, ""))
-        self.assertFalse(rename.Ctx(home, os.path.join(home, "state"), session="shepherdr").hc_on)
+        self.assertFalse(rename.Ctx(home, os.path.join(home, "state"), session="ouroboros").hc_on)
         self.assertTrue(rename.Ctx(home, os.path.join(home, "state"), session="try-1").hc_on)
         self.assertTrue(callable(rename.Ctx(home, os.path.join(home, "state"), hc=lambda *a: (0, "")).hc_on))
         self.assertIsNone(rename.ensure(home))   # a test's world (home_guard): nothing at all
@@ -359,7 +359,7 @@ class OldLogs(unittest.TestCase):
         r = subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT, stdout=subprocess.PIPE, universal_newlines=True)
         if r.returncode != 0:
             self.skipTest("no node")
-        self.assertEqual(r.stdout.strip(), '<shepherdr-news task="a">x</shepherdr-news> shepherdr-task reply 7 hi herdr-core')
+        self.assertEqual(r.stdout.strip(), '<ouroboros-news task="a">x</ouroboros-news> ouroboros-task reply 7 hi herdr-core')
 
 
 class RestartOnce(unittest.TestCase):
@@ -368,13 +368,13 @@ class RestartOnce(unittest.TestCase):
 
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="rename-once-")
-        self.state = os.path.join(self.home, ".local", "state", "shepherdr")
+        self.state = os.path.join(self.home, ".local", "state", "ouroboros")
         os.makedirs(self.state)
         with open(os.path.join(self.state, "rename.json"), "w") as f:
             json.dump({"waiting": 2, "restart": 2, "left": []}, f)
 
     def agent(self, words, key="dev-demo#3"):
-        return {"address": "t1", "state": "live", "status": {"state": "idle"}, "labels": {"shepherdr.task": key},
+        return {"address": "t1", "state": "live", "status": {"state": "idle"}, "labels": {"ouroboros.task": key},
                 "argv": ["codex", "-c", "x", words]}
 
     def test_the_note_alone_is_not_started_before(self):
@@ -388,7 +388,7 @@ class RestartOnce(unittest.TestCase):
 
     def test_each_task_is_restarted_once_even_when_it_fails(self):
         from unittest import mock
-        from shepherdr_task import agents, base, revive
+        from ouroboros_task import agents, base, revive
         old = [self.agent("run herdr-task ready X")]
         runs = []
 

@@ -47,7 +47,7 @@ test('one swap flips only the layout the window is in, and is kept on this devic
   expect(S.chatSide('tablet')).toBe('right')
   expect(S.chatSide('desktop')).toBe('left')
   expect(S.chatSide('phone')).toBe('left')
-  expect(JSON.parse(disk.get('shepherdr.sides')!)).toEqual({ tablet: 'right' })
+  expect(JSON.parse(disk.get('ouroboros.sides')!)).toEqual({ tablet: 'right' })
   // a page load later
   S.reloadSides()
   expect(S.chatSide('tablet')).toBe('right')
@@ -67,14 +67,14 @@ test('a phone has no split: nothing to swap, nothing kept', () => {
   setUI({ phone: true, narrow: true })
   S.swapSides()
   expect(S.chatSide('phone')).toBe('left')
-  expect(disk.has('shepherdr.sides')).toBe(false)
+  expect(disk.has('ouroboros.sides')).toBe(false)
 })
 
 test('what is kept but makes no sense is the left', () => {
-  disk.set('shepherdr.sides', JSON.stringify({ tablet: 'up', desktop: 3 }))
+  disk.set('ouroboros.sides', JSON.stringify({ tablet: 'up', desktop: 3 }))
   S.reloadSides()
   expect(S.chatSide('tablet')).toBe('left')
-  disk.set('shepherdr.sides', 'not json')
+  disk.set('ouroboros.sides', 'not json')
   S.reloadSides()
   expect(S.chatSide('desktop')).toBe('left')
 })

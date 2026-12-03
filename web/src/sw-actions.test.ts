@@ -7,7 +7,7 @@ import vm from 'node:vm'
 import { alreadyHandled } from '@shared/alerts.ts'
 
 const SRC = readFileSync(join(import.meta.dir, '../public/sw.js'), 'utf8')
-const SCOPE = 'https://box.example.test/shepherdr/'
+const SCOPE = 'https://box.example.test/ouroboros/'
 
 type Shown = { title: string; options: any }
 function worker(answer: (body: any) => { status: number; body: unknown }, opts: { max?: number; reply?: boolean; windows?: any[] } = {}) {
@@ -74,7 +74,7 @@ test("Accept on a ready task's alert accepts it as the Tasks panel does, and say
   await w.push(ready)
   expect(w.shown[0].options.actions).toEqual([{ action: 'accept', title: 'Mark as done' }])
   await w.click('accept')
-  expect(w.posted).toEqual([{ url: `${SCOPE}api/action`, headers: { 'content-type': 'application/json', 'x-shepherdr': '1' }, body: { type: 'accept', task: 'HERD-4' } }])
+  expect(w.posted).toEqual([{ url: `${SCOPE}api/action`, headers: { 'content-type': 'application/json', 'x-ouroboros': '1' }, body: { type: 'accept', task: 'HERD-4' } }])
   expect(w.shown.at(-1)!.title).toBe('Done ✓')
   expect(w.shown.at(-1)!.options).toMatchObject({ tag: 'HERD-4', silent: true })
   // gone by itself a moment later
@@ -165,7 +165,7 @@ test("another app's window on the same host doesn't quiet it; a test alert shows
   await other.push(needs)
   expect(other.shown.length).toBe(1)
   const t = worker(() => ({ status: 200, body: {} }), { windows: [win('visible', true)] })
-  await t.push({ title: 'Shepherdr · Test', body: 'Alerts reach this device.', tag: 'test', test: true })
+  await t.push({ title: 'Ouroboros · Test', body: 'Alerts reach this device.', tag: 'test', test: true })
   expect(t.shown.length).toBe(1)
 })
 

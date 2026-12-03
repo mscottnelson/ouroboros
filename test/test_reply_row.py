@@ -2,7 +2,7 @@
 was sliced off by a hard edge, and the row could arrive scrolled so its first bubble was cut at the screen's edge).
 
 The layout check lays out the app's own stylesheets in a real headless Chrome (the one agent-browser keeps, or
-$SHEPHERDR_TEST_CHROME), driven over its debugging port so it draws frames (test/chrome_page.ts), with the chat's real code for staying at its end (web/plugins/chat/stick.ts, bundled with bun),
+$OUROBOROS_TEST_CHROME), driven over its debugging port so it draws frames (test/chrome_page.ts), with the chat's real code for staying at its end (web/plugins/chat/stick.ts, bundled with bun),
 scrolls a long chat to its end, then brings the row in, at a folded phone's, an open Fold's and a desktop's width, with
 one, two and three bubbles, short and long. It measures: the last message's box ends above the row's; the chat still
 at its end; the first bubble at the box's left edge, fully in view; 8 px between bubbles and down to the box; a fade

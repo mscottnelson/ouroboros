@@ -20,7 +20,7 @@ export class Hub {
   private all(list: CoreTerminal[]) { return new Map(list.map((t) => [t.address, restRecord(t) as CoreTerminal])); }
   private put(t: string, v: CoreTerminal) { this.terminals.set(t, restRecord(v) as CoreTerminal); }
 
-  constructor(private binary = process.env.SHEPHERDR_HC || "hc") {}
+  constructor(private binary = process.env.OUROBOROS_HC || "hc") {}
 
   on(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 

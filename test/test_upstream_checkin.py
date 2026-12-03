@@ -38,7 +38,7 @@ class UpstreamCheckin(unittest.TestCase):
         git(repo, "commit", "-qm", version)
 
     def hook(self, **env):
-        e = {k: v for k, v in os.environ.items() if k not in ("SHEPHERDR_BROWSER_TASK", "OURO_UPSTREAM_DAYS")}
+        e = {k: v for k, v in os.environ.items() if k not in ("SHEPHERDR_BROWSER_TASK", "OUROBOROS_BROWSER_TASK", "OURO_UPSTREAM_DAYS")}
         e.update(CLAUDE_PROJECT_DIR=self.fork, **env)
         r = subprocess.run(["bash", HOOK], env=e, capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -62,6 +62,28 @@ class UpstreamCheckin(unittest.TestCase):
 
     def test_quiet_in_a_shepherdr_task(self):
         self.assertEqual(self.hook(SHEPHERDR_BROWSER_TASK="T-1"), "")
+
+    def test_quiet_in_an_ouroboros_task(self):
+        self.assertEqual(self.hook(OUROBOROS_BROWSER_TASK="T-1"), "")
+
+    def taken_renamed(self, rev, merge=True):
+        """What bin/rename-upstream's header does: rev's tree (renamed; here as it is) on upstream-renamed, merged."""
+        git(self.fork, "fetch", "-q", "upstream")
+        parent = ["-p", "upstream-renamed"] if git(self.fork, "branch", "--list", "upstream-renamed").strip() else []
+        c = git(self.fork, "commit-tree", f"{rev}^{{tree}}", *parent, "-p", rev, "-m", "renamed").strip()
+        git(self.fork, "branch", "-f", "upstream-renamed", c)
+        if merge:
+            git(self.fork, "merge", "-q", "-s", "ours", "-m", "take", "upstream-renamed")
+
+    def test_upstream_taken_renamed_counts_as_taken(self):
+        self.taken_renamed("upstream/main~1")
+        self.assertIn("has 1 commit this fork", self.hook())
+        self.taken_renamed("upstream/main")
+        self.assertEqual(self.hook(OURO_UPSTREAM_DAYS="0"), "")
+
+    def test_a_renamed_release_not_merged_yet_is_not_taken(self):
+        self.taken_renamed("upstream/main", merge=False)
+        self.assertIn("2 commits", self.hook())
 
 
 if __name__ == "__main__":

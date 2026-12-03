@@ -849,7 +849,7 @@ function Messages({ thread }: { thread: Thread }) {
   return (
     <>
       {empty && !thread.task && chat && (
-        <Empty title={every ? 'Welcome to Shepherdr' : `Nothing in ${spaceLabel(snap, thread.place)} yet`}>Tell me what you want done{every ? ', here or in a space.' : ' here.'}</Empty>
+        <Empty title={every ? 'Welcome to Ouroboros' : `Nothing in ${spaceLabel(snap, thread.place)} yet`}>Tell me what you want done{every ? ', here or in a space.' : ' here.'}</Empty>
       )}
       {out}
       {thread.task && <StartLine chat={chat} thread={thread} />}
@@ -870,7 +870,7 @@ function Held({ thread }: { thread: Thread }) {
   const outbox = useStore((s) => s.outbox)
   const rows = heldOf(outbox, key, chat)
   if (!rows.length) return null
-  // taken back from Shepherdr's line first: one that went in meanwhile stays (it says so)
+  // taken back from Ouroboros's line first: one that went in meanwhile stays (it says so)
   const take = (o: Outgoing, then?: () => void) =>
     void act({ type: 'held-drop', cid: o.cid } as never).then(() => (dropOut(o.cid), then?.()), (e) => notice(e instanceof Error ? e.message : 'That did not work.'))
   return (
@@ -933,7 +933,7 @@ function StartLine({ chat, thread }: { chat: Chat | undefined; thread: Thread })
 }
 
 /** The working sign at the chat's end (SHEP-313, SHEP-343), as Claude Duet shows its agent at work: three dots that
- *  bounce in turn inside a small agent-side speech bubble, where its words will land. The step it is on, when Shepherdr
+ *  bounce in turn inside a small agent-side speech bubble, where its words will land. The step it is on, when Ouroboros
  *  knows it, stays quiet text beside the bubble, never in it (nothing the agent wrote), in plain words: a task's own
  *  status line, else the tool at work (typing.ts stepWords), never a command line. When words arrive the bubble
  *  goes and they take its place; keyed on the message count, a new one comes back under them a beat later if it still
@@ -976,7 +976,7 @@ export function BackgroundNote({ chat }: { chat: Chat | undefined }) {
 export const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault()
 
 /** A chat's own agent that crashed or was cut off is treated like a task's: a card in that chat with the reason and
- *  Restart. Shepherdr never starts it again on its own. */
+ *  Restart. Ouroboros never starts it again on its own. */
 function StoppedChat({ chat, thread }: { chat: Chat | undefined; thread: Thread }) {
   const snap = useSnap()
   const acts = useCardActs(`stopped:${thread.chat}`, `${chat?.notice ?? ''}|${chat?.note ?? ''}`)
@@ -1370,7 +1370,7 @@ export default definePlugin({
       { id: 'chat.end', title: 'Go to the newest message', area: 'Chat', icon: 'toend', keys: ['End'], words: 'jump bottom latest scroll down end', when: () => isOffEnd(focusChat()), run: () => void toEnd(focusChat()) },
       { id: 'chat.model', title: 'Change model, effort or speed', area: 'Chat', icon: 'agent', keys: ['Mod+Shift+M'], words: 'agent picker claude codex fast ultra-fast tier', when: () => !!boxPart('button.agent'), run: () => boxPart('button.agent')?.click() },
     )
-    // Share into Shepherdr (SHEP-345): a share lands in the chat open last
+    // Share into Ouroboros (SHEP-345): a share lands in the chat open last
     watchLastChat()
     void landLaunchShare()
     reg.views.messages = Messages

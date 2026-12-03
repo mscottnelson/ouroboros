@@ -1,13 +1,13 @@
-// App tools (Claude's "interactive connectors", Nov 2026): a view open in Shepherdr can offer tools of its own
+// App tools (Claude's "interactive connectors", Nov 2026): a view open in Ouroboros can offer tools of its own
 // (it answers tools/list and tools/call from the host), and the agent that made the view can use them while it is open.
 // The agent's tool list stays as small as the server made it: no tool of the agent's per view tool. Code Mode, as
 // the server's own tools are (search and execute, like Cloudflare's and Executor's):
 //   - A server with its own `search` and `execute` (Singular: search, execute, show): the open views' tools come up in
-//     `search`'s answer, and code given to `execute` that uses `view.` runs here, in shepherdr-mcp (runCode), with
+//     `search`'s answer, and code given to `execute` that uses `view.` runs here, in ouroboros-mcp (runCode), with
 //     `view.<tool>(input)` for each of them and `view.search(words)`. Code without `view.` goes to the server as it is.
 //   - Any other server that shows views gets one tool more, `view_execute`: the same code, the same `view`.
 // A tool call goes to the page that shows the view (the service fetches it, gateway.ts app-next), which asks the
-// person first unless they said Always, then answers. Code that uses `view.` runs in shepherdr-mcp on the agent's own
+// person first unless they said Always, then answers. Code that uses `view.` runs in ouroboros-mcp on the agent's own
 // machine (the agent's own code, as its shell's would): it has `view` and `console`, nothing of the server's own tools. Limits as Claude's: 64 tools a view, 1 MiB of definitions, names of letters,
 // digits, . _ - up to 128, an object input schema up to 64 KiB, 45 s for the view's answer after the yes, 100,000
 // characters of result text.
@@ -199,13 +199,13 @@ export const found = (open: Open[], query: string) =>
 export function searchText(open: Open[], query: string, how = "this server's execute tool"): string {
   const lines = found(open, query).map((t) => `- ${t.name}${t.title ? ` (${t.title})` : ""}: ${t.description} · input: ${JSON.stringify(t.inputSchema)}`);
   if (!lines.length) return "";
-  return `Tools of the view open in Shepherdr beside the chat (${open.map((v) => v.label).join(", ")}). Run them with code in ${how}, e.g. \`return await view.<tool>({...})\` (code that uses view. runs in Shepherdr and has only view; the person may be asked first):\n${lines.join("\n")}`;
+  return `Tools of the view open in Ouroboros beside the chat (${open.map((v) => v.label).join(", ")}). Run them with code in ${how}, e.g. \`return await view.<tool>({...})\` (code that uses view. runs in Ouroboros and has only view; the person may be asked first):\n${lines.join("\n")}`;
 }
 
 /** the one tool a server without its own search and execute gets */
 export const entryTool = {
   name: ENTRY,
-  description: "Runs JavaScript against the tools of this server's view while it is open in Shepherdr (beside the chat). `await view.search(\"words\")` lists them; `await view.<tool>(input)` runs one in the open view (the person may be asked first) and gives its result. Return the value you want back.",
+  description: "Runs JavaScript against the tools of this server's view while it is open in Ouroboros (beside the chat). `await view.search(\"words\")` lists them; `await view.<tool>(input)` runs one in the open view (the person may be asked first) and gives its result. Return the value you want back.",
   inputSchema: { type: "object", properties: { code: { type: "string", description: "JavaScript: an expression, an async arrow function, or a body with return" } }, required: ["code"] },
 };
 

@@ -13,7 +13,7 @@ Settings is one window. Open it from the foot of the list. On a phone it is a li
 | Machines | Each machine's agents, processor, memory and disk. Add a machine. Open desktop, where a machine has one |
 | Usage | How much of each plan your agents have used, with reset times |
 | Plugins | A switch for Terminal, Screens, Voice, Schedules and Reactions ([Plugins](plugins.md)) |
-| Personal analytics | How you use Shepherdr, kept only on your machines: on or off, your numbers, see, export or delete it ([analytics.md](analytics.md)) |
+| Personal analytics | How you use Ouroboros, kept only on your machines: on or off, your numbers, see, export or delete it ([analytics.md](analytics.md)) |
 
 ## Permissions
 
@@ -24,14 +24,14 @@ Codex's Approve for me starts it with `--approve-for-me`. It works in the folder
 (the network, a file outside the folder), Codex's own automatic review answers instead of you: a safe step runs, a
 risky one is refused and the agent tells you why and asks. No permission card waits on you first. It is the nearest to
 Claude Code's Auto, and a switch between the two CLIs carries it that way. It needs a Codex that has `--approve-for-me`
-(0.163 has it). For one task: `shepherdr-task add|edit|start <task> --permission approve`.
+(0.163 has it). For one task: `ouroboros-task add|edit|start <task> --permission approve`.
 
 ## Task settings follow the repo
 
 The settings that shape a task (Tasks and Reviews run on, Review, Merge, Proof, base branch, branch names, worktrees,
 notes, extra flags) are the repo's (or plain folder's) the task works in, on its machine, whichever space started it.
-A task gets Everywhere's, then its repo's, then its own (`shepherdr-task add --set`). `shepherdr-task show` and
-`shepherdr-task config` say where each value comes from.
+A task gets Everywhere's, then its repo's, then its own (`ouroboros-task add --set`). `ouroboros-task show` and
+`ouroboros-task config` say where each value comes from.
 
 Settings › Tasks has "Applies to" at the top: Yggdrasil, or a repo picked from a searchable list (the repos and
 folders that have tasks or a space, by machine). On a repo, each row says "Same as Yggdrasil", or "Set here" with
@@ -47,7 +47,7 @@ A secret added there is for that space only.
 
 How agents should work is not a setting: they read the repo's or folder's `AGENTS.md` (or `CLAUDE.md`) and their own
 global file, as they do anywhere. The Instructions setting older versions had is gone; the update kept what you wrote
-there in `~/.config/shepherdr/old-instructions.md`, to move into an `AGENTS.md` yourself.
+there in `~/.config/ouroboros/old-instructions.md`, to move into an `AGENTS.md` yourself.
 
 The picker in a message box changes that one chat or task. What new chats and tasks start with is set in Agents.
 
@@ -73,26 +73,26 @@ Standard is always available. Faster tiers can cost more.
   November 30, 2026. Sonnet and Haiku use Standard. Fast depends on the account and provider.
   The picker uses Claude Code's `/fast` in a running chat.
   [Claude Code fast mode](https://code.claude.com/docs/en/fast-mode)
-- **Other agents** launched through Herdr use their own settings. Shepherdr's model and service-tier
+- **Other agents** launched through Herdr use their own settings. Ouroboros's model and service-tier
   picker integrates Claude Code and Codex. OpenCode's provider variants and Pi's extensions can set
   their own model options. [OpenCode models](https://opencode.ai/docs/models), [Pi documentation](https://pi.dev/)
 
 ## Where they are kept
 
-`~/.config/shepherdr/settings.json` on the serving machine: `everywhere`, `repos[<folder>]` for a repo's task settings
+`~/.config/ouroboros/settings.json` on the serving machine: `everywhere`, `repos[<folder>]` for a repo's task settings
 (another machine's as `repos["<machine>:<folder>"]`), and `spaces[<space id>]` for what is a space's own. The update to
 this version moved each space's task settings to its repo, or, for a space whose tasks all work elsewhere (root, on
 `/`), to each repo they work in; what went elsewhere is said once and listed in `settings-moved.md` beside the file.
-`shepherdr-task` reads it each time, and turns Review, Merge and Proof into lines of each task's brief. When the app is
+`ouroboros-task` reads it each time, and turns Review, Merge and Proof into lines of each task's brief. When the app is
 served from another machine, its service keeps the file in step with that machine (`service/sync.ts`).
 
-Secrets live in one vault, `~/.local/share/shepherdr/secrets/vault.json`, on the machine that keeps them.
+Secrets live in one vault, `~/.local/share/ouroboros/secrets/vault.json`, on the machine that keeps them.
 
 ## macOS service accounts
 
 On macOS 27, a background service account can keep the web app from letting you in. If the refusal says another
 person has processes on this Mac, you can list trusted service accounts in `everywhere.web.ignore_accounts` in
-`~/.config/shepherdr/settings.json` on the Mac that serves the app. Add this inside the existing `everywhere` object,
+`~/.config/ouroboros/settings.json` on the Mac that serves the app. Add this inside the existing `everywhere` object,
 keeping your other settings:
 
 ```json
@@ -105,7 +105,7 @@ Use each account's exact short name. The list is empty by default. Remove a name
 the exception. The next request picks up the change. Check the list again if you move the web app to another Mac.
 
 This weakens the web app's check when macOS hides who opened a connection. A listed account could pretend to be
-you and get into Shepherdr from that Mac. List only service accounts you trust with that access.
+you and get into Ouroboros from that Mac. List only service accounts you trust with that access.
 
 ## Settings from 3.1 with no row
 
@@ -117,7 +117,7 @@ edits the file, or edit it yourself.
 | `backup.agent` | The other agent takes over a task once when its own can't go on; `"off"` turns that off |
 | `agents.reactions` | Agents react to some of your messages with an emoji |
 | `agents.suggestions` | Suggested replies: an agent ends its message with one to three replies you can send with a tap, or one per option (up to five) when it asks a question with options; each at most 30 characters, what a phone's bubble holds (one far longer isn't shown) |
-| `agents.feedback`, `agents.feedback_repo` | Agents offer once to file a problem with Shepherdr, and where |
+| `agents.feedback`, `agents.feedback_repo` | Agents offer once to file a problem with Ouroboros, and where |
 | `tasks.review_rounds`, `tasks.must_fix` | How many review rounds, and what a review must get fixed |
 | `tasks.archive_after` | Days before a Done task is archived |
 | `tasks.worktrees` | Off: tasks work in the folder itself |

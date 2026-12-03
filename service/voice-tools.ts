@@ -14,7 +14,7 @@ import { SOURCES, scrub, render, at, search, segments, type SourceArgs } from ".
 import { lookPage, type PageRead } from "./voice-page.ts";
 
 /** Where a call comes from and what its app shows now (sent by the page as it changes). SHEP-105: a call is with
- *  Shepherdr as a whole, not one chat: "here" is what the screen shows. */
+ *  Ouroboros as a whole, not one chat: "here" is what the screen shows. */
 export type Where = {
   client: "web" | "window";
   /** phone or desktop */
@@ -34,7 +34,7 @@ export type Where = {
   settings?: boolean;
   /** (3.2: the call runs over the app, there is no full-screen call) */
   full?: boolean;
-  /** SHEP-251: the phone is locked (Shepherdr Wake runs the call); SHEP-261: it can do all an unlocked one can */
+  /** SHEP-251: the phone is locked (Ouroboros Wake runs the call); SHEP-261: it can do all an unlocked one can */
   locked?: boolean;
   /** SHEP-251: the phone's screen is on */
   screen?: boolean;
@@ -173,7 +173,7 @@ export function findTask(snap: Snapshot, id: unknown, where: Where): Task | null
 }
 
 /** every name a machine goes by: its name, its own name, its key ("eliass-mac-mini"), and "this computer" for the one
- *  Shepherdr serves from */
+ *  Ouroboros serves from */
 export function machineAliases(m: Snapshot["machines"][number]) {
   const out = [m.name, m.ownName ?? "", m.machine, ...(m.here ? ["this computer", "this machine"] : [])].filter(Boolean);
   return [...new Set(out)];
@@ -210,7 +210,7 @@ export function spacesSaid(snap: Snapshot, id: unknown, where: Where): Place[] {
   }
   const want = norm(id);
   const ev = everything(snap);
-  if (ev && /^(everything|yggdrasil|everythingchat|yggdrasilchat|theeverythingchat|theyggdrasilchat|home|root|mainchat|shepherdr)$/.test(want.replace(/^the/, ""))) return [ev];
+  if (ev && /^(everything|yggdrasil|everythingchat|yggdrasilchat|theeverythingchat|theyggdrasilchat|home|root|mainchat|ouroboros)$/.test(want.replace(/^the/, ""))) return [ev];
   const all = spacesOf(snap);
   const exact = all.filter((p) => norm(p.id) === want || norm(p.id.split("/").pop()) === want);
   if (exact.length === 1) return exact;
@@ -334,7 +334,7 @@ const PANES: Record<string, string> = { tasks: "Tasks", artifacts: "Artifacts", 
 
 /** Where the call is and what the app shows, in words (look here, and the call's opening). */
 export function lookHere(snap: Snapshot, where: Where) {
-  const out = [`The call runs in the Shepherdr app${where.device ? ` on a ${where.device}` : ""}. It is with Shepherdr, not one agent.`];
+  const out = [`The call runs in the Ouroboros app${where.device ? ` on a ${where.device}` : ""}. It is with Ouroboros, not one agent.`];
   const shows: string[] = [];
   if (where.settings) shows.push("Settings");
   const t = where.task ? snap.tasks.find((x) => x.id === where.task) : null;
@@ -400,7 +400,7 @@ function lookMachines(snap: Snapshot) {
     const work = snap.tasks.filter((t) => tstate(t) === "working" && snap.places.find((p) => p.id === t.place)?.machine === m.machine).length;
     const plans = planWords((m as any).stats);
     const warn = machineWarn(m);
-    return `${m.name}${m.here ? " (serves Shepherdr)" : ""}: ${unreachable(m) ? `can't reach it${m.unreachableSince ? `, last seen ${m.unreachableSince}` : ""}${m.linkWhy ? " (its link is broken: shepherdr-task carry-over links it again)" : ""}` : m.connecting ? "connecting" : "online"}, ${sp} space${sp === 1 ? "" : "s"}, ${work} task${work === 1 ? "" : "s"} working.${warn && !unreachable(m) ? ` ${warn}.` : ""}${plans ? ` ${plans}` : ""}`;
+    return `${m.name}${m.here ? " (serves Ouroboros)" : ""}: ${unreachable(m) ? `can't reach it${m.unreachableSince ? `, last seen ${m.unreachableSince}` : ""}${m.linkWhy ? " (its link is broken: ouroboros-task carry-over links it again)" : ""}` : m.connecting ? "connecting" : "online"}, ${sp} space${sp === 1 ? "" : "s"}, ${work} task${work === 1 ? "" : "s"} working.${warn && !unreachable(m) ? ` ${warn}.` : ""}${plans ? ` ${plans}` : ""}`;
   });
   const warns = (snap.warnings ?? []).map((w) => plain(w.text));
   return done((rows.join("\n") || "No machines.") + (warns.length ? `\nWarnings: ${warns.join("; ")}.` : ""));
@@ -473,7 +473,7 @@ async function lookTask(io: VoiceIO, snap: Snapshot, where: Where, id: unknown) 
   return done(out.join("\n"));
 }
 
-/** a task's review card in a few words: files changed, checks, proof (shepherdr-task show --evidence, either shape) */
+/** a task's review card in a few words: files changed, checks, proof (ouroboros-task show --evidence, either shape) */
 export function evidenceWords(got: any) {
   const ev = got?.evidence ?? got;
   if (!ev || typeof ev !== "object") return "";
@@ -653,7 +653,7 @@ export async function voiceTool(name: string, params: any, where: Where, io: Voi
   const id = typeof p.id === "string" ? p.id.slice(0, 200) : typeof p.id === "number" ? String(p.id) : "";
   const query = typeof p.query === "string" ? p.query.slice(0, 200).trim() : "";
   const count = Math.max(1, Math.min(30, Number.isFinite(Number(p.count)) && Number(p.count) > 0 ? Math.round(Number(p.count)) : 6));
-  if (!snap) return fail("Shepherdr is still starting: try again in a moment.");
+  if (!snap) return fail("Ouroboros is still starting: try again in a moment.");
   try {
     if (name === "look") {
       switch (String(p.what ?? "")) {
@@ -943,7 +943,7 @@ async function act(snap: Snapshot, where: Where, io: VoiceIO, p: any, id: string
       case "unarchive_space":
         if (!sp.archived) return fail(`${n} isn't archived.`);
         body = { type: "space-archive", place: sp.id, on: false }; did = `${n} is back in the list.`; break;
-      case "remove_space": ask = `Remove ${n} from Shepherdr? ${stops} Its folder and code stay on disk.`; body = { type: "space-remove", place: sp.id, stop: true }; did = `Removed ${n}.`; break;
+      case "remove_space": ask = `Remove ${n} from Ouroboros? ${stops} Its folder and code stay on disk.`; body = { type: "space-remove", place: sp.id, stop: true }; did = `Removed ${n}.`; break;
     }
   } else if (action === "setting") {
     const c = snap.config;

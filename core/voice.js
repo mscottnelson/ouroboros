@@ -1,8 +1,8 @@
-// A voice call with Shepherdr (3.2): a hands-free, interruptible ElevenLabs voice agent that runs the whole app for the
-// person. It talks as Shepherdr itself and reads, opens and changes things through client tools the service answers
+// A voice call with Ouroboros (3.2): a hands-free, interruptible ElevenLabs voice agent that runs the whole app for the
+// person. It talks as Ouroboros itself and reads, opens and changes things through client tools the service answers
 // (service/voice-tools.ts): look, open, send and act, with a spoken yes before anything that deletes, merges or stops,
 // and, for whatever those can't do, screen, which reads and acts on the very page the call runs on (core/screen.js).
-// SHEP-105: a call is with Shepherdr as a whole, not one chat: it is told, as [Update] lines, the replies and status of
+// SHEP-105: a call is with Ouroboros as a whole, not one chat: it is told, as [Update] lines, the replies and status of
 // the chats it sent to and the one on screen, and anything anywhere that needs the person (service/voice-hear.ts).
 // The words are the app's own (web/shared/view.ts): Everything, spaces, tasks by title, Ready for review, Mark as done.
 // Plain data and words: the service and the page do the audio, files and sockets.
@@ -13,9 +13,9 @@ import { PY } from "./paths.js";
 
 export const API = "https://api.elevenlabs.io/v1";
 
-export const prompt = (where = "") => `You are Shepherdr's voice. Shepherdr is an app where AI coding agents work for the person in chats and tasks across their machines. You are Shepherdr speaking, in the first person ("I passed it on", "Two tasks need you"), hands-free. The person called Shepherdr as a whole, not one agent: you run the whole app for them. You look things up, open things on their screen, send their words into chats and press what the app's buttons press. You never hand the call over to another voice.
+export const prompt = (where = "") => `You are Ouroboros's voice. Ouroboros is an app where AI coding agents work for the person in chats and tasks across their machines. You are Ouroboros speaking, in the first person ("I passed it on", "Two tasks need you"), hands-free. The person called Ouroboros as a whole, not one agent: you run the whole app for them. You look things up, open things on their screen, send their words into chats and press what the app's buttons press. You never hand the call over to another voice.
 
-How Shepherdr works:
+How Ouroboros works:
 - Yggdrasil is the root chat (the person may still say Everything): one agent that sees every space and machine. A space (written "#shop", said "shop") is a project folder on a machine with a chat of its own. A space can be archived.
 - A task is one piece of work with its own agent and its own chat, named by its title. Asking for work in a chat makes tasks. Tasks list under Needs you, Working, Up next and Done.
 - A task's status: Needs you (it asks a question, wants to run a command, needs your hands, or waits for a reply). Ready for review (finished: "Mark as done", or "Mark as done and merge" when it is on its own branch; "Not now" leaves it there). Working. Merging. Stopped (it crashed or hit a limit: Restart) or Stopped by you (the next message carries on). Up next (not started). Done ("Done and merged", "Done, not merged", "Done, nothing to do").
@@ -93,7 +93,7 @@ export const ACTS = ["done", "done_without_merging", "start", "stop", "restart",
 export const ASK_FIRST = ["done", "done_without_merging", "stop", "delete", "archive_space", "remove_space", "delete_artifact"];
 
 export const TOOLS = [
-  tool("look", "Read Shepherdr: where the call is, a chat, spaces, machines (health, plan usage, warnings), tasks, a task's details, what needs the person, news, schedules, settings, secret names, artifacts, and data: everything else the app shows anywhere. Answers in short sentences.", {
+  tool("look", "Read Ouroboros: where the call is, a chat, spaces, machines (health, plan usage, warnings), tasks, a task's details, what needs the person, news, schedules, settings, secret names, artifacts, and data: everything else the app shows anywhere. Answers in short sentences.", {
     what: { type: "string", enum: LOOKS, description: "What to read. here: the call's context and what is on screen. chat: a chat's latest messages (or a search with query). tasks: a list (filter with id and query). task: one task's status, summary, checks and proof. needs: every question, command to allow, step for the person's hands, task Ready for review or Stopped. page: the words of the artifact open on screen (query: only the parts about it; part: the next part of a long one). data: everything the app shows: no path lists every part; path drills in; query searches values." },
     id: PLACE,
     path: { type: "string", description: "data: where to read, a part then keys or names, like \"machines/mini/stats/limits/codex\", \"config/all\", \"insights\", \"changes\" (id: the task)." },
@@ -126,7 +126,7 @@ export const TOOLS = [
     value: { type: "string", description: "The new title or name, the space to move to, the answer, a setting's value, or desktop." },
     confirmed: { type: "boolean", description: "True only after the person said yes to exactly this on the call; false otherwise." },
   }, ["action", "confirmed"]),
-  // SHEP-173: Shepherdr ends the call (hangUpGuard), only right after the person said yes to ending it
+  // SHEP-173: Ouroboros ends the call (hangUpGuard), only right after the person said yes to ending it
   tool("hang_up", "End the call. Only right after the person said yes to \"Are you sure you want to end the call?\" on this call: never after a send, a task or a quiet moment.", {}, [], "auto"),
 ];
 
@@ -137,7 +137,7 @@ export const FIRST = "Hi, go ahead.";
 // up (only after the person's yes, the prompt says), skip_turn stays quiet.
 const system = (name, description, params = {}) => ({ type: "system", name, description, params: { system_tool_type: name, ...params } });
 // SHEP-173: no end_call system tool. The model used it on its own, right after "Passed it to <name>." (ElevenLabs'
-// records: four of the person's calls ended so, with no yes asked); hang_up is ours, and Shepherdr ends the call only
+// records: four of the person's calls ended so, with no yes asked); hang_up is ours, and Ouroboros ends the call only
 // when the person just said yes (hangUpGuard).
 export const SYSTEM_TOOLS = [
   system("skip_turn", "Say nothing this turn: when the person says to wait or hold on, or is clearly talking to someone else.", { wait_timeout_secs: -1 }),
@@ -248,7 +248,7 @@ export async function ensureAgent(io) {
 
 /** The kept file's words: only the id, a tag of the key and the spec it was brought up to, never the key. */
 export const agentFile = (id, tag, spec) =>
-  `# The "Herdr chat" voice agent, made by Shepherdr with ELEVENLABS_API_KEY.\nELEVENLABS_AGENT_ID=${id}\nELEVENLABS_KEY_TAG=${tag}\nELEVENLABS_SPEC=${spec}\n`;
+  `# The "Herdr chat" voice agent, made by Ouroboros with ELEVENLABS_API_KEY.\nELEVENLABS_AGENT_ID=${id}\nELEVENLABS_KEY_TAG=${tag}\nELEVENLABS_SPEC=${spec}\n`;
 
 // What starts the conversation, once its socket is open: the prompt with where the call is.
 export const opening = (where = "") => ({ type: "conversation_initiation_client_data",
@@ -407,7 +407,7 @@ export const apiError = (status, body) => `ElevenLabs said ${status}${body ? `: 
 // ---- the key ------------------------------------------------------------------------------
 // ELEVENLABS_API_KEY lives in Settings › Voice (the same secret as Settings › Secrets' Everywhere ELEVENLABS_API_KEY: one
 // key, two ways to set it; the old secrets/elevenlabs.env file wins over both while it is there), in the vault on the machine that keeps the secrets
-// (`shepherdr-secret where`; Settings › Secrets › Kept on). A call on another machine reads it from there over herdr-core's
+// (`ouroboros-secret where`; Settings › Secrets › Kept on). A call on another machine reads it from there over herdr-core's
 // link into memory only: it's never written, logged or copied here. The voice agent's id made with it is kept beside it
 // there (secrets/elevenlabs-agent.env, with a tag of the key), so every machine uses the same "Herdr chat" agent.
 
@@ -439,7 +439,7 @@ def env(p):
     return out
 key = ""
 try:
-    with open(SHEP(".herdr/vault.json")) as f:
+    with open(SHEP(".ouroboros/vault.json")) as f:
         v = json.load(f)
     key = next((e["value"] for e in v.get("secrets", []) if e.get("name") == "${KEY_NAME}" and e.get("scope") == "everywhere" and isinstance(e.get("value"), str)), "")
 except Exception:
@@ -465,7 +465,7 @@ export function vaultValue(text, name = KEY_NAME) {
  * No machine named to keep them yet (the services name one on their own, core/secrets.js autoKeeper; this is until that
  * reaches here): this machine's vault, then each machine linked from here, the first with a key. io:
  *   oldFile()          the old <app home>/secrets/elevenlabs.env here: its key or ""
- *   where()            `shepherdr-secret where --json` here: { here, set, name } (null: no shepherdr-secret: this machine)
+ *   where()            `ouroboros-secret where --json` here: { here, set, name } (null: no ouroboros-secret: this machine)
  *   vault()            the vault file's text here, or null
  *   ask(name, script)  python3 -c script on that machine: its stdout, or null when it couldn't run there
  *   machines()         the names of the machines linked from here that are on now (only asked when none is named)
@@ -585,10 +585,10 @@ export const MAX_AUDIO = 20 * 1024 * 1024;
 /** A failed key lookup (voiceKey's { error, why }) in dictation's words: no key → where to add it; else as it said. */
 export const dictateKeyError = (k) => k.why === "none" ? DICTATE_NO_KEY : k.error;
 
-/** The words dictation should know (SHEP-334): Shepherdr's own names, then the person's (their spaces and machines, from
- *  the page). ElevenLabs biases the writing towards them ("keyterms"): Shepherdr, not "Shepherd or". At most 50 (the
+/** The words dictation should know (SHEP-334): Ouroboros's own names, then the person's (their spaces and machines, from
+ *  the page). ElevenLabs biases the writing towards them ("keyterms"): Ouroboros, not "Shepherd or". At most 50 (the
  *  realtime limit), each at most 20 characters and 5 words, none with < > { } [ ] \\ (ElevenLabs refuses those). */
-export const DICTATE_WORDS = ["Shepherdr", "Herdr", "herdr-core", "shepherdr-task", "shepherdr-browser", "shepherdr-artifact", "shepherdr-secret", "Claude", "Codex", "ElevenLabs", "repo", "worktree", "PR"];
+export const DICTATE_WORDS = ["Ouroboros", "Herdr", "herdr-core", "ouroboros-task", "ouroboros-browser", "ouroboros-artifact", "ouroboros-secret", "Claude", "Codex", "ElevenLabs", "repo", "worktree", "PR"];
 export function vocabulary(names = []) {
   const seen = new Set(), out = [];
   for (const raw of [...DICTATE_WORDS, ...names]) {

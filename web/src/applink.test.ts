@@ -4,23 +4,23 @@ import { appLink, catchLink, outsideLink, type LinkClick } from './applink.ts'
 // SHEP-339: a link to this same app in a message (an artifact's, a task's, a space's) opened as a new page and
 // reloaded the whole app. It opens in the app now; only other sites go to a new tab.
 
-const HERE = 'https://box.example.ts.net/shepherdr/?place=p1'
+const HERE = 'https://box.example.ts.net/ouroboros/?place=p1'
 
 test("this app's own links, under its base path, are the app's", () => {
-  expect(appLink('https://box.example.ts.net/shepherdr/?artifact=research-tree-viewer-of-51fb', HERE)?.searchParams.get('artifact')).toBe('research-tree-viewer-of-51fb')
-  expect(appLink('https://box.example.ts.net/shepherdr?task=t1', HERE)?.searchParams.get('task')).toBe('t1')
-  expect(appLink('https://box.example.ts.net/shepherdr/index.html?place=p2', HERE)).not.toBeNull()
+  expect(appLink('https://box.example.ts.net/ouroboros/?artifact=research-tree-viewer-of-51fb', HERE)?.searchParams.get('artifact')).toBe('research-tree-viewer-of-51fb')
+  expect(appLink('https://box.example.ts.net/ouroboros?task=t1', HERE)?.searchParams.get('task')).toBe('t1')
+  expect(appLink('https://box.example.ts.net/ouroboros/index.html?place=p2', HERE)).not.toBeNull()
   expect(appLink('?artifact=a1', HERE)).not.toBeNull()
   // served at the root
   expect(appLink('https://box.example.ts.net/?artifact=a1', 'https://box.example.ts.net/')).not.toBeNull()
 })
 
 test('another site, another path on the same host, or the app’s files are not', () => {
-  expect(appLink('https://example.com/shepherdr/?artifact=a1', HERE)).toBeNull()
+  expect(appLink('https://example.com/ouroboros/?artifact=a1', HERE)).toBeNull()
   expect(appLink('https://box.example.ts.net/other/?artifact=a1', HERE)).toBeNull()
   expect(appLink('https://box.example.ts.net/?artifact=a1', HERE)).toBeNull()
-  expect(appLink('https://box.example.ts.net/shepherdr/api/artifacts/a1/page/', HERE)).toBeNull()
-  expect(appLink('http://box.example.ts.net/shepherdr/?artifact=a1', HERE)).toBeNull()
+  expect(appLink('https://box.example.ts.net/ouroboros/api/artifacts/a1/page/', HERE)).toBeNull()
+  expect(appLink('http://box.example.ts.net/ouroboros/?artifact=a1', HERE)).toBeNull()
   expect(outsideLink('https://example.com/x', HERE)).toBe(true)
   expect(outsideLink('mailto:a@example.com', HERE)).toBe(false)
   expect(outsideLink('?task=t1', HERE)).toBe(false)
@@ -54,7 +54,7 @@ function click(href: string | null, more: Partial<Omit<LinkClick, 'target'>> & {
 
 test('a tap on an artifact, task or space link opens it in the app, with no page load', () => {
   for (const q of ['?artifact=a1', '?task=t1', '?place=p2'])
-    expect(click(`https://box.example.ts.net/shepherdr/${q}`, { target: '_blank' })).toEqual({ caught: true, prevented: true, opened: [`https://box.example.ts.net/shepherdr/${q}`], tabs: [] })
+    expect(click(`https://box.example.ts.net/ouroboros/${q}`, { target: '_blank' })).toEqual({ caught: true, prevented: true, opened: [`https://box.example.ts.net/ouroboros/${q}`], tabs: [] })
 })
 
 test('another site opens in a new tab; one already marked for a new tab is left to the browser', () => {
@@ -63,7 +63,7 @@ test('another site opens in a new tab; one already marked for a new tab is left 
 })
 
 test('a ctrl or cmd click, a download, a file of the app and a handled click stay the browser’s', () => {
-  const art = 'https://box.example.ts.net/shepherdr/?artifact=a1'
+  const art = 'https://box.example.ts.net/ouroboros/?artifact=a1'
   expect(click(art, { metaKey: true }).caught).toBe(false)
   expect(click(art, { ctrlKey: true }).caught).toBe(false)
   expect(click(art, { button: 1 }).caught).toBe(false)
