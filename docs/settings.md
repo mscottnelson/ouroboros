@@ -8,7 +8,7 @@ Settings is one window. Open it from the foot of the list. On a phone it is a li
 |---|---|
 | General | Theme, Chat width, Motion, and "Alerts on this device": Needs me, Everything or Off. Kept in that browser |
 | Agents | What Chats, Tasks and Reviews run on. Each row opens the picker with Agent, Model, Effort, Speed and Permissions |
-| Tasks | Review by a second agent, Merge ("When I mark it as done", "When all checks pass", "Right away"), Proof |
+| Tasks | Review by a second agent, Merge ("When I mark it as done", "When all checks pass", "Right away"), Proof, Publish to GitHub |
 | Secrets | Add or replace a secret. Agents use it by name and never see it |
 | Machines | Each machine's agents, processor, memory and disk. Add a machine. Open desktop, where a machine has one. New spaces start in: the folder a new space and Yggdrasil's and Home's terminals start in, for every machine or one's own (empty: `~/Code` when it's there, else `~/dev`, else `~`; Claude Code doesn't trust `~`). The page sets every machine's; a machine's own is set by a Guide or voice (`machine.start_folder@<machine>`) |
 | Usage | How much of each plan your agents have used, with reset times |
@@ -29,9 +29,14 @@ Claude Code's Auto, and a switch between the two CLIs carries it that way. It ne
 ## Task settings follow the repo
 
 The settings that shape a task (Tasks and Reviews run on, Review, Merge, Proof, base branch, branch names, worktrees,
-notes, extra flags) are the repo's (or plain folder's) the task works in, on its machine, whichever space started it.
+Publish to GitHub, notes, extra flags) are the repo's (or plain folder's) the task works in, on its machine, whichever space started it.
 A task gets Everywhere's, then its repo's, then its own (`ouroboros-task add --set`). `ouroboros-task show` and
 `ouroboros-task config` say where each value comes from.
+
+Publish to GitHub (`tasks.github`, on by default) off for a repo keeps its tasks here, as in a repo with no GitHub:
+ready pushes nothing and opens no pull request, Accept merges into the base branch here, and nothing watches GitHub's
+checks or comments. A pull request a task opened before it went off is left open on GitHub; the task merges here at
+its own tip.
 
 Settings › Tasks has "Applies to" at the top: Yggdrasil, or a repo picked from a searchable list (the repos and
 folders that have tasks or a space, by machine). On a repo, each row says "Same as Yggdrasil", or "Set here" with

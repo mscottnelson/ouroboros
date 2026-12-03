@@ -105,7 +105,9 @@ def repo_lines(d):
             said.append(f"Reviewer {pick_words(layer['reviewer'], 'the other CLI')}")
         if str(t.get("base") or "").strip():
             said.append(f"Base branch {t['base']}")
-        rest = [k for k in t if k not in ("merge", "review_rounds", "proof", "base") and t[k] not in (None, "", [])]
+        if t.get("github") is not None:
+            said.append("Publish to GitHub " + ("off" if t["github"] is False else "on"))
+        rest = [k for k in t if k not in ("merge", "review_rounds", "proof", "base", "github") and t[k] not in (None, "", [])]
         if rest:
             said.append("also " + ", ".join(k.replace("_", " ") for k in rest))
         if said:
@@ -171,6 +173,9 @@ def rows(space, d=None, folder=None):
              else "the folder's checked-out branch", str(t.get("base") or "").strip(), [("tasks", "base")]),
             ("worktrees", "Worktrees", "on (in a git repo, a worktree and branch per task)" if t.get("worktrees") is not False
              else "off (tasks work in the folder itself)", "off" if t.get("worktrees") is False else "on", [("tasks", "worktrees")]),
+            ("github", "Publish to GitHub", "on (ready pushes the branch and opens a pull request, on a repo on GitHub)"
+             if t.get("github") is not False else "off (no push or pull request: Accept merges into the base here)",
+             "off" if t.get("github") is False else "on", [("tasks", "github")]),
             ("notes", "Task notes", (" and ".join(notes) + " notes set (every brief includes them)") if notes else "none",
              ",".join(notes) or "none", [("tasks", "start_notes"), ("tasks", "finish_notes")]),
             ("setup", "Before the agent starts", (f"{setup} (runs in each new worktree first; if it fails the task waits "
