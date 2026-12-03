@@ -54,8 +54,8 @@ test("the chosen agent missing there: the template's own; neither there: a plain
 
 test("a space whose Guide has an archetype: its composed words are the first message, the command as before", async () => {
   const lead = JSON.stringify({ name: "lead", version: "abc12345", text: "You are the Guide.\n\nLEAD WORDS" });
-  const { hub, made } = machine(["claude"], `[ "$*" = "archetypes guide --space sp1 --json" ] || exit 9\nprintf '%s\\n' '${lead}'\n`);
-  const t = await execTemplate(hub, "assistant", null, null, "sp1");
+  const { hub, made } = machine(["claude"], `[ "$*" = "archetypes guide --space sp1 --not-yggdrasil --json" ] || exit 9\nprintf '%s\\n' '${lead}'\n`);
+  const t = await execTemplate(hub, "assistant", null, null, { space: "sp1", root: false });
   expect(t.words).toBe("You are the Guide.\n\nLEAD WORDS");
   const [file] = made();
   expect(file.slice(file.indexOf("\n---\n") + 5)).toBe("You are the Guide.\n\nLEAD WORDS\n");
@@ -65,8 +65,14 @@ test("a space whose Guide has an archetype: its composed words are the first mes
 test("none named, a broken one, or a shepherdr-task without archetypes: the template's own words", async () => {
   for (const task of [`echo '{"name":null}'\n`, "echo 'shepherdr-task: No archetype' >&2; exit 1\n", "exit 2\n", undefined]) {
     const { hub, made } = machine(["claude"], task);
-    const t = await execTemplate(hub, "assistant", null, null, "sp1");
+    const t = await execTemplate(hub, "assistant", null, null, { space: "sp1", root: false });
     expect(t.words).toBe("You are the Guide.");
     expect(made()[0]).toEndWith("---\nYou are the Guide.\n");
   }
+});
+
+test("Yggdrasil's start says it is Yggdrasil's: the service knows its root, the machine needn't work it out", async () => {
+  const ygg = JSON.stringify({ name: "yggdrasil", text: "You are the Guide.\n\nROOT WORDS" });
+  const { hub } = machine(["claude"], `[ "$*" = "archetypes guide --space home --yggdrasil --json" ] || exit 9\nprintf '%s\\n' '${ygg}'\n`);
+  expect((await execTemplate(hub, "assistant", null, null, { space: "home", root: true })).words).toBe("You are the Guide.\n\nROOT WORDS");
 });

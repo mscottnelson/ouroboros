@@ -283,18 +283,19 @@ def argv_perm(argv):
 
 
 def worker_pick(s, task, space=None, agent=None):
-    """What a task's agent runs on, {agent, model, effort, fast, perm}: Settings' worker, then its archetype's
-    defaults, then the task's own --agent / --model / --effort, then `agent` (start --agent). Another CLI than
-    Settings' starts from its own defaults (models and permissions differ per CLI)."""
+    """What a task's agent runs on, {agent, model, effort, fast, perm}. Its CLI: `agent` (start --agent), else the
+    task's own --agent, else its archetype's, else Settings' worker. Settings' CLI keeps Settings' pick whole; another
+    starts from its own defaults (models and permissions differ per CLI). Then its archetype's model and effort, only
+    for the CLI the archetype names, and the task's own --model / --effort over them."""
     from .archetypes import defaults
     pick = dict(settings_for(s, space)["worker"] or {})
     own = {"codex": codex_perm(s, space)} if codex_perm(s, space) else {}
     arch = defaults(task["archetype"]) if task.get("archetype") else {}
-    for key in (arch.get("agent"), task.get("agent"), agent):
-        if key and key != pick.get("agent"):
-            # #1219: the space's permission goes along, in the new CLI's words (full access stays full)
-            perm = perm_across(pick.get("perm") or argv_perm(pick.get("argv")), key, own)
-            pick = {"agent": key, **({"perm": perm} if perm else {})}
+    key = agent or task.get("agent") or arch.get("agent")
+    if key and key != pick.get("agent"):
+        # #1219: the space's permission goes along, in the new CLI's words (full access stays full)
+        perm = perm_across(pick.get("perm") or argv_perm(pick.get("argv")), key, own)
+        pick = {"agent": key, **({"perm": perm} if perm else {})}
     if not pick.get("agent") and not pick.get("argv"):
         pick["agent"] = "claude"
     # SHEP-565: a Codex with no mode picked starts in Settings' Codex permission, when one is set
@@ -303,8 +304,8 @@ def worker_pick(s, task, space=None, agent=None):
     for k in ("model", "effort"):
         if task.get(k):
             pick[k] = task[k]
-        elif arch.get(k) and arch.get("agent", pick.get("agent")) == pick.get("agent"):
-            pick[k] = arch[k]   # an archetype's model is for its own CLI
+        elif arch.get(k) and arch.get("agent") == (pick.get("agent") or agent_key(pick.get("argv") or ["claude"])):
+            pick[k] = arch[k]
     # 3.2: its own speed and permission mode (start or edit --speed / --permission), in its CLI's words
     if task.get("speed") in SPEEDS:
         pick["fast"] = SPEEDS[task["speed"]]

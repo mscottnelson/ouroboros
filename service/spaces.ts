@@ -85,9 +85,9 @@ export async function newSpaceInfo(hub: Hub, machine: string | null, at: string 
  *  it): its command in place of the template's own (#1051: the web started the stock `claude`), unless that agent
  *  isn't installed there (then the template's own, as the window). Neither installed: refused in plain words, never a
  *  start that ends at once ("exec: claude: not found") and leaves the chat on Starting.
- *  words: the template's own words (its first message), when read. Unreadable: the template itself. space: an
- *  Assistant's space, whose Guide archetype's words (guideWords) replace the template's when it has one. */
-export async function execTemplate(hub: Hub, name: string, machine: string | null, pick: any = null, space: string | null = null): Promise<{ name: string; words: string; done: () => void }> {
+ *  words: the template's own words (its first message), when read. Unreadable: the template itself. guide: an
+ *  Assistant's space and whether it is Yggdrasil's; its Guide archetype's words (guideWords) replace the template's. */
+export async function execTemplate(hub: Hub, name: string, machine: string | null, pick: any = null, guide: { space: string; root: boolean } | null = null): Promise<{ name: string; words: string; done: () => void }> {
   const plain = { name, words: "", done: () => {} };
   const DIR = TEMPLATES_SH + 'dir="$SHEP_TEMPLATES"; ';   // where herdr-core reads them there (#1182)
   const src = (await exec(hub, ["sh", "-c", DIR + 'cat "$dir/$1.md"', "x", name], machine).catch(() => null))?.stdout ?? "";
@@ -102,7 +102,7 @@ export async function execTemplate(hub: Hub, name: string, machine: string | nul
       throw new Error(`${(NAMES as Record<string, string>)[pick.agent] ?? pick.agent} isn't installed on ${machine ?? "this computer"}. Install it, or pick another agent for the Guide in Settings › Agents.`);
     }
   }
-  const body = (space && (await guideWords(hub, machine, space))) || src.slice(head[0].length);
+  const body = (guide && (await guideWords(hub, machine, guide))) || src.slice(head[0].length);
   const one = `shepherdr-${name}-${Date.now().toString(36)}`;
   const file = `---\nname: ${one}\ndescription: A one-off ${name} start that execs its command (Shepherdr's service), removed after use.\ncommand: ${startCommand(cmd)}\n---\n${body}`;
   const w = await exec(hub, ["sh", "-c", DIR + 'printf "%s" "$2" > "$dir/$1.md"', "x", one, file], machine).catch(() => null);
@@ -111,9 +111,11 @@ export async function execTemplate(hub: Hub, name: string, machine: string | nul
 }
 
 /** A space's Guide archetype composed on its machine (shepherdr-task archetypes guide: its guide.archetype setting,
- *  Yggdrasil's `yggdrasil`), as a template's words; "" for none, a broken one or a shepherdr-task without them there. */
-async function guideWords(hub: Hub, machine: string | null, space: string) {
-  const r = await exec(hub, ["sh", "-c", `${AGENT_PATH} exec shepherdr-task archetypes guide --space "$1" --json`, "x", space], machine).catch(() => null);
+ *  Yggdrasil's `yggdrasil`; root: whether it is Yggdrasil's, which the service knows), as a template's words; "" for
+ *  none, a broken one or a shepherdr-task without them there. */
+async function guideWords(hub: Hub, machine: string | null, guide: { space: string; root: boolean }) {
+  const argv = ["sh", "-c", `${AGENT_PATH} exec shepherdr-task archetypes guide --space "$1" "$2" --json`, "x", guide.space, guide.root ? "--yggdrasil" : "--not-yggdrasil"];
+  const r = await exec(hub, argv, machine).catch(() => null);
   try { const t = r?.code === 0 ? JSON.parse(r.stdout).text : ""; return typeof t === "string" && t.trim() ? `${t.trim()}\n` : ""; }
   catch { return ""; }
 }
@@ -175,7 +177,8 @@ export async function newSpace(hub: Hub, opts: { machine: string | null; path: s
     if (opts.keepPick && chosen && choiceOf({ x: chosen }, "x")) await opts.store.set(CHOICE_KEY, withChoice(opts.store.value(CHOICE_KEY), place, chosen)).catch(() => null);
   };
   let t: Awaited<ReturnType<typeof execTemplate>>;
-  try { t = await execTemplate(hub, "assistant", machine, chosen, id); } catch (e) { await keep(); throw e; }
+  const root = !machine && SP.everythingOf([...list, entry], home)?.id === id;
+  try { t = await execTemplate(hub, "assistant", machine, chosen, { space: id, root }); } catch (e) { await keep(); throw e; }
   const r = await run(["hc", "run", "--bg", "--keep", "--no-parent", ...(machine ? ["--on", machine] : []), "--cwd", abs,
     "--label", "shepherdr.role=coordinator", "--label", `shepherdr.coordinator.space=${id}`, "--label", `shepherdr.space=${id}`, t.name]).catch((e) => ({ code: 127, out: "", err: String(e) }));
   t.done();

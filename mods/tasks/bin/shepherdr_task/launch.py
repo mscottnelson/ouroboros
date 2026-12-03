@@ -710,11 +710,18 @@ def where_line(task):
 
 def persona(s, task):
     """What the task's agent starts as: its archetype composed (archetypes.py; worker's alone by default, today's
-    words), and, when it pairs with a reviewer archetype and review is on, where its reviewer's words are."""
+    words), then why its own couldn't be used (for_task's fallback), and, when it pairs with a reviewer archetype and
+    review is on, where its reviewer's words are (or why it can't)."""
     a = archetypes.for_task(s, task)
-    path = archetypes.reviewer_file(a) if a["settings"].get("pairs") and review_limits(s, task)[0] else None
-    return a["text"] + (f"\n\nYour review's reviewer is the {a['settings']['pairs']} archetype: give it {path} in place of "
-                        "~/.config/herdr-core/templates/reviewer.md." if path else "")
+    notes = [a["fallback"]] if a.get("fallback") else []
+    if a["settings"].get("pairs") and review_limits(s, task)[0]:
+        try:
+            path = archetypes.reviewer_file(a)
+            notes.append(f"Your review's reviewer is the {a['settings']['pairs']} archetype: give it {path} in place of "
+                         f"{os.path.join(archetypes.templates.TEMPLATES, 'reviewer.md')}.")
+        except archetypes.Fail as e:
+            notes.append(f"Your review's reviewer is the plain one: {e}")
+    return "\n\n".join([a["text"], *notes])
 
 
 def brief(s, task, parent=None, space=None, argv=None):

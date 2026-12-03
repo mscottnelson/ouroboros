@@ -39,6 +39,12 @@ if [ "$1" = run ]; then
 fi
 exit 0
 `, { mode: 0o755 });
+// shepherdr-task: what `archetypes guide` was asked (a space's Guide archetype); Yggdrasil's has words of its own
+const asked = join(home, "guide-args");
+writeFileSync(join(bin, "shepherdr-task"), `#!/bin/sh
+printf '%s\\n' "$*" >> "${asked}"
+case "$*" in *--yggdrasil*) printf '%s\\n' '{"name":"yggdrasil","text":"ROOT WORDS"}' ;; *) printf '%s\\n' '{"name":null}' ;; esac
+`, { mode: 0o755 });
 const hcWas = process.env.SHEPHERDR_HC;
 process.env.SHEPHERDR_HC = hcFile;
 afterAll(() => { if (hcWas === undefined) delete process.env.SHEPHERDR_HC; else process.env.SHEPHERDR_HC = hcWas; });
@@ -234,4 +240,17 @@ test("past a start screen the first message still goes in: Codex's turn for comi
   await Bun.sleep(80);
   expect(sent).toEqual([]);
   clearInterval(timer);
+});
+
+test("Yggdrasil's first message starts it as Yggdrasil's archetype; any other space's says it isn't Yggdrasil's", async () => {
+  const { HOME } = await import("./paths.ts");
+  for (const [id, folder, flag, words] of [["home", HOME, "--yggdrasil", "ROOT WORDS"], ["sp1", home, "--not-yggdrasil", "You are the Guide."]]) {
+    writeFileSync(asked, "");
+    const { compat } = world(null);
+    compat.spaceList = [{ id, machine: null, folder, assistant: null }];
+    expect(await act(hub, { type: "send", chat: `p:${id}`, text: "hi", cid: `c-${id}` }, compat)).toMatchObject({ ok: true, started: true });
+    expect(readFileSync(asked, "utf8").trim()).toBe(`archetypes guide --space ${id} ${flag} --json`);
+    const { template } = JSON.parse(readFileSync(ran, "utf8"));
+    expect(template.slice(template.indexOf("\n---\n") + 5).trim()).toBe(words);
+  }
 });

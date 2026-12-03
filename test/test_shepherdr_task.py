@@ -11952,10 +11952,23 @@ class Archetypes(unittest.TestCase):
         self.assertTrue(b.startswith("WORKER BODY\n\nFIX THINGS\n\n"), b[:60])
         self.assertIn("WORKER BODY\n\nFIX THINGS\n\n", h)
         self.assertEqual((t["archetype"], t["archetype_version"]), ("fixer", self.arch.compose("fixer")["version"]))
-        # one deleted since it was added: its start is refused, saying which
+        # one deleted since it was added (review #4): its agent still starts, as worker, and is told why; the task keeps
+        # its pick, so putting the file back brings it back
         os.unlink(os.path.join(self.own, "fixer.md"))
-        with self.assertRaisesRegex(self.Fail, r"No archetype \"fixer\""):
-            self.brief(v["ref"])
+        b, h, t = self.brief(v["ref"])
+        self.assertTrue(b.startswith("WORKER BODY\n\n"), b[:60])
+        self.assertNotIn("FIX THINGS", b)
+        for text in (b, h):
+            self.assertIn('You start as worker: this task\'s archetype fixer couldn\'t be used (No archetype "fixer".', text)
+        self.assertEqual(t["archetype"], "fixer")
+        self.assertNotIn("archetype_version", t)
+        self.write("fixer", "extends: worker", "FIX THINGS")
+        self.assertTrue(self.brief(v["ref"])[0].startswith("WORKER BODY\n\nFIX THINGS\n\n"))
+        # one edited into a Guide's since: the same
+        self.write("fixer", "extends: guide", "LEAD THINGS")
+        b, _, _ = self.brief(v["ref"])
+        self.assertTrue(b.startswith("WORKER BODY\n\n") and "LEAD THINGS" not in b, b[:80])
+        self.assertIn("fixer is a Guide's archetype", b)
 
     def test_a_worker_that_pairs_points_its_review_at_that_reviewer(self):
         self.write("sql-reviewer", "extends: reviewer\nkind: helper", "CHECK THE QUERY PLANS")
@@ -11963,7 +11976,7 @@ class Archetypes(unittest.TestCase):
         v = self.add("Add an index", archetype="db-worker", set=["review=on", "reviewer=claude"])
         b, _, _ = self.brief(v["ref"])
         path = os.path.join(self.tpl, ".archetypes", "sql-reviewer.md")
-        self.assertIn(f"give it {path} in place of ~/.config/herdr-core/templates/reviewer.md", b)
+        self.assertIn(f"give it {path} in place of {os.path.join(self.tpl, 'reviewer.md')}", b)
         with open(path) as f:
             self.assertEqual(f.read(), "REVIEWER BODY\n\nCHECK THE QUERY PLANS\n")
         # review off, or no pairs: nothing about it
@@ -11972,21 +11985,52 @@ class Archetypes(unittest.TestCase):
         self.write("plain", "extends: worker", "PLAIN")
         on = self.add("Plain review", archetype="plain", set=["review=on", "reviewer=claude"])
         self.assertNotIn(".archetypes", self.brief(on["ref"])[0])
-        # pairs with something that isn't a reviewer: refused at its start
+        # pairs with something that isn't a reviewer: its review uses the plain reviewer, and the agent is told why
         self.write("odd", "extends: worker\npairs: plain", "ODD")
         odd = self.add("Odd one", archetype="odd", set=["review=on", "reviewer=claude"])
-        with self.assertRaisesRegex(self.Fail, r"odd pairs with plain, which is kind worker, not a helper"):
-            self.brief(odd["ref"])
+        b = self.brief(odd["ref"])[0]
+        self.assertTrue(b.startswith("WORKER BODY\n\nODD\n\n"), b[:60])
+        self.assertIn("odd pairs with plain, which is kind worker, not a helper", b)
+        self.assertNotIn(".archetypes", b)
+
+    def test_a_list_where_one_word_goes_is_a_plain_error(self):
+        """`extends: ["worker"]` was a TypeError out of the list, the check and the pick; it is a plain error now."""
+        self.write("bad", 'extends: ["worker"]', "B")
+        self.write("odd", 'extends: worker\nmodel: ["opus"]', "O")
+        rows = {r["name"]: r for r in self.arch.listing()}
+        self.assertEqual(rows["bad"]["error"], "bad's extends is ['worker']: it takes one word.")
+        self.assertIn("odd's model", rows["odd"]["error"])
+        with self.assertRaisesRegex(self.arch.Fail, "it takes one word"):
+            self.arch.check_for_task("bad")
+        self.assertEqual(self.arch.defaults("bad"), {})
 
     def test_its_agent_model_and_effort_are_defaults_the_task_overrides(self):
         from shepherdr_task import settings
-        self.write("deep", "extends: worker\nmodel: opus\neffort: max", "THINK HARD")
+        self.write("deep", "extends: worker\nagent: claude\nmodel: opus\neffort: max", "THINK HARD")
         with self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
             pick = lambda **t: settings.worker_pick(s, {"id": 1, **t}, "sp1")
             self.assertEqual((pick(archetype="deep")["model"], pick(archetype="deep")["effort"]), ("opus", "max"))
             self.assertEqual(pick(archetype="deep", model="sonnet")["model"], "sonnet")
             self.assertNotIn("model", pick())
             self.assertNotIn("model", pick(archetype="nope"))   # a missing one never breaks a pick; its start says why
+            # its model is for the CLI it names: another CLI (the task's --agent) never gets it
+            self.assertEqual((pick(archetype="deep", agent="codex")["agent"], pick(archetype="deep", agent="codex").get("model")), ("codex", None))
+
+    def test_an_archetypes_model_never_goes_to_another_cli_and_settings_stay_whole(self):
+        """Review #5: a `model:` with no `agent:` went to whatever CLI ran (`codex -m opus`); an archetype's CLI and the
+        task's own --agent back to Settings' CLI dropped Settings' model and effort."""
+        from shepherdr_task import settings
+        with open(os.path.join(self.tmp, "settings.json"), "w") as f:
+            json.dump({"everywhere": {"worker": {"agent": "codex", "model": "gpt-5.5", "effort": "high"}}}, f)
+        self.write("loose", "extends: worker\nmodel: opus\neffort: max", "NO CLI NAMED")
+        self.write("on-claude", "extends: worker\nagent: claude\nmodel: opus", "ON CLAUDE")
+        with self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
+            pick = lambda **t: settings.worker_pick(s, {"id": 1, **t}, "sp1")
+            self.assertEqual({k: pick(archetype="loose").get(k) for k in ("agent", "model", "effort")},
+                             {"agent": "codex", "model": "gpt-5.5", "effort": "high"})
+            self.assertEqual({k: pick(archetype="on-claude").get(k) for k in ("agent", "model")}, {"agent": "claude", "model": "opus"})
+            self.assertEqual({k: pick(archetype="on-claude", agent="codex").get(k) for k in ("agent", "model", "effort")},
+                             {"agent": "codex", "model": "gpt-5.5", "effort": "high"})
 
     def cli(self, *argv, env=None):
         env = {**os.environ, "SHEPHERDR_TASK_TEMPLATES": self.tpl, "SHEPHERDR_TASK_ARCHETYPES": self.own, **(env or {})}
@@ -12011,6 +12055,10 @@ class Archetypes(unittest.TestCase):
         for word in ("worker", "worker > fixer", "draft", rows["fixer"]["version"], "yours"):
             self.assertIn(word, line)
         self.assertIn("a small fix", text)
+        # where yours go, as this machine reads them ($XDG_CONFIG_HOME's when set): the Guide is told to look here
+        self.assertEqual(text.rstrip("\n").splitlines()[-1], f"Yours go in {self.own}/<name>.md (one there overrides a shipped one by name).")
+        xdg = self.cli(env={"SHEPHERDR_TASK_ARCHETYPES": "", "XDG_CONFIG_HOME": "/x/cfg"}).stdout
+        self.assertIn("Yours go in /x/cfg/ouroboros/archetypes/<name>.md", xdg)
         shown = self.cli("show", "yggdrasil")
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertTrue(shown.stdout.startswith("GUIDE BODY\n\n"), shown.stdout[:40])
@@ -12021,14 +12069,37 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(bad.returncode, 1)
         self.assertIn("broken extends nowhere", bad.stderr)
 
-    def guide_spaces(self, settings):
-        """The settings file holds `settings`; this machine's spaces are Yggdrasil (home, in the home folder) and sp1."""
+    def guide_spaces(self, settings, serving=True, legacy=None):
+        """The settings file holds `settings`. This machine's herdr-core files, as written (docs.json, core.json): 3.2's
+        list of spaces, Shepherdr's own (doc "shepherdr" -> "spaces"), has Yggdrasil (home, in the home folder) and sp1;
+        `legacy` is a pre-3.2 window's list (doc "herdr-app"). serving: a service runs here and Serve from names this
+        machine (home.main_here); False: another machine serves."""
+        import shepherdr_task.home as home
         import shepherdr_task.launch as launch
         with open(os.path.join(self.tmp, "settings.json"), "w") as f:
             json.dump(settings, f)
-        p = self.mock.patch.object(launch, "core_spaces", lambda: [{"id": "home", "folder": launch.HOME}, {"id": "sp1", "folder": "/w"}])
-        p.start()
-        self.addCleanup(p.stop)
+        state, svc = os.path.join(self.tmp, "state"), os.path.join(self.tmp, "service")
+        core = os.path.join(state, "herdr-core", self.arch_session())
+        os.makedirs(core, exist_ok=True)
+        os.makedirs(svc, exist_ok=True)
+        docs = {"shepherdr": {"value": {"spaces": [{"id": "home", "folder": launch.HOME, "name": "Home"},
+                                                   {"id": "sp1", "folder": "/w", "name": "Shop"}]}},
+                "shepherdr.host": {"value": {"id": "id-here" if serving else "id-other", "at": 1}}}
+        if legacy is not None:
+            docs["herdr-app"] = {"value": {"spaces": legacy}}
+        for path, value in ((os.path.join(core, "docs.json"), docs), (os.path.join(core, "core.json"), {"id": "id-here"}),
+                            (os.path.join(svc, "service.json"), {"pid": os.getpid()})):
+            with open(path, "w") as f:
+                json.dump(value, f)
+        where = self.mock.Mock()
+        where.path = lambda kind: svc if kind == "service" else os.path.join(self.tmp, kind)
+        for p in (self.mock.patch.dict(os.environ, {"XDG_STATE_HOME": state}), self.mock.patch.object(home, "WHERE", where)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def arch_session(self):
+        from shepherdr_task.base import SESSION
+        return SESSION
 
     def test_a_guide_starts_as_its_spaces_archetype_and_yggdrasils_as_yggdrasil(self):
         self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "lead"}}, "sp3": {"guide": {"archetype": "worker"}}}})
@@ -12049,11 +12120,27 @@ class Archetypes(unittest.TestCase):
         self.guide_spaces({"spaces": {"home": {"guide": {"archetype": "dreamer"}}}})
         self.assertEqual(self.arch.guide_name("home"), "dreamer")
 
+    def test_yggdrasil_is_the_serving_machines_and_the_caller_may_say_so(self):
+        """Review #1: Yggdrasil comes from 3.2's own list of spaces, on the machine that serves it; a pre-3.2 window's
+        list never names it, and another machine never guesses. The service, which knows, says it (root)."""
+        g = self.arch.guide_name
+        # a carried-over install: the window's old list has sp1 in the home folder; the service's Yggdrasil is home
+        self.guide_spaces({}, legacy=[{"id": "sp1", "folder": self.arch.HOME}])
+        self.assertEqual((g("home"), g("sp1")), ("yggdrasil", None))
+        self.guide_spaces({}, serving=False)
+        self.assertEqual(g("home"), None, "another machine serves: no guess here")
+        self.assertEqual((g("home", root=True), g("sp1", root=True), g("home", root=False)), ("yggdrasil", "yggdrasil", None))
+        self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "lead"}}}})
+        self.assertEqual(g("sp1", root=True), "lead", "its own setting still wins")
+
     def test_the_guide_command_for_a_start_from_the_service_or_a_restart(self):
         self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "lead"}}, "sp3": {"guide": {"archetype": "nope"}}}})
         env = {"SHEPHERDR_TASK_SETTINGS": os.path.join(self.tmp, "settings.json")}
         r = self.cli("guide", "--space", "sp1", "--json", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
+        for flag, want in (("--yggdrasil", "yggdrasil"), ("--not-yggdrasil", None)):
+            said = self.cli("guide", "--space", "sp2", flag, "--json", env=env)
+            self.assertEqual((said.returncode, json.loads(said.stdout or "{}").get("name")), (0, want), said.stderr)
         got = json.loads(r.stdout)
         self.assertEqual((got["name"], got["text"]), ("lead", self.arch.compose("lead")["text"]))
         plain = self.cli("guide", "--space", "sp1", env=env)
@@ -12072,6 +12159,19 @@ class Archetypes(unittest.TestCase):
         self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "nope"}}}})
         self.assertIn(f"from {aset.instructions_file()} ", aset.back_words("clear", "sp1"), "a broken one: its template")
         self.assertEqual(aset.back_words("startup", "sp1"), "")
+
+    def test_a_machine_that_only_runs_tasks_gets_yours_too(self):
+        """Review #3: machines sync (machines.manifest) carries each of your archetypes, as it carries the role files: to
+        the same folder there, kept when someone changed it there."""
+        from shepherdr_task import machines
+        self.write("mine", "extends: worker", "MINE")
+        with open(os.path.join(self.own, "notes.txt"), "w") as f:
+            f.write("not one\n")
+        files = {f["path"]: f for f in machines.manifest()["files"]}
+        got = files[".config/ouroboros/archetypes/mine.md"]
+        self.assertEqual(got["data"], b"---\nname: mine\nextends: worker\n---\nMINE\n")
+        self.assertTrue(got["protect"])
+        self.assertFalse([p for p in files if p.startswith(".config/ouroboros/") and not p.endswith("/mine.md")])
 
     def test_the_one_file_copy_for_other_machines_carries_the_shipped_ones(self):
         """`--on <machine>`, machines sync and a hub copy shepherdr-task as one zipapp (base.bundle): the shipped

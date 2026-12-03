@@ -24,6 +24,8 @@ KINDS = ("guide", "worker", "helper")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 # Not settings: each level's own
 OWN_KEYS = ("name", "extends", "status")
+# One word each (scope may be a map or list)
+WORDS = ("name", "extends", "kind", "status", "pick-when", "pairs", "agent", "model", "effort")
 
 
 def own_dir():
@@ -95,6 +97,9 @@ def chain(name, found=None):
                            "origin": "base"})
             break
         meta, body = parse(found[name][0])
+        for k in WORDS:
+            if k in meta and not isinstance(meta[k], str):
+                raise Fail(f"{name}'s {k} is {meta[k]!r}: it takes one word.")
         if meta.get("name") not in (None, name):
             raise Fail(f"{name}.md says its name is {meta['name']}.")
         levels.append({"name": name, "meta": meta, "body": body, "origin": found[name][1]})
@@ -155,10 +160,19 @@ def check_for_task(name):
 
 
 def for_task(s, task):
-    """The archetype a task's agent starts as (its own, else worker), recorded on the task with its version."""
+    """The archetype a task's agent starts as (its own, else worker), recorded on the task with its version. One that
+    can't be used any more (deleted, renamed, made a Guide's since it was picked) never stops a start: the agent
+    starts as worker, `fallback` says why, and the task keeps its pick without a version, so putting it back works."""
     name = task.get("archetype") or "worker"
-    check_for_task(name)
-    a = compose(name)
+    try:
+        check_for_task(name)
+        a = compose(name)
+    except Fail as e:
+        if name == "worker":
+            raise
+        if task.pop("archetype_version", None) is not None:
+            s.dirty = True
+        return {**compose("worker"), "fallback": f"You start as worker: this task's archetype {name} couldn't be used ({e})"}
     if (task.get("archetype"), task.get("archetype_version")) != (name, a["version"]):
         task["archetype"], task["archetype_version"] = name, a["version"]
         s.dirty = True
@@ -190,11 +204,25 @@ def reviewer_file(worker):
     return _write(pair, r["text"])
 
 
-def guide_name(space):
+def root_here():
+    """Yggdrasil's space id, read only on the machine that serves the spaces (home.main_here): of 3.2's own list
+    (herdr-core document "shepherdr" -> "spaces", this computer's), as core/spaces.js everythingOf. None anywhere
+    else: a machine that only runs tasks, or one another machine serves, never guesses."""
+    from .home import _core_file, main_here
+    from .launch import everything_of
+    if not main_here():
+        return None
+    spaces = (((_core_file("docs.json") or {}).get("shepherdr") or {}).get("value") or {}).get("spaces")
+    if not isinstance(spaces, list):
+        return None
+    return everything_of([x for x in spaces if isinstance(x, dict) and x.get("id") and not x.get("machine") and x.get("folder")])
+
+
+def guide_name(space, root=None):
     """The archetype a space's Guide starts as: its settings' `guide.archetype` (spaces -> <id>), else `yggdrasil`
-    for Yggdrasil's, else None (assistant.md as it is). Guides are still known by shepherdr.role=coordinator."""
+    for Yggdrasil's, else None (assistant.md as it is). root: whether the space is Yggdrasil, when the caller knows
+    (the service does); None: root_here. Guides are still known by shepherdr.role=coordinator."""
     from .settings import bare, read_settings
-    from .launch import core_spaces, everything_of
     if not space:
         return None
     sp = (read_settings().get("spaces") or {}).get(bare(space))
@@ -202,13 +230,13 @@ def guide_name(space):
     name = own.get("archetype") if isinstance(own, dict) else None
     if isinstance(name, str) and name:
         return name
-    return "yggdrasil" if bare(space) == everything_of(core_spaces()) else None
+    return "yggdrasil" if (root if root is not None else bare(space) == root_here()) else None
 
 
-def guide(space):
+def guide(space, root=None):
     """{name, version, path, text}: a space's Guide archetype composed, its file written (_write); None when it has
     none. Raises Fail when the one named can't be composed or isn't a Guide's: its start takes assistant.md then."""
-    name = guide_name(space)
+    name = guide_name(space, root)
     if not name:
         return None
     a = compose(name)
@@ -260,7 +288,7 @@ def listing():
 
 def cmd_archetypes(args):
     if getattr(args, "what", None) == "guide":   # the service's start and restart.sh: none named prints nothing
-        g = guide(args.space)
+        g = guide(args.space, args.root)
         if args.json:
             print(json.dumps(g or {"name": None}))
         elif g:
@@ -283,4 +311,5 @@ def cmd_archetypes(args):
         print(f"{r['name']:<{width}}  {r['kind']:<6}  {' > '.join(r['chain']):<{chains}}  {r['status']:<6}  {r['version']}  {r['origin']}")
         if r.get("pick-when"):
             print(f"{'':<{width}}  {r['pick-when']}")
+    print(f"Yours go in {own_dir()}/<name>.md (one there overrides a shipped one by name).")
     return 0

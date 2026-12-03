@@ -196,9 +196,13 @@ ambiguity and missing examples, not more effort.
 
 ## Every connected machine
 
-The serving machine stays the truth. Sync carries folders rather than three file names: archetypes, context rules,
-sidecars not marked `local`, `streams.json`, `routing.json` and the dream journal. A shipped archetype the person has
-edited is never overwritten; the new one goes beside it as `.new`, as the role files do now.
+The serving machine stays the truth. Built for archetypes: the person's own folder syncs both ways with the serving
+machine, one file at a time against what the two last agreed with that serving machine (a new one is a first contact).
+A copy that loses is kept beside it as `.<name>.md.conflict-<ms>`, and a delete goes into `.deleted/`, so neither is
+gone. Machines that only run tasks get the person's archetypes with the role files, kept where someone changed them
+there. Shipped archetypes travel inside shepherdr-task and are never copied into the person's folder, so there is no
+`.new`. Still to come the same way: context rules, sidecars not marked `local`, `streams.json`, `routing.json` and the
+dream journal.
 
 ## Upstream
 

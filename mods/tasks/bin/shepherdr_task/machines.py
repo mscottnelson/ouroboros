@@ -30,17 +30,18 @@ from .news import NO_AGENT, is_assistant, news_send, send_or_hold, typing
 from .agents import front, status_word
 from .revive import restart_assistant
 from .settings import TEMPLATES
+from .archetypes import NAME as ARCHETYPE, own_dir
 
 
 # ---- sync: the same task tools on every machine ---------------------------------------------
 # What a machine needs to run tasks: shepherdr-task (one zipapp), shepherdr-artifact (with its guide and
 # markup), shepherdr-secret (a remote copy: it asks the main machine), shepherdr-browser and shepherdr-desktop once they exist,
-# shepherdr-mcp (the MCP Apps gateway, one file on Bun or Node) and the role templates. Each goes to the same place under that machine's home as here
-# (~/.local/bin/..., ~/.config/herdr-core/templates/...). A stamp there (tools.json in Shepherdr's data;
+# shepherdr-mcp (the MCP Apps gateway, one file on Bun or Node), the role templates and the person's archetypes. Each goes
+# to the same place under that machine's home as here (~/.local/bin/..., ~/.config/herdr-core/templates/...). A stamp there (tools.json in Shepherdr's data;
 # STAMP names its old place, which SHEP turns into wherever it is on that machine)
 # records what was installed (each file's sha256 and its source's time), so a machine that is
-# current is skipped, an older copy never replaces a newer one, and a template someone changed
-# there is kept (--force replaces it). Nothing else there is touched.
+# current is skipped, an older copy never replaces a newer one, and a template or archetype someone
+# changed there is kept (--force replaces it). Nothing else there is touched.
 
 ROLES = ("assistant", "worker", "reviewer")
 ARTIFACT_HOME = ".local/share/shepherdr-tools/artifacts"
@@ -177,6 +178,12 @@ def manifest():
         p = os.path.join(TEMPLATES, f"{role}.md")
         if os.path.isfile(p):
             add(rel, _read(p), 0o644, [p], protect=True)
+    # the person's own archetypes, as the role files (a task there may take one, a Guide there start as one)
+    mine = own_dir()
+    for name in sorted(os.listdir(mine)) if os.path.isdir(mine) else []:
+        p = os.path.join(mine, name)
+        if name.endswith(".md") and ARCHETYPE.fullmatch(name[:-3]) and os.path.isfile(p):
+            add(f".config/ouroboros/archetypes/{name}", _read(p), 0o644, [p], protect=True)
     h = hashlib.sha256()
     for f in sorted(files, key=lambda f: f["path"]):
         h.update(f"{f['path']} {f['sha']} {f['mode']}\n".encode())
@@ -199,8 +206,9 @@ if platform.system() == "Windows":
     sys.exit(0)
 X = os.environ.get("XDG_CONFIG_HOME") or ""
 def P(r):
-    # herdr-core's own config there (the role templates) where herdr-core reads it: $XDG_CONFIG_HOME's when set (#1182)
-    if r.startswith(".config/herdr-core/") and X.startswith("/"):
+    # herdr-core's own config there (the role templates) where herdr-core reads it, and the person's archetypes where
+    # shepherdr-task reads them: $XDG_CONFIG_HOME's when set (#1182)
+    if r.startswith((".config/herdr-core/", ".config/ouroboros/")) and X.startswith("/"):
         return os.path.join(X, r[len(".config/"):])
     return os.path.join(H, r)
 ''' + layout.PY + r'''

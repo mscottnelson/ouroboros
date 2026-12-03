@@ -90,6 +90,19 @@ class TemplatesFollowXdg(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(xdg, "herdr-core", "templates", "worker.md")))
         self.assertFalse(os.path.exists(os.path.join(home, rel)))
 
+    def test_sync_installs_archetypes_under_xdg_config_home(self):
+        """Review #3: the person's archetypes go where shepherdr-task reads them there (archetypes.own_dir)."""
+        home = scratch(self)
+        xdg = os.path.join(home, "elsewhere", "config")
+        env = {"HOME": home, "XDG_CONFIG_HOME": xdg, "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+        rel = ".config/ouroboros/archetypes/mine.md"
+        r = subprocess.run([sys.executable, "-c", machines.INSTALL], input=json.dumps(install_payload(rel)), env=env,
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout.splitlines()[-1])["files"][rel], "installed")
+        self.assertTrue(os.path.isfile(os.path.join(xdg, "ouroboros", "archetypes", "mine.md")))
+        self.assertFalse(os.path.exists(os.path.join(home, rel)))
+
     def test_sync_without_xdg_keeps_dot_config(self):
         home = scratch(self)
         rel = ".config/herdr-core/templates/worker.md"

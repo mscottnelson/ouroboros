@@ -17,7 +17,8 @@ from a fixed list (`core/analytics.js`), so text can't fit.
 - Agents' questions answered, and how: a choice picked, typed, or by voice.
 - Tasks added, started, ready, sent back with feedback, done (merged or not), reopened, stopped (by you, an error or
   a limit), deleted. How long each waited: before it started, at Ready for review until done or sent back, at Needs you
-  until answered, stopped until it carried on. The agent, model and effort of each, and how long it worked.
+  until answered, stopped until it carried on. The agent, model and effort of each, the archetype it started as and
+  that archetype's version, and how long it worked.
 - Review rounds, failed merges and checks, schedules run and failed, settings changed (which one, never its value),
   Shepherdr updates.
 

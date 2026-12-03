@@ -601,7 +601,7 @@ def main():
     c.add_argument("path")
     c.set_defaults(fn=lambda a: __import__("shepherdr_task.queues", fromlist=["cmd_disk_top"]).cmd_disk_top(a), json=False)
     c = sub.add_parser("archetypes", help="the archetypes a task's agent or a Guide can start as: name, kind, chain, status, "
-                                          "version and whether it is shipped or yours (~/.config/ouroboros/archetypes)")
+                                          "version and whether it is shipped or yours, then the folder yours go in")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_archetypes, what=None)
     what = c.add_subparsers(dest="what")
@@ -612,6 +612,9 @@ def main():
     c = what.add_parser("guide", help="a space's Guide archetype (its guide.archetype setting; Yggdrasil's: yggdrasil), "
                                       "composed into a file: its path, or with --json {name, version, path, text}; none: nothing")
     c.add_argument("--space", required=True)
+    c.add_argument("--yggdrasil", dest="root", action="store_const", const=True, default=None,
+                   help="it is Yggdrasil's (the service knows; without either, only the serving machine works it out)")
+    c.add_argument("--not-yggdrasil", dest="root", action="store_const", const=False)
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_archetypes)
     c = sub.add_parser("analytics", help="personal analytics, kept only on your own machines: how you use Shepherdr, as numbers "
