@@ -332,7 +332,7 @@ def restart_assistant(k, message):
         cwd = rec.get("cwd") or k.get("cwd") or HOME
         base = ["hc", "run", "--bg", "--json", "--no-parent", "--cwd", cwd, *keep, *place, "--label", "ouroboros.role=coordinator"]
         if rec.get("kind") in ("claude", "codex") and rec.get("session") and rec.get("argv"):
-            argv = mcp_wrap(hooks_argv(resume_argv(rec["kind"], list(rec["argv"]), rec["session"], message), cwd), cwd)
+            argv = mcp_wrap(hooks_argv(resume_argv(rec["kind"], list(rec["argv"]), rec["session"], message), cwd), cwd, "guide")
             r = run([*base, "--label", f"ouroboros.agent={rec['kind']}", "--", *clean_env(argv)])
         elif message:
             from . import archetypes, templates   # its space's Guide archetype, else the assistant template as it is

@@ -30,6 +30,10 @@ BYPASS = "--dangerously-bypass-hook-trust"
 # A shell start's words with the hooks on, after the shell has expanded them; no ouroboros-task or any failure: as they
 # were. The same line is core/clean-env.js HOOK_WRAP and service/restart.sh's hookwrap (tests keep them equal).
 HOOK_WRAP = 'w=$(ouroboros-task _ouro-wrap -- "$@" 2>/dev/null) && [ -n "$w" ] && eval "set -- $w";'
+# A Guide's start (command_line, guide=True) says who it is for and puts its MCP servers behind ouroboros-mcp (the managed
+# set, docs/mcp-apps.md): the same lines as core/clean-env.js GUIDE_ROLE and MCP_WRAP (a test keeps them equal).
+GUIDE_ROLE = "OUROBOROS_ROLE=guide; export OUROBOROS_ROLE;"
+MCP_WRAP = 'w=$(ouroboros-mcp --wrap -- "$@" 2>/dev/null) && [ -n "$w" ] && eval "set -- $w";'
 
 
 # ---- registration: on each launch, never in the agent's own config ---------------------------------------------
@@ -241,12 +245,13 @@ def _shell_words(line, comments):
     return list(lex)
 
 
-def command_line(cmd):
+def command_line(cmd, guide=False):
     """A template's command, which a shell runs, with the hooks put on after the shell has expanded its words: `set --
     <cmd>; HOOK_WRAP exec "$@"`, the form core/clean-env.js uses (wrappedCommand). One that is more than a plain
     command (an operator, a comment, a newline, a reserved word, exec's own options, a variable set first): as it was.
     An operator inside quotes reads as one too, and $'…' or a backquote (shlex reads them otherwise than a shell): left
-    as it was, never wrapped wrong."""
+    as it was, never wrapped wrong. guide: a Guide's start, which also says OUROBOROS_ROLE=guide first and has its MCP
+    servers wrapped after the hooks (GUIDE_ROLE, MCP_WRAP)."""
     words = re.sub(r"^\s*exec\s+(?=[^-\s])", "", cmd).strip()
     if re.search(r"\$'|`", words):
         return cmd
@@ -258,7 +263,10 @@ def command_line(cmd):
     if (not tokens or not plain or tokens[0] in _RESERVED | {"exec"} or re.match(r"[A-Za-z_]\w*=", tokens[0])
             or any(t and set(t) <= set(_OPS) for t in tokens)):
         return cmd
-    return f'set -- {words}; {HOOK_WRAP.replace("ouroboros-task", shlex.quote(ENTRY), 1)} exec "$@"'
+    hooks = HOOK_WRAP.replace("ouroboros-task", shlex.quote(ENTRY), 1)
+    if guide:
+        return f'{GUIDE_ROLE} set -- {words}; {hooks} {MCP_WRAP} exec "$@"'
+    return f'set -- {words}; {hooks} exec "$@"'
 
 
 # ---- who the agent is ------------------------------------------------------------------------------------------

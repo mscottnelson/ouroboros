@@ -4654,6 +4654,34 @@ class CleanEnv(unittest.TestCase):
         with open(os.path.join(d, "cwd")) as f:
             self.assertEqual(os.path.realpath(f.read().strip()), os.path.realpath(folder))
 
+    def test_a_guide_one_off_start_says_it_is_a_guide_and_wraps_its_mcp_servers(self):
+        """archetypes.guide_template's command (ouro.command_line, guide=True): the Guide's role and the MCP wrap, the same
+        words as core/clean-env.js, run before the agent whatever it is (Claude Code or Codex)."""
+        sys.path.insert(0, BIN)
+        from ouroboros_task import ouro
+        js = open(os.path.join(ROOT, "core", "clean-env.js")).read()
+        role = re.search(r"export const GUIDE_ROLE = `(.*)`;", js).group(1)
+        wrap = re.search(r"export const MCP_WRAP = `(.*)`;", js).group(1)
+        self.assertEqual(ouro.GUIDE_ROLE, role)
+        self.assertEqual(ouro.MCP_WRAP, wrap)
+        for agent in ("claude", "codex"):
+            line = ouro.command_line(f"{agent} --model opus", guide=True)
+            self.assertTrue(line.startswith(f"{role} set -- {agent} --model opus; "), line)
+            self.assertTrue(line.endswith(f" {wrap} exec \"$@\""), line)
+            self.assertNotIn("OUROBOROS_ROLE", ouro.command_line(f"{agent} --model opus"))
+            # one that is more than a plain command stays as it was, role and all (it carries its own, core/clean-env.js)
+            self.assertEqual(ouro.command_line("FOO=1 " + agent, guide=True), "FOO=1 " + agent)
+            d = tempfile.mkdtemp()
+            for name, body in ((agent, "#!/bin/sh\necho \"$*\"\n"), ("ouroboros-mcp", "#!/bin/sh\necho \"$OUROBOROS_ROLE\" > \"$HOME/role\"; shift 2; echo \"$*\" \"--wrapped\"\n"),
+                               ("ouroboros-task", "#!/bin/sh\nexit 1\n")):
+                with open(os.path.join(d, name), "w") as f:
+                    f.write(body)
+                os.chmod(os.path.join(d, name), 0o755)
+            out = subprocess.run(["sh", "-c", line], capture_output=True, text=True, env={"PATH": f"{d}:/usr/bin:/bin", "HOME": d}).stdout
+            self.assertIn("--wrapped", out, agent)   # the wrap ran (the hooks' own flags come first, ouro.hooks_argv)
+            with open(os.path.join(d, "role")) as f:
+                self.assertEqual(f.read().strip(), "guide")
+
     def test_mcp_wrap_tells_ouroboros_mcp_who_the_agent_is_for(self):
         """The managed MCP set (docs/mcp-apps.md): OUROBOROS_ROLE and the archetype's mcp reach the wrap, nothing else of the
         environment is made up, and a start with no policy leaves an inherited one out."""
@@ -11345,6 +11373,20 @@ class NeverTypedIntoAShell(unittest.TestCase):
         self.assertIn(["hc", "kill", "t3"], self.calls)
         self.assertIn(["hc", "rm", "t3"], self.calls)
 
+    def test_a_revived_guide_tells_the_wrap_it_is_a_guide(self):
+        """The managed MCP set (docs/mcp-apps.md): a Guide started again on its own conversation is a Guide to ouroboros-mcp
+        --wrap, never the worker mcp_wrap defaults to."""
+        import ouroboros_task.launch as launch
+        from unittest import mock
+        seen = []
+        def spy(argv, folder, *role):
+            seen.append(role)
+            return argv
+        self.assistant()
+        with mock.patch.object(launch, "mcp_wrap", spy):
+            self.assertEqual(self.revive.restart_assistant(self.terms["t3"], "hello"), "t9")
+        self.assertEqual(seen, [("guide",)])
+
     def test_an_assistant_without_a_record_starts_fresh_with_the_message_as_its_task(self):
         self.assistant(record=False)
         self.assertEqual(self.revive.restart_assistant(self.terms["t3"], "hello"), "t9")
@@ -11380,7 +11422,7 @@ class NeverTypedIntoAShell(unittest.TestCase):
         self.assertIn("ouroboros.role=coordinator", r)
         cmd = next(x for x in seen["file"].splitlines() if x.startswith("command: "))
         # its context hooks go on once the shell has its words (ouro.command_line)
-        self.assertTrue(cmd.startswith("command: set -- claude --model opus; ") and cmd.endswith(' exec "$@"'), cmd)
+        self.assertTrue(cmd.startswith("command: OUROBOROS_ROLE=guide; export OUROBOROS_ROLE; set -- claude --model opus; ") and cmd.endswith(' exec "$@"'), cmd)
         self.assertIn(" _ouro-wrap -- ", cmd)
         self.assertTrue(seen["file"].endswith("---\nGUIDE BODY\n\nLEAD for sp1\n"), seen["file"])
         self.assertEqual(sorted(os.listdir(tpl)), ["assistant.md"], "the one-off is gone")
@@ -11401,7 +11443,7 @@ class NeverTypedIntoAShell(unittest.TestCase):
                 r = [c for c in self.calls if c[:2] == ["hc", "run"]][0]
                 self.assertTrue(r[-2].startswith("ouroboros-guide-"), r)
                 cmd = next(x for x in seen["file"].splitlines() if x.startswith("command: "))
-                self.assertTrue(cmd.startswith(f"command: set -- {agent} --model opus; ") and " _ouro-wrap -- " in cmd, cmd)
+                self.assertTrue(cmd.startswith(f"command: OUROBOROS_ROLE=guide; export OUROBOROS_ROLE; set -- {agent} --model opus; ") and " _ouro-wrap -- " in cmd and " --wrap -- " in cmd, cmd)
                 self.assertTrue(seen["file"].endswith("---\nGUIDE BODY\n"), seen["file"])
         with open(os.path.join(tpl, "assistant.md"), "w") as f:
             f.write("---\nname: assistant\n---\nGUIDE BODY\n")

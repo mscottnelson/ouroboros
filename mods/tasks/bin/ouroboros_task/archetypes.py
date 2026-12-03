@@ -287,8 +287,8 @@ def guide(space, root=None):
 
 
 def guide_template(space):
-    """A one-off herdr-core template for a space's Guide: the assistant template's command with the context hooks on
-    (ouro.command_line), its archetype's words, else the template's own. -> its name (remove it once started:
+    """A one-off herdr-core template for a space's Guide: the assistant template's command with the context hooks and
+    the Guide's role and MCP wrap on (ouro.command_line), its archetype's words, else the template's own. -> its name (remove it once started:
     templates.TEMPLATES/<name>.md), or None to start from the assistant template as it is (no assistant template with a
     command: nothing to put the hooks on)."""
     try:
@@ -313,7 +313,7 @@ def guide_template(space):
     why = f"as the {g['name']} archetype" if g else "from the assistant template"
     with open(os.path.join(templates.TEMPLATES, f"{one}.md"), "w") as f:
         f.write(f"---\nname: {one}\ndescription: A one-off Guide start {why}, removed after use.\n"
-                f"command: {command_line(cmd.group(1).strip())}\n---\n{words}\n")
+                f"command: {command_line(cmd.group(1).strip(), guide=True)}\n---\n{words}\n")
     return one
 
 
