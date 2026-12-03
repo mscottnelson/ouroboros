@@ -89,7 +89,7 @@ def host_of(docs, core_id):
     """The machine serving the web app, by core id, as service/host.ts sane() reads herdr-core's "ouroboros.host"
     record: None when there is none, or it has no string id, no finite `at`, an `at` over 60 s ahead, or an id that is
     neither this machine's nor one it links (the "ouroboros.node" record's `links`, written by the service from its
-    machine list; with no node record yet, any id). Never by age: a valid record is written only on a move."""
+    machine list; with no node record yet, any id; empty links link nobody). Never by age: a valid record is written only on a move."""
     def doc(name):
         d = docs.get(name) if isinstance(docs, dict) else None
         v = d.get("value") if isinstance(d, dict) else None

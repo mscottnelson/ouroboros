@@ -56,7 +56,7 @@ def main_here():
     (the Guide in its home folder) is the one told every machine's task news and health. So: Ouroboros's service
     runs here (the service.json it keeps while it runs, its process alive), and Serve from's record (herdr-core
     document "ouroboros.host" in Ouroboros's session), a record the service believes (machines.host_of), names this
-    machine, or there is none (each machine with a service serves itself; two that link each other settle who leads,
+    machine, or there is none (each machine with a service serves itself; two that link, either way, settle who leads,
     lead_of). A machine that only runs tasks has no service: never."""
     try:
         with open(os.path.join(WHERE.path("service"), "service.json")) as f:

@@ -279,7 +279,17 @@ def listing():
         except Fail as e:
             out.append({"name": name, "origin": found[name][1], "error": str(e)})
             continue
-        out.append({**{k: v for k, v in a.items() if k != "text"}, "pick-when": a["settings"].get("pick-when")})
+        row = {**{k: v for k, v in a.items() if k != "text"}, "pick-when": a["settings"].get("pick-when")}
+        st = a["settings"]
+        if a["kind"] == "guide":   # a Guide starts on Settings' Guide pick and takes only the archetype's words
+            lost = [k for k in ("agent", "model", "effort") if st.get(k)]
+            why = "a Guide starts on Settings' Guide pick"
+        else:   # worker_pick applies them only to the CLI the archetype names
+            lost = [k for k in ("model", "effort") if st.get(k) and not st.get("agent")]
+            why = f"no agent: names the CLI {'it is' if len(lost) == 1 else 'they are'} for"
+        if lost:
+            row["warning"] = f"{', '.join(lost[:-1]) + ' and ' if len(lost) > 1 else ''}{lost[-1]} {'is' if len(lost) == 1 else 'are'} ignored: {why}"
+        out.append(row)
     return out
 
 
@@ -305,7 +315,7 @@ def cmd_archetypes(args):
         if r.get("error"):
             print(f"{r['name']:<{width}}  {r['origin']}: {r['error']}")
             continue
-        print(f"{r['name']:<{width}}  {r['kind']:<6}  {' > '.join(r['chain']):<{chains}}  {r['status']:<6}  {r['version']}  {r['origin']}")
+        print(f"{r['name']:<{width}}  {r['kind']:<6}  {' > '.join(r['chain']):<{chains}}  {r['status']:<6}  {r['version']}  {r['origin']}{'  ! ' + r['warning'] if r.get('warning') else ''}")
         if r.get("pick-when"):
             print(f"{'':<{width}}  {r['pick-when']}")
     print(f"Yours go in {own_dir()}/<name>.md (one there overrides a shipped one by name).")

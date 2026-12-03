@@ -76,13 +76,15 @@ puts it back. The machine needs Python 3.8+, herdr-core and Tailscale.
   no longer links (`hc machine rm`) is ignored, and so is one with no usable time. A machine with a service whose
   record names a machine it doesn't link serves itself, and runs its own home round. Any two serving machines, with or
   without such a record, settle who keeps the overview with `lead_of`: when one links the other and not back, the one
-  that is linked to and doesn't link back leads; when they link each other, the one more machines link to; when neither links the other,
-  each keeps its own. A machine that never ran the service and has no record only runs tasks.
-- ouroboros-task always reads Ouroboros's herdr-core session, `ouroboros` unless `OUROBOROS_SESSION` names another
-  (an empty value reads as `ouroboros`). The service treats an empty `OUROBOROS_SESSION` as herdr-core's default
-  session. A service installed that way keeps its records there, which ouroboros-task never reads: it shows no
-  Yggdrasil for that machine, though its home round still runs while the service is up. `ouroboros doctor` flags a
-  unit that doesn't set the session, but not when doctor itself runs with `OUROBOROS_SESSION=""`.
+  that is linked to and doesn't link back leads; when they link each other, the one more machines link to, then the
+  lower core id; when neither links the other, each keeps its own. A machine that never ran the service and has no
+  record only runs tasks.
+- ouroboros-task always reads Ouroboros's herdr-core session, `ouroboros` unless `OUROBOROS_SESSION` names another (an
+  empty value reads as `ouroboros`). The service treats an empty `OUROBOROS_SESSION` as herdr-core's default session.
+  A service installed that way keeps its records there, which ouroboros-task doesn't read to decide who serves (an
+  update's carry-over can copy its host record across): it shows no Yggdrasil for that machine unless a carried-over
+  host record names it, though its home round still runs while the service is up. `ouroboros doctor` flags a unit that
+  doesn't set the session, but not when doctor itself runs with `OUROBOROS_SESSION=""`.
 
 ## The demo
 

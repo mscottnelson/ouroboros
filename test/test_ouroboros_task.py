@@ -12070,6 +12070,29 @@ class Archetypes(unittest.TestCase):
         return subprocess.run([sys.executable, os.path.join(BIN, "ouroboros-task"), "archetypes", *argv],
                               capture_output=True, text=True, env=env)
 
+    def test_a_model_or_effort_with_no_agent_is_flagged(self):
+        """worker_pick applies an archetype's model and effort only to the CLI it names (agent:), so without one they do
+        nothing: the list says so on its line and in --json."""
+        self.write("lost", "extends: worker\nmodel: opus\neffort: high", "X")
+        self.write("kept", "extends: worker\nagent: claude\nmodel: opus", "X")
+        self.write("inherits", "extends: kept\neffort: high", "X")
+        self.write("plain", "extends: worker", "X")
+        self.write("one", "extends: worker\neffort: low", "X")
+        # a Guide starts on Settings' Guide pick and takes only the archetype's words: its agent, model and effort do nothing
+        self.write("g-loose", "extends: guide\nmodel: opus", "X")
+        self.write("g-named", "extends: guide\nagent: codex\nmodel: gpt\neffort: low", "X")
+        self.write("g-plain", "extends: guide", "X")
+        rows = {x["name"]: x for x in json.loads(self.cli("--json").stdout)}
+        self.assertEqual(rows["lost"]["warning"], "model and effort are ignored: no agent: names the CLI they are for")
+        self.assertEqual(rows["one"]["warning"], "effort is ignored: no agent: names the CLI it is for")
+        guide = "is ignored: a Guide starts on Settings' Guide pick"
+        self.assertEqual((rows["g-loose"]["warning"], rows["g-named"]["warning"]),
+                         (f"model {guide}", f"agent, model and effort are ignored: a Guide starts on Settings' Guide pick"))
+        self.assertTrue(all("warning" not in rows[n] for n in ("kept", "inherits", "plain", "worker", "g-plain", "guide", "yggdrasil")))
+        lines = self.cli().stdout.splitlines()
+        self.assertIn("model and effort are ignored", next(x for x in lines if x.startswith("lost ")))
+        self.assertNotIn("ignored", next(x for x in lines if x.startswith("kept ")))
+
     def test_the_list_and_one_composed(self):
         self.write("fixer", "extends: worker\npick-when: a small fix\nstatus: draft", "FIX THINGS")
         self.write("broken", "extends: nowhere", "B")

@@ -125,6 +125,7 @@ class Record(Machine):
         ln = node({"vm": VM})
         for name, docs, want in (
             ("valid, linked", {**rec(), **ln}, VM), ("no node record", rec(), VM), ("own id", {**rec(id=M3), **node({})}, M3),
+            ("no links left", {**rec(), **node({})}, None),
             ("removed host", {**rec(), **node({"other": MINI})}, None), ("string at", {**rec(at="1"), **ln}, None),
             ("bool at", {**rec(at=True), **ln}, None), ("infinite at", {**rec(at=float("inf")), **ln}, None),
             ("negative infinite at", {**rec(at=float("-inf")), **ln}, None), ("NaN at", {**rec(at=float("nan")), **ln}, None),

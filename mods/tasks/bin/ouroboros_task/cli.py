@@ -601,7 +601,8 @@ def main():
     c.add_argument("path")
     c.set_defaults(fn=lambda a: __import__("ouroboros_task.queues", fromlist=["cmd_disk_top"]).cmd_disk_top(a), json=False)
     c = sub.add_parser("archetypes", help="the archetypes a task's agent or a Guide can start as: name, kind, chain, status, "
-                                          "version and whether it is shipped or yours, then the folder yours go in")
+                                          "version and whether it is shipped or yours (and a warning when its model or effort can't apply: "
+                                          "no agent: for a task's, none at all for a Guide's), then the folder yours go in")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_archetypes, what=None)
     what = c.add_subparsers(dest="what")
