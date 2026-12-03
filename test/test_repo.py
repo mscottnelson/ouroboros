@@ -428,9 +428,10 @@ class DisplayNames(unittest.TestCase):
         r"Everything (else|in this folder|recorded|the app shows|that goes into|stored|back to|it comes after|"
         r"Shepherdr runs|runs in|that needs)|Needs me, Everything or Off|\"minor\", \"Everything\"|everything shown instead|"
         r"may still say Everything|'Yggdrasil'?,? ?'?Everything|Yggdrasil Everything|words: 'Everything'")
-    # Files whose old names are the point: the notify level, and what migration shows of the old install
+    # Files whose old names are the point: the notify level, what migration shows of the old install, and the fork's
+    # design, whose Names table maps old to new
     EXEMPT = ("web/plugins/alerts/device.ts", "core/legacy-names.js", "mods/tasks/bin/shepherdr_task/rename.py",
-              "core/grace.cases.json")
+              "core/grace.cases.json", "docs/ouroboros.md")
 
     def files(self):
         for f in list(text_files()) + [J("README.md")] + [J("docs", d) for d in sorted(os.listdir(J("docs")))
