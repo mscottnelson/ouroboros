@@ -174,6 +174,30 @@ export class ChatReader {
     return out;
   }
 
+  // The own turns of a helper a call of this chat started (Claude Code's in-process subagent), from its transcript
+  // beside the session log, read on from where the last look stopped: -> its Conversation, or null when it has none
+  // (Codex: its helpers have rollouts of their own, not named by the call).
+  async helper(callId) {
+    const id = String(callId ?? "");
+    if (this.kind !== "claude" || !this.path || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) return null;
+    this.helpers ??= new Map();
+    let h = this.helpers.get(id);
+    if (!h) {
+      const r = await this.log(["helper", this.path, id]);
+      const path = String(r.stdout ?? "").trim().split("\n").pop();
+      if (!path?.startsWith("/")) return null;
+      h = { path, end: 0, conv: Object.assign(new Conversation("claude"), { side: true }) };
+      this.helpers.set(id, h);
+      if (this.helpers.size > 20) this.helpers.delete(this.helpers.keys().next().value);
+    }
+    const r = await this.log(["side", h.path, String(h.end)]);
+    const { head, records: recs } = records(r.stdout);
+    if (head[0] !== "T") return h.conv;
+    h.end = Number(head[3]);
+    h.conv.feed(recs);
+    return h.conv;
+  }
+
   // The page before what is read. -> true when there was one.
   async earlier() {
     if (!this.start || !this.path) return false;
