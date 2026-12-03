@@ -14,6 +14,8 @@ import hashlib
 import json
 import os
 import re
+import shlex
+import shutil
 
 from .base import Fail, HOME
 from . import templates
@@ -286,6 +288,20 @@ def guide(space, root=None):
     return {"name": name, "version": a["version"], "path": _write(name, a["text"]), "text": a["text"]}
 
 
+def _pick_command(space):
+    """The agent Settings › Agents picks for the Guide as a command line, when that CLI is installed here (the service's
+    start does as much: its per-space chat choice aside, which only it knows); None: the template's own command.
+    The most specific level's whole pick, as service/settings.ts role(): a space set to Claude defaults under an
+    Everywhere Codex pick must not inherit Codex's model or permissions field by field."""
+    from .settings import argv_for, bare, cli_path, LOCAL_MACHINE, read_settings
+    d = read_settings()
+    own = (d.get("spaces") or {}).get(bare(space)) if space else None
+    layers = (own, (d.get("machines") or {}).get(d.get("here") or LOCAL_MACHINE), d.get("everywhere"))
+    pick = next((p for p in (l.get("coordinator") if isinstance(l, dict) else None for l in layers) if p is not None), None)
+    argv = argv_for(pick) if isinstance(pick, dict) and pick.get("agent") in ("claude", "codex") else None
+    return shlex.join(argv) if argv and cli_path(argv[0]) else None
+
+
 def guide_template(space):
     """A one-off herdr-core template for a space's Guide: the assistant template's command with the context hooks and
     the Guide's role and MCP wrap on (ouro.command_line), its archetype's words, else the template's own. -> its name (remove it once started:
@@ -305,7 +321,8 @@ def guide_template(space):
             continue
     head = templates.FRONT.match(text) if text else None
     cmd = re.search(r"^command:[ \t]*(.+)$", head.group(0), re.M) if head else None
-    if not cmd:
+    line = _pick_command(space) or (cmd.group(1).strip() if cmd else None)
+    if not line or not (g or head):
         return None
     from .ouro import command_line
     one = f"ouroboros-guide-{os.getpid()}"
@@ -313,7 +330,7 @@ def guide_template(space):
     why = f"as the {g['name']} archetype" if g else "from the assistant template"
     with open(os.path.join(templates.TEMPLATES, f"{one}.md"), "w") as f:
         f.write(f"---\nname: {one}\ndescription: A one-off Guide start {why}, removed after use.\n"
-                f"command: {command_line(cmd.group(1).strip(), guide=True)}\n---\n{words}\n")
+                f"command: {command_line(line, guide=True)}\n---\n{words}\n")
     return one
 
 
