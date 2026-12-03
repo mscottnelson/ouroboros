@@ -291,9 +291,9 @@ export interface Task {
   stopped?: { by: 'you' | 'error' | 'limit'; why?: string }
   /** what kind of block the agent reports (OSC 7501): none when it gives no kind */
   blocked?: 'permission' | 'question' | 'auth' | 'prompt'
-  /** Needs you: why, as ouroboros-task says it (agents.py task_status): a card or prompt (asks), its turn ended on words
-   *  to you (reply), its agent gone (stopped), or a problem nobody is on, such as failing checks (attention) */
-  wait?: 'asks' | 'reply' | 'stopped' | 'attention'
+  /** Needs you: why, as core/tasks.js place() says it: a card or prompt (asks), its turn ended on words to you (reply),
+   *  its agent gone (stopped), out of provider retries (provider), or a problem nobody is on, such as failing checks (attention) */
+  wait?: 'asks' | 'reply' | 'stopped' | 'provider' | 'attention'
   /** it waits for a Mac's one desktop, which another agent is using */
   waitsDesktop?: boolean
   /** Questions the person can answer while the agent keeps working. */

@@ -35,9 +35,9 @@ export type Waiting = {
   wait: Wait
 }
 
-/** Why a task waits on you, so "Needs you" means something: it asks you (a card, a prompt, its agent's alert), its
- *  agent stopped or hit a problem nobody is on (stopped), or it ended its turn on words to you (reply: often a
- *  finished thread that only wants closing, or a research task's report) */
+/** Why a task waits on you, so "Needs you" means something: it asks you (a card, a prompt, its agent's alert, a problem
+ *  such as failing checks nobody is on), its agent stopped or its provider keeps refusing it (stopped), or it ended its
+ *  turn on words to you (reply: often a finished thread that only wants closing, or a research task's report) */
 export type Wait = 'asks' | 'stopped' | 'reply'
 
 export type NeedsSnap = Pick<Snapshot, 'places' | 'tasks' | 'needs'> & Partial<Pick<Snapshot, 'alerts' | 'last' | 'read' | 'settings' | 'machines'>>
@@ -88,9 +88,9 @@ export function waitOf(snap: NeedsSnap, t: Task, now = Date.now()): Wait | null 
   if (t.archived || t.status === 'done' || t.status === 'ready') return null
   const alerted = !!snap.alerts?.some((a) => taskOfAlert(snap, a)?.id === t.id && alertStands(a, snap, now))
   if (t.status !== 'need' && !t.stopped && !alerted) return null
-  if (alerted || t.blocked || t.wait === 'asks' || snap.needs.some((n) => n.task === t.id && !n.assistantFirst)) return 'asks'
-  if (t.stopped || t.wait === 'stopped' || t.wait === 'attention') return 'stopped'
-  return 'reply'
+  if (t.stopped || t.wait === 'stopped' || t.wait === 'provider') return 'stopped'
+  // only a turn its agent ended on words is a reply; anything unknown leans to asking, never to a one-tap close
+  return t.wait === 'reply' && !alerted && !t.blocked && !snap.needs.some((n) => n.task === t.id && !n.assistantFirst) ? 'reply' : 'asks'
 }
 
 /**

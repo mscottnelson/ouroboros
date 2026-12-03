@@ -216,9 +216,9 @@ its own, where the app lists "Ready for review" under Needs you.
   that machine's memory is still over 75%.
 - Each leaves everywhere at the same moment: answered, or its alert over.
 - Each needs item says why it waits (`wait`, `waitOf` in `needs-you.ts`), as the Tasks panel's Needs you splits:
-  `asks` (a card, a prompt, its agent's standing alert), `stopped` (its agent gone, or a problem such as failing
-  checks that nobody is on) or `reply` (its agent ended its turn on words to you: often a finished thread that only
-  wants closing). `waits` counts each; `counts.needs` stays their total.
+  `asks` (a card, a prompt, its agent's standing alert, a problem such as failing checks that nobody is on, or a wait
+  of no known kind), `stopped` (its agent gone, or out of provider retries) or `reply` (its agent ended its turn on
+  words to you: often a finished thread that only wants closing). `waits` counts each; `counts.needs` stays their total.
 - `counts` are what each section lists, item for item (all of them, even past the 40 items): a header's number never
   differs from its list, nor from its app icon's count.
 - `order` lists the sections' kinds (Needs you, Ready, Working, Done last): an app shows its sections in that order,

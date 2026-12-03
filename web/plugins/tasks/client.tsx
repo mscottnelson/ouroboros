@@ -613,6 +613,8 @@ function Now({ snap, place }: { snap: Snapshot; place: string }) {
     const task = n.task ? byId.get(n.task) : undefined
     return n.question?.queued && task ? [{ task, question: n.question }] : []
   })
+  // Needs you's parts; queued questions (a Working task's) ask you, so an Asks you part holds them even with no task
+  const parts = (ts: Task[]) => { const p = waitGroups(ts, snap); return queued.length && p[0]?.name !== 'Asks you' ? [{ name: 'Asks you' as const, tasks: [] }, ...p] : p }
   const groups = nowGroups(filtered, alerts).filter((g) => g.tasks.length || (g.name === 'Needs you' && queued.length))
   if (!groups.length)
     return snap.tasks.length ? (
@@ -640,15 +642,15 @@ function Now({ snap, place }: { snap: Snapshot; place: string }) {
               <I n="down" c="s16" />
             </button>
             {o && g.name === 'Needs you'
-              ? waitGroups(shown, snap).map((w) => (
+              ? parts(shown).map((w) => (
                   <div key={w.name} style={{ display: 'contents' }}>
-                    <div className="wsub">{w.name} · {w.tasks.length}</div>
+                    <div className="wsub">{w.name} · {w.tasks.length + (w.name === 'Asks you' ? questions.length : 0)}</div>
                     {w.tasks.map((t) => <TaskRow key={t.id} snap={snap} t={t} tag={!repo} alert={alerts.get(t.id)} close={w.name === 'Stopped' || w.name === 'Your reply'} />)}
+                    {w.name === 'Asks you' && questions.map(({ task, question }) => <Row key={question.id} icon="chat"
+                      label={question.title} sub={task.name} onClick={() => { openTask(task.id); setUI({ jump: question.id }) }} />)}
                   </div>
                 ))
               : o && shown.map((t) => <TaskRow key={t.id} snap={snap} t={t} tag={!repo} alert={alerts.get(t.id)} />)}
-            {o && questions.map(({ task, question }) => <Row key={question.id} icon="chat"
-              label={question.title} sub={task.name} onClick={() => { openTask(task.id); setUI({ jump: question.id }) }} />)}
             {o && shown.length < g.tasks.length && (
               <button type="button" className="grp" onClick={() => setUI({ doneShown: ui.doneShown + 20 })}>Show more</button>
             )}

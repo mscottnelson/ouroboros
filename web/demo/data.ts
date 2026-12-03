@@ -33,7 +33,7 @@ export const tasks: Task[] = [
   // asked in Everything, works in shop: #shop's Tasks holds it too (SHEP-325)
   task('EV-14', 'Fix the cart badge count', EV, 'work', { started: NOW - 6 * min, repo: 'branch', work: work(...FOLDER[P.shop]), also: [P.shop], report: { msg: 'Reading the cart code', progress: 20 } }),
   // a repo no space works in: its tag still shows its tasks (SHEP-325)
-  task('EV-13', 'New level select', EV, 'need', { needsAt: NOW - 20 * min, repo: 'branch', work: work('/Users/sam/dev/tor-gameboy', 'tor-gameboy'), report: { msg: 'Should locked levels show?' } }),
+  task('EV-13', 'New level select', EV, 'need', { needsAt: NOW - 20 * min, wait: 'reply', repo: 'branch', work: work('/Users/sam/dev/tor-gameboy', 'tor-gameboy'), report: { msg: 'Should locked levels show?' } }),
   // Needs you counts honestly: two that ended their turn on words to Sam (Your reply), one only waiting to be closed
   task('NOTES-6', 'Supplier call notes', P.notes, 'need', { needsAt: NOW - 50 * min, wait: 'reply', report: { msg: 'Done; notes filed, can close', paused: true } }),
   task('SHOP-20', 'Old checkout thread', P.shop, 'need', { needsAt: NOW - 90 * min, wait: 'reply', repo: 'folder', report: { msg: 'Both PRs merged; nothing left', paused: true } }),
