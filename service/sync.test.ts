@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Sync } from "./sync.ts";
 import { pickFile } from "../core/host.js";
-import { ARCHETYPE_FILE, archetypesDir, ARCHETYPES_LIST, ARCHETYPES_SH } from "../core/paths.js";
+import { ARCHETYPE_FILE, archetypesDir, ARCHETYPES_LIST, ARCHETYPES_SH, listingOf } from "../core/paths.js";
 
 test("one file's three-way pick: each side's own change goes over, the host's when both changed, a delete goes too", () => {
   // never synced yet: the host's copy, else this machine's
@@ -202,18 +202,35 @@ test("the role templates follow the archetypes' rules: the serving machine wins,
   expect(kids(r.dirs.templates, /^\.worker\.md\.conflict-/).map((f) => readFileSync(join(r.dirs.templates, f), "utf8")).sort()).toEqual(["my worker", "my worker 2"]);
 });
 
-test("a role template deleted on either side is set aside on that side and goes from the other, not unlinked", async () => {
+test("a role template deleted on either side comes back from the other: every install needs them", async () => {
   Sync.forget();
-  const r = rig({ [`${T}worker.md`]: "W", [`${T}reviewer.md`]: "R" });
+  const r = rig({ [`${T}assistant.md`]: "A", [`${T}worker.md`]: "W", [`${T}reviewer.md`]: "R" });
   await r.sync.round();
-  delete r.host[`${T}worker.md`];
-  unlinkSync(join(r.dirs.templates, "reviewer.md"));
+  const t = (f: string) => join(r.dirs.templates, f);
+  unlinkSync(t("assistant.md"));          // deleted here
+  delete r.host[`${T}worker.md`];         // deleted on the host
   await r.sync.round();
-  expect(r.removed).toEqual([`${T}reviewer.md`]);
-  expect(existsSync(join(r.dirs.templates, "worker.md"))).toBe(false);
-  const del = readdirSync(join(r.dirs.templates, ".deleted"));
-  expect(del.length).toBe(1);
-  expect(readFileSync(join(r.dirs.templates, ".deleted", del[0]), "utf8")).toBe("W");
+  expect(readFileSync(t("assistant.md"), "utf8")).toBe("A");
+  expect(readFileSync(t("worker.md"), "utf8")).toBe("W");
+  expect(r.host[`${T}worker.md`]).toBe("W");
+  expect(r.removed).toEqual([]);
+  expect(existsSync(join(r.dirs.templates, ".deleted"))).toBe(false);
+  // and it stays so: nothing new to do next round
+  r.wrote.length = 0;
+  await r.sync.round();
+  expect(r.wrote).toEqual([]);
+});
+
+test("the base the role files were once kept in (a flat name -> text map) is carried over, not reset: a fresh install here reaches the host", async () => {
+  Sync.forget();
+  const r = rig({ [`${T}worker.md`]: "V1" });
+  writeFileSync(join(r.dirs.templates, "worker.md"), "V2");
+  const base: any = { templates: { "worker.md": "V1", "reviewer.md": null } };
+  const spec = r.sync.folders().find((x: any) => x.key === "templates");
+  expect(await r.sync.folder("mini", base, spec)).toBe(null);
+  expect(r.host[`${T}worker.md`]).toBe("V2");
+  expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("V2");
+  expect(kids(r.dirs.templates, /conflict/)).toEqual([]);
 });
 
 test("role templates: one listing a round, a failing file skips only itself, other .md files are left alone", async () => {
@@ -244,15 +261,35 @@ test("a host that lists none of its role templates is refused, not obeyed", asyn
   expect(r.sync.last.error).toContain("role instructions");
 });
 
-test("folder() takes a spec, so another folder of files can be synced by the same rules", async () => {
+test("folder() takes a spec of any file kind, and its sh-less paths really read, write, list and set aside there", async () => {
   Sync.forget();
-  const dir = mkdtempSync(join(tmpdir(), "shep-sync-side-"));
-  const r = rig({ "x/side/a.json": "H" });
+  const tmp = mkdtempSync(join(tmpdir(), "shep-sync-side-"));
+  const dir = join(tmp, "mine"), hostHome = join(tmp, "host");
+  mkdirSync(dir);
+  mkdirSync(join(hostHome, ".config/side"), { recursive: true });
+  writeFileSync(join(hostHome, ".config/side/a.json"), "H");
   writeFileSync(join(dir, "b.json"), "M");
-  const spec = { key: "side", dir, rel: "x/side", sh: "", list: "", pattern: /^[a-z]+\.json$/, noun: "sidecars" };
+  writeFileSync(join(dir, "c.txt"), "not ours");
+  // a hub whose machine.exec runs the script in the host's home, as the real one does there
+  const hub: any = { call: async (_m: string, p: any) => {
+    const x = Bun.spawnSync(p.argv, { cwd: hostHome, env: { HOME: hostHome, PATH: "/usr/bin:/bin" },
+      stdin: p.input ? Buffer.from(p.input, "base64") : undefined });
+    return { code: x.exitCode, stdout: x.stdout.toString("base64") };
+  } };
+  const fakeHost: any = { serving: () => false, reachable: () => true, hubName: () => "mini", hostNode: { id: "n" } };
+  const sync: any = new Sync(hub, fakeHost, { sandboxedHub: true });
+  const spec = { key: "side", dir, rel: ".config/side", sh: "", pattern: /^[a-z]+\.json$/, noun: "sidecars",
+    list: listingOf('d="$HOME/.config/side"; ', "d", "*.json") };
   const base: any = {};
-  expect(await r.sync.folder("mini", base, spec)).toBe(null);
+  expect(await sync.folder("mini", base, spec)).toBe(null);
   expect(readFileSync(join(dir, "a.json"), "utf8")).toBe("H");
-  expect(r.host["x/side/b.json"]).toBe("M");
+  expect(readFileSync(join(hostHome, ".config/side/b.json"), "utf8")).toBe("M");
+  expect(existsSync(join(hostHome, ".config/side/c.txt"))).toBe(false);
   expect(Object.keys(base.side.files).sort()).toEqual(["a.json", "b.json"]);
+  // a delete here is set aside there, not lost, and the next round leaves it gone
+  unlinkSync(join(dir, "b.json"));
+  expect(await sync.folder("mini", base, spec)).toBe(null);
+  expect(existsSync(join(hostHome, ".config/side/b.json"))).toBe(false);
+  expect(readdirSync(join(hostHome, ".config/side/.deleted")).length).toBe(1);
+  expect(Object.keys(base.side.files)).toEqual(["a.json"]);
 });

@@ -58,21 +58,24 @@ export const archetypesDir = (home, env = {}) => `${abs(env.XDG_CONFIG_HOME) ?? 
 // The same in a shell: sets SHEP_ARCHETYPES.
 export const ARCHETYPES_SH = 'case "${XDG_CONFIG_HOME:-}" in /*) SHEP_ARCHETYPES="${XDG_CONFIG_HOME%/}/ouroboros/archetypes";; '
   + '*) SHEP_ARCHETYPES="$HOME/.config/ouroboros/archetypes";; esac\n';
-// A shell script that prints each *.md file of a folder as "<sha256> <name>", one a line (none: nothing; no sha tool:
-// an empty sha, so the file is read). `sh` sets the shell variable named `dir` to the folder.
-export const listingOf = (sh, dir) => sh + `cd "$${dir}" 2>/dev/null || exit 0; for f in *.md; do [ -f "$f" ] || continue; `
+// A shell script that prints each file of a folder matching `glob` as "<sha256> <name>", one a line (none: nothing; no
+// sha tool: an empty sha, so the file is read). `sh` sets the shell variable named `dir` to the folder.
+export const listingOf = (sh, dir, glob = "*.md") => sh + `cd "$${dir}" 2>/dev/null || exit 0; for f in ${glob}; do [ -f "$f" ] || continue; `
   + 'h=$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f" 2>/dev/null) | cut -d" " -f1); printf "%s %s\\n" "$h" "$f"; done; exit 0';
 export const ARCHETYPES_LIST = listingOf(ARCHETYPES_SH, "SHEP_ARCHETYPES");
 export const TEMPLATES_LIST = listingOf(TEMPLATES_SH, "SHEP_TEMPLATES");
-/** ARCHETYPES_LIST's output: name -> sha256 ("" when there was no sha tool), archetype files only. */
-export function archetypeList(text) {
+/** A listing's output: name -> sha256 ("" when there was no sha tool), for the names `ours` accepts.
+ *  @param {string} text @param {(name: string) => boolean} [ours] @returns {Map<string, string>} */
+export function listed(text, ours = () => true) {
   const out = new Map();
   for (const line of String(text ?? "").split("\n")) {
     const at = line.indexOf(" "), name = at < 0 ? line : line.slice(at + 1);
-    if (ARCHETYPE_FILE.test(name)) out.set(name, at < 0 ? "" : line.slice(0, at));
+    if (name && ours(name)) out.set(name, at < 0 ? "" : line.slice(0, at));
   }
   return out;
 }
+/** ARCHETYPES_LIST's output, archetype files only. */
+export const archetypeList = (text) => listed(text, (n) => ARCHETYPE_FILE.test(n));
 /** An archetype's file name, as archetypes.py reads them: nothing else in that folder is one. */
 export const ARCHETYPE_FILE = /^[a-z0-9][a-z0-9-]{0,39}\.md$/;
 

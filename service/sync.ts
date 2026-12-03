@@ -12,7 +12,7 @@ import type { Hub } from "./hub.ts";
 import type { Host } from "./host.ts";
 import { DATA, HOME, settingsFile, underTest, where, writableSettings } from "./paths.ts";
 import * as HC from "../core/host.js";
-import { ARCHETYPE_FILE, ARCHETYPES_LIST, ARCHETYPES_SH, archetypeList, archetypesDir, SH, TEMPLATES_LIST, TEMPLATES_SH } from "../core/paths.js";
+import { ARCHETYPE_FILE, ARCHETYPES_LIST, ARCHETYPES_SH, archetypesDir, listed, SH, TEMPLATES_LIST, TEMPLATES_SH } from "../core/paths.js";
 
 const { relocateSettings, merge3, pickFile } = HC as any;
 const REL = ".herdr/shepherdr.json";   // the settings file: its old place, as a name (read and written through SH)
@@ -40,8 +40,9 @@ export interface FolderSpec {
   key: string;        // where in host-base.json what they were last is kept
   dir: string;        // this machine's folder
   rel: string;        // the host's folder as a home-relative name (no trailing slash)
-  sh: string;         // a shell prefix that sets $f from "$1" (a home-relative name) there; "" for the plain path
+  sh: string;         // a shell prefix that sets $f from "$1" (a home-relative name) there; "" for that name as it is
   list: string;       // a shell script printing "<sha256> <name>" a line for each file there (core/paths.js listingOf)
+  required?: boolean; // files every install needs: a delete on one side is undone from the other, never synced
   pattern: RegExp;    // the names that are theirs: nothing else in either folder is touched
   noun: string;       // for the messages: "archetypes", "role instructions"
 }
@@ -60,7 +61,7 @@ export class Sync {
   last: { at: number; error: string | null } = { at: 0, error: null };
 
   /** dirs: this machine's folders (a test's own; else where herdr-core reads the templates, and the archetypes') */
-  constructor(private hub: Hub, private host: Host, private dirs: { templates?: string; archetypes?: string } = {}) {}
+  constructor(private hub: Hub, private host: Host, private dirs: { templates?: string; archetypes?: string; sandboxedHub?: boolean } = {}) {}
 
   private templatesHere() { return this.dirs.templates ?? where().templates; }
   private archetypesHere() { return this.dirs.archetypes ?? archetypesDir(HOME, process.env); }
@@ -69,12 +70,12 @@ export class Sync {
   private async list(on: string, spec: FolderSpec): Promise<Map<string, string>> {
     const r = await this.hub.call<{ code: number; stdout: string }>("machine.exec", { on, argv: ["sh", "-c", spec.list], timeout: 20 }, 25_000);
     if (r.code !== 0) throw new Error(`couldn't list the ${spec.noun} there`);
-    return archetypeList(Buffer.from(r.stdout ?? "", "base64").toString("utf8"));
+    return listed(Buffer.from(r.stdout ?? "", "base64").toString("utf8"), (n) => spec.pattern.test(n));
   }
 
   /** A file deleted here goes on the host too: into .deleted/ there, as here (setAside). */
   private async remove(on: string, rel: string, sh: string) {
-    if (underTest()) throw new Error("A test may not write another machine's files.");
+    if (underTest() && !this.dirs.sandboxedHub) throw new Error("A test may not write another machine's files.");
     const argv = ["sh", "-c", sh + '[ -e "$f" ] || exit 0; d="$(dirname "$f")/.deleted"; mkdir -p "$d" && mv -f "$f" "$d/$(basename "$f").$2"', "sh", rel, String(Date.now())];
     const r = await this.hub.call<{ code: number }>("machine.exec", { on, argv, timeout: 20 }, 25_000);
     if (r.code !== 0) throw new Error(`couldn't delete ${rel} there`);
@@ -86,7 +87,11 @@ export class Sync {
    *  goes into .deleted/. Only what the listing says changed is read; a failing file skips only itself.
    *  -> what went wrong, or null. */
   async folder(on: string, base: any, spec: FolderSpec): Promise<string | null> {
-    const host = this.host.hostNode!.id, { dir, rel: at, sh, pattern: ours } = spec;
+    const host = this.host.hostNode!.id, { dir, rel: at, pattern: ours } = spec, sh = spec.sh || 'f="$1"; ';
+    // the role files were once kept as a flat name -> text map: carry it over, so an install made here since is not
+    // taken for the host's (null entries were a delete that never synced)
+    const old = base[spec.key];
+    if (old && !old.files) base[spec.key] = { host, files: Object.fromEntries(Object.entries(old).filter(([, v]) => typeof v === "string")) };
     if (base[spec.key]?.host !== host) base[spec.key] = { host, files: {} };
     const known: Record<string, string> = base[spec.key].files;
     const theirs = new Map([...(await this.list(on, spec))].filter(([f]) => ours.test(f)));
@@ -103,6 +108,13 @@ export class Sync {
         const theirsT = h === undefined ? null : was !== undefined && h === sha(was) ? was : mineT !== null && h === sha(mineT) ? mineT : await this.read(on, rel, sh);
         const next = pickFile(was, mineT, theirsT, f in known);
         if (mineT !== null && next !== mineT && mineT !== was && next !== null) writeAtomic(join(dir, `.${f}.conflict-${Date.now()}`), mineT);
+        if (next === null && spec.required && (mineT ?? theirsT) !== null) {
+          // a delete of a file every install needs is the other side's to undo, not to follow
+          const back = (mineT ?? theirsT)!;
+          if (mineT === null) writeAtomic(path, back); else await this.write(on, rel, back, sh);
+          known[f] = back;
+          continue;
+        }
         if (next === null) {
           if (mineT !== null) setAside(dir, f);
           if (theirsT !== null) await this.remove(on, rel, sh);
@@ -119,9 +131,9 @@ export class Sync {
     return failed.length ? `couldn't sync ${spec.noun} ${failed.join(", ")}` : null;
   }
 
-  private folders(): FolderSpec[] {
+  folders(): FolderSpec[] {
     return [
-      { key: "templates", dir: this.templatesHere(), rel: TPL_REL, sh: TPL_SH, list: TEMPLATES_LIST, pattern: TEMPLATE_FILE, noun: "role instructions" },
+      { key: "templates", dir: this.templatesHere(), rel: TPL_REL, sh: TPL_SH, list: TEMPLATES_LIST, pattern: TEMPLATE_FILE, required: true, noun: "role instructions" },
       { key: "archetypes", dir: this.archetypesHere(), rel: ARCH_REL, sh: ARCH_SH, list: ARCHETYPES_LIST, pattern: ARCHETYPE_FILE, noun: "archetypes" },
     ];
   }
@@ -151,7 +163,7 @@ export class Sync {
   /** Writes a file on the host whole (a temporary file, then renamed: never half-written). */
   private async write(on: string, rel: string, text: string, sh?: string) {
     // a test never writes another machine's settings or templates
-    if (underTest()) throw new Error("A test may not write another machine's files.");
+    if (underTest() && !this.dirs.sandboxedHub) throw new Error("A test may not write another machine's files.");
     const to = rel === REL ? SH + 'f="$SHEP_SETTINGS"; ' : sh ?? 'f="$1"; ';
     const r = await this.hub.call<{ code: number }>("machine.exec", { on, argv: ["sh", "-c", to + 'mkdir -p "$(dirname "$f")" && umask 077 && cat > "$f.host-tmp" && mv "$f.host-tmp" "$f"', "sh", rel],
       input: Buffer.from(text).toString("base64"), timeout: 20 }, 25_000);
