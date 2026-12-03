@@ -11299,6 +11299,8 @@ class NeverTypedIntoAShell(unittest.TestCase):
         self.assertIn(["hc", "rm", "t3"], self.calls)
 
     def test_an_assistant_without_a_record_starts_fresh_with_the_message_as_its_task(self):
+        """No assistant template here (this test's HOME has none): herdr-core's own, as it is. With one, see
+        ..._starts_on_its_templates_command_wrapped."""
         self.assistant(record=False)
         self.assertEqual(self.revive.restart_assistant(self.terms["t3"], "hello"), "t9")
         r = [c for c in self.calls if c[:2] == ["hc", "run"]][0]
@@ -11363,6 +11365,43 @@ class NeverTypedIntoAShell(unittest.TestCase):
         with mock.patch.object(templates, "TEMPLATES", tpl), mock.patch.object(archetypes, "guide", broken), mock.patch.object(self.revive, "RESTART_GAP_MS", 0):
             self.assertEqual(self.revive.restart_assistant(self.terms["t4"], "hi"), "t9")
         self.assertEqual([c for c in self.calls if c[:2] == ["hc", "run"]][0][-2:], ["assistant", "hi"])
+
+    def test_an_assistant_without_a_record_starts_on_its_templates_command_wrapped(self):
+        """With an assistant template that has a command, no archetype: still a one-off, command wrapped with the context
+        hooks, the template's own words; the Guide's agent pick (Settings › Agents) replaces its command when that CLI
+        is installed here, as the service's start does."""
+        import ouroboros_task.archetypes as archetypes
+        import ouroboros_task.settings as settings
+        import ouroboros_task.templates as templates
+        from unittest import mock
+        tpl = os.path.join(self.tmp, "templates2")
+        os.makedirs(tpl)
+        with open(os.path.join(tpl, "assistant.md"), "w") as f:
+            f.write("---\nname: assistant\ncommand: claude --model opus\n---\nGUIDE BODY\n")
+        seen = {}
+        inner = self.revive.run
+
+        def run(args, **kw):
+            if args[:2] == ["hc", "run"]:
+                with open(os.path.join(tpl, args[-2] + ".md")) as f:
+                    seen["file"] = f.read()
+            return inner(args, **kw)
+
+        def start(pick, installed, tag):
+            self.calls.clear()
+            self.assistant(address=tag, record=False)
+            with mock.patch.object(templates, "TEMPLATES", tpl), mock.patch.object(self.revive, "run", run), \
+                    mock.patch.object(archetypes, "guide", lambda space: None), mock.patch.object(self.revive, "RESTART_GAP_MS", 0), \
+                    mock.patch.object(settings, "read_settings", lambda: {"everywhere": {"coordinator": pick}} if pick else {}), \
+                    mock.patch.object(archetypes.shutil, "which", lambda x: f"/bin/{x}" if x in installed else None):
+                self.assertEqual(self.revive.restart_assistant(self.terms[tag], "hi"), "t9")
+            return next(x for x in seen["file"].splitlines() if x.startswith("command: "))
+        cmd = start(None, ("claude",), "t5")
+        self.assertTrue(cmd.startswith("command: set -- claude --model opus; ") and " _ouro-wrap -- " in cmd, cmd)
+        cmd = start({"agent": "codex", "model": "gpt-5.5"}, ("claude", "codex"), "t6")
+        self.assertTrue(cmd.startswith("command: set -- codex --no-daemon") and "gpt-5.5" in cmd and " _ouro-wrap -- " in cmd, cmd)
+        cmd = start({"agent": "codex", "model": "gpt-5.5"}, ("claude",), "t7")   # not installed here: the template's own
+        self.assertTrue(cmd.startswith("command: set -- claude --model opus; "), cmd)
 
     def test_a_failed_restart_is_kept_and_not_tried_in_a_loop(self):
         self.assistant()

@@ -318,6 +318,26 @@ class Reset(unittest.TestCase):
         one = read(os.path.join(d, "one.md"))
         return one[one.index("\n---\n") + 5:], d
 
+    def restart_failing(self, env, task):
+        """restart() for a template with no command and no argv, which must fail: (the process, its folder)."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        os.makedirs(os.path.join(d, "bin"))
+        with open(os.path.join(d, "bin", "ouroboros-task"), "w") as f:
+            f.write("#!/bin/sh\n" + task.replace("$D", d))
+        os.chmod(os.path.join(d, "bin", "ouroboros-task"), 0o755)
+        tpl = os.path.join(d, ".config", "herdr-core", "templates")
+        os.makedirs(tpl)
+        with open(os.path.join(tpl, "assistant.md"), "w") as f:
+            f.write("---\nname: assistant\n---\nYou are Ouroboros in this space.\n")
+        rec = json.dumps({"address": "t2", "cwd": "/tmp", "template": "assistant",
+                          "labels": {"ouroboros.space": "sp1", "ouroboros.coordinator.space": "sp1", "ouroboros.role": "coordinator"}})
+        with open(os.path.join(d, "bin", "hc"), "w") as f:
+            f.write(BARE_HC.replace(BARE_HC.split("\n")[2], f"  get) echo '{rec}' ;;"))
+        os.chmod(os.path.join(d, "bin", "hc"), 0o755)
+        e = {"PATH": f"{d}/bin:/usr/bin:/bin", "HOME": d, "HERDR_APP_HOME": d, "FAKE_DIR": d, **env}
+        return subprocess.run(["bash", SCRIPT, "t2"], env=e, capture_output=True, text=True, timeout=30), d
+
     def test_reset_gets_only_its_instructions(self):
         body, d = self.restart({"OUROBOROS_RESTART_FRESH": "1"})
         self.assertEqual(body.strip(), "You are Ouroboros in this space.")
@@ -337,21 +357,16 @@ class Reset(unittest.TestCase):
         body, _ = self.restart({}, task)
         self.assertTrue(body.startswith("GUIDE WORDS\n\nLEAD WORDS\n\nYou are taking over this tab"), body)
 
-    def test_a_template_with_no_command_still_starts_as_its_spaces_archetype(self):
-        """A Guide restarted with no argv from a template that has no `command:` (nothing to put the context hooks on):
-        its space's Guide archetype is still its words, as the other paths, in a one-off template with no command."""
-        task = ('[ "$*" = "archetypes guide --space sp1" ] || exit 9\n'
-                'printf "GUIDE WORDS\\n\\nLEAD WORDS\\n" > "$D/lead.md"; echo "$D/lead.md"\n')
-        body, d = self.restart({"OUROBOROS_RESTART_FRESH": "1"}, task, command=False, argv=False)
-        self.assertEqual(body.strip(), "GUIDE WORDS\n\nLEAD WORDS")
-        self.assertNotIn("command:", read(os.path.join(d, "one.md")))
-        self.assertTrue(any(a.startswith("ouroboros-reset-") for a in read(os.path.join(d, "run-args")).split("\n")))
-        body, _ = self.restart({}, task, command=False, argv=False)
-        self.assertTrue(body.startswith("GUIDE WORDS\n\nLEAD WORDS\n\nYou are taking over this tab"), body)
-        # none named: the assistant template as it is
-        body, d = self.restart({"OUROBOROS_RESTART_FRESH": "1"}, "exit 0\n", command=False, argv=False)
-        self.assertEqual(body.strip(), "You are Ouroboros in this space.")
-        self.assertIn("assistant", read(os.path.join(d, "run-args")).split("\n"))
+    def test_a_template_with_no_command_is_refused_in_plain_words(self):
+        """herdr-core starts no template without a `command:` (terminal.run: invalid_template): the restart says so,
+        starts nothing and leaves no one-off behind, archetype or none."""
+        task = ('printf "GUIDE WORDS\\n" > "$D/lead.md"; echo "$D/lead.md"\n')
+        for t in (task, "exit 0\n"):
+            r, d = self.restart_failing({"OUROBOROS_RESTART_FRESH": "1"}, t)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("The assistant template has no command: line. Add one, or pick the Guide's agent in Settings", r.stderr)
+            self.assertFalse(os.path.exists(os.path.join(d, "run-args")), "nothing was started")
+            self.assertEqual([f for f in os.listdir(os.path.join(d, ".config", "herdr-core", "templates")) if f != "assistant.md"], [])
 
     def test_no_archetype_or_a_failing_one_keeps_the_template(self):
         for task in ("exit 0\n", "echo 'ouroboros-task: No archetype' >&2; exit 1\n", "echo /nowhere/x.md\n"):

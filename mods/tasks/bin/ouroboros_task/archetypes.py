@@ -14,6 +14,8 @@ import hashlib
 import json
 import os
 import re
+import shlex
+import shutil
 
 from .base import Fail, HOME
 from . import templates
@@ -258,6 +260,20 @@ def guide(space, root=None):
     return {"name": name, "version": a["version"], "path": _write(name, a["text"]), "text": a["text"]}
 
 
+def _pick_command(space):
+    """The agent Settings › Agents picks for the Guide as a command line, when that CLI is installed here (the service's
+    start does as much: its per-space chat choice aside, which only it knows); None: the template's own command."""
+    from .settings import argv_for, bare, LOCAL_MACHINE, read_settings
+    d = read_settings()
+    own = (d.get("spaces") or {}).get(bare(space)) if space else None
+    pick = {}
+    for layer in (d.get("everywhere"), (d.get("machines") or {}).get(d.get("here") or LOCAL_MACHINE), own):   # the most specific wins
+        part = layer.get("coordinator") if isinstance(layer, dict) else None
+        pick.update({k: v for k, v in (part or {}).items() if v is not None} if isinstance(part, dict) else {})
+    argv = argv_for(pick) if pick.get("agent") in ("claude", "codex") else None
+    return shlex.join(argv) if argv and shutil.which(argv[0]) else None
+
+
 def guide_template(space):
     """A one-off herdr-core template for a space's Guide: the assistant template's command with the context hooks on
     (ouro.command_line), its archetype's words, else the template's own. -> its name (remove it once started:
@@ -277,7 +293,8 @@ def guide_template(space):
             continue
     head = templates.FRONT.match(text) if text else None
     cmd = re.search(r"^command:[ \t]*(.+)$", head.group(0), re.M) if head else None
-    if not cmd:
+    line = _pick_command(space) or (cmd.group(1).strip() if cmd else None)
+    if not line or not (g or head):
         return None
     from .ouro import command_line
     one = f"ouroboros-guide-{os.getpid()}"
@@ -285,7 +302,7 @@ def guide_template(space):
     why = f"as the {g['name']} archetype" if g else "from the assistant template"
     with open(os.path.join(templates.TEMPLATES, f"{one}.md"), "w") as f:
         f.write(f"---\nname: {one}\ndescription: A one-off Guide start {why}, removed after use.\n"
-                f"command: {command_line(cmd.group(1).strip())}\n---\n{words}\n")
+                f"command: {command_line(line)}\n---\n{words}\n")
     return one
 
 

@@ -153,19 +153,9 @@ if [ -n "${OUROBOROS_RESTART_RESUME:-}" ] && [ -n "$argv" ]; then
   [ ${#cmd[@]} -gt 0 ] || exit 1
   new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$(basename "${cmd[0]}")" -- sh -c "$clean $apath $hookwrap $mcpwrap"' exec "$@"' ouroboros-clean "${cmd[@]}" | jq -r '.address // empty')
 elif [ -z "$argv" ] && [ "$role" = coordinator ] && [ -z "$own" ]; then
-  # a template with no command of its own: nothing to put the context hooks on, but its space's Guide archetype is still
-  # its words (the one-off has no command, so herdr-core starts it as it starts the template)
-  words=$(ouroboros-task archetypes guide --space "${space:-$(get '.labels["ouroboros.coordinator.space"]')}" 2>/dev/null | tail -n 1)
-  if [ -n "$words" ] && [ -f "$words" ]; then
-    msg=$(cat "$words"); [ -n "$handoff" ] && msg+=$'\n\n'"$handoff"
-    one=ouroboros-handoff-$$
-    [ -n "${OUROBOROS_RESTART_FRESH:-}" ] && one=ouroboros-reset-$$
-    printf -- '---\nname: %s\ndescription: A one-off Ouroboros handoff, removed after use.\n---\n%s\n' "$one" "$msg" >"$tdir/$one.md"
-    new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" "$one" | jq -r .address)
-    rm -f "$tdir/$one.md"
-  else
-    new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" assistant ${handoff:+"$handoff"} | jq -r .address)
-  fi
+  # herdr-core starts no template without a command (terminal.run: invalid_template): say so rather than start nothing
+  echo "The assistant template has no command: line. Add one, or pick the Guide's agent in Settings › Agents." >&2
+  exit 1
 else
   if [ -n "$own" ]; then
     own=${own#exec }
