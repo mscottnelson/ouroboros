@@ -98,11 +98,12 @@ def artifact_path():
     return shutil.which("ouroboros-artifact")
 
 
-def own_argv(argv, folder=None):
+def own_argv(argv, folder=None, also=None):
     """An agent's argv with its own ouroboros-task commands allowed and its asks on the chat's card
     (Claude Code and Codex). SHEP-139: a Claude worker gets the card's hook in its --settings too,
     so a machine whose ~/.claude/settings.json lacks Ouroboros's hook (one that only runs tasks)
-    still asks on the card; ask-hook.sh's own copy steps aside for it."""
+    still asks on the card; ask-hook.sh's own copy steps aside for it. also: one more change to a Claude
+    agent's settings, made in the same pass (launch: the context hooks), so a settings file is written once."""
     path, out = own_path(), list(argv)
     k = agent_key(out)
     if k == "claude":
@@ -126,6 +127,8 @@ def own_argv(argv, folder=None):
             # #1021: a Ready worker rests for hours; Claude Code's idle compaction would start a turn
             # nobody asked for about hourly, and each one flips the task back to Working.
             merged.setdefault("idleCompaction", False)
+            if also:
+                also(merged)
         return ouro.claude_settings(out, change, folder)
     if k == "codex":
         hook = codex_ask_command()
@@ -1153,8 +1156,8 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
         if old:
             raise Fail(codex_update_words(old))
     if not role:
-        cmd = own_argv(cmd, folder_for(s, task))
-    cmd = mcp_wrap(ouro.hooks_argv(cmd, folder_for(s, task)), folder_for(s, task))
+        cmd = own_argv(cmd, folder_for(s, task), also=ouro.add_claude_hooks)
+    cmd = mcp_wrap(ouro.hooks_argv(cmd, folder_for(s, task)), folder_for(s, task))   # Claude: as it was; Codex: its -c
     if message:
         cmd = cmd + [message]
     if setup and not role:

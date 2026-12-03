@@ -130,7 +130,7 @@ launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for
 
 | | Claude Code | Codex | Fallback |
 |---|---|---|---|
-| Given per launch | in the last `--settings`, the one Claude Code reads (the earlier ones dropped; a person's file stays a file), beside the person's own hooks | `-c hooks.<Event>=[…]`, a trust source of its own. Ours first in the person's own last `-c` for the key. Full access: Codex's `--dangerously-bypass-hook-trust` on every start, when its `--help` lists it. Otherwise Codex stops once at "Hooks need review" (a Needs-you card) until the person trusts it with `/hooks`; the command and timeout never change, so once holds. `codex exec` skips an untrusted hook without a word | the launch brief |
+| Given per launch | in the last `--settings`, the one Claude Code reads (the earlier ones dropped; a person's file stays a file), beside the person's own hooks | `-c hooks.<Event>=[…]`, a trust source of its own. Ours first in the person's own last `-c` for the key. Full access: Codex's `--dangerously-bypass-hook-trust` on every start, unless its `--help` was read and doesn't list it. Otherwise Codex stops once at "Hooks need review" (a Needs-you card) until the person trusts it with `/hooks`; the command and timeout never change, so once holds. `codex exec` skips an untrusted hook without a word | the launch brief |
 | Cap on added words | 10,000 characters; ours 2,000 | about 2,500 tokens; ours 2,000 characters | the lowest priority left out first, and how many said |
 | SessionStart: `startup`, `resume`, `clear`, `compact` | yes | yes (and `fork`) | the launch brief |
 | UserPromptSubmit | yes | yes | none: memory waits for the next prompt |

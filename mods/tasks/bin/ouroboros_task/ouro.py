@@ -82,7 +82,8 @@ def _settings_file(settings):
 def claude_settings(argv, change, folder=None):
     """Claude Code's argv with change(settings) applied to the --settings it honours, the last (measured: it reads only
     that one, docs/agents-and-terms.md), in that one's place; the earlier ones, which it ignores, dropped. None given:
-    one added after the command. A last one it can't read: argv as it was. A file stays a file (_settings_file)."""
+    one added after the command. A last one it can't read: argv as it was. A file stays a file (_settings_file), and
+    when that file can't be written, argv as it was: never its words inline."""
     out, at, last, i = [], None, None, 0
     while i < len(argv):
         w = argv[i]
@@ -101,7 +102,7 @@ def claude_settings(argv, change, folder=None):
         try:
             value = _settings_file(got)
         except OSError:
-            pass
+            return list(argv)
     at = 1 if at is None else at
     return out[:at] + ["--settings", value] + out[at:]
 
@@ -118,7 +119,8 @@ def _without_ours(groups):
     return out
 
 
-def _add_claude_hooks(settings):
+def add_claude_hooks(settings):
+    """Ours into Claude Code settings, in place: launch.own_argv applies it with its own change, one file written."""
     hooks = dict(settings["hooks"]) if isinstance(settings.get("hooks"), dict) else {}
     for event, entry in hook_groups("claude").items():
         hooks[event] = _without_ours(hooks.get(event)) + entry
@@ -133,9 +135,11 @@ def _toml(entry):
 
 
 # One matcher group of ours inside a -c hooks.<Event> value, as _toml writes it (any entry path, any timeout), with the
-# comma that joins it to the person's: the one after it (ours first), else the one before (an older launch's, last).
+# comma that joins it to the person's: the one after it (ours first; what follows the comma kept, a newline too), else
+# the one before (an older launch's, last).
 _OUR = r'\{hooks=\[\{type="command",command="(?:[^"\\]|\\.)*' + re.escape(MARK) + r'(?:[^"\\]|\\.)*",timeout=\d+\}\]\}'
-_OUR_TOML = re.compile(rf"{_OUR}\s*,\s*|\s*,\s*{_OUR}|{_OUR}")
+_OUR_TOML = re.compile(rf"{_OUR}\s*,|\s*,\s*{_OUR}|{_OUR}")
+_ARRAY = re.compile(r"\[(.*)\](\s*#[^\]\n]*)?", re.S)   # an array, maybe a comment after it
 
 
 def _config_values(argv):
@@ -148,29 +152,39 @@ def _config_values(argv):
 
 
 def _codex_hooks(argv):
-    """Codex's argv with ours in each -c hooks.<Event>: an older one of ours taken out, and ours first in the person's
-    last -c for that key (the one Codex reads; a second -c on the key would replace it). First, its place never moves:
-    Codex keys its trust by the group's index too. A value that isn't an array: ours goes before it, theirs read."""
+    """Codex's argv with ours in each -c hooks.<Event>: an older one of ours taken out (a -c left holding nothing else
+    goes), and ours first in the person's last -c for that key (the one Codex reads; a second -c on the key would
+    replace it). First, its place never moves: Codex keys its trust by the group's index too. A value that isn't an
+    array: ours in a -c before it, so theirs is the one read."""
     out = list(argv)
     for event, groups in hook_groups("codex").items():
         ours, key = ",".join(_toml(g) for g in groups), re.compile(rf"\s*hooks\.{event}\s*=\s*(.*?)\s*$", re.S)
-        last = None
+        last, emptied = None, []
         for i, head, v in list(_config_values(out)):
             if key.match(v):
-                v = _OUR_TOML.sub("", v)
-                out[i], last = head + v, (i, head, key.match(v).group(1))
-        if last and last[2].startswith("[") and last[2].endswith("]"):
-            i, head, rest = last[0], last[1], last[2][1:-1].strip()
-            out[i] = f"{head}hooks.{event}=[{ours}{',' if rest else ''}{rest}]"
-        else:
+                bare = _OUR_TOML.sub("", v)
+                rest = key.match(bare).group(1)
+                if bare != v and re.fullmatch(r"\[\s*\]", rest):
+                    emptied.append((i, head))
+                else:
+                    out[i], last = head + bare, (i, head, rest)
+        array = last and _ARRAY.fullmatch(last[2])
+        if array:
+            inner, tail = array.group(1), array.group(2) or ""
+            out[last[0]] = f"{last[1]}hooks.{event}=[{ours}{',' if inner.strip() else ''}{inner}]{tail}"
+        for i, head in reversed(emptied):
+            del out[i - (0 if head else 1):i + 1]
+        if not array:
             out[1:1] = ["-c", f"hooks.{event}=[{ours}]"]
     return out
 
 
 def codex_takes_bypass():
-    """Whether this Codex's --help lists BYPASS: one that doesn't refuses the flag and never starts."""
-    from .flags import help_flags
-    return BYPASS in help_flags("codex")
+    """False only when this Codex's --help was read and doesn't list BYPASS (an older one refuses the flag and never
+    starts). Help that couldn't be read keeps it: SHEP-569, a Full-access worker never stops at "Hooks need review"."""
+    from .settings import codex_help
+    text = codex_help()
+    return text is None or BYPASS in text
 
 
 def hooks_argv(argv, folder=None):
@@ -181,7 +195,7 @@ def hooks_argv(argv, folder=None):
     from .settings import agent_key, argv_perm
     k = agent_key(argv) if argv else None
     if k == "claude":
-        return claude_settings(argv, _add_claude_hooks, folder)
+        return claude_settings(argv, add_claude_hooks, folder)
     if k != "codex" or any(a == "--disable" and b == "hooks" for a, b in zip(argv, argv[1:])):
         return list(argv)
     out = _codex_hooks(argv)
@@ -200,11 +214,11 @@ def cmd_wrap(argv):
     return 0
 
 
-def reviewer_settings(entry=None):
-    """The hooks as a worker's Claude reviewer takes them: one inline --settings value (settings.reviewer_command),
-    never a file, which anything that can write the store (the worker under review too) could swap between the
-    allow-list's check and the reviewer reading it."""
-    return json.dumps({"hooks": hook_groups("claude", entry)})
+def reviewer_settings(entry=None, fast=None):
+    """The hooks as a worker's Claude reviewer takes them, with its Fast setting when it has one: one inline --settings
+    value (settings.reviewer_command), never a file, which anything that can write the store (the worker under review
+    too) could swap between the allow-list's check and the reviewer reading it."""
+    return json.dumps({"hooks": hook_groups("claude", entry), **({} if fast is None else {"fastMode": bool(fast)})})
 
 
 def is_reviewer_settings(value):
@@ -214,7 +228,7 @@ def is_reviewer_settings(value):
     bin_ = os.path.join("mods", "tasks", "bin", "ouroboros-task")
     places = {ENTRY, os.path.join(base.SHARE, bin_), os.path.join(base.HOME, ".local", "share", "ouroboros", bin_),
               os.path.join(base.HOME, ".local", "bin", "ouroboros-task")}
-    return value in {reviewer_settings(p) for p in places}
+    return value in {reviewer_settings(p, fast) for p in places for fast in (None, True, False)}
 
 
 _OPS = "();<>|&\n"   # a shell's operators and its newline: more than one plain command
@@ -231,8 +245,11 @@ def command_line(cmd):
     """A template's command, which a shell runs, with the hooks put on after the shell has expanded its words: `set --
     <cmd>; HOOK_WRAP exec "$@"`, the form core/clean-env.js uses (wrappedCommand). One that is more than a plain
     command (an operator, a comment, a newline, a reserved word, exec's own options, a variable set first): as it was.
-    An operator inside quotes reads as one too: left as it was, never wrapped wrong."""
+    An operator inside quotes reads as one too, and $'…' or a backquote (shlex reads them otherwise than a shell): left
+    as it was, never wrapped wrong."""
     words = re.sub(r"^\s*exec\s+(?=[^-\s])", "", cmd).strip()
+    if re.search(r"\$'|`", words):
+        return cmd
     try:
         tokens = _shell_words(words, True)
         plain = tokens == _shell_words(words, False)

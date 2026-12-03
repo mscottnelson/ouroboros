@@ -4602,7 +4602,7 @@ class CleanEnv(unittest.TestCase):
         task = {"id": 6, "title": "fake", "agents": []}
         with mock.patch.object(L, "run", run), mock.patch.object(L, "folder_for", lambda s, t: "/tmp"), \
                 mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), mock.patch.object(L, "track", lambda *a: None), \
-                mock.patch.object(L, "coordinator_tab", lambda a: None), mock.patch.object(L, "own_argv", lambda a, *_: a), \
+                mock.patch.object(L, "coordinator_tab", lambda a: None), mock.patch.object(L, "own_argv", lambda a, *_, **__: a), \
                 mock.patch.object(L, "in_shell", lambda a: a), mock.patch.object(L, "low_priority", lambda a, n: a):
             L.launch(s, task, ["env"], "sp1")
         hc = ran[0]
@@ -4643,7 +4643,7 @@ class CleanEnv(unittest.TestCase):
         with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
                 mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
                 mock.patch.object(L, "track", lambda *a: None), mock.patch.object(L, "coordinator_tab", lambda a: None), \
-                mock.patch.object(L, "own_argv", lambda a, *_: a), mock.patch.object(L, "in_shell", lambda a: a), \
+                mock.patch.object(L, "own_argv", lambda a, *_, **__: a), mock.patch.object(L, "in_shell", lambda a: a), \
                 mock.patch.object(L, "low_priority", lambda a, n: a), mock.patch.object(L, "clean_env", lambda a: a), \
                 mock.patch.object(L, "guard_argv", lambda a: a), mock.patch.object(L.ouro, "hooks_argv", lambda a, f=None: a):
             L.launch(s, task, ["claude", "--model", "opus"], "sp1", message="do the thing")
@@ -6337,8 +6337,8 @@ class CodexAsksOnTheCard(unittest.TestCase):
         --dangerously-bypass-hook-trust; other modes keep both screens for the person."""
         sys.path.insert(0, BIN)
         from unittest import mock
-        from ouroboros_task import flags, launch, settings
-        lists = mock.patch.object(flags, "help_flags", lambda a: {"--dangerously-bypass-hook-trust": flags.N})   # a Codex that takes it
+        from ouroboros_task import launch, settings
+        lists = mock.patch.object(settings, "codex_help", lambda: None)   # not this machine's Codex: unread help keeps it
         lists.start()
         self.addCleanup(lists.stop)
         repo = os.path.realpath(tempfile.mkdtemp(prefix="trust-repo-"))
@@ -9161,6 +9161,20 @@ class CodexBatch278(unittest.TestCase):
     def test_a_new_codex_passes(self):
         self.nvm()
         self.assertIsNone(self.settings.codex_too_old())
+
+    def test_full_access_keeps_the_hook_trust_bypass_unless_codex_says_it_has_none(self):
+        """SHEP-569's --dangerously-bypass-hook-trust is left out only when this Codex's --help, found as a launch finds
+        it (an nvm Codex only the person's shell has, as under launchd's bare PATH), was read and doesn't list it."""
+        from ouroboros_task import ouro
+        full = ["codex", "--dangerously-bypass-approvals-and-sandbox"]
+        bin_dir = self.nvm(help_text=f"Usage: codex [OPTIONS]\n      --no-daemon\n      {ouro.BYPASS}\n")
+        self.assertIn(ouro.BYPASS, self.launch.codex_full_trust(full, self.dir))
+        self.settings._codex_old.clear()
+        self.nvm()   # read, and no such flag: an older Codex would refuse it
+        self.assertNotIn(ouro.BYPASS, self.launch.codex_full_trust(full, self.dir))
+        self.settings._codex_old.clear()
+        self.script(os.path.join(bin_dir, "codex"), "#!/usr/bin/env node\nexit 1\n")   # its help can't be read
+        self.assertIn(ouro.BYPASS, self.launch.codex_full_trust(full, self.dir))
 
     # ---- #1227 -----------------------------------------------------------------------------------
     def fake_hc(self, k, screens):
@@ -12431,6 +12445,11 @@ class ContextHooks(unittest.TestCase):
         self.assertIn("SessionStart", st["hooks"])
         self.assertEqual(self.ouro.hooks_argv(joined), joined)   # resumed: the same file, ours once
 
+        def full(_):
+            raise OSError("no room")
+        with self.mock.patch.object(self.ouro, "_settings_file", full):   # never inline instead
+            self.assertEqual(self.ouro.hooks_argv(["claude", "--settings=" + path, "go"]), ["claude", "--settings=" + path, "go"])
+
     def test_codex_gets_it_with_c_and_a_command_that_never_changes(self):
         """Codex trusts a hook by its command and timeout, so nothing of one launch goes in it: the person trusts it
         once. A Codex that runs with hooks off (a worker's read-only reviewer) gets none."""
@@ -12450,9 +12469,9 @@ class ContextHooks(unittest.TestCase):
         """A -c hook is a trust source of its own, so outside launch.py too a Full-access Codex gets Codex's own
         --dangerously-bypass-hook-trust (the rule codex_full_trust keeps for task workers); any other mode keeps the
         "Hooks need review" screen for the person."""
-        from ouroboros_task import flags
+        from ouroboros_task import settings
         flag = "--dangerously-bypass-hook-trust"
-        lists = self.mock.patch.object(flags, "help_flags", lambda a: {flag: flags.N} if a == "codex" else {})
+        lists = self.mock.patch.object(settings, "codex_help", lambda: f"Usage: codex [OPTIONS]\n      {flag}\n")
         with lists:
             for full in (["codex", "--dangerously-bypass-approvals-and-sandbox"], ["codex", "-s", "danger-full-access", "resume", "x"]):
                 got = self.ouro.hooks_argv(full)
@@ -12464,10 +12483,14 @@ class ContextHooks(unittest.TestCase):
             w = self.launch.own_argv(["codex", "--dangerously-bypass-approvals-and-sandbox"], self.folder)
             self.assertEqual(w.count(flag), 1)
             self.assertEqual(self.ouro.hooks_argv(w).count(flag), 1)
-        # a Codex whose --help doesn't list it would refuse the unknown flag and never start: the review screen instead
-        with self.mock.patch.object(flags, "help_flags", lambda a: {}):
+        # a Codex whose --help was read and doesn't list it would refuse the unknown flag and never start: the review
+        # screen instead. Help that couldn't be read keeps it (SHEP-569: a Full-access worker never stops there).
+        with self.mock.patch.object(settings, "codex_help", lambda: "Usage: codex [OPTIONS]\n      --no-daemon\n"):
             self.assertNotIn(flag, self.ouro.hooks_argv(["codex", "--dangerously-bypass-approvals-and-sandbox"]))
             self.assertNotIn(flag, self.launch.own_argv(["codex", "--dangerously-bypass-approvals-and-sandbox"], self.folder))
+        with self.mock.patch.object(settings, "codex_help", lambda: None):
+            self.assertIn(flag, self.ouro.hooks_argv(["codex", "--dangerously-bypass-approvals-and-sandbox"]))
+            self.assertIn(flag, self.launch.own_argv(["codex", "--dangerously-bypass-approvals-and-sandbox"], self.folder))
 
     def test_the_last_settings_is_the_one_claude_reads_and_a_relative_file_is_the_launch_folders(self):
         """Given several --settings, Claude Code reads only the last (measured, docs/agents-and-terms.md): the hooks go
@@ -12563,6 +12586,13 @@ class ContextHooks(unittest.TestCase):
         got = self.ouro.hooks_argv(["codex", "-c", table])
         self.assertEqual(got[-2:], ["-c", table])
         self.assertEqual(commands(values(got[:-2])[0]), [cmd])
+        self.assertEqual(self.ouro.hooks_argv(got), got)   # resumed: ours once, never one more -c each time
+        # a comment after the array, and an array over several lines ending in a comment line: still TOML, ours first
+        for value in (f"hooks.SessionStart=[{mine}] # mine", f"hooks.SessionStart=[\n{mine},\n# trailing\n]"):
+            got = self.ouro.hooks_argv(["codex", "-c", value])
+            [v] = values(got)
+            self.assertEqual((commands(v), len(got)), ([cmd, "mine"], 3), got)
+            self.assertEqual(self.ouro.hooks_argv(got), got)
 
     def test_a_template_command_keeps_its_shell_words(self):
         """A Guide's template command is shell: the hooks go on after the shell has expanded it (set -- …; HOOK_WRAP
@@ -12582,7 +12612,8 @@ class ContextHooks(unittest.TestCase):
             for same in ("claude && echo done", "claude 2>>$HOME/x.log", "FOO=1 claude", "claude | tee x", "claude; echo",
                          "claude --model opus # the guide", "claude \"it's\" ; touch PWNED ; echo 'x'", "claude \"x'y\" | tee 'z'",
                          "claude --append-system-prompt \"don't\" 2>'err.log'", "exec -a guide claude", "claude\necho hi",
-                         "! claude", "claude $(cat flags)", "claude #x"):
+                         "! claude", "claude $(cat flags)", "claude #x", "claude $'it\\'s' ; echo SIDE ; echo \\'",
+                         "claude $'a b'", "claude `date`"):
                 self.assertEqual(self.ouro.command_line(same), same)
             quoted = self.ouro.command_line("claude --append-system-prompt \"don't stop; or #wait\"")
         self.assertTrue(line.startswith('set -- claude --model "$MODEL" --add-dir ~/notes; '), line)
@@ -12625,6 +12656,16 @@ class ContextHooks(unittest.TestCase):
                 self.mock.patch.object(L, "guard_argv", lambda a: a), self.mock.patch.object(L, "mcp_wrap", lambda a, f: a):
             L.launch(s, {"id": 2, "title": "Fix login", "agents": []}, ["claude", "--model", "opus"], "sp1", message="go")
             L.launch(s, {"id": 3, "title": "Other", "agents": []}, ["codex", "-s", "workspace-write"], "sp1", message="go")
+            # a person's settings file: its card hook, our hooks and its words in one private file, written once
+            with open(os.path.join(self.folder, "mine.json"), "w") as f:
+                json.dump({"env": {"TOKEN": "s3cret"}}, f)
+            L.launch(s, {"id": 4, "title": "Mine", "agents": []}, ["claude", "--settings", "mine.json"], "sp1", message="go")
+        self.assertNotIn("s3cret", " ".join(ran[2]))
+        files = os.listdir(os.path.join(self.tmp, "state", "agent-settings"))
+        self.assertEqual(len(files), 1, files)
+        with open(ran[2][ran[2].index("--settings") + 1]) as f:
+            mine = json.load(f)
+        self.assertEqual((mine["env"], sorted(mine["hooks"])), ({"TOKEN": "s3cret"}, ["PermissionRequest", "SessionStart"]))
         claude = ran[0][ran[0].index("claude"):]
         st = json.loads(claude[claude.index("--settings") + 1])
         self.assertIn(" ouro-hook SessionStart --harness claude", st["hooks"]["SessionStart"][0]["hooks"][0]["command"])
@@ -12685,6 +12726,14 @@ class ContextHooks(unittest.TestCase):
             with self.mock.patch.object(self.ouro, "ENTRY", installed):
                 theirs = reviewer_command("claude", "opus", "high")
             self.assertTrue(own(f"hc run --bg --name shop-2-review -- {theirs} 'review'"))
+            # Fast set: in the same --settings (Claude Code reads only the last one), and allowed just the same
+            for fast in (True, False):
+                c = reviewer_command("claude", "opus", "high", fast=fast)
+                w = self.shlex.split(c)
+                [one] = [w[i + 1] for i, x in enumerate(w) if x == "--settings"]
+                self.assertEqual(json.loads(one)["fastMode"], fast)
+                self.assertIn(" ouro-hook SessionStart ", json.dumps(json.loads(one)["hooks"]))
+                self.assertTrue(own(f"hc run --bg --name shop-2-review -- {c} 'review'"))
 
     def test_a_shell_start_takes_the_same_hooks(self):
         """A Guide's template command and restart.sh: `ouroboros-task _ouro-wrap -- <argv>` (HOOK_WRAP, the same line in
