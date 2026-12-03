@@ -83,6 +83,15 @@ test("Add machine: the ssh config's hosts, when it needs a terminal, its words",
   expect(read("service/actions.ts")).toContain('from "../core/machine-add.js"');
 });
 
+test("Add machine links Ouroboros's own session on both ends, never herdr-core's default", () => {
+  expect(MA.command("<host>", "ouroboros")).toBe("HC_SESSION=ouroboros hc machine add <host> --session ouroboros");
+  expect(MA.command("me@vps", "")).toBe("hc machine add me@vps");
+  expect(MA.addArgs("me@vps", "ouroboros")).toEqual(["machine", "add", "me@vps", "--session", "ouroboros", "--json"]);
+  expect(MA.addArgs("me@vps", "default")).toEqual(["machine", "add", "me@vps", "--json"]);
+  expect(read("service/actions.ts")).toContain("hc(MA.addArgs(target, SESSION))");
+  expect(read("service/main.ts")).toContain("addMachine: MA.command(");
+});
+
 test("the Machine choice: only reachable machines, shown for two or more, preselected as asked", () => {
   const keys = N.reachable([{ key: null, on: true }, { key: "vm", on: false }, { key: "mini", on: true }]);
   expect(keys).toEqual([null, "mini"]);

@@ -29,8 +29,16 @@ export const WORDS = {
   macOpened: "It's open on the Mac's screen.",
 };
 
+// Ouroboros's links live in its own herdr-core session on both ends: without --session the link reaches the far
+// machine's default core, where none of Ouroboros's agents run. An empty or "default" session adds nothing.
+const named = (session) => (session && session !== "default" ? session : null);
+
 // The command that adds one, as a person runs it in a terminal.
-export const command = (target) => `hc machine add ${target}`;
+export const command = (target, session) =>
+  named(session) ? `HC_SESSION=${session} hc machine add ${target} --session ${session}` : `hc machine add ${target}`;
+
+// hc's arguments for an add from a process already in that session.
+export const addArgs = (target, session) => ["machine", "add", target, ...(named(session) ? ["--session", session] : []), "--json"];
 
 // Host entries people can pick: named ones, not patterns. [{ alias, aliases, hostname, user }]
 export function parseConfig(text) {
