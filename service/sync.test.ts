@@ -49,7 +49,7 @@ function rig(host: Record<string, string>) {
   sync.write = async (_on: string, rel: string, text: string) => { host[rel] = text; wrote.push(rel); };
   sync.remove = async (_on: string, rel: string) => { delete host[rel]; removed.push(rel); };
   // the host's archetypes, each with its sha256, as ARCHETYPES_LIST prints them there
-  sync.list = async () => new Map(Object.keys(host).filter((k) => k.startsWith(A)).map((k) => [k.slice(A.length), sha(host[k])]));
+  sync.list = async (_on: string, spec: { rel: string }) => new Map(Object.keys(host).filter((k) => k.startsWith(`${spec.rel}/`) && !k.slice(spec.rel.length + 1).includes("/")).map((k) => [k.slice(spec.rel.length + 1), sha(host[k])]));
   const mine = (f: string) => (existsSync(join(dirs.archetypes, f)) ? readFileSync(join(dirs.archetypes, f), "utf8") : null);
   const put = (f: string, text: string) => writeFileSync(join(dirs.archetypes, f), text);
   const aside = (sub: string) => readdirSync(join(dirs.archetypes, ...(sub ? [sub] : []))).filter((f) => f !== ".deleted" && !ARCHETYPE_FILE.test(f));
@@ -174,10 +174,85 @@ test("the listing there gives each archetype's name and sha256", () => {
   expect([none.exitCode, none.stdout.toString()]).toEqual([0, ""]);
 });
 
-test("the role templates sync as before, from the folder it is given", async () => {
+const T = ".config/herdr-core/templates/";
+const kids = (dir: string, re: RegExp) => readdirSync(dir).filter((f) => re.test(f));
+
+test("the role templates follow the archetypes' rules: the serving machine wins, the losing copy is kept beside it", async () => {
   Sync.forget();
-  const r = rig({ ".config/herdr-core/templates/worker.md": "host worker" });
+  const r = rig({ [`${T}worker.md`]: "host worker", [`${T}reviewer.md`]: "host reviewer" });
+  writeFileSync(join(r.dirs.templates, "worker.md"), "my worker");
+  writeFileSync(join(r.dirs.templates, "assistant.md"), "my assistant");
   await r.sync.round();
+  expect(r.sync.last.error).toBe(null);
+  const t = (f: string) => (existsSync(join(r.dirs.templates, f)) ? readFileSync(join(r.dirs.templates, f), "utf8") : null);
+  expect([t("worker.md"), t("reviewer.md")]).toEqual(["host worker", "host reviewer"]);   // first contact: the host's
+  expect(r.host[`${T}assistant.md`]).toBe("my assistant");                               // what only this side has goes over
+  const kept = kids(r.dirs.templates, /^\.worker\.md\.conflict-\d+$/);
+  expect(kept.length).toBe(1);
+  expect(readFileSync(join(r.dirs.templates, kept[0]), "utf8")).toBe("my worker");        // the person's edit is not lost
+  // then each side's own change goes over; both changed one: the host's, this one's kept
+  writeFileSync(join(r.dirs.templates, "reviewer.md"), "my reviewer 2");
+  r.host[`${T}assistant.md`] = "host assistant 2";
+  writeFileSync(join(r.dirs.templates, "worker.md"), "my worker 2");
+  r.host[`${T}worker.md`] = "host worker 2";
   await r.sync.round();
-  expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("host worker");
+  expect(r.host[`${T}reviewer.md`]).toBe("my reviewer 2");
+  expect(t("assistant.md")).toBe("host assistant 2");
+  expect(t("worker.md")).toBe("host worker 2");
+  expect(kids(r.dirs.templates, /^\.worker\.md\.conflict-/).map((f) => readFileSync(join(r.dirs.templates, f), "utf8")).sort()).toEqual(["my worker", "my worker 2"]);
+});
+
+test("a role template deleted on either side is set aside on that side and goes from the other, not unlinked", async () => {
+  Sync.forget();
+  const r = rig({ [`${T}worker.md`]: "W", [`${T}reviewer.md`]: "R" });
+  await r.sync.round();
+  delete r.host[`${T}worker.md`];
+  unlinkSync(join(r.dirs.templates, "reviewer.md"));
+  await r.sync.round();
+  expect(r.removed).toEqual([`${T}reviewer.md`]);
+  expect(existsSync(join(r.dirs.templates, "worker.md"))).toBe(false);
+  const del = readdirSync(join(r.dirs.templates, ".deleted"));
+  expect(del.length).toBe(1);
+  expect(readFileSync(join(r.dirs.templates, ".deleted", del[0]), "utf8")).toBe("W");
+});
+
+test("role templates: one listing a round, a failing file skips only itself, other .md files are left alone", async () => {
+  Sync.forget();
+  const r = rig({ [`${T}assistant.md`]: "A", [`${T}worker.md`]: "W", [`${T}notes.md`]: "N" });
+  await r.sync.round();
+  expect(existsSync(join(r.dirs.templates, "notes.md"))).toBe(false);
+  r.reads.length = 0;
+  await r.sync.round();
+  expect(r.reads.filter((x) => x.startsWith(T))).toEqual([]);
+  r.host[`${T}assistant.md`] = "A2";
+  r.host[`${T}worker.md`] = "W2";
+  const real = r.sync.read;
+  r.sync.read = async (on: string, rel: string, sh?: string) => { if (rel === `${T}assistant.md`) throw new Error("boom"); return real(on, rel, sh); };
+  await r.sync.round();
+  expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("W2");
+  expect(readFileSync(join(r.dirs.templates, "assistant.md"), "utf8")).toBe("A");
+  expect(r.sync.last.error).toContain("assistant.md");
+});
+
+test("a host that lists none of its role templates is refused, not obeyed", async () => {
+  Sync.forget();
+  const r = rig({ [`${T}assistant.md`]: "A", [`${T}worker.md`]: "W" });
+  await r.sync.round();
+  for (const k of Object.keys(r.host)) delete r.host[k];
+  await r.sync.round();
+  expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("W");
+  expect(r.sync.last.error).toContain("role instructions");
+});
+
+test("folder() takes a spec, so another folder of files can be synced by the same rules", async () => {
+  Sync.forget();
+  const dir = mkdtempSync(join(tmpdir(), "shep-sync-side-"));
+  const r = rig({ "x/side/a.json": "H" });
+  writeFileSync(join(dir, "b.json"), "M");
+  const spec = { key: "side", dir, rel: "x/side", sh: "", list: "", pattern: /^[a-z]+\.json$/, noun: "sidecars" };
+  const base: any = {};
+  expect(await r.sync.folder("mini", base, spec)).toBe(null);
+  expect(readFileSync(join(dir, "a.json"), "utf8")).toBe("H");
+  expect(r.host["x/side/b.json"]).toBe("M");
+  expect(Object.keys(base.side.files).sort()).toEqual(["a.json", "b.json"]);
 });

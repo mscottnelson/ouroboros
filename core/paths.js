@@ -58,10 +58,12 @@ export const archetypesDir = (home, env = {}) => `${abs(env.XDG_CONFIG_HOME) ?? 
 // The same in a shell: sets SHEP_ARCHETYPES.
 export const ARCHETYPES_SH = 'case "${XDG_CONFIG_HOME:-}" in /*) SHEP_ARCHETYPES="${XDG_CONFIG_HOME%/}/ouroboros/archetypes";; '
   + '*) SHEP_ARCHETYPES="$HOME/.config/ouroboros/archetypes";; esac\n';
-// A shell script that prints each archetype file there as "<sha256> <name>", one a line (none: nothing; no sha tool:
-// an empty sha, so the file is read).
-export const ARCHETYPES_LIST = ARCHETYPES_SH + 'cd "$SHEP_ARCHETYPES" 2>/dev/null || exit 0; for f in *.md; do [ -f "$f" ] || continue; '
+// A shell script that prints each *.md file of a folder as "<sha256> <name>", one a line (none: nothing; no sha tool:
+// an empty sha, so the file is read). `sh` sets the shell variable named `dir` to the folder.
+export const listingOf = (sh, dir) => sh + `cd "$${dir}" 2>/dev/null || exit 0; for f in *.md; do [ -f "$f" ] || continue; `
   + 'h=$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f" 2>/dev/null) | cut -d" " -f1); printf "%s %s\\n" "$h" "$f"; done; exit 0';
+export const ARCHETYPES_LIST = listingOf(ARCHETYPES_SH, "SHEP_ARCHETYPES");
+export const TEMPLATES_LIST = listingOf(TEMPLATES_SH, "SHEP_TEMPLATES");
 /** ARCHETYPES_LIST's output: name -> sha256 ("" when there was no sha tool), archetype files only. */
 export function archetypeList(text) {
   const out = new Map();

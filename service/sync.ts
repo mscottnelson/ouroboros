@@ -3,7 +3,7 @@
 // and the person's archetypes (~/.config/ouroboros/archetypes/*.md, every one there). This machine's window and
 // shepherdr-task go on reading and writing their own copies here, so every 5 s, while the host can be reached, this
 // service merges the two: each side's own changes since they were last the same go to the other (the host's when both
-// changed one). The file is moved between the two machines' names (core/host.js relocateSettings); what they were
+// changed one; the settings' keys one by one, the role instructions and archetypes whole files, see folder()). The file is moved between the two machines' names (core/host.js relocateSettings); what they were
 // last is kept in host-base.json in the service's folder. The host itself, or no host set: nothing to do.
 import { existsSync, readFileSync, readdirSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -12,11 +12,11 @@ import type { Hub } from "./hub.ts";
 import type { Host } from "./host.ts";
 import { DATA, HOME, settingsFile, underTest, where, writableSettings } from "./paths.ts";
 import * as HC from "../core/host.js";
-import { ARCHETYPE_FILE, ARCHETYPES_LIST, ARCHETYPES_SH, archetypeList, archetypesDir, SH, TEMPLATES_SH } from "../core/paths.js";
+import { ARCHETYPE_FILE, ARCHETYPES_LIST, ARCHETYPES_SH, archetypeList, archetypesDir, SH, TEMPLATES_LIST, TEMPLATES_SH } from "../core/paths.js";
 
 const { relocateSettings, merge3, pickFile } = HC as any;
 const REL = ".herdr/shepherdr.json";   // the settings file: its old place, as a name (read and written through SH)
-const TEMPLATES = ["assistant.md", "worker.md", "reviewer.md"];
+const TEMPLATE_FILE = /^(assistant|worker|reviewer)\.md$/;
 const TPL_REL = ".config/herdr-core/templates";   // a template's name here; on each machine it is where herdr-core reads it (#1182)
 const TPL_SH = TEMPLATES_SH + 'f="$SHEP_TEMPLATES/$(basename "$1")"; ';
 const ARCH_REL = ".config/ouroboros/archetypes";   // as TPL_REL: on each machine where its archetypes are
@@ -35,7 +35,17 @@ function writeAtomic(path: string, text: string) {
   writeFileSync(`${path}.host-tmp`, text, { mode: 0o600 });
   renameSync(`${path}.host-tmp`, path);
 }
-// an archetype going away here: into .deleted/ beside it (a name no archetype has), so it can be put back
+/** A folder of whole files kept in step with the host (Sync.folder): the same rules for every kind. */
+export interface FolderSpec {
+  key: string;        // where in host-base.json what they were last is kept
+  dir: string;        // this machine's folder
+  rel: string;        // the host's folder as a home-relative name (no trailing slash)
+  sh: string;         // a shell prefix that sets $f from "$1" (a home-relative name) there; "" for the plain path
+  list: string;       // a shell script printing "<sha256> <name>" a line for each file there (core/paths.js listingOf)
+  pattern: RegExp;    // the names that are theirs: nothing else in either folder is touched
+  noun: string;       // for the messages: "archetypes", "role instructions"
+}
+// a file going away here: into .deleted/ beside it (a name no archetype has), so it can be put back
 function setAside(dir: string, f: string) {
   if (underTest() && resolve(dir).startsWith(`${resolve(HOME)}/`)) throw new Error("A test may not write the real home folder.");
   mkdirSync(join(dir, ".deleted"), { recursive: true });
@@ -55,64 +65,71 @@ export class Sync {
   private templatesHere() { return this.dirs.templates ?? where().templates; }
   private archetypesHere() { return this.dirs.archetypes ?? archetypesDir(HOME, process.env); }
 
-  /** The archetype files the host has: name -> sha256 (core/paths.js ARCHETYPES_LIST), in one call. */
-  private async list(on: string): Promise<Map<string, string>> {
-    const r = await this.hub.call<{ code: number; stdout: string }>("machine.exec", { on, argv: ["sh", "-c", ARCHETYPES_LIST], timeout: 20 }, 25_000);
-    if (r.code !== 0) throw new Error("couldn't list the archetypes there");
+  /** The files the host has in a folder: name -> sha256 (core/paths.js listingOf), in one call. */
+  private async list(on: string, spec: FolderSpec): Promise<Map<string, string>> {
+    const r = await this.hub.call<{ code: number; stdout: string }>("machine.exec", { on, argv: ["sh", "-c", spec.list], timeout: 20 }, 25_000);
+    if (r.code !== 0) throw new Error(`couldn't list the ${spec.noun} there`);
     return archetypeList(Buffer.from(r.stdout ?? "", "base64").toString("utf8"));
   }
 
-  /** An archetype deleted here goes on the host too: into .deleted/ there, as here (setAside). */
-  private async remove(on: string, rel: string) {
+  /** A file deleted here goes on the host too: into .deleted/ there, as here (setAside). */
+  private async remove(on: string, rel: string, sh: string) {
     if (underTest()) throw new Error("A test may not write another machine's files.");
-    const argv = ["sh", "-c", ARCH_SH + '[ -e "$f" ] || exit 0; d="$(dirname "$f")/.deleted"; mkdir -p "$d" && mv -f "$f" "$d/$(basename "$f").$2"', "sh", rel, String(Date.now())];
+    const argv = ["sh", "-c", sh + '[ -e "$f" ] || exit 0; d="$(dirname "$f")/.deleted"; mkdir -p "$d" && mv -f "$f" "$d/$(basename "$f").$2"', "sh", rel, String(Date.now())];
     const r = await this.hub.call<{ code: number }>("machine.exec", { on, argv, timeout: 20 }, 25_000);
     if (r.code !== 0) throw new Error(`couldn't delete ${rel} there`);
   }
 
-  /** The person's archetypes, every one either side has, each file whole (core/host.js pickFile), against what they
-   *  were last with this host (base.archetypes, kept per host: a new host is a first contact, so nothing is deleted
-   *  for lacking there). A copy here that loses is kept beside it (.<name>.md.conflict-<ms>); a delete here goes into
-   *  .deleted/. Only what the listing says changed is read. -> what went wrong, or null. */
-  private async archetypes(on: string, base: any): Promise<string | null> {
-    const host = this.host.hostNode!.id;
-    if (base.archetypes?.host !== host) base.archetypes = { host, files: {} };
-    const known: Record<string, string> = base.archetypes.files;
-    const dir = this.archetypesHere();
-    const theirs = new Map([...(await this.list(on))].filter(([f]) => ARCHETYPE_FILE.test(f)));
+  /** A folder's files, every one either side has, each file whole (core/host.js pickFile), against what they were
+   *  last with this host (base[spec.key], kept per host: a new host is a first contact, so nothing is deleted for
+   *  lacking there). The host wins; a copy here that loses is kept beside it (.<name>.conflict-<ms>); a delete here
+   *  goes into .deleted/. Only what the listing says changed is read; a failing file skips only itself.
+   *  -> what went wrong, or null. */
+  async folder(on: string, base: any, spec: FolderSpec): Promise<string | null> {
+    const host = this.host.hostNode!.id, { dir, rel: at, sh, pattern: ours } = spec;
+    if (base[spec.key]?.host !== host) base[spec.key] = { host, files: {} };
+    const known: Record<string, string> = base[spec.key].files;
+    const theirs = new Map([...(await this.list(on, spec))].filter(([f]) => ours.test(f)));
     if (theirs.size === 0 && Object.keys(known).length > 1) {
-      return `the serving machine lists none of the ${Object.keys(known).length} archetypes it had: none synced until it has them again`;
+      return `the serving machine lists none of the ${Object.keys(known).length} ${spec.noun} it had: none synced until it has them again`;
     }
-    const here = existsSync(dir) ? readdirSync(dir).filter((f) => ARCHETYPE_FILE.test(f)) : [];
+    const here = existsSync(dir) ? readdirSync(dir).filter((f) => ours.test(f)) : [];
     const failed: string[] = [];
-    for (const f of new Set([...here, ...theirs.keys(), ...Object.keys(known).filter((k) => ARCHETYPE_FILE.test(k))])) {
+    for (const f of new Set([...here, ...theirs.keys(), ...Object.keys(known).filter((k) => ours.test(k))])) {
       try {
-        const path = join(dir, f), rel = `${ARCH_REL}/${f}`, was = known[f];
+        const path = join(dir, f), rel = `${at}/${f}`, was = known[f];
         const mineT = existsSync(path) ? readFileSync(path, "utf8") : null;
         const h = theirs.get(f);
-        const theirsT = h === undefined ? null : was !== undefined && h === sha(was) ? was : mineT !== null && h === sha(mineT) ? mineT : await this.read(on, rel);
+        const theirsT = h === undefined ? null : was !== undefined && h === sha(was) ? was : mineT !== null && h === sha(mineT) ? mineT : await this.read(on, rel, sh);
         const next = pickFile(was, mineT, theirsT, f in known);
         if (mineT !== null && next !== mineT && mineT !== was && next !== null) writeAtomic(join(dir, `.${f}.conflict-${Date.now()}`), mineT);
         if (next === null) {
           if (mineT !== null) setAside(dir, f);
-          if (theirsT !== null) await this.remove(on, rel);
+          if (theirsT !== null) await this.remove(on, rel, sh);
           delete known[f];
           continue;
         }
         if (next !== mineT) writeAtomic(path, next);
-        if (next !== theirsT) await this.write(on, rel, next);
+        if (next !== theirsT) await this.write(on, rel, next, sh);
         known[f] = next;
       } catch (e) {
         failed.push(`${f} (${(e as Error).message})`);
       }
     }
-    return failed.length ? `couldn't sync archetype ${failed.join(", ")}` : null;
+    return failed.length ? `couldn't sync ${spec.noun} ${failed.join(", ")}` : null;
+  }
+
+  private folders(): FolderSpec[] {
+    return [
+      { key: "templates", dir: this.templatesHere(), rel: TPL_REL, sh: TPL_SH, list: TEMPLATES_LIST, pattern: TEMPLATE_FILE, noun: "role instructions" },
+      { key: "archetypes", dir: this.archetypesHere(), rel: ARCH_REL, sh: ARCH_SH, list: ARCHETYPES_LIST, pattern: ARCHETYPE_FILE, noun: "archetypes" },
+    ];
   }
 
   start() { setInterval(() => void this.round(), 5000); }
 
   /** A file on the host (its home), or null when there is none; throws when it can't be read now. */
-  private async read(on: string, rel: string): Promise<string | null> {
+  private async read(on: string, rel: string, sh?: string): Promise<string | null> {
     if (rel === REL) {
       // the settings file wherever the host keeps it (its Shepherdr folders, or ~/.herdr on an older one)
       const r = await this.hub.call<{ code: number; stdout: string; stderr: string }>("machine.exec", { on, argv: ["sh", "-c", SH + '[ -e "$SHEP_SETTINGS" ] || exit 3; cat "$SHEP_SETTINGS"'], timeout: 20 }, 25_000);
@@ -120,8 +137,8 @@ export class Sync {
       if (r.code !== 0) throw new Error("couldn't read the settings there");
       return Buffer.from(r.stdout ?? "", "base64").toString("utf8");
     }
-    if (rel.startsWith(`${TPL_REL}/`) || rel.startsWith(`${ARCH_REL}/`)) {
-      const at = rel.startsWith(`${TPL_REL}/`) ? TPL_SH : ARCH_SH;
+    if (sh !== undefined) {
+      const at = sh;
       const r = await this.hub.call<{ code: number; stdout: string; stderr: string }>("machine.exec", { on, argv: ["sh", "-c", at + '[ -e "$f" ] || exit 3; cat "$f"', "sh", rel], timeout: 20 }, 25_000);
       if (r.code === 3) return null;
       if (r.code !== 0) throw new Error(`couldn't read ${rel} there`);
@@ -132,10 +149,10 @@ export class Sync {
   }
 
   /** Writes a file on the host whole (a temporary file, then renamed: never half-written). */
-  private async write(on: string, rel: string, text: string) {
+  private async write(on: string, rel: string, text: string, sh?: string) {
     // a test never writes another machine's settings or templates
     if (underTest()) throw new Error("A test may not write another machine's files.");
-    const to = rel === REL ? SH + 'f="$SHEP_SETTINGS"; ' : rel.startsWith(`${TPL_REL}/`) ? TPL_SH : rel.startsWith(`${ARCH_REL}/`) ? ARCH_SH : 'f="$1"; ';
+    const to = rel === REL ? SH + 'f="$SHEP_SETTINGS"; ' : sh ?? 'f="$1"; ';
     const r = await this.hub.call<{ code: number }>("machine.exec", { on, argv: ["sh", "-c", to + 'mkdir -p "$(dirname "$f")" && umask 077 && cat > "$f.host-tmp" && mv "$f.host-tmp" "$f"', "sh", rel],
       input: Buffer.from(text).toString("base64"), timeout: 20 }, 25_000);
     if (r.code !== 0) throw new Error(`couldn't write ${rel} there`);
@@ -166,23 +183,12 @@ export class Sync {
         if (!same(out, own(theirsRaw)) || "pushed_from" in theirsRaw) await this.write(on, REL, JSON.stringify({ ...out, version: 1 }, null, 2) + "\n");
         base.settings = merged;
       }
-      // the role instructions, each file whole
-      base.templates ??= {};
-      for (const f of TEMPLATES) {
-        const path = join(this.templatesHere(), f);
-        const mineT = existsSync(path) ? readFileSync(path, "utf8") : null;
-        const theirsT = await this.read(on, `${TPL_REL}/${f}`);
-        const b = f in base.templates ? base.templates[f] : theirsT;
-        let next = theirsT;
-        if (mineT !== b && theirsT === b) next = mineT;
-        if (next === null) { base.templates[f] = null; continue; }
-        if (next !== mineT) writeAtomic(path, next);
-        if (next !== theirsT) await this.write(on, `${TPL_REL}/${f}`, next);
-        base.templates[f] = next;
+      // the role instructions and the person's archetypes: each folder its own step, so one that fails never holds up the rest
+      const errs: string[] = [];
+      for (const spec of this.folders()) {
+        try { const e = await this.folder(on, base, spec); if (e) errs.push(e); } catch (e) { errs.push((e as Error).message); }
       }
-      // the person's archetypes: their own step, so one that fails never holds up the rest
-      let archErr: string | null;
-      try { archErr = await this.archetypes(on, base); } catch (e) { archErr = (e as Error).message; }
+      const archErr = errs.length ? errs.join("; ") : null;
       if (JSON.stringify(base) !== was) writeAtomic(BASE, JSON.stringify(base) + "\n");
       this.last = { at: Date.now(), error: archErr };
     } catch (err) {
