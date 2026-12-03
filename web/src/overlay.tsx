@@ -118,7 +118,7 @@ export function confirm(o: { title: string; body: ReactNode; ok: string; danger?
   )
 }
 
-/** a menu's rows: a row with `sub` folds open in place (Move to group) */
+/** a menu's rows: a row with `sub` folds open in place (Move to stream) */
 export function MenuRows({ rows, close: done, cap, top }: { rows: MenuRow[]; close: () => void; cap?: string; top?: ReactNode }) {
   const [open, setOpen] = useState<string | null>(null)
   return (

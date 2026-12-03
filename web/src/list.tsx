@@ -1,6 +1,6 @@
 // The list: Ouroboros and search, Everything, machines as headings (each with its own filter and New space, SHEP-342),
-// groups that fold, spaces with a "needs you" count, and at the foot Feedback and Settings. Left on a desktop, behind
-// the menu button on a phone. With it, a space's menu and the small dialogs it opens (New space, New group, Rename,
+// streams that fold, spaces with a "needs you" count, and at the foot Feedback and Settings. Left on a desktop, behind
+// the menu button on a phone. With it, a space's menu and the small dialogs it opens (New space, New stream, Rename,
 // Archive, Remove, Feedback).
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -167,21 +167,21 @@ export function newGroupDialog(machine?: string, then?: (id: string) => void) {
       }
       return (
         <>
-          <h2>New group</h2>
-          <p>A folder for spaces on one machine.</p>
+          <h2>New stream</h2>
+          <p>Spaces on one machine, together by what they are for.</p>
           <label className="fld">
             <span>Name</span>
-            <input className="inp" name="group" value={name} placeholder="Clients" autoComplete="off" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void ok()} />
+            <input className="inp" name="stream" value={name} placeholder="Clients" autoComplete="off" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void ok()} />
           </label>
           <MachineField value={m} onChange={setM} />
           <div className="acts">
             <Btn onClick={close}>Cancel</Btn>
-            <Btn kind="pri" onClick={() => void ok()}>Create group</Btn>
+            <Btn kind="pri" onClick={() => void ok()}>Create stream</Btn>
           </div>
         </>
       )
     },
-    { label: 'New group' },
+    { label: 'New stream' },
   )
 }
 
@@ -394,11 +394,11 @@ export function spaceRows(placeId: string, head = false): MenuRow[] | null {
     },
     {
       icon: 'folder',
-      label: 'Move to group',
+      label: 'Move to stream',
       sub: [
         ...groups.map((g) => ({ label: g.name, run: () => moveTo(g.id) })),
-        ...(mine ? [{ label: 'No group', run: () => moveTo(`m:${p.machine}`) }] : []),
-        { label: 'New group…', run: () => newGroupDialog(p.machine, (id) => moveTo(id)) },
+        ...(mine ? [{ label: 'No stream', run: () => moveTo(`m:${p.machine}`) }] : []),
+        { label: 'New stream…', run: () => newGroupDialog(p.machine, (id) => moveTo(id)) },
       ],
     },
     { icon: 'archive', label: p.archived ? 'Unarchive' : 'Archive', run: () => archive(snap, p) },
@@ -435,7 +435,7 @@ function groupMenu(anchor: Element, id: string, name: string, spaces: Space[]) {
       ...readRow(spaces),
       { icon: 'pen', label: 'Rename', run: () => renameDialog(name, (n) => tryAct({ type: 'rename', id, name: n })) },
       // removing a group keeps its spaces, ungrouped
-      { icon: 'bin', label: 'Remove group', danger: true, line: true, run: () => void removeGroup(id, name) },
+      { icon: 'bin', label: 'Remove stream', danger: true, line: true, run: () => void removeGroup(id, name) },
     ],
     { label: name },
   )
@@ -444,7 +444,7 @@ function groupMenu(anchor: Element, id: string, name: string, spaces: Space[]) {
 /** a group goes at once; the service keeps it for the toast's Undo (section restore) */
 async function removeGroup(id: string, name: string) {
   if (!(await tryAct({ type: 'section', op: 'delete', id }))) return
-  notice(`Removed the group “${name}”`, { ms: 8000, sub: 'Its spaces stay, ungrouped.', act: { label: 'Undo', run: () => void tryAct({ type: 'section', op: 'restore' }) } })
+  notice(`Removed the stream “${name}”`, { ms: 8000, sub: 'Its spaces stay, in no stream.', act: { label: 'Undo', run: () => void tryAct({ type: 'section', op: 'restore' }) } })
 }
 
 /** Spaces are dragged into the order you want: among those beside them, or onto another group of the same machine

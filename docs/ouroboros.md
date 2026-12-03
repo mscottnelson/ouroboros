@@ -10,7 +10,7 @@ well it all works and changes it. This page is the design. Nothing on it is buil
 |---|---|---|
 | Everything | **Yggdrasil** (ygg) | The root Guide: every stream, space and machine, from one chat |
 | a space's Assistant | **Guide** | A long-lived team member of a stream or space |
-| (none) | **Stream** | A named group of spaces by what they are tasked with; streams nest |
+| a sidebar group (`sections`) | **Stream** | A named group of spaces by what they are tasked with; streams nest |
 | (none) | **Dreamers** | The permanent stream that arranges the others and dreams |
 | `assistant.md`, `worker.md`, `reviewer.md` | **archetypes** | Personas that start generic and specialise |
 
@@ -293,6 +293,7 @@ commands).
    columns in analytics, the person's archetypes synced with the serving machine, a Guide's archetype by space.
    Settings' three role editors stay as they are.
 3. The hook dispatcher, context rules and sidecars.
-4. Streams and Dreamers in the space model and the sidebar.
+4. Streams and Dreamers in the space model and the sidebar. Built so far: the name (the sidebar's groups are
+   streams, display only); nesting and Dreamers are not.
 5. Token counts, scorecards and routing.
 6. Dreaming: the policy checker, cadence, the six dreamers, the journal.
