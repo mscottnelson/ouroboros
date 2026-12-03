@@ -15,6 +15,7 @@ import { SH } from "../core/paths.js";
 import * as M from "../core/machines.js";
 import * as HC from "../core/host.js";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
+import { GUIDE_ARCHETYPE, guideArchetypes, guideOf, putGuide } from "./guide-archetype.ts";
 
 const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
   WEB, CODEX_PERMS, CODEX_PERM, codexPermOf, LEFTOVERS, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, fromWord, LOADING_AGENTS, RESET, machineLabel } = C as any;
@@ -32,7 +33,7 @@ const readJson = (f: string) => { try { return JSON.parse(readFileSync(f, "utf8"
 
 /** A space Settings can scope to: its id (machine/id for another machine's), name, machine, and repo folder; repo: the
  *  key its repo's task settings are kept under (SHEP-335: settings.json "repos", core/host.js repoKey). */
-export type Scope = { id: string; name: string; machine: string | null; folder?: string | null; repo?: string | null };
+export type Scope = { id: string; name: string; machine: string | null; folder?: string | null; repo?: string | null; root?: boolean };
 // SHEP-335: the sections that shape a task, kept per repo, not per space
 export const REPO_SECTIONS = ["tasks", "worker", "reviewer"];
 /** The repo's own layer in a settings file being changed (made when new). A file not moved yet (the update moves them):
@@ -166,6 +167,14 @@ export class Settings {
     return { value: scope ? own ?? parent : every ?? dflt, own: own !== undefined, parent, level: mach !== undefined ? "machine" : "everywhere", machine: m };
   }
 
+  /** Settings › Machines' New spaces start in for a machine (null: this computer): its own, else every machine's;
+   *  null: unset (core/newspace.js START_DEFAULT). */
+  startFolder(machine: string | null): string | null {
+    this.fresh();
+    const v = this.file.machines?.[machine ?? LOCAL]?.machine?.start_folder ?? this.file.everywhere?.machine?.start_folder;
+    return typeof v === "string" && v ? v : null;
+  }
+
   /** The agent a role runs in a space (null: Everywhere's), as the window's chat starts it (lib/coordinator.js
    *  ouroborosFor): { agent, model, effort, fast, perm }, or null when none is set (the template's own command). */
   role(scope: string | null, role: string): any {
@@ -273,6 +282,12 @@ export class Settings {
     const fb = this.pick(scope, "agents", "feedback");
     rows.push({ label: FEEDBACK.title, key: "agents.feedback", value: ON(fb.value !== false), options: ["on", "off"], hint: FEEDBACK.about,
       ...this.follows(s, fb, (v) => ON(v !== false), "agents", "feedback") });
+    if (s) {
+      // the Guide archetype, a space's only: what its Guide starts as (guide-archetype.ts)
+      const g = guideOf(this.file, s.id, !!s.root);
+      rows.splice(1, 0, { label: GUIDE_ARCHETYPE.title, key: "guide.archetype", value: g.name, hint: GUIDE_ARCHETYPE.about,
+        options: (guideArchetypes ?? []).map((a) => a.name), ...(g.own ? { inherits: { value: guideOf({}, s.id, !!s.root).name, from: "Default" } } : { from: "Default" }) });
+    }
     if (!s) {
       // Codex permission (SHEP-565): what a Codex with no mode picked starts in, Everywhere's only
       const cp = codexPermOf(this.file);
@@ -358,6 +373,9 @@ export class Settings {
     const gb = (v: any) => (Number(v) ? `${Number(v)} GB` : "Off");
     rows.push({ label: MACHINES.cap.title, key: `machine.worker_memory${at}`, value: gb(val("worker_memory")), steps: CAPS.map(gb),
       hint: MACHINES.cap.about, group, ...hidden, ...from("worker_memory", gb) });
+    const folder = (v: any) => (typeof v === "string" ? v : "");
+    rows.push({ label: MACHINES.start.title, key: `machine.start_folder${at}`, value: folder(own.start_folder), text: true, placeholder: folder(base("start_folder")) || MACHINES.start.placeholder,
+      hint: MACHINES.start.about, group: m ? group : MACHINES.start.group, ...from("start_folder", folder) });
     if (m && !ownLimits) rows.push({ label: MACHINES.own.title, key: "", value: "", hint: MACHINES.own.about, reveals: `limits@${m}`, group } as SettingRow);
     // what a machine set for all its spaces before (the old machine scope): it still applies there, until Reset
     const old = m ? Object.entries(layer).filter(([k]) => !["machine", "home"].includes(k))
@@ -466,6 +484,11 @@ export class Settings {
         if (word === null) v = undefined;
         else if (l) v = /^off$/i.test(word) || word === "" ? null : Math.max(l.min, Math.min(l.max, Number.parseFloat(word))) / l.scale;
         else if (field === "low_priority") v = word === "on";
+        else if (field === "start_folder") {
+          const f = word.trim().replace(/(.)\/+$/, "$1");
+          if (f && !/^(~(\/|$)|\/.)/.test(f)) throw new Error(MACHINES.start.notPath);
+          v = f || undefined;
+        }
         else if (field === "worker_memory") { const n = word === "Off" ? 0 : parseInt(word, 10); v = CAPS.includes(n) ? n : NaN; }
         else throw new Error("That setting can't be changed here.");
         if (typeof v === "number" && !Number.isFinite(v)) throw new Error("Not one of its choices.");
@@ -541,6 +564,9 @@ export class Settings {
       const repo = feedbackRepo(word ?? "");
       if (repo === null) throw new Error(FEEDBACK.bad);
       put("agents", "feedback_repo", repo || null);
+    } else if (key === "guide.archetype") {
+      if (!space) throw new Error("A Guide archetype is set per space.");
+      putGuide(target(), word, !!scope?.root);
     } else if (key === "backup.agent") {
       // off is "off"; on follows what it would get anyway when that is on, else names the other CLI (as the window's)
       const parent = space ? file.everywhere?.backup?.agent ?? null : null;

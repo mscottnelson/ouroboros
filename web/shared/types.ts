@@ -1588,6 +1588,10 @@ export interface Config {
   /** SHEP-565: Settings › Agents › Codex permission (Everywhere's only): what a Codex with no mode picked starts in
    *  ("auto": Ouroboros's default) */
   codexPerm?: string
+  /** each space's Guide archetype (spaces.<id>.guide.archetype): what its Guide starts as, and whether the space set it */
+  guides?: Record<string, { name: string; own: boolean }>
+  /** the guide-kind archetypes the serving machine's ouroboros-task lists (about: when to pick it) */
+  guideArchetypes?: { name: string; about: string | null; draft: boolean }[]
 }
 
 /* ---------- 3.2: screens, an agent's browser and desktop ---------- */

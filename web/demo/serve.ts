@@ -340,7 +340,7 @@ Bun.serve<Sock['data'], never>({
       return Response.json({ error: 'Ask for diff or patch.' })
     }
     // New space's recent folders and whether a folder is in a git repo (service/spaces.ts newSpaceInfo, folders)
-    if (path === '/api/newspace') return Response.json({ home: '/Users/sam', recent: ['/Users/sam/dev/shop', '/Users/sam/dev/recipes', '/Users/sam/dev/blog', '/Users/sam/dev/portfolio', '/Users/sam/notes'], start: '/Users/sam' })
+    if (path === '/api/newspace') return Response.json({ home: '/Users/sam', recent: ['/Users/sam/dev/shop', '/Users/sam/dev/recipes', '/Users/sam/dev/blog', '/Users/sam/dev/portfolio', '/Users/sam/notes'], base: '/Users/sam/dev', start: '/Users/sam/dev' })
     if (path === '/api/folders') {
       const p = url.searchParams.get('path') ?? '~'
       const repo = /^~\/dev\/(shop|blog|garden|portfolio)(\/|$)/.exec(p)

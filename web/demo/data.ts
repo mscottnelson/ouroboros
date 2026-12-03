@@ -94,6 +94,13 @@ export const artifacts = [
 const cc = (model: string, effort: string) => ({ agent: 'claude', model, effort, fast: false as const, perm: null })
 export const config: Config = {
   codexPerm: 'full',
+  guides: { [P.shop]: { name: 'lead', own: true } },
+  guideArchetypes: [
+    { name: 'guide', about: null, draft: false },
+    { name: 'lead', about: 'a Guide runs a stream of related work, in one space or across several', draft: false },
+    { name: 'yggdrasil', about: 'the root Guide, over every stream, space and machine', draft: false },
+    { name: 'dreamer', about: 'a Guide of the Dreamers, holding one standing concern about how the team works', draft: true },
+  ],
   all: { agents: { Chats: cc('sonnet', 'medium'), Tasks: cc('opus', 'high'), Reviews: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high', fast: false, perm: null } }, review: false, reviewBoth: false, merge: 'done', proof: true },
   spaces: { [P.shop]: { agents: { Chats: cc('fable', 'high'), Tasks: cc('opus', 'high'), Reviews: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high', fast: false, perm: null } }, review: false, reviewBoth: false, merge: 'done', proof: true, own: ['agents.Chats'] } },
   // SHEP-335: task settings are the repo's a task works in; root on vm sits on /, its tasks work in the acme shop
@@ -108,7 +115,7 @@ export const config: Config = {
   secrets: [{ name: 'GITHUB_TOKEN', scope: 'all' }, { name: 'STRIPE_KEY', scope: P.shop }],
   plugins: [['tasks', 'Tasks', true], ['artifacts', 'Artifacts', true], ['terminal', 'Terminal', false], ['screens', 'Screens', false], ['voice', 'Voice', false], ['schedules', 'Schedules', false], ['reactions', 'Reactions', false], ['search', 'Search', true], ['alerts', 'Alerts', true]].map(([id, name, always]) => ({ id: id as string, name: name as string, on: true, ...(always ? { always: true } : {}) })),
   plans: [{ name: 'ElevenLabs Creator', windows: [{ name: 'Characters', used: 76, resets: 'Resets Monday 9:00' }] }],
-  addMachine: 'hc machine add <name>',
+  addMachine: 'HC_SESSION=ouroboros hc machine add <name> --session ouroboros',
   desktops: ['mac-mini'],
 }
 
@@ -196,7 +203,7 @@ export function snapshot(mode: 'normal' | 'empty' | 'down' | 'more' | 'long' | '
     asks: {},
     needs: [],
     // #1547: each machine's start limits, as the service's Machines section keeps them
-    settings: [{ name: 'Machines', rows: [...limitRows('local', {}), ...limitRows('vm', { start_memory: '70%', start_disk: 'Off' }), ...LEFTOVER_DEMO] },
+    settings: [{ name: 'Machines', rows: [{ label: 'New spaces start in', key: 'machine.start_folder', value: '', text: true, placeholder: '~/Code' }, ...limitRows('local', {}), ...limitRows('vm', { start_memory: '70%', start_disk: 'Off' }), ...LEFTOVER_DEMO] },
       // Settings › Secrets: every kept secret by name and where, a machine's own too (#1560)
       { name: 'Secrets', level: 'all', rows: [], vault: [
         { name: 'GITHUB_TOKEN', at: NOW - 9 * day, scope: 'everywhere', machine: null, space: null, where: 'Everywhere' },

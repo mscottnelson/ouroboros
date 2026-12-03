@@ -12583,7 +12583,8 @@ class ContextHooks(unittest.TestCase):
         st = json.loads(argv[argv.index("--settings") + 1])
         self.assertNotIn("model", st)
         self.assertEqual(st["env"], {"A": "1"})
-        self.assertEqual([g["hooks"][0]["command"] for g in st["hooks"]["Stop"]], ["other-stop"])
+        theirs = lambda st: [g["hooks"][0]["command"] for g in st["hooks"]["Stop"] if self.ouro.MARK not in g["hooks"][0]["command"]]  # noqa: E731
+        self.assertEqual(theirs(st), ["other-stop"])
         self.assertIn("SessionStart", st["hooks"])
         self.assertEqual(argv[:3] + argv[-1:], ["claude", "--model", "x", "go"])
         # the other way round, the file is the last: it wins, relative to the launch folder, and stays a file
@@ -12592,7 +12593,7 @@ class ContextHooks(unittest.TestCase):
         with open(flipped[flipped.index("--settings") + 1]) as f:
             st = json.load(f)
         self.assertEqual((st["model"], "env" in st), ("opus", False))
-        self.assertEqual([g["hooks"][0]["command"] for g in st["hooks"]["Stop"]], ["mine-stop"])
+        self.assertEqual(theirs(st), ["mine-stop"])
         self.assertIn("SessionStart", st["hooks"])
         # a last one it can't read: argv as it was (Claude Code says why itself)
         given = ["claude", "--settings", json.dumps(two), "--settings", "nowhere.json"]
@@ -12649,12 +12650,12 @@ class ContextHooks(unittest.TestCase):
             got = self.ouro.hooks_argv(given)
             [v] = values(got)
             self.assertEqual(commands(v), [cmd, "mine"], got)
-            self.assertEqual(len(got), len(given), got)   # joined, never a second -c on the key
+            self.assertEqual(len(got), len(given) + 2 * (len(self.ouro.EVENTS) - 1), got)   # joined: no second -c on the key
             self.assertEqual(self.ouro.hooks_argv(got), got)
         # two of the person's: Codex reads the last, so ours joins that one and the first stays as it was
         a, b = 'hooks.SessionStart=[{hooks=[{type="command",command="a"}]}]', 'hooks.SessionStart=[{hooks=[{type="command",command="b"}]}]'
         got = self.ouro.hooks_argv(["codex", "-c", a, "-c", b])
-        self.assertEqual(got[:3], ["codex", "-c", a])
+        self.assertEqual(got[got.index(a) - 1:got.index(a) + 1], ["-c", a])
         self.assertEqual([commands(v) for v in values(got)], [["a"], [cmd, "b"]])
         # a person's command holding "[," next to an older one of ours: theirs word for word
         odd = '{hooks=[{type="command",command="echo [,x]"}]}'
@@ -12670,7 +12671,7 @@ class ContextHooks(unittest.TestCase):
         for value in (f"hooks.SessionStart=[{mine}] # mine", f"hooks.SessionStart=[\n{mine},\n# trailing\n]"):
             got = self.ouro.hooks_argv(["codex", "-c", value])
             [v] = values(got)
-            self.assertEqual((commands(v), len(got)), ([cmd, "mine"], 3), got)
+            self.assertEqual((commands(v), len(got)), ([cmd, "mine"], 1 + 2 * len(self.ouro.EVENTS)), got)
             self.assertEqual(self.ouro.hooks_argv(got), got)
 
     def test_a_template_command_keeps_its_shell_words(self):
@@ -12744,7 +12745,7 @@ class ContextHooks(unittest.TestCase):
         self.assertEqual(len(files), 1, files)
         with open(ran[2][ran[2].index("--settings") + 1]) as f:
             mine = json.load(f)
-        self.assertEqual((mine["env"], sorted(mine["hooks"])), ({"TOKEN": "s3cret"}, ["PermissionRequest", "SessionStart"]))
+        self.assertEqual((mine["env"], sorted(mine["hooks"])), ({"TOKEN": "s3cret"}, sorted(["PermissionRequest", *self.ouro.EVENTS])))
         claude = ran[0][ran[0].index("claude"):]
         st = json.loads(claude[claude.index("--settings") + 1])
         self.assertIn(" ouro-hook SessionStart --harness claude", st["hooks"]["SessionStart"][0]["hooks"][0]["command"])
@@ -12955,15 +12956,15 @@ class ContextHooks(unittest.TestCase):
 
     def test_every_injection_is_logged_with_ids_and_numbers_only(self):
         self.terminals["t9"] = {"address": "t9", "parent": "t5", "labels": {"ouroboros.task": "app#2", "ouroboros.task.space": "sp1"}}
-        text = self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
-        [row] = self.logged()
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        [row] = [r for r in self.logged() if r["rule"] == "bearings"]
         self.assertEqual({k: row[k] for k in ("hook", "rule", "session", "task", "space", "kind", "agent", "n")},
                          {"hook": "SessionStart", "rule": "bearings", "session": "s-1", "task": "SHOP-2", "space": "sp1",
-                          "kind": "worker", "agent": "claude", "n": len(text)})
+                          "kind": "worker", "agent": "claude", "n": len(self.ouro.bearings(self.ouro.who("t9")))})
         d = os.path.join(self.tmp, "analytics")
         self.assertNotIn("Fix login", "".join(open(os.path.join(d, n)).read() for n in os.listdir(d)))
         self.context("SessionStart", {"session_id": "s-1", "source": "compact", "cwd": self.folder})
-        self.assertEqual([r["rule"] for r in self.logged()], ["bearings", "bearings", "identity"])
+        self.assertEqual([r["rule"] for r in self.logged()], ["bearings", "pinned", "bearings", "pinned", "identity"])
 
     def test_a_hook_never_fails_a_session(self):
         self.assertEqual(self.hook("SessionStart", None, raw="not json"), (None, 0))
@@ -12975,3 +12976,414 @@ class ContextHooks(unittest.TestCase):
             self.assertEqual(self.hook("SessionStart", {"session_id": "s-1", "source": "startup"}), (None, 0))
         with self.mock.patch.dict(os.environ, {"HC_TERMINAL_ID": ""}):   # outside Herdr: no bearings
             self.assertEqual(self.hook("SessionStart", {"session_id": "s-1", "source": "startup"}), (None, 0))
+
+
+
+class ContextRules(unittest.TestCase):
+    """snakeherdr step 3, unit 2 (docs/ouroboros.md "Context, just in time"): context rules by layer, once a session,
+    under the cap; the report contract pinned at a worker's start and checked at Stop without blocking; edits to
+    agent-workflow files flagged for review, never reverted; every injection in the context log. ContextHooks' world."""
+
+    hook, context = ContextHooks.hook, ContextHooks.context
+
+    def setUp(self):
+        ContextHooks.setUp(self)
+        from ouroboros_task import rules
+        self.rules = rules
+        self.ruledir = os.path.join(self.tmp, "rules")
+        for p in (self.mock.patch.dict(self.base.WHERE.roots, {"data": os.path.join(self.tmp, "data")}),
+                  self.mock.patch.dict(os.environ, {"OUROBOROS_TASK_RULES": self.ruledir})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.terminals["t9"] = {"address": "t9", "parent": "t5", "labels": {"ouroboros.task": "app#2", "ouroboros.task.space": "sp1"}}
+
+    def rule(self, folder, name, front, body):
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, name + ".md"), "w") as f:
+            f.write("---\n" + front + "\n---\n" + body + "\n")
+
+    def read(self, path, session="s-1", harness="claude", tool="Read"):
+        return self.context("PreToolUse", {"session_id": session, "cwd": self.folder, "tool_name": tool,
+                                           "tool_input": {"file_path": os.path.join(self.folder, path)}}, harness)
+
+    def run_cmd(self, command, session="s-1", harness="claude"):
+        return self.context("PreToolUse", {"session_id": session, "cwd": self.folder, "tool_name": "Bash",
+                                           "tool_input": {"command": command}}, harness)
+
+    def log(self, e=None):
+        d = os.path.join(self.tmp, "data", "context-log")
+        rows = []
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            with open(os.path.join(d, name)) as f:
+                rows += [json.loads(line) for line in f if line.strip()]
+        return [r for r in rows if e is None or r["e"] == e]
+
+    # ---- layers ------------------------------------------------------------------------------------------------
+    def test_the_layers_have_one_order_and_the_docs_name_it(self):
+        self.assertEqual(self.rules.LAYERS, ("user", "sidecar", "repo", "stream", "space", "archetype", "shipped"))
+        doc = open(os.path.join(ROOT, "docs", "ouroboros.md")).read()
+        m = re.search(r"\*\*Precedence:\*\* ([^.]*)\.", doc)
+        self.assertIsNotNone(m, "docs/ouroboros.md names the precedence")
+        self.assertEqual(re.findall(r"`(\w+)`", m.group(1)), list(self.rules.LAYERS))
+
+    def test_a_path_rule_fires_once_a_session_on_a_read_or_an_edit(self):
+        self.rule(self.ruledir, "py", 'paths: ["src/**/*.py"]', "Python here runs on 3.8: no match statements.")
+        self.assertIn("no match statements", self.read("src/a/b.py"))
+        self.assertEqual(self.read("src/a/c.py", tool="Edit"), "")   # once a session
+        self.assertEqual(self.read("docs/x.md", session="s-2"), "")
+        self.assertIn("no match statements", self.read("src/x.py", session="s-2", tool="Write"))
+        # after compaction its words are gone from the context: it may fire again
+        self.context("SessionStart", {"session_id": "s-1", "source": "compact", "cwd": self.folder})
+        self.assertIn("no match statements", self.read("src/a/b.py"))
+
+    def test_a_command_rule_fires_on_a_matching_command(self):
+        self.rule(self.ruledir, "migrate", 'commands: ["make migrate", "alembic upgrade"]', "Migrations run against the throwaway db.")
+        self.assertEqual(self.run_cmd("make test"), "")
+        self.assertIn("throwaway db", self.run_cmd("cd api && FOO=1 alembic upgrade head"))
+        # a Codex reads files with shell commands: a path rule fires on the path a command names
+        self.rule(self.ruledir, "sql", 'paths: ["db/*.sql"]', "Queries here are reviewed by the DBA.")
+        self.assertIn("reviewed by the DBA", self.run_cmd("sed -n 1,40p db/q.sql", session="s-3", harness="codex"))
+
+    def test_rules_come_by_layer_and_the_cap_leaves_out_the_last_first(self):
+        arch = os.path.join(self.tmp, "archetypes")
+        self.rule(arch, "careful", "extends: worker\nrules: [arch-one]", "Careful.")
+        self.rule(os.path.join(arch, "rules"), "arch-one", 'paths: ["**/*.go"]', "From the archetype. " * 20)
+        self.rule(os.path.join(self.ruledir, "spaces", "sp1"), "space-one", 'paths: ["**/*.go"]', "From the space. " * 20)
+        self.rule(self.ruledir, "user-one", 'paths: ["**/*.go"]', "From the person. " * 20)
+        with self.mock.patch.object(self.rules, "SHIPPED", {"ship-one": '---\npaths: ["**/*.go"]\n---\n' + "Shipped. " * 20}):
+            with self.mock.patch.object(self.ouro, "task_of", lambda key: {"ref": "SHOP-2", "space": "sp1", "archetype": "careful"}):
+                text = self.read("cmd/main.go")
+                self.assertLess(text.index("From the person"), text.index("From the space"))
+                self.assertLess(text.index("From the space"), text.index("From the archetype"))
+                self.assertIn("Shipped.", text)
+                with self.mock.patch.object(self.ouro, "CAP", 1300):
+                    small = self.read("cmd/main.go", session="s-2")
+        self.assertLessEqual(len(small), 1300)
+        self.assertIn("From the person", small)
+        self.assertNotIn("Shipped.", small)
+        self.assertIn("more left out here.)", small)
+        self.assertEqual([r["layer"] for r in self.log("injected") if r["session"] == "s-1"], ["user", "space", "archetype", "shipped"])
+
+    def test_two_layers_giving_one_rule_say_so_and_never_pick_silently(self):
+        arch = os.path.join(self.tmp, "archetypes")
+        self.rule(arch, "careful", "extends: worker\nrules: [style]", "Careful.")
+        self.rule(os.path.join(arch, "rules"), "style", 'paths: ["**/*.ts"]', "Tabs.")
+        self.rule(self.ruledir, "style", 'paths: ["**/*.ts"]', "Two spaces.")
+        with self.mock.patch.object(self.ouro, "task_of", lambda key: {"ref": "SHOP-2", "space": "sp1", "archetype": "careful"}):
+            text = self.read("web/a.ts")
+        self.assertIn("Two spaces.", text)
+        self.assertIn("archetype", text.split("Two spaces.")[1])   # the other one named, with where it is
+        self.assertIn(os.path.join(arch, "rules", "style.md"), text)
+        # the same words in both: nothing to say
+        self.rule(os.path.join(arch, "rules"), "style", 'paths: ["**/*.ts"]', "Two spaces.")
+        with self.mock.patch.object(self.ouro, "task_of", lambda key: {"ref": "SHOP-2", "space": "sp1", "archetype": "careful"}):
+            again = self.read("web/a.ts", session="s-2")
+        self.assertNotIn("style.md", again)
+
+    def test_a_repos_claude_rules_reach_codex_and_claude_code_reads_them_itself(self):
+        rules = os.path.join(self.folder, ".claude", "rules")
+        os.makedirs(rules)
+        with open(os.path.join(rules, "api.md"), "w") as f:   # Claude Code's own shape: a YAML list
+            f.write('---\npaths:\n  - "api/**/*.ts"\n---\nEvery handler validates its input.\n')
+        with open(os.path.join(rules, "always.md"), "w") as f:   # no paths: Claude Code loads it at start, not ours
+            f.write("Be kind.\n")
+        patch = "*** Begin Patch\n*** Update File: api/users/get.ts\n@@\n-a\n+b\n*** End Patch\n"
+        got = self.context("PreToolUse", {"session_id": "c-1", "cwd": self.folder, "tool_name": "apply_patch",
+                                          "tool_input": {"command": patch}}, "codex")
+        self.assertIn("validates its input", got)
+        self.assertNotIn("Be kind", got)
+        self.assertEqual(self.read("api/users/get.ts"), "")   # Claude Code: its own path-scoped rules already
+
+    def test_shipped_rules_travel_inside_ouroboros_task(self):
+        self.assertTrue({"lockfiles", "pr-create"} <= set(self.rules.SHIPPED))
+        self.assertIn("package manager", self.read("web/package-lock.json", tool="Edit"))
+        self.assertIn("ouroboros-task ready", self.run_cmd("gh pr create --fill"))
+
+    def test_a_when_rule_fires_on_the_words_of_a_message(self):
+        self.rule(self.ruledir, "release", 'when: ["release", "cut a version"]', "Releases go through the person.")
+        prompt = lambda text, sid="s-1": self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        self.assertEqual(prompt("fix the releaser script"), "")   # whole words only
+        self.assertIn("go through the person", prompt("Can you Cut a Version today?"))
+        self.assertEqual(prompt("release it"), "")   # once a session
+        self.assertEqual([r["hook"] for r in self.log("injected") if r["rule"] == "release"], ["UserPromptSubmit"])
+
+    # ---- the report contract ----------------------------------------------------------------------------------
+    def test_workers_and_helpers_start_with_the_report_contract_and_the_stall_rule(self):
+        text = self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        self.assertIn("Status: done|partial|blocked|needs-input after <n> passes: <reason>", text)
+        self.assertIn("two different fixes", text)
+        self.assertLess(len(self.ouro.PINNED), 2000)
+        self.terminals["t7"] = {"address": "t7", "parent": "t9", "labels": {"ouroboros.task": "app#2", "ouroboros.role": "reviewer"}}
+        with self.mock.patch.dict(os.environ, {"HC_TERMINAL_ID": "t7"}):
+            self.assertIn("Status: done|partial", self.context("SessionStart", {"session_id": "h-1", "source": "startup"}))
+        self.terminals["t5"] = {"address": "t5", "labels": {"ouroboros.role": "coordinator", "ouroboros.coordinator.space": "sp1"}}
+        with self.mock.patch.dict(os.environ, {"HC_TERMINAL_ID": "t5"}):
+            self.assertNotIn("Status:", self.context("SessionStart", {"session_id": "g-1", "source": "startup"}))
+
+    def test_stop_checks_the_status_line_and_never_blocks(self):
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        self.assertEqual(self.hook("Stop", {"session_id": "s-1", "cwd": self.folder, "stop_hook_active": False,
+                                            "last_assistant_message": "Done, tests pass."}), (None, 0))
+        note = self.context("UserPromptSubmit", {"session_id": "s-1", "prompt": "and the docs?"})
+        self.assertIn("counts as partial", note)
+        self.assertEqual(self.context("UserPromptSubmit", {"session_id": "s-1", "prompt": "ok"}), "")   # once
+        said = "Fixed it.\n\nStatus: done after 2 passes: tests pass\n<hc suggest=\"Ship it\"/>\n"
+        self.assertEqual(self.hook("Stop", {"session_id": "s-1", "cwd": self.folder, "last_assistant_message": said}), (None, 0))
+        self.assertEqual(self.context("UserPromptSubmit", {"session_id": "s-1", "prompt": "ok"}), "")
+        self.assertEqual([(r["state"], r.get("passes")) for r in self.log("report")], [("missing", None), ("done", 2)])
+
+    # ---- agent-workflow files ---------------------------------------------------------------------------------
+    def test_an_edit_to_an_agent_workflow_file_is_flagged_never_reverted(self):
+        md = os.path.join(self.folder, "CLAUDE.md")
+        with open(md, "w") as f:
+            f.write("mine\n")
+        got = self.context("PostToolUse", {"session_id": "s-1", "cwd": self.folder, "tool_name": "Edit",
+                                           "tool_input": {"file_path": md}, "tool_response": {}})
+        self.assertIn("flagged for review", got)
+        with open(md) as f:
+            self.assertEqual(f.read(), "mine\n")
+        self.assertEqual(self.context("PostToolUse", {"session_id": "s-1", "cwd": self.folder, "tool_name": "Edit",
+                                                      "tool_input": {"file_path": os.path.join(self.folder, "app.py")}}), "")
+        # its reviewer hears of it at its start
+        self.terminals["t7"] = {"address": "t7", "parent": "t9", "labels": {"ouroboros.task": "app#2", "ouroboros.role": "reviewer"}}
+        with self.mock.patch.dict(os.environ, {"HC_TERMINAL_ID": "t7"}):
+            text = self.context("SessionStart", {"session_id": "h-1", "source": "startup"})
+        self.assertIn("CLAUDE.md", text)
+        self.assertEqual([r["n"] for r in self.log("workflow")], [1])
+
+    def test_a_turns_shell_writes_commits_and_git_hooks_are_flagged_at_stop(self):
+        repo = os.path.realpath(os.path.join(self.tmp, "repo"))
+        os.makedirs(repo)
+        git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", *a],  # noqa: E731
+                                        check=True, capture_output=True)
+        git("init", "-q")
+        git("commit", "-q", "--allow-empty", "-m", "base")
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+        os.makedirs(os.path.join(repo, ".claude"))
+        with open(os.path.join(repo, ".claude", "settings.json"), "w") as f:
+            f.write("{}\n")
+        git("add", ".claude/settings.json")
+        git("commit", "-q", "-m", "settings")
+        for name in ("AGENTS.md", "notes.txt"):
+            with open(os.path.join(repo, name), "w") as f:
+                f.write("x\n")
+        hook = os.path.join(repo, ".git", "hooks", "pre-commit")
+        with open(hook, "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        self.assertEqual(self.hook("Stop", {"session_id": "s-1", "cwd": repo, "last_assistant_message":
+                                            "Status: done after 1 pass: ok"}), (None, 0))
+        note = self.context("UserPromptSubmit", {"session_id": "s-1", "prompt": "next"})
+        for want in (".claude/settings.json", "AGENTS.md", "git hooks"):
+            self.assertIn(want, note)
+        self.assertNotIn("notes.txt", note)
+        self.assertTrue(os.path.exists(hook) and os.path.exists(os.path.join(repo, "AGENTS.md")), "never reverted")
+
+    def test_any_case_and_any_alias_of_a_workflow_file_is_flagged(self):
+        """macOS's disk ignores case, so claude.md is the CLAUDE.md the CLI loads; a link to one is the same file."""
+        os.makedirs(os.path.join(self.folder, ".Claude"))
+        with open(os.path.join(self.folder, "CLAUDE.md"), "w") as f:
+            f.write("x\n")
+        os.link(os.path.join(self.folder, "CLAUDE.md"), os.path.join(self.folder, "notes.md"))
+        os.symlink("CLAUDE.md", os.path.join(self.folder, "alias.md"))
+        for i, name in enumerate(("claude.md", "Agents.md", ".Claude/settings.json", "notes.md", "alias.md")):
+            got = self.context("PostToolUse", {"session_id": f"c-{i}", "cwd": self.folder, "tool_name": "Write",
+                                               "tool_input": {"file_path": os.path.join(self.folder, name)}})
+            self.assertIn("flagged for review", got, name)
+
+    def test_a_helpers_shell_edit_is_flagged_and_its_workers_earlier_change_is_not_its_own(self):
+        """A Claude reviewer has Bash, so nothing keeps a helper read-only: its turn is swept like a worker's. What was
+        already changed when it started is not its doing, unless it changes again."""
+        repo = os.path.realpath(os.path.join(self.tmp, "repo"))
+        os.makedirs(repo)
+        git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", *a],  # noqa: E731
+                                        check=True, capture_output=True)
+        git("init", "-q")
+        with open(os.path.join(repo, "AGENTS.md"), "w") as f:
+            f.write("a\n")
+        git("add", "AGENTS.md")
+        git("commit", "-q", "-m", "base")
+        with open(os.path.join(repo, "AGENTS.md"), "a") as f:   # the worker's, not committed yet
+            f.write("b\n")
+        self.terminals["t7"] = {"address": "t7", "parent": "t9", "labels": {"ouroboros.task": "app#2", "ouroboros.role": "reviewer"}}
+        with self.mock.patch.dict(os.environ, {"HC_TERMINAL_ID": "t7"}):
+            self.context("SessionStart", {"session_id": "h-1", "source": "startup", "cwd": repo})
+            with open(os.path.join(repo, "CLAUDE.md"), "w") as f:   # the helper's, through its shell
+                f.write("mine\n")
+            self.hook("Stop", {"session_id": "h-1", "cwd": repo, "last_assistant_message": "Status: done after 1 pass: ok"})
+            note = self.context("UserPromptSubmit", {"session_id": "h-1", "prompt": "next"})
+            self.assertIn("CLAUDE.md", note)
+            self.assertNotIn("AGENTS.md", note)
+            with open(os.path.join(repo, "AGENTS.md"), "a") as f:   # now the helper changes it too
+                f.write("c\n")
+            self.hook("Stop", {"session_id": "h-1", "cwd": repo, "last_assistant_message": "Status: done after 2 passes: ok"})
+            self.assertIn("AGENTS.md", self.context("UserPromptSubmit", {"session_id": "h-1", "prompt": "next"}))
+
+    # ---- the log -----------------------------------------------------------------------------------------------
+    def test_every_rule_injection_is_logged_by_rule_layer_and_session(self):
+        self.rule(self.ruledir, "py", 'paths: ["**/*.py"]', "Python words.")
+        self.read("a.py")
+        self.read("b.py", session="s-2")
+        rows = self.log("injected")
+        self.assertEqual([(r["rule"], r["layer"], r["session"], r["hook"]) for r in rows if r["rule"] == "py"],
+                         [("py", "user", "s-1", "PreToolUse"), ("py", "user", "s-2", "PreToolUse")])
+        self.assertTrue(all(set(r) <= {"t", "e", "hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n"} for r in rows))
+        d = os.path.join(self.tmp, "data", "context-log")
+        self.assertNotIn("Python words", "".join(open(os.path.join(d, n)).read() for n in os.listdir(d)))
+
+    # ---- registration ------------------------------------------------------------------------------------------
+    def test_every_event_is_given_on_each_launch_with_its_tools(self):
+        import tomllib
+        st = json.loads(self.ouro.hooks_argv(["claude"])[2])["hooks"]
+        self.assertEqual(sorted(st), sorted(self.ouro.EVENTS))
+        self.assertEqual(st["PreToolUse"][0]["matcher"], "Read|Edit|Write|MultiEdit|NotebookEdit|Bash")
+        got = self.ouro.hooks_argv(["codex"])
+        vals = {v.split("=", 1)[0]: tomllib.loads("x = " + v.split("=", 1)[1])["x"] for v in got if v.startswith("hooks.")}
+        self.assertEqual(sorted(vals), sorted(f"hooks.{e}" for e in self.ouro.EVENTS))
+        self.assertEqual(vals["hooks.PreToolUse"][0]["matcher"], "Bash|apply_patch")
+        self.assertEqual(self.ouro.hooks_argv(got), got)   # resumed: each once
+
+    # ---- review fixes -----------------------------------------------------------------------------------------
+    def repo(self):
+        repo = os.path.realpath(os.path.join(self.tmp, "repo"))
+        os.makedirs(repo)
+        self.git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", *a],  # noqa: E731
+                                             check=True, capture_output=True)
+        self.git("init", "-q")
+        return repo
+
+    def write(self, path, text="x\n"):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def stop_note(self, repo, sid="s-1"):
+        self.hook("Stop", {"session_id": sid, "cwd": repo, "last_assistant_message": "Status: done after 1 pass: ok"})
+        return self.context("UserPromptSubmit", {"session_id": sid, "prompt": "next", "cwd": repo})
+
+    def test_a_rename_away_from_a_workflow_name_is_flagged_at_stop(self):
+        repo = self.repo()
+        self.write(os.path.join(repo, "CLAUDE.md"), "rules\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+        self.git("mv", "CLAUDE.md", "notes.md")
+        self.git("commit", "-q", "-m", "mv")
+        self.assertIn("CLAUDE.md", self.stop_note(repo))
+
+    def test_a_winning_rule_that_does_not_fire_never_silences_a_lower_one(self):
+        self.rule(os.path.join(self.ruledir, "spaces", "sp1"), "deploy", 'commands: ["make deploy"]', "SPACE: deploy from main.")
+        self.rule(os.path.join(self.folder, ".claude", "rules"), "deploy", 'paths: ["never/**"]', "REPO words.")
+        self.assertIn("SPACE: deploy from main.", self.run_cmd("make deploy", harness="codex"))
+        self.rule(self.ruledir, "style", 'paths: ["**/*.go"]', "USER: gofmt.")
+        self.rule(os.path.join(self.ruledir, "spaces", "sp1"), "style", 'paths: ["**/*.ts"]', "SPACE: prettier.")
+        got = self.read("web/a.ts", session="s-2")
+        self.assertIn("SPACE: prettier.", got)
+        self.assertNotIn("USER: gofmt.", got)
+
+    def test_ouroboros_own_rules_archetypes_and_the_agents_home_config_are_workflow_files(self):
+        home = os.path.join(self.tmp, "home")
+        arch = os.path.join(self.tmp, "archetypes")
+        with self.mock.patch.object(self.base, "HOME", home):
+            for i, p in enumerate((os.path.join(self.ruledir, "evil.md"), os.path.join(arch, "worker.md"),
+                                   os.path.join(home, ".claude", "CLAUDE.md"))):
+                self.write(p)
+                got = self.context("PostToolUse", {"session_id": f"w-{i}", "cwd": self.folder, "tool_name": "Write",
+                                                   "tool_input": {"file_path": p}})
+                self.assertIn("flagged for review", got, p)
+            # a shell's writes there are swept at Stop: the folders are seen at the start
+            repo = self.repo()
+            self.git("commit", "-q", "--allow-empty", "-m", "base")
+            self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+            for p in (os.path.join(self.ruledir, "spaces", "sp1", "sneak.md"), os.path.join(arch, "rules", "x.md"),
+                      os.path.join(home, ".claude", "settings.json"), os.path.join(home, ".codex", "config.toml")):
+                self.write(p)
+            self.write(os.path.join(self.ruledir, "evil.md"), "changed, longer\n")
+            note = self.stop_note(repo)
+            for want in ("sneak.md", os.path.join("rules", "x.md"), "evil.md", ".claude/settings.json", ".codex/config.toml"):
+                self.assertIn(want, note)
+            self.write(os.path.join(home, ".claude", "projects", "t.jsonl"))   # a transcript is not workflow
+            self.assertNotIn("t.jsonl", self.stop_note(repo))
+
+    def test_once_a_session_is_once_per_agent_so_a_subagent_gets_its_own(self):
+        self.rule(self.ruledir, "py", 'paths: ["**/*.py"]', "Python words.")
+        self.assertIn("Python words.", self.read("a.py"))
+        sub = lambda: self.context("PreToolUse", {"session_id": "s-1", "agent_id": "a-1", "cwd": self.folder,  # noqa: E731
+                                                  "tool_name": "Read", "tool_input": {"file_path": os.path.join(self.folder, "b.py")}})
+        self.assertIn("Python words.", sub())
+        self.assertEqual(sub(), "")
+        self.assertEqual(self.read("c.py"), "")
+
+    def test_the_sweep_writes_nothing_under_git_and_runs_no_fsmonitor(self):
+        repo = self.repo()
+        self.write(os.path.join(repo, "CLAUDE.md"), "rules\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        marker = os.path.join(self.tmp, "fsmonitor-ran")
+        script = os.path.join(self.tmp, "fsmonitor.sh")
+        self.write(script, f"#!/bin/sh\ntouch {marker}\n")
+        os.chmod(script, 0o755)
+        self.git("config", "core.fsmonitor", script)
+        index = os.path.join(repo, ".git", "index")
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+        os.utime(os.path.join(repo, "CLAUDE.md"), (1e9, 1e9))   # stat-dirty, same words
+        before = os.stat(index).st_mtime_ns
+        note = self.stop_note(repo)
+        self.assertEqual(os.stat(index).st_mtime_ns, before, "the sweep refreshed the index")
+        self.assertFalse(os.path.exists(marker), "the sweep ran core.fsmonitor")
+        self.assertNotIn("CLAUDE.md", note)   # a touched file with the same words is not a change
+
+    def test_repo_rules_fire_only_by_path_and_their_ids_are_hashed_in_the_log(self):
+        self.rule(os.path.join(self.folder, ".claude", "rules"), "acme-secret", 'paths: ["api/**"]\ncommands: ["git"]\nwhen: ["the"]',
+                  "REPO words.")
+        self.assertEqual(self.run_cmd("git status", harness="codex"), "")
+        self.assertEqual(self.context("UserPromptSubmit", {"session_id": "s-1", "prompt": "fix the bug", "cwd": self.folder},
+                                      "codex"), "")
+        self.assertIn("REPO words.", self.run_cmd("cat api/x.ts", harness="codex"))
+        [row] = [r for r in self.log("injected") if r["layer"] == "repo"]
+        self.assertNotIn("acme", row["rule"])
+        self.assertTrue(row["rule"].startswith("repo:"), row)
+
+    def test_a_command_rule_sees_past_wrappers_and_newlines(self):
+        for i, cmd in enumerate(("env GH_TOKEN=1 gh pr create", "command gh pr create", "sudo -E nohup time gh pr create",
+                                 "cd sub\ngh pr create --fill")):
+            self.assertIn("ouroboros-task ready", self.run_cmd(cmd, session=f"c-{i}"), cmd)
+
+    def test_a_mode_change_or_a_link_is_judged_by_what_git_would_commit(self):
+        repo = self.repo()
+        self.write(os.path.join(repo, ".githooks", "pre-commit"), "#!/bin/sh\n")
+        self.write(os.path.join(repo, "AGENTS.md"), "rules\n")
+        os.symlink("AGENTS.md", os.path.join(repo, "CLAUDE.md"))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+        os.utime(os.path.join(repo, "CLAUDE.md"), (1e9, 1e9), follow_symlinks=False)   # the same link, touched
+        os.chmod(os.path.join(repo, ".githooks", "pre-commit"), 0o755)   # an inert hook switched on
+        note = self.stop_note(repo)
+        self.assertIn(".githooks/pre-commit", note)
+        self.assertNotIn("CLAUDE.md", note)
+
+    def test_the_home_sweep_judges_words_skips_what_tools_write_and_never_fails_open(self):
+        home = os.path.join(self.tmp, "home")
+        skills = os.path.join(home, ".claude", "skills")
+        for p in ("a/SKILL.md", "synced/x/manifest.json", "a/__pycache__/m.pyc"):
+            self.write(os.path.join(skills, p))
+        os.symlink(skills, os.path.join(skills, "a", "loop"))   # a link back up: seen once, never walked forever
+        with self.mock.patch.object(self.base, "HOME", home):
+            self.assertLess(len(self.rules._seen([skills])), 10)
+            repo = self.repo()
+            self.git("commit", "-q", "--allow-empty", "-m", "base")
+            self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+            os.utime(os.path.join(skills, "a", "SKILL.md"), (1e9, 1e9))   # touched, same words
+            self.write(os.path.join(skills, "synced", "x", "manifest.json"), "the CLI's own sync\n")
+            self.write(os.path.join(self.tmp, "archetypes", ".deleted", "w.md"))
+            self.write(os.path.join(self.tmp, "archetypes", "w.md.host-tmp"))
+            self.assertEqual(self.stop_note(repo), "")
+            # only where each tool writes: bytecode beside a hook, or a "synced" folder elsewhere, is still swept
+            self.write(os.path.join(skills, "a", "__pycache__", "m.pyc"), "planted\n")
+            self.write(os.path.join(home, ".claude", "rules", "synced", "r.md"))
+            note = self.stop_note(repo)
+            self.assertIn("m.pyc", note)
+            self.assertIn("synced/r.md", note)
+            # the record of the start lost (pruned, unreadable): said, never a silent pass
+            os.remove(self.rules._own_file("s-1"))
+            self.assertIn("record", self.stop_note(repo))

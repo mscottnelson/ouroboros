@@ -216,8 +216,24 @@ function Agents({ snap, place, only }: { snap: Snapshot; place: string; only?: R
   return (
     <>
       {rows.filter(([r]) => !only || only.includes(r)).map(([r, t]) => row(r, t))}
+      {place !== 'all' && !repo && <GuideArchetype c={c} place={place} />}
       {place === 'all' && !only && <CodexPerm value={c.codexPerm ?? 'auto'} />}
     </>
+  )
+}
+
+/** a space's Guide archetype (spaces.<id>.guide.archetype): who its Guide starts as, from its next start */
+export function GuideArchetype({ c, place }: { c: Config; place: string }) {
+  const list = c.guideArchetypes ?? []
+  const now = c.guides?.[place]
+  if (!list.length || !now) return null
+  const about = list.find((a) => a.name === now.name)?.about
+  const reset = () => void set(place, 'guide.archetype', null)
+  return (
+    <SRow label={<>Guide archetype<small>{about ? `${about[0]!.toUpperCase()}${about.slice(1)}. ` : ''}Applies at the Guide's next start.</small>
+      <small>{now.own ? <>Set here · <span className="lk" role="button" tabIndex={0} onClick={reset} onKeyDown={(e) => e.key === 'Enter' && reset()}>Reset</span></> : 'Default'}</small></>} wrap>
+      <Seg label="Guide archetype" values={list.map((a) => a.name)} value={now.name} onChange={(v) => v !== now.name && void set(place, 'guide.archetype', v)} />
+    </SRow>
   )
 }
 
@@ -346,7 +362,7 @@ export function Secrets({ snap, place }: { snap: Snapshot; place: string }) {
 
 /** Adding a machine: the one command to run on the new machine; it appears in Machines and in the list once linked. */
 function addMachineDialog(snap: Snapshot) {
-  const cmd = snap.config?.addMachine ?? 'hc machine add <its name on your Tailscale network>'
+  const cmd = snap.config?.addMachine ?? 'HC_SESSION=ouroboros hc machine add <its name on your Tailscale network> --session ouroboros'
   openDialog(
     (close) => (
       <>
@@ -441,10 +457,29 @@ function limitsDialog(id: string) {
   )
 }
 
+/** New spaces start in (every machine's): the folder New space puts a named space in, and Yggdrasil's and Home's
+ *  terminals open in; empty: ~/Code when it's there. Kept on Enter or leaving the box. */
+function StartFolder({ snap }: { snap: Snapshot }) {
+  const row = snap.settings?.find((x) => x.name === 'Machines')?.rows.find((r) => r.key === 'machine.start_folder')
+  const [text, setText] = useState<string | null>(null)
+  if (!row) return null
+  const keep = () => {
+    if (text !== null && text.trim() !== row.value) void tryAct({ type: 'setting', key: row.key, value: text.trim(), place: 'all' })
+    setText(null)
+  }
+  return (
+    <SRow label={<>{row.label}<small>Yggdrasil's and Home's terminals too</small></>} wrap>
+      <input className="inp" style={{ width: 'min(16rem, 100%)' }} name="start-folder" aria-label={row.label} value={text ?? row.value} placeholder={row.placeholder} autoComplete="off" autoCapitalize="off" spellCheck={false}
+        onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+    </SRow>
+  )
+}
+
 function Machines({ snap }: { snap: Snapshot }) {
   const warns = snap.machines.filter((m) => machineWarn(m))
   return (
     <>
+      <StartFolder snap={snap} />
       {warns.map((m) => (
         <div className="banner" key={m.id}>
           <I n="warn" c="c-ask" />

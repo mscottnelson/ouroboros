@@ -1,5 +1,5 @@
-"""The shipped archetypes, so they travel inside ouroboros-task's one file. Written by bin/sync-shared from
-archetypes/*.md: edit those, never this."""
+"""The shipped archetypes and context rules, so they travel inside ouroboros-task's one file. Written by
+bin/sync-shared from archetypes/*.md and archetypes/rules/*.md: edit those, never this."""
 
 ARCHETYPES = {
     'dreamer': (
@@ -64,5 +64,22 @@ ARCHETYPES = {
         '- Name machines by their hostname (`vm-demo`), as `hc machine ls` and the spaces list give it. Never by a device kind you assumed ("the mini", "the laptop").\n'
         '\n'
         "Leave each stream's own work to its Guide.\n"
+    ),
+}
+
+RULES = {
+    'lockfiles': (
+        '---\n'
+        'id: lockfiles\n'
+        'paths: ["package-lock.json", "bun.lock", "bun.lockb", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "poetry.lock", "uv.lock", "Gemfile.lock", "go.sum"]\n'
+        '---\n'
+        'A lockfile is written by its package manager: change the manifest and run its install, never edit the lockfile by hand.\n'
+    ),
+    'pr-create': (
+        '---\n'
+        'id: pr-create\n'
+        'commands: ["gh pr create"]\n'
+        '---\n'
+        "A task's pull request is opened by `ouroboros-task ready` (one per task, `--pr <number>` to take one already open): a `gh pr create` by hand makes one the task doesn't follow.\n"
     ),
 }
