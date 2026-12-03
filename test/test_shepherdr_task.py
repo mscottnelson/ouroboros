@@ -338,11 +338,12 @@ class AcceptWhenHcCantStart(unittest.TestCase):
             self.assertEqual(json.load(f)["tasks"][0]["state"], "ready")
 
 
-def home_round(home, machines_mod, world, here, store, cfg=None, at=None, down=()):
+def home_round(home, machines_mod, world, here, store, cfg=None, at=None, down=(), asked=None):
     """One home round (home_pass) as machine `here` of a fake `world` runs it: {name: {core, window,
     links (names it reads), linked_by, space, assistant, news, health}}. hc, herdr-app and the
     other machines are never reached: their reports come from the world (`down`: not answering).
-    Returns [(to, line)] it sent. Also used for #1029's before/after proof."""
+    Returns [(to, line)] it sent. asked: filled with the candidates each machine's report was asked for. Also used for
+    #1029's before/after proof."""
     from unittest import mock
     me = world[here]
     sent = []
@@ -363,6 +364,8 @@ def home_round(home, machines_mod, world, here, store, cfg=None, at=None, down=(
     def remote(m, candidates, since, news_only, timeout=40):
         if m in down:
             raise home.Fail("timed out")
+        if asked is not None:
+            asked[m] = candidates
         return report(m, since, news_only)
 
     spaces = [{"id": (n + "/" if n != here else "") + world[n]["space"], "machine": None if n == here else n,
@@ -438,6 +441,31 @@ class HomeLead(unittest.TestCase):
         self.assertEqual(health(mini), ["t1"])
         self.assertEqual(health(laptop), ["t2"])
         self.assertEqual((self.lead("mini"), self.lead("laptop")), (None, "mini"))
+
+    def test_the_round_names_and_asks_with_the_full_list_by_name_and_by_id(self):
+        """The serving machine's list holds its linked machines' spaces, by machine name or by "@<core id>": each is
+        asked for its own, and the overview names a remote space under its machine, never by a local space's id."""
+        world = home_world()
+        world["laptop"]["news"] = [{"to": None, "space": "sp-shop", "folder": "~/shop", "lines": ['<shepherdr-news task="A-1" event="needs-you">A needs you</shepherdr-news>']},
+                                   {"to": None, "space": "sp9", "folder": "~/nine", "lines": ['<shepherdr-news task="A-2" event="needs-you">B needs you</shepherdr-news>']}]
+        world["mini"]["news"] = [{"to": None, "space": "sp-shop", "folder": "~/shop", "lines": ['<shepherdr-news task="M-1" event="needs-you">M needs you</shepherdr-news>']}]
+        state = os.path.join(self.store, "state")
+        core = os.path.join(state, "herdr-core", self.machines.SESSION)
+        os.makedirs(core)
+        with open(os.path.join(core, "docs.json"), "w") as f:
+            json.dump({"shepherdr": {"value": {"spaces": [
+                {"id": "sp-shop", "name": "Shop", "folder": "/h/shop"},
+                {"id": "sp-shop", "name": "Far", "folder": "/l/shop", "machine": "laptop"},
+                {"id": "laptop/sp9", "name": "ById", "folder": "/l/nine", "machine": "@c-laptop"}]}}}, f)
+        with open(os.path.join(core, "core.json"), "w") as f:
+            json.dump({"id": "c-mini"}, f)
+        from unittest import mock
+        asked = {}
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": state}):
+            sent = self.round(world, "mini", asked=asked)
+        self.assertEqual(asked["laptop"], [["sp-shop", "/l/shop"], ["sp9", "/l/nine"]])
+        lines = sorted(l.split(">", 1)[1].split("<")[0] for _, l in self.overview(sent) if "needs you" in l)
+        self.assertEqual(lines, ["Shop: M needs you", "laptop · ById: B needs you", "laptop · Far: A needs you"])
 
     def test_shep_310_a_broken_link_reaches_home_health_once_with_what_to_do(self):
         world = home_world()

@@ -241,11 +241,12 @@ def local_report(candidates=None, since=None, news_only=False):
     # SHEP-310: a link another herdr-core answers on, which stays down though its machine is up
     out = {"home": HOME, "at": now(), **link_facts(ms), "stale_links": [{"name": x["name"], "answers": x["answers"]} for x in stale_links(ms)]}
     # the home space: Everything where it works beside this computer's own ~ space (3.2.8: never that one)
-    from .launch import everything_of, home_spaces
+    from .launch import core_spaces, everything_of
     space = everything_of([{"id": sid, "folder": folder} for sid, folder in candidates or []])
     if not space and candidates is not None:
-        # This machine knows its own home space even when the asker doesn't list it (#1029).
-        space = everything_of(home_spaces())
+        # This machine knows its own home space even when the asker doesn't list it (#1029): Yggdrasil where it
+        # serves, else its own home-folder space.
+        space = everything_of(core_spaces())
     if space:
         out["space"], out["assistant"] = space, assistant_in(space)
     if since is not None:
@@ -443,14 +444,17 @@ def home_pass(report, force=False, only=None, to=None):
         names = [m for m in names if key(m) == only]
     main_on = home_on(cfg, LOCAL_MACHINE)
     machines = state.setdefault("machines", {})
-    reports, errors = {}, {}
+    reports, errors, names_by_id = {}, {}, {}
 
     def look(m):
         k = key(m)
         on = home_on(cfg, k)
         if not on and not main_on:
             return
-        mine = [[s["id"].split("/")[-1], s.get("folder")] for s in spaces if (s.get("machine") or None) in ((None,) if m is None else (m, f"@{ids.get(m)}"))]
+        there = [s for s in spaces if (s.get("machine") or None) in ((None,) if m is None else (m, f"@{ids.get(m)}"))]
+        mine = [[s["id"].split("/")[-1], s.get("folder")] for s in there]
+        for s in there:
+            names_by_id[(f"{m}/" if m else "") + s["id"].split("/")[-1]] = s.get("name")
         st = machines.setdefault(k, {})
         since = st.get("news_at") if main_on else None
         if main_on and since is None:
@@ -511,7 +515,6 @@ def home_pass(report, force=False, only=None, to=None):
                 outbox.append({"to": over_to, "line": tagged("shepherdr-overview", f"Machine {m}: {words}", machine=m, event="health"), "at": now()})
     over_addr = to or main_rep.get("assistant")
     if main_on:
-        names_by_id = {s["id"]: s.get("name") for s in spaces}
         for m in names:
             if not mine(m):
                 continue  # the lead reads it itself
