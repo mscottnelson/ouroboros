@@ -38,7 +38,7 @@ import { Chats } from "./chats.ts";
 import { act, findMachines, hc as hcRun } from "./actions.ts";
 import { analyticsAction, howOf, noteVersion, record as note } from "./analytics.ts";
 import { AgentWatch } from "./watch.ts";
-import { Compat, activity, newsKey, placeKey } from "./compat.ts";
+import { Compat, activity, helperTurns, newsKey, placeKey } from "./compat.ts";
 import { keep, served as fileResponse, smaller } from "./media.ts";
 import { Asks } from "./asks.ts";
 import { Jobs } from "./jobs.ts";
@@ -1229,6 +1229,8 @@ const server = Bun.serve<{ who: string }>({
         const out = id.startsWith("b:") && r ? await r.jobOutput(id.slice(2)).catch(() => null) : null;
         return json(out === null ? { error: "It isn't running any more." } : { output: out });
       }
+      // a helper's own turns (Claude Code's in-process subagent), asked again every few seconds while open
+      if (url.searchParams.get("what") === "helper") return json(await helperTurns(r, id));
       return json(await activity(r, id));
     }
     if (path === "/api/action" && req.method === "POST") return doAction(await req.json().catch(() => null));

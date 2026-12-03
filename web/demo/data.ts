@@ -225,6 +225,19 @@ export function snapshot(mode: 'normal' | 'empty' | 'down' | 'more' | 'long' | '
 let n = 0
 const a = (text: string, x: Partial<Message> = {}): Message => ({ id: `m${++n}`, who: 'agent', text, ...x })
 const me = (text: string, x: Partial<Message> = {}): Message => ({ id: `m${++n}`, who: 'you', text, ...x })
+// a turn as the Everything view shows it: thoughts, each step with what it ran, a helper (serve.ts answers its opening)
+const stream = (at: number): Message => {
+  const s = (key: string, kind: string, text: string, t: number, more: object = {}) => ({ key, kind: kind as 'run', text, steps: [key], at: at + t * 1000, ...more })
+  return { id: `m${++n}`, who: 'agent', activity: { id: 'demo-turn', at, end: at + 90_000, steps: 5, summary: 'Read a file, edited 2 files, ran a command, asked a helper', rows: [
+    s('th1', 'think', 'Thought for 6s', 0),
+    s('st1', 'read', 'Read web/checkout.css', 6, { detail: '/home/me/dev/shop/web/checkout.css' }),
+    s('th2', 'think', 'Thought for 3s', 9, { thought: 'The button sits in a flex row with the total; on a 360 px screen the total wraps under it. Full width only below 480 px keeps the desktop row as it is.' }),
+    s('st2', 'edit', 'Edited web/checkout.css', 12, { detail: '/home/me/dev/shop/web/checkout.css', added: 6, removed: 2 }),
+    s('st3', 'edit', 'Edited web/checkout.test.ts', 20, { detail: '/home/me/dev/shop/web/checkout.test.ts', added: 12 }),
+    s('st4', 'run', 'Run the checkout tests: bun test web/checkout.test.ts', 31, { detail: 'bun test web/checkout.test.ts' }),
+    s('st5', 'agent', 'Asked a helper: Check the button at 360 px', 44, { helper: 'st5' }),
+  ] } }
+}
 const did = (at: number, rows: [string, string, string][], summary?: string): Message => ({ id: `m${++n}`, who: 'agent', activity: { id: `a${n}`, at, end: at + 1000, steps: rows.length, ...(summary ? { summary } : {}), rows: rows.map(([kind, text, x], i) => ({ key: `${n}:${i}`, kind: kind as 'run', text, steps: ['s'], ...(x.startsWith('+') ? { added: Number(x.slice(1).split(' ')[0]), removed: Number((x.split('−')[1] ?? '0')) || undefined } : {}) })) } })
 const ask = (id: string, title: string, by: { ref: string; title: string; chat: string } | undefined, choices: string[], x: Record<string, unknown> = {}): Message => ({ id: `ask:${id}`, who: 'agent', question: { id, title, kind: 'Question', choices: choices.map((label) => ({ label })), to: '', ...(by ? { by } : {}), ...x } })
 
@@ -321,7 +334,7 @@ export const chats: Record<string, Chat> = Object.fromEntries(
     chat('NOTES-4/worker', [a('I read the three quotes in your notes folder and wrote up a comparison.')], opus),
     chat('vm:GARDEN-4/worker', permQ().map((x, i) => (i ? x : { ...x, suggests: ['Allow it once'] })), opus),
     chat('SHOP-17/worker', [a("I'm downloading October's invoices. The billing portal sent a sign-in code to your phone, so I need you for this one step.")], opus),
-    chat('SHOP-15/worker', [brief('Bigger checkout button on phones', LONG_BRIEF, 'read', NOW - 10 * min), a('Started. Making the checkout button full width on phones.'), relay('from', 'Guide', 'Keep the total above the fold on a 360 px screen too.', NOW - 9 * min), did(NOW - 8 * min, [['read', 'Read checkout.css', ''], ['edit', 'Edit checkout.css', '+6 −2'], ['run', 'Run bun test', 'passed'], ['edit', 'Edit checkout.test.ts', '+12']], 'Ran 4 commands · edited 2 files'), relay('to', 'Guide', 'Done: the total stays above the fold at 360 px. Screenshot in my chat.', NOW - 2 * min, { how: 'hc', state: 'delivered' }), a('Changing the button now. About 10 minutes left.', { suggest: 'Show me a screenshot when it is done' })], opus, { working: true, doing: "Running python3 - <<'EOF' p='web/checkout.css'", live: { id: 'live', at: NOW, rows: [], steps: 0 },
+    chat('SHOP-15/worker', [brief('Bigger checkout button on phones', LONG_BRIEF, 'read', NOW - 10 * min), a('Started. Making the checkout button full width on phones.'), relay('from', 'Guide', 'Keep the total above the fold on a 360 px screen too.', NOW - 9 * min), stream(NOW - 8 * min), relay('to', 'Guide', 'Done: the total stays above the fold at 360 px. Screenshot in my chat.', NOW - 2 * min, { how: 'hc', state: 'delivered' }), a('Changing the button now. About 10 minutes left.', { suggest: 'Show me a screenshot when it is done' })], opus, { working: true, doing: "Running python3 - <<'EOF' p='web/checkout.css'", live: { id: 'live', at: NOW, rows: [], steps: 0 },
       // what it left running in the background, over its box (chat/jobs.tsx)
       jobs: [
         { id: 'b:dev', kind: 'shell', title: 'Dev server for the checkout page', at: NOW - 23 * min, command: 'bun run dev --port 5173', stop: true, more: 'output' },
