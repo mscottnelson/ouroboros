@@ -101,12 +101,12 @@ class Reach(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FAKE_ASSISTANTS": "yes"}):
             graph = machines.probe(depth=0)["graph"]
         self.assertEqual([(s["id"], s["name"]) for s in graph["spaces"]],
-                         [("home", "Everything"), ("work", "Named project")])
+                         [("home", "Yggdrasil"), ("work", "Named project")])
         root, project = graph["assistants"]
-        self.assertEqual((root["space_name"], root["role"]), ("Everything", "everything"))
+        self.assertEqual((root["space_name"], root["role"]), ("Yggdrasil", "everything"))
         self.assertEqual(project["space_name"], "Named project")
         remote = {**root, "route": "mini", "target": "mini/t1"}
-        for name in ("Everything", "eVeRyThInG", "Everywhere", "#Everything", "[#Everything](space:mini/home)"):
+        for name in ("Yggdrasil", "Everything", "eVeRyThInG", "yGGdrasil", "Everywhere", "#Everything", "#Yggdrasil", "[#Everything](space:mini/home)"):
             with self.subTest(name=name):
                 self.assertEqual(machines._find([remote], name), [remote])
         local = {**root, "route": None, "target": "t1"}
@@ -128,7 +128,7 @@ class Reach(unittest.TestCase):
         self.write_spaces()
         result = machines.probe(depth=0)
         with mock.patch.object(machines, "directory", return_value=(result, [])):
-            with self.assertRaisesRegex(base.Fail, "Open Everything and send a message"):
+            with self.assertRaisesRegex(base.Fail, "Open Yggdrasil and send a message"):
                 machines.tell("Everything", "hello")
 
     def write_spaces(self):
