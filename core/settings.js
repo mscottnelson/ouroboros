@@ -85,6 +85,15 @@ export const REACTIONS = { title: "Reactions", about: "Agents react to some of y
 // Suggested replies (SHEP-186): an agent ends its reply with one to three replies you would likely send next, shown as
 // bubbles above the box: a tap sends one, a press held puts it in the box to edit. Off: no agent suggests, none show.
 export const SUGGESTIONS = { title: "Suggested replies", about: "Your agents suggest up to three replies you'd likely send next, or one per option when they ask, as bubbles above the box: tap one to send it." };
+// Agent budget (ouroboros-task's budget.py): a Guide's soft cap on its space's running task agents, weighed by model
+// cost; over it, a start still happens and says so. Kept as agents.budget (units; 0 is off) and agents.weights.
+export const BUDGET = {
+  title: "Agent budget",
+  about: "How much its Guide runs at once, weighed by model: one unit is 20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra. Past it a start still happens, with a warning to queue instead.",
+  families: ["haiku", "sonnet", "opus", "sol", "fable", "astra"],
+  badWeights: "Write the weights as {\"haiku\": 0.05, \"fable:max\": 2}: a model family, maybe :effort, and units of 0 or more.",
+};
+export const budgetWord = (v) => (!Number(v) ? "Off" : `${Number(v)} unit${Number(v) === 1 ? "" : "s"}`);
 // Codex permission (SHEP-565): the mode a Codex task, Assistant or helper starts in when nothing more specific picks
 // one (a task's, a role's, a chat's own pick wins). Unset: Ouroboros's default, Auto. Kept as agents.codex_perm,
 // Everywhere's only; ouroboros-task's settings.py codex_perm reads the same key.
@@ -343,7 +352,7 @@ export const ARCHIVE = [[0, "Off"], [1, "1 day"], [3, "3 days"], [7, "1 week"], 
 export const ONOFF = [[true, "On"], [false, "Off"]];
 
 export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", worktrees: true, github: true, archive_after: 7, proof: true }, automations: { enabled: true },
-  agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "", codex_perm: "" } };
+  agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "", codex_perm: "", budget: 1 } };
 
 // [section, field, label, choices | { min, max }]
 export const TASK_ROWS = [
