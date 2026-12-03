@@ -119,10 +119,10 @@ export function tildeOf(spaces, home) {
   const there = (Array.isArray(spaces) ? spaces : []).filter((s) => s && s !== every && !s.machine && sameFolder(s.folder, home, home));
   return there.find((s) => s.id === TILDE) ?? [...there].sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1))[0] ?? null;
 }
-// What the service answers when Everything would be removed or archived (voice says its own).
 /** The root space's name, and whether a space's name is it (the old "Everything" too): its Guide is Yggdrasil. */
 export const ROOT = "Yggdrasil";
 export const isRootName = (name) => /^(everything|yggdrasil)$/i.test(String(name ?? "").trim());
+// What the service answers when Everything would be removed or archived (voice says its own).
 export const EVERYTHING_STAYS = "Yggdrasil is the root chat, so it can't be removed or archived.";
 export function spaceName(s, { at = s?.folder, repo = null, home = null, named = true } = {}) {
   if ((named && s?.name && s.name !== "~") || !at) return s?.name && s.name !== "~" ? s.name : "Home";

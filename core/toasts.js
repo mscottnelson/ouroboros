@@ -6,7 +6,6 @@
 // a copy.
 
 import { REASONS } from "./needs.js";
-import { isRootName, ROOT } from "./spaces.js";
 
 // How many show at once, how wide they are, and how many lines a body gets.
 export const SHOWN = 3;
@@ -31,13 +30,8 @@ export const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…
 export const NEEDS_YOU = "Needs you";
 export const FINISHED = "Ready for review";
 export const toastTitle = (who, what) => `${who} · ${what}`;
-// Who a Guide is, by its space's name ("#tt-repo"); a task's agent is its task's ref ("HERD-4"), on
-// another machine with that machine's name, as the chat names an agent there (core/chat-view.js): "HERD-4 on vm".
-// (Never "Assistant": a space's Guide is "#shop"; the root's, with no name, the home space's or Everything's, is Yggdrasil.)
-export const assistantWho = (spaceName) => {
-  const n = String(spaceName ?? "").trim();
-  return n && !/^(home|~)$/i.test(n) && !isRootName(n) ? `#${n}` : ROOT;
-};
+// A task's agent is its task's ref ("HERD-4"), on another machine with that machine's name, as the chat names an agent
+// there (core/chat-view.js): "HERD-4 on vm". A Guide is named by its place (service/push.ts guideWho), never here.
 export const taskWho = (ref, machine) => (machine ? `${ref} on ${machine}` : ref);
 
 // Several toasts at once, in one line (a phone shows one toast): "2 tasks need you" when each is a task needing

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SHOWN, NEEDS_YOU, FINISHED, toastTitle, assistantWho, taskWho, together, needReason, withToast, unexpired, tone } from "./toasts.js";
+import { SHOWN, NEEDS_YOU, FINISHED, toastTitle, taskWho, together, needReason, withToast, unexpired, tone } from "./toasts.js";
 import { REASONS } from "./needs.js";
 
 const root = join(import.meta.dir, "..");
@@ -9,9 +9,6 @@ const read = (p) => readFileSync(join(root, p), "utf8");
 
 test("titles say who and what, as the window's", () => {
   expect(toastTitle("HERD-4", NEEDS_YOU)).toBe("HERD-4 · Needs you");
-  expect(toastTitle(assistantWho("tt-repo"), FINISHED)).toBe("#tt-repo · Ready for review");
-  // never Assistant: a space's Guide is "#name"; the root's (none, the home space, or one named Everything or Yggdrasil) is Yggdrasil
-  for (const root of [null, undefined, "", "Home", "home", "~", "Everything", "everything", "Yggdrasil", " yggdrasil "]) expect(assistantWho(root)).toBe("Yggdrasil");
   // this computer's task by its ref alone; another machine's with that machine's name
   expect(taskWho("SHEP-17", null)).toBe("SHEP-17");
   expect(toastTitle(taskWho("SHEP-17", "MacBook"), NEEDS_YOU)).toBe("SHEP-17 on MacBook · Needs you");

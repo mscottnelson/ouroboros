@@ -30,7 +30,7 @@ export function middleThread(snap: Snapshot, ui: { at: string; max: string | nul
 /** the message box's placeholder: "Message Yggdrasil", "Message #shop", "Add a reply" in a task */
 export function placeholderOf(snap: Snapshot, thread: Thread): string {
   if (thread.task) return 'Add a reply'
-  return isEverything(snap, thread.place) ? 'Message Yggdrasil' : `Message ${spaceLabel(snap, thread.place)}`
+  return `Message ${spaceLabel(snap, thread.place)}`
 }
 
 function ChatHeader({ snap, thread, place, scrolled }: { snap: Snapshot; thread: Thread; place: Space; scrolled: boolean }) {
