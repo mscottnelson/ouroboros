@@ -223,14 +223,38 @@ test("a role template deleted on either side comes back from the other: every in
 
 test("the base the role files were once kept in (a flat name -> text map) is carried over, not reset: a fresh install here reaches the host", async () => {
   Sync.forget();
-  const r = rig({ [`${T}worker.md`]: "V1" });
+  const r = rig({ [`${T}worker.md`]: "V1", [`${T}reviewer.md`]: "R" });
   writeFileSync(join(r.dirs.templates, "worker.md"), "V2");
   const base: any = { templates: { "worker.md": "V1", "reviewer.md": null } };
   const spec = r.sync.folders().find((x: any) => x.key === "templates");
   expect(await r.sync.folder("mini", base, spec)).toBe(null);
   expect(r.host[`${T}worker.md`]).toBe("V2");
   expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("V2");
+  expect(readFileSync(join(r.dirs.templates, "reviewer.md"), "utf8")).toBe("R");   // the null entry was dropped, not kept
   expect(kids(r.dirs.templates, /conflict/)).toEqual([]);
+});
+
+test("only the role files' old base is migrated: a flat archetypes base is a first contact, nothing set aside", async () => {
+  Sync.forget();
+  const r = rig({});
+  r.put("a.md", "A");
+  const spec = r.sync.folders().find((x: any) => x.key === "archetypes");
+  const base: any = { archetypes: { "a.md": "A" } };
+  expect(await r.sync.folder("mini", base, spec)).toBe(null);
+  expect(r.mine("a.md")).toBe("A");
+  expect(r.host[`${A}a.md`]).toBe("A");
+  expect(existsSync(join(r.dirs.archetypes, ".deleted"))).toBe(false);
+});
+
+test("a base that is not the shape asked for starts over, and never stores its own keys as files", async () => {
+  Sync.forget();
+  const r = rig({ [`${T}worker.md`]: "W" });
+  const spec = r.sync.folders().find((x: any) => x.key === "templates");
+  for (const odd of [{ host: "n" }, { host: "n", files: "x" }, "str", ["a", "b"], 5]) {
+    const base: any = { templates: odd };
+    expect(await r.sync.folder("mini", base, spec)).toBe(null);
+    expect(Object.keys(base.templates.files)).toEqual(["worker.md"]);
+  }
 });
 
 test("role templates: one listing a round, a failing file skips only itself, other .md files are left alone", async () => {
@@ -271,13 +295,13 @@ test("folder() takes a spec of any file kind, and its sh-less paths really read,
   writeFileSync(join(dir, "b.json"), "M");
   writeFileSync(join(dir, "c.txt"), "not ours");
   // a hub whose machine.exec runs the script in the host's home, as the real one does there
-  const hub: any = { call: async (_m: string, p: any) => {
+  const hub: any = { sandboxed: true, call: async (_m: string, p: any) => {
     const x = Bun.spawnSync(p.argv, { cwd: hostHome, env: { HOME: hostHome, PATH: "/usr/bin:/bin" },
       stdin: p.input ? Buffer.from(p.input, "base64") : undefined });
     return { code: x.exitCode, stdout: x.stdout.toString("base64") };
   } };
   const fakeHost: any = { serving: () => false, reachable: () => true, hubName: () => "mini", hostNode: { id: "n" } };
-  const sync: any = new Sync(hub, fakeHost, { sandboxedHub: true });
+  const sync: any = new Sync(hub, fakeHost, { templates: join(tmp, "tpl"), archetypes: join(tmp, "arch") });
   const spec = { key: "side", dir, rel: ".config/side", sh: "", pattern: /^[a-z]+\.json$/, noun: "sidecars",
     list: listingOf('d="$HOME/.config/side"; ', "d", "*.json") };
   const base: any = {};

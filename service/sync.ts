@@ -43,6 +43,7 @@ export interface FolderSpec {
   sh: string;         // a shell prefix that sets $f from "$1" (a home-relative name) there; "" for that name as it is
   list: string;       // a shell script printing "<sha256> <name>" a line for each file there (core/paths.js listingOf)
   required?: boolean; // files every install needs: a delete on one side is undone from the other, never synced
+  legacyFlat?: boolean; // its base was once a flat name -> text map, to carry over (the role files)
   pattern: RegExp;    // the names that are theirs: nothing else in either folder is touched
   noun: string;       // for the messages: "archetypes", "role instructions"
 }
@@ -61,7 +62,12 @@ export class Sync {
   last: { at: number; error: string | null } = { at: 0, error: null };
 
   /** dirs: this machine's folders (a test's own; else where herdr-core reads the templates, and the archetypes') */
-  constructor(private hub: Hub, private host: Host, private dirs: { templates?: string; archetypes?: string; sandboxedHub?: boolean } = {}) {}
+  constructor(private hub: Hub, private host: Host, private dirs: { templates?: string; archetypes?: string } = {}) {}
+
+  /** A test may not write another machine's files, unless its hub is a sandbox that runs them in a throwaway home. */
+  private guardRemote() {
+    if (underTest() && (this.hub as any).sandboxed !== true) throw new Error("A test may not write another machine's files.");
+  }
 
   private templatesHere() { return this.dirs.templates ?? where().templates; }
   private archetypesHere() { return this.dirs.archetypes ?? archetypesDir(HOME, process.env); }
@@ -70,12 +76,12 @@ export class Sync {
   private async list(on: string, spec: FolderSpec): Promise<Map<string, string>> {
     const r = await this.hub.call<{ code: number; stdout: string }>("machine.exec", { on, argv: ["sh", "-c", spec.list], timeout: 20 }, 25_000);
     if (r.code !== 0) throw new Error(`couldn't list the ${spec.noun} there`);
-    return listed(Buffer.from(r.stdout ?? "", "base64").toString("utf8"), (n) => spec.pattern.test(n));
+    return listed(Buffer.from(r.stdout ?? "", "base64").toString("utf8"));
   }
 
   /** A file deleted here goes on the host too: into .deleted/ there, as here (setAside). */
   private async remove(on: string, rel: string, sh: string) {
-    if (underTest() && !this.dirs.sandboxedHub) throw new Error("A test may not write another machine's files.");
+    this.guardRemote();
     const argv = ["sh", "-c", sh + '[ -e "$f" ] || exit 0; d="$(dirname "$f")/.deleted"; mkdir -p "$d" && mv -f "$f" "$d/$(basename "$f").$2"', "sh", rel, String(Date.now())];
     const r = await this.hub.call<{ code: number }>("machine.exec", { on, argv, timeout: 20 }, 25_000);
     if (r.code !== 0) throw new Error(`couldn't delete ${rel} there`);
@@ -84,15 +90,19 @@ export class Sync {
   /** A folder's files, every one either side has, each file whole (core/host.js pickFile), against what they were
    *  last with this host (base[spec.key], kept per host: a new host is a first contact, so nothing is deleted for
    *  lacking there). The host wins; a copy here that loses is kept beside it (.<name>.conflict-<ms>); a delete here
-   *  goes into .deleted/. Only what the listing says changed is read; a failing file skips only itself.
+   *  goes into .deleted/, except for a `required` spec, whose deleted file is put back from the other side. Only what
+   *  the listing says changed is read; a failing file skips only itself.
    *  -> what went wrong, or null. */
   async folder(on: string, base: any, spec: FolderSpec): Promise<string | null> {
-    const host = this.host.hostNode!.id, { dir, rel: at, pattern: ours } = spec, sh = spec.sh || 'f="$1"; ';
+    const host = this.host.hostNode!.id, { dir, rel: at, pattern: ours } = spec, sh = spec.sh || 'f="$HOME/$1"; ';
     // the role files were once kept as a flat name -> text map: carry it over, so an install made here since is not
-    // taken for the host's (null entries were a delete that never synced)
+    // taken for the host's (null entries were a delete that never synced). Any other shape of base starts over.
+    const plain = (x: any) => !!x && typeof x === "object" && !Array.isArray(x);
     const old = base[spec.key];
-    if (old && !old.files) base[spec.key] = { host, files: Object.fromEntries(Object.entries(old).filter(([, v]) => typeof v === "string")) };
-    if (base[spec.key]?.host !== host) base[spec.key] = { host, files: {} };
+    if (spec.legacyFlat && plain(old) && !("host" in old) && !("files" in old)) {
+      base[spec.key] = { host, files: Object.fromEntries(Object.entries(old).filter(([, v]) => typeof v === "string")) };
+    }
+    if (!(plain(base[spec.key]) && base[spec.key].host === host && plain(base[spec.key].files))) base[spec.key] = { host, files: {} };
     const known: Record<string, string> = base[spec.key].files;
     const theirs = new Map([...(await this.list(on, spec))].filter(([f]) => ours.test(f)));
     if (theirs.size === 0 && Object.keys(known).length > 1) {
@@ -112,7 +122,6 @@ export class Sync {
           // a delete of a file every install needs is the other side's to undo, not to follow
           const back = (mineT ?? theirsT)!;
           if (mineT === null) writeAtomic(path, back); else await this.write(on, rel, back, sh);
-          known[f] = back;
           continue;
         }
         if (next === null) {
@@ -133,7 +142,7 @@ export class Sync {
 
   folders(): FolderSpec[] {
     return [
-      { key: "templates", dir: this.templatesHere(), rel: TPL_REL, sh: TPL_SH, list: TEMPLATES_LIST, pattern: TEMPLATE_FILE, required: true, noun: "role instructions" },
+      { key: "templates", dir: this.templatesHere(), rel: TPL_REL, sh: TPL_SH, list: TEMPLATES_LIST, pattern: TEMPLATE_FILE, required: true, legacyFlat: true, noun: "role instructions" },
       { key: "archetypes", dir: this.archetypesHere(), rel: ARCH_REL, sh: ARCH_SH, list: ARCHETYPES_LIST, pattern: ARCHETYPE_FILE, noun: "archetypes" },
     ];
   }
@@ -163,7 +172,7 @@ export class Sync {
   /** Writes a file on the host whole (a temporary file, then renamed: never half-written). */
   private async write(on: string, rel: string, text: string, sh?: string) {
     // a test never writes another machine's settings or templates
-    if (underTest() && !this.dirs.sandboxedHub) throw new Error("A test may not write another machine's files.");
+    this.guardRemote();
     const to = rel === REL ? SH + 'f="$SHEP_SETTINGS"; ' : sh ?? 'f="$1"; ';
     const r = await this.hub.call<{ code: number }>("machine.exec", { on, argv: ["sh", "-c", to + 'mkdir -p "$(dirname "$f")" && umask 077 && cat > "$f.host-tmp" && mv "$f.host-tmp" "$f"', "sh", rel],
       input: Buffer.from(text).toString("base64"), timeout: 20 }, 25_000);

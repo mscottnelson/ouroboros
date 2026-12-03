@@ -201,10 +201,11 @@ The serving machine stays the truth. The person's archetypes and the three role 
 file at a time against what the two last agreed with that serving machine (a new one is a first contact). A copy that
 loses is kept beside it as `.<name>.conflict-<ms>`, and a delete goes into `.deleted/`, so neither is gone. The role
 files are the exception to deletes: every install needs them, so a delete on one side is undone from the other, never
-followed. Shipped archetypes travel inside shepherdr-task and are never copied into the person's folder, so there is no
-`.new` for them; a role file the installer writes on a linked machine is an edit like the person's, and the serving
-machine's copy wins the first contact (the installer's own `.new` still applies where the file was changed). Still to
-come the same way: context rules, sidecars not marked `local`, `streams.json`, `routing.json` and the dream journal.
+followed (to get Shepherdr's copy back, copy the installer's `.new` over it). Machines that only run tasks get the
+person's archetypes with the role files, kept where someone changed them there. Shipped archetypes travel inside
+shepherdr-task and are never copied into the person's folder, so there is no `.new` for them; a role file the installer
+writes on a linked machine is an edit like the person's, and the serving machine's copy wins the first contact (the
+installer's own `.new` still applies where the file was changed). Still to come the same way: context rules, sidecars not marked `local`, `streams.json`, `routing.json` and the dream journal.
 
 ## Upstream
 
