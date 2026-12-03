@@ -127,7 +127,6 @@ else
   v=$(get '.labels["ouroboros.coordinator.space"]'); [ -n "$v" ] && labels+=(--label "ouroboros.coordinator.space=$v")
 fi
 [ "$role" = coordinator ] && labels+=(--label ouroboros.role=coordinator)
-[ "$orole" = worker ] && [ -n "$mset" ] && labels+=(--label "ouroboros.mcp=$mset")
 # An agent in Chat mode (parked behind a chat pane) restarts parked behind the same chat.
 chat=${OUROBOROS_RESTART_CHAT:-$(get '.labels["ouroboros.chat"]')}
 # The label holds the pane as its own machine names it, never a window's "<machine>/<pane>" (#761).
@@ -141,6 +140,8 @@ if [ -n "$chat" ]; then
   done
   [ "$role" = coordinator ] && labels+=(--label ouroboros.role=coordinator)
 fi
+# after the chat path, which builds the labels again
+[ "$orole" = worker ] && [ -n "$mset" ] && labels+=(--label "ouroboros.mcp=$mset")
 # The new agent never inherits a parent Claude Code session's markers the holder may carry (SHEP-86):
 # the same line as core/clean-env.js CLEAN_ENV (test_repo keeps them equal).
 clean='for v in $(env | sed -nE '"'"'s/^(CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_[A-Za-z0-9_]+)=.*/\1/p'"'"' | grep -vE '"'"'^CLAUDE_CODE_(USE|SKIP|DISABLE|ENABLE|MAX|OAUTH|CLIENT|API)_'"'"'); do unset "$v"; done;'

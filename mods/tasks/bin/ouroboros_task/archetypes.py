@@ -23,7 +23,7 @@ BASES = {"guide": ("assistant", "guide"), "worker": ("worker", "worker"), "revie
 KINDS = ("guide", "worker", "helper")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 # an MCP server's name in the managed set (service/mcp/wrap.ts MNAME): no dot, which splits Codex's -c key
-MCP_NAME = re.compile(r"[\w-]{1,64}")
+MCP_NAME = re.compile(r"[\w-]{1,64}", re.ASCII)
 MCP_WORDS = ("guides", "all", "none")
 # Not settings: each level's own
 OWN_KEYS = ("name", "extends", "status")
