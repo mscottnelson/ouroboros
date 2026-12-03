@@ -1,0 +1,166 @@
+# ouroboros: a team that measures itself
+
+snakeherdr is Shepherdr with one change of shape: the fixed Assistant, worker and reviewer become a team of
+archetypes, arranged into streams, with context arriving when it is needed, and a permanent group that watches how
+well it all works and changes it. This page is the design. Nothing on it is built until "Built in order" says so.
+
+## Names
+
+| Shepherdr | snakeherdr | What it is |
+|---|---|---|
+| Everything | **Yggdrasil** | The root Guide: every stream, space and machine, from one chat |
+| a space's Assistant | **Guide** | A long-lived team member of a stream or space |
+| (none) | **Stream** | A named group of spaces by what they are tasked with; streams nest |
+| (none) | **Dreamers** | The permanent stream that arranges the others and dreams |
+| `assistant.md`, `worker.md`, `reviewer.md` | **archetypes** | Personas that start generic and specialise |
+
+Only what the person reads changes. Internal ids (`coordinator`, the `shepherdr.*` labels, settings keys) stay, so
+an existing install carries over and upstream releases can still be merged.
+
+## Shape
+
+```
+Yggdrasil
+├── Dreamers            permanent
+├── stream: billing
+│   ├── stream: billing/ledgers
+│   │   └── space: ledger-api
+│   └── space: invoices
+└── stream: home
+    └── space: dotfiles
+```
+
+- **Guides** are long-lived. A Guide holds its stream's intent, writes the tasking prompts, picks each worker's
+  archetype and the helpers it needs, decides, integrates, runs the full gate once, and keeps the stream's memory.
+  It does not do the work itself. A stream has a lead Guide and may keep more for standing concerns (Dreamers keeps
+  six); a space has one.
+- **Workers** live for one task. **Helpers** (reviewer, researcher, verifier, adversary) live for one report.
+- These are kinds of concern, not rungs. A worker that does well keeps being called on to work as it worked; it is
+  never made a Guide, as an engine is never put behind the wheel. A Guide that sits idle or does badly is a prompt to
+  reassess, which is the Dreamers' job, not a demotion.
+
+## Archetypes
+
+```markdown
+---
+name: schema-reviewer
+extends: reviewer          # body and settings come from here first
+kind: helper               # guide | worker | helper
+scope: { paths: ["db/**", "migrations/**"] }
+pick-when: a change touches the schema, a migration or a query plan
+status: draft              # draft until a Guide has used it; then active
+---
+Identity, concerns and mode in a few lines. What this level adds to its parent, nothing more.
+```
+
+- A chain composes from the most generic up: `reviewer` → `schema-reviewer` → `ledger-schema-reviewer`. The body is
+  the parents' bodies then its own; settings merge, the child's win.
+- Shipped archetypes (`archetypes/` here: `yggdrasil`, `guide`, `dreamer`, `worker`, `reviewer`, `helper`) are
+  overridden by name from `~/.config/ouroboros/archetypes/`.
+- A version is the composed chain's content hash; every task records `name@hash`.
+- **On the fly:** a Guide that finds no archetype fitting a task writes one, extending the closest, as `draft`.
+- **Winners are left alone.** An archetype that scores well is never rewritten. One not picked within its scope for a
+  while, or scoring below its parent, is queued for the Dreamers' reassessment: rewrite, split, fold into its parent,
+  or delete. A rewrite runs as a variant beside the current version on a share of picks until the scores separate.
+
+## Context, just in time, the same in every harness
+
+A launch brief carries only the task, the archetype's identity paragraph and the report contract. Everything else
+arrives through hooks at the moment it becomes relevant.
+
+- One dispatcher, `ouro-hook <event>`, passed on each launch (Claude Code `--settings <file>`, Codex `-c` hook
+  overrides). Nothing is written into `~/.claude` or `~/.codex`.
+
+| Hook | Injects |
+|---|---|
+| SessionStart (`startup`, `resume`, `clear`, `compact`) | Bearings: space, stream, Guide, sidecar, archetype; after `compact`, the identity paragraph again |
+| UserPromptSubmit | Stream and sidecar memory that matches the message |
+| PreToolUse on a path (read, edit, patch) | Context rules whose `paths:` match, once per session |
+| PreToolUse on a command | Rules keyed to it (`gh pr create`, `hc`, a repo's tool) |
+| PostToolUse after a failure | The known remedy for a matching error |
+| Stop | The report-contract check, and the task's outcome for the ledger |
+
+- **Context rules** are small files with `paths:`, `commands:` or `when:`, from the archetype, the sidecar and the repo
+  (its `AGENTS.md` sections and `.claude/rules`). Every injection is logged by rule and session, so the Dreamers see
+  which rules fire and whether firing goes with good outcomes. One that never fires, or never helps, is pruned.
+- Each hook's output stays well under the caps in [agents-and-terms](agents-and-terms.md): Claude Code 10,000
+  characters, Codex about 2,500 tokens.
+- A harness without the hook gets that context at launch instead; the harness table records which.
+
+## Sidecars: personal and work
+
+A sidecar is a context overlay bound by scope, like a chezmoi base with a `.workrc` on top.
+
+- **Scope:** path globs and git remote owners. `work` covers the employer's folders; `personal` the rest.
+- **Holds:** context rules, a memory store, identity (git author, `gh` account), secret names (values stay in
+  `shepherdr-secret` or the person's vault), and archetype overrides.
+- Memory written inside a sidecar's scope stays there. A session sees the shared base and its own sidecar, never the
+  other.
+- The base syncs to every machine. A sidecar marked `local` stays on the machines that have it.
+
+## Harnesses
+
+From [agentic-dev-configs](https://github.com/ericlakich/agentic-dev-configs):
+
+- One canonical archetype; each harness's adapter changes only what its mechanics force.
+- A capability table per harness: hooks by event, tool restriction for read-only kinds, per-agent worktree, nested
+  spawn, resume, model per spawn. A missing capability has a stated fallback.
+- **Report contract:** a worker's last message starts `Status: done|partial|blocked|needs-input after <n> passes:
+  <reason>`. A worker takes `needs-input` to its Guide, which decides or makes it a Needs you card.
+- Every loop has a budget and a stall rule: stop when the same check fails the same way after two different fixes.
+- A change to an agent-facing file (instructions, hooks, archetypes, settings) is flagged at review and never rides
+  along with other work.
+
+Where this diverges: there are no fixed model tiers. Which model suits which kind of task is measured and learned.
+
+## Measuring
+
+- **Ledger:** one row per task: `archetype@hash`, kind, task kind, harness, model, effort, sidecar, stream, Guide,
+  tokens in and out, and outcomes. Ids and numbers only, kept locally, like analytics. Tokens come from the session's
+  own log on the person's machine; no provider is asked.
+- **Outcomes that bad work can't fake:** accepted without being sent back, review rounds, reopened, merged with no
+  follow-up fix to the same lines within 14 days, not reverted, the person's 👍 and 👎, tokens per accepted task.
+  "Merged" alone never scores.
+- **Scorecards** per `archetype@hash`, and per task kind × harness × model × effort.
+- **Model routing:** per task kind, a ranked list of harness, model and effort. A Guide's pick defaults to the top, a
+  small share tries the next, and a kind with too few tasks keeps its priors: the person's own beliefs, then
+  agentic-dev-configs' rule (the cheapest that meets the exit test, the strongest for review).
+
+## Dreamers
+
+A permanent stream at Yggdrasil's root. Like Everything, it can't be removed or archived. Each of its Guides holds one
+concern:
+
+| Guide | Concern |
+|---|---|
+| Cartographer | Moves spaces into streams by what they are tasked with; proposes nesting, merges and splits |
+| Reassessor | Reassesses the prompts of idle and low-scoring archetypes and Guides |
+| Router | Updates model routing from the scorecards |
+| Gardener | Prunes memory: stream and sidecar memory, each harness's own memory, drift in `AGENTS.md`, context rules that never fire or help |
+| Ouroboros | Prunes snakeherdr itself: archetypes, hooks, settings and code paths no task used |
+| Architect | Team layout and channels: which streams need a Guide, who tells whom, which chats are noise |
+
+- **Cadence follows token volume.** Each dreamer builds up budget from the tokens the fleet used since its last
+  dream, weighted by what it prunes: the Gardener by memory writes, the Cartographer by new spaces and tasks, the
+  Reassessor by tasks per archetype. It dreams when its threshold is crossed: at most once a day, and at least once a
+  week while there is activity. More work, more dreaming.
+- **The dream journal** records each dream: what it saw, what it changed or proposes, and the scorecard evidence.
+  Every change can be undone from it. What applies without the person is a setting, `dreamers.apply`: `propose`
+  only, `reversible` (stream moves, routing weights, variants), or `all`.
+
+## Every connected machine
+
+The serving machine stays the truth. Sync carries folders rather than three file names: archetypes, context rules,
+sidecars not marked `local`, `streams.json`, `routing.json` and the dream journal. A shipped archetype the person has
+edited is never overwritten; the new one goes beside it as `.new`, as the role files do now.
+
+## Built in order
+
+1. Names: Guide and Yggdrasil, display only.
+2. An archetype registry in place of the fixed `ROLES` (`core/settings.js`, `service/settings.ts`,
+   `shepherdr_task/settings.py` and `templates.py`, `launch.py`, `service/sync.ts`, the installer); `--archetype`
+   on tasks; ledger columns in analytics.
+3. The hook dispatcher, context rules and sidecars.
+4. Streams and Dreamers in the space model and the sidebar.
+5. Token counts, scorecards and routing.
+6. Dreaming: cadence, the six dreamers, the journal.
