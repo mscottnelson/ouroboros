@@ -162,7 +162,7 @@ test("every title and body fits a watch", () => {
 test("a Guide's new-message title names its place: Yggdrasil only for the root", () => {
   const snap: any = {
     host: "mac", everything: "home",
-    machines: [{ id: "m:mac", machine: "mac", name: "mini", here: true }, { id: "m:vm", machine: "vm", name: "vm" }],
+    machines: [{ id: "m:mac", machine: "mac", name: "This computer", here: true }, { id: "m:vm", machine: "vm", name: "vm" }],
     places: [
       { id: "home", name: "home", home: true, unnamed: false, chat: "p:home", machine: "mac" },
       { id: "tilde", name: "home", home: true, unnamed: true, chat: "p:tilde", machine: "mac" },
@@ -176,7 +176,7 @@ test("a Guide's new-message title names its place: Yggdrasil only for the root",
   const out = alertsOf(snap);
   const title = (id: string) => out.get(`msg:p:${id}:10`)?.title;
   expect([title("home"), title("tilde"), title("vm/sp1"), title("sp9"), title("sp8")]).toEqual([
-    "Yggdrasil · New message", "~ on mini · New message", "~ on vm · New message", "#Home · New message", "#Yggdrasil · New message"]);
+    "Yggdrasil · New message", "~ · New message", "~ on vm · New message", "#Home · New message", "#Yggdrasil · New message"]);
   // a need or an alert from a place the snapshot doesn't list is a Guide's, never Yggdrasil's
   const [lost] = [...alertsOf({ ...snap, needs: [{ id: "r1", chat: "x", place: "nowhere", question: { id: "q", kind: "choice", options: [{ id: "a", label: "A" }] } }] }).values()].filter((a: any) => /Guide/.test(a.title));
   expect(lost?.title).toStartWith("Guide ·");

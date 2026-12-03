@@ -26,7 +26,7 @@ export const tone = (level) => (level === "alert" || level === "error" ? "red" :
 
 export const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-// One title format for what an agent says: "HERD-4 · Needs you", "#shop · Ready for review".
+// One title format for what an agent says: "HERD-4 · Needs you", "Fix login · Ready for review".
 export const NEEDS_YOU = "Needs you";
 export const FINISHED = "Ready for review";
 export const toastTitle = (who, what) => `${who} · ${what}`;
