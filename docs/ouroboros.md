@@ -15,11 +15,11 @@ well it all works and changes it. This page is the design. Nothing on it is buil
 | `assistant.md`, `worker.md`, `reviewer.md` | **archetypes** | Personas that start generic and specialise |
 
 Upstream's product name is Ouroboros's everywhere: commands, env variables, labels, the herdr-core session, folders,
-the service and its port (7790), so an upstream install can run beside this one. `bin/rename-upstream` makes that
+the service and its port (7790), so an upstream install can stay installed beside this one. `bin/rename-upstream` makes that
 rename the same way every time, which keeps upstream releases mergeable (see Upstream); `test/test_rename_upstream.py`
-fails while any upstream name is left. Other internal ids (`coordinator`, settings keys) stay upstream's. Not yet
-separate: the role templates in herdr-core's one templates folder, which both installs name `assistant`, `worker` and
-`reviewer`.
+fails while any upstream name is left. Other internal ids (`coordinator`, settings keys) stay upstream's. The two never
+run at once (stop one before starting the other), so they share herdr-core's one templates folder, where both name the
+role files `assistant`, `worker` and `reviewer`.
 
 ## Shape
 
