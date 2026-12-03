@@ -308,7 +308,7 @@ export const MACHINES = {
   home: { title: "Home Guide", make: "Make home space" },
   // core/newspace.js START_DEFAULT: New space and a home space's terminals (Yggdrasil's and Home's stay at ~ themselves)
   start: { title: "New spaces start in", group: "Where new spaces start, on every machine", placeholder: "~/Code",
-    about: "New spaces, and Yggdrasil's and Home's terminals. Empty: ~/Code when it's there, else ~.",
+    about: "New spaces, and Yggdrasil's and Home's terminals. Empty: ~/Code when it's there, else ~/dev, else ~.",
     notPath: "Give a folder from ~ or /, like ~/Code." },
 };
 // What the old machine scope could hold, as the person knows it.

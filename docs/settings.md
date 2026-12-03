@@ -10,7 +10,7 @@ Settings is one window. Open it from the foot of the list. On a phone it is a li
 | Agents | What Chats, Tasks and Reviews run on. Each row opens the picker with Agent, Model, Effort, Speed and Permissions |
 | Tasks | Review by a second agent, Merge ("When I mark it as done", "When all checks pass", "Right away"), Proof |
 | Secrets | Add or replace a secret. Agents use it by name and never see it |
-| Machines | Each machine's agents, processor, memory and disk. Add a machine. Open desktop, where a machine has one. New spaces start in: the folder a new space and Yggdrasil's and Home's terminals start in, for every machine or one's own (empty: `~/Code` when it's there, else `~`; Claude Code doesn't trust `~`) |
+| Machines | Each machine's agents, processor, memory and disk. Add a machine. Open desktop, where a machine has one. New spaces start in: the folder a new space and Yggdrasil's and Home's terminals start in, for every machine or one's own (empty: `~/Code` when it's there, else `~/dev`, else `~`; Claude Code doesn't trust `~`). The page sets every machine's; a machine's own is set by a Guide or voice (`machine.start_folder@<machine>`) |
 | Usage | How much of each plan your agents have used, with reset times |
 | Plugins | A switch for Terminal, Screens, Voice, Schedules and Reactions ([Plugins](plugins.md)) |
 | Personal analytics | How you use Ouroboros, kept only on your machines: on or off, your numbers, see, export or delete it ([analytics.md](analytics.md)) |

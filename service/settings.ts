@@ -479,7 +479,7 @@ export class Settings {
         else if (field === "low_priority") v = word === "on";
         else if (field === "start_folder") {
           const f = word.trim().replace(/(.)\/+$/, "$1");
-          if (f && !/^(~|\/)/.test(f)) throw new Error(MACHINES.start.notPath);
+          if (f && !/^(~(\/|$)|\/.)/.test(f)) throw new Error(MACHINES.start.notPath);
           v = f || undefined;
         }
         else if (field === "worker_memory") { const n = word === "Off" ? 0 : parseInt(word, 10); v = CAPS.includes(n) ? n : NaN; }

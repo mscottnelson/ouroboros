@@ -340,7 +340,7 @@ test("New spaces start in: a folder for every machine or one's own, empty for ~/
   expect(s.startFolder("vm")).toBe("/srv/code");
   expect(s.startFolder("other")).toBe("~/work");
   expect(rows().find((r) => r.key === "machine.start_folder@vm")).toMatchObject({ value: "/srv/code", text: true });
-  expect(() => s.set("machine.start_folder", "Code", "all")).toThrow();
+  for (const bad of ["Code", "~foo", "/"]) expect(() => s.set("machine.start_folder", bad, "all")).toThrow();
   // emptied: back to the default
   s.set("machine.start_folder", "", "all");
   s.set("machine.start_folder@vm", null);

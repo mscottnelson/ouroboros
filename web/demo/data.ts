@@ -196,7 +196,7 @@ export function snapshot(mode: 'normal' | 'empty' | 'down' | 'more' | 'long' | '
     asks: {},
     needs: [],
     // #1547: each machine's start limits, as the service's Machines section keeps them
-    settings: [{ name: 'Machines', rows: [...limitRows('local', {}), ...limitRows('vm', { start_memory: '70%', start_disk: 'Off' }), ...LEFTOVER_DEMO] },
+    settings: [{ name: 'Machines', rows: [{ label: 'New spaces start in', key: 'machine.start_folder', value: '', text: true, placeholder: '~/Code' }, ...limitRows('local', {}), ...limitRows('vm', { start_memory: '70%', start_disk: 'Off' }), ...LEFTOVER_DEMO] },
       // Settings › Secrets: every kept secret by name and where, a machine's own too (#1560)
       { name: 'Secrets', level: 'all', rows: [], vault: [
         { name: 'GITHUB_TOKEN', at: NOW - 9 * day, scope: 'everywhere', machine: null, space: null, where: 'Everywhere' },

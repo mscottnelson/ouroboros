@@ -452,8 +452,8 @@ function StartFolder({ snap }: { snap: Snapshot }) {
     setText(null)
   }
   return (
-    <SRow label={<>{row.label}<small>Yggdrasil's and Home's terminals too</small></>}>
-      <input className="inp" name="start-folder" aria-label={row.label} value={text ?? row.value} placeholder={row.placeholder} autoComplete="off" autoCapitalize="off" spellCheck={false}
+    <SRow label={<>{row.label}<small>Yggdrasil's and Home's terminals too</small></>} wrap>
+      <input className="inp" style={{ width: 'min(16rem, 100%)' }} name="start-folder" aria-label={row.label} value={text ?? row.value} placeholder={row.placeholder} autoComplete="off" autoCapitalize="off" spellCheck={false}
         onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
     </SRow>
   )

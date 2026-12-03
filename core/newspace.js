@@ -108,16 +108,17 @@ export function recentFrom(stdout) {
 }
 
 // Where new spaces and a home space's terminals start (Settings › Machines, "New spaces start in"): the folder set
-// there, else ~/Code. Claude Code doesn't trust ~ itself, so an agent started there opens on its trust prompt.
+// there, else ~/Code, else ~/dev (the old default). Claude Code doesn't trust ~ itself, so an agent started there
+// opens on its trust prompt.
 // FIRST_DIR (sh -c FIRST_DIR x <candidates…>) names the first that is a folder on that machine, else its home.
 export const START_DEFAULT = "~/Code";
-export const startCandidates = (setting) => [String(setting ?? "").trim() || START_DEFAULT];
+export const startCandidates = (setting) => [...new Set([String(setting ?? "").trim(), START_DEFAULT, "~/dev"].filter(Boolean))];
 export const FIRST_DIR = 'for d; do case "$d" in "~"*) d="$HOME${d#\\~}";; esac; [ -d "$d" ] && { printf %s "$d"; exit 0; }; done; printf %s "$HOME"';
 
 // Where the field starts: the folder the person works in (as its recent repo's top when it is in one); a home space
 // (Yggdrasil, Home), none or a scratch folder: `start`, the start folder above.
 export function startFolder(at, recent, home, start = home) {
-  if (!at || scratch(at) || at === home) return start;
+  if (!at || scratch(at) || at === "~" || at.replace(/(.)\/+$/, "$1") === home) return start;
   return recent.find((r) => at === r || at.startsWith(r + "/")) ?? at;
 }
 

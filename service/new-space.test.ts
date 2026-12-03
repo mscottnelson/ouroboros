@@ -169,8 +169,13 @@ test("New space starts in ~/Code when it's there, else ~; a home space shown sta
     expect(await SP.newSpaceInfo(hub, "vmb", `${VMB}/crescendo`)).toMatchObject({ start: `${VMB}/crescendo`, base: `${VMB}/Code` });
     // Settings › Machines' folder wins; one that isn't there falls back to ~
     expect(await SP.newSpaceInfo(hub, "vmb", VMB, "~/crescendo")).toMatchObject({ start: `${VMB}/crescendo`, base: `${VMB}/crescendo` });
-    expect(await SP.newSpaceInfo(hub, "vmb", VMB, "~/nope")).toMatchObject({ start: VMB, base: VMB });
+    // Settings' folder missing (a typo): ~/Code still
+    expect(await SP.newSpaceInfo(hub, "vmb", VMB, "~/nope")).toMatchObject({ start: `${VMB}/Code`, base: `${VMB}/Code` });
   } finally { rmSync(join(VMB, "Code"), { recursive: true }); }
+  // no ~/Code: ~/dev, the old default, when it's there
+  mkdirSync(join(VMB, "dev"));
+  try { expect(await SP.newSpaceInfo(hub, "vmb", null)).toMatchObject({ base: `${VMB}/dev` }); }
+  finally { rmSync(join(VMB, "dev"), { recursive: true }); }
 });
 
 test("a home space's own terminal starts in the start folder; any other space's in its folder", async () => {

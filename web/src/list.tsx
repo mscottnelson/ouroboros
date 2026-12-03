@@ -189,15 +189,16 @@ const ask = (u: string) => fetch(u, { headers: { 'x-ouroboros': '1' } }).then((r
 
 /** New space's folder help (3.1's): the machine's recent folders to pick instead of typing a path, and whether the folder
  *  is in a git repo yet (the service answers both; null while it hasn't) */
-function useFolderHelp(machine: string | null, path: string) {
-  const [info, setInfo] = useState<{ home: string; base: string; recent: string[] } | null>(null)
+type FolderInfo = { home: string; base: string; recent: string[] }
+/** the dialog keeps info (setInfo): a name alone goes in its base, which the path asked about needs first */
+function useFolderHelp(machine: string | null, path: string, setInfo: (i: FolderInfo | null) => void) {
   const [inRepo, setInRepo] = useState<boolean | null>(null)
   useEffect(() => {
     let on = true
     setInfo(null)
     void ask(`api/newspace${machine ? `?machine=${encodeURIComponent(machine)}` : ''}`).then((j) => on && j?.home && setInfo({ home: j.home, base: typeof j.base === 'string' ? j.base : j.home, recent: Array.isArray(j.recent) ? j.recent : [] }))
     return () => void (on = false)
-  }, [machine])
+  }, [machine, setInfo])
   useEffect(() => {
     let on = true
     setInRepo(null)
@@ -208,7 +209,7 @@ function useFolderHelp(machine: string | null, path: string) {
       clearTimeout(t)
     }
   }, [machine, path])
-  return { info, inRepo }
+  return inRepo
 }
 
 /** New space; from a repo's tasks (SHEP-325, "Make it a space") with its name and folder filled in */
@@ -225,10 +226,10 @@ export function newSpaceDialog(machine?: string, pre?: { name: string; folder: s
       const [busy, setBusy] = useState(false)
       const typed = name.trim().replace(/^#\s*/, '')
       // a name alone goes in the machine's start folder (Settings › Machines: ~/Code when there), once it's known
-      const [base, setBase] = useState<string | null>(null)
+      const [info, setInfo] = useState<FolderInfo | null>(null)
+      const base = info ? tilde(info.base, info.home) : null
       const path = folder.trim() || (typed && base ? `${base}/${typed}` : '')
-      const { info, inRepo } = useFolderHelp(m === snap?.host ? null : m, path)
-      useEffect(() => setBase(info ? tilde(info.base, info.home).replace(/\/$/, '') : null), [info])
+      const inRepo = useFolderHelp(m === snap?.host ? null : m, path, setInfo)
       // a folder outside git (not home or /) is made a repo, so each task gets its own worktree; on unless turned off
       const [repoOff, setRepoOff] = useState(false)
       const offerRepo = !!info && offersRepo(untilde(path.replace(/\/+$/, ''), info.home), inRepo, info.home)
