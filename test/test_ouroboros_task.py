@@ -11337,13 +11337,30 @@ class NeverTypedIntoAShell(unittest.TestCase):
         self.assertIn(" _ouro-wrap -- ", cmd)
         self.assertTrue(seen["file"].endswith("---\nGUIDE BODY\n\nLEAD for sp1\n"), seen["file"])
         self.assertEqual(sorted(os.listdir(tpl)), ["assistant.md"], "the one-off is gone")
-        # a broken archetype: the assistant template as before
-        self.calls.clear()
-        self.assistant(address="t4", record=False)
-
+        # a broken archetype, or none: the assistant template's own words, still with its context hooks (one-off, command
+        # wrapped), never the template as it is; one with no command of its own: the template as it is
         def broken(space):
             raise archetypes.Fail("no")
-        with mock.patch.object(templates, "TEMPLATES", tpl), mock.patch.object(archetypes, "guide", broken):
+        for guide in (broken, lambda space: None):
+            for agent in ("claude", "codex"):
+                with open(os.path.join(tpl, "assistant.md"), "w") as f:
+                    f.write(f"---\nname: assistant\ncommand: {agent} --model opus\n---\nGUIDE BODY\n")
+                self.calls.clear()
+                seen.clear()
+                self.assistant(address="t4", record=False)
+                with mock.patch.object(templates, "TEMPLATES", tpl), mock.patch.object(self.revive, "run", run), \
+                        mock.patch.object(archetypes, "guide", guide), mock.patch.object(self.revive, "RESTART_GAP_MS", 0):
+                    self.assertEqual(self.revive.restart_assistant(self.terms["t4"], "hi"), "t9")
+                r = [c for c in self.calls if c[:2] == ["hc", "run"]][0]
+                self.assertTrue(r[-2].startswith("ouroboros-guide-"), r)
+                cmd = next(x for x in seen["file"].splitlines() if x.startswith("command: "))
+                self.assertTrue(cmd.startswith(f"command: set -- {agent} --model opus; ") and " _ouro-wrap -- " in cmd, cmd)
+                self.assertTrue(seen["file"].endswith("---\nGUIDE BODY\n"), seen["file"])
+        with open(os.path.join(tpl, "assistant.md"), "w") as f:
+            f.write("---\nname: assistant\n---\nGUIDE BODY\n")
+        self.calls.clear()
+        self.assistant(address="t4", record=False)
+        with mock.patch.object(templates, "TEMPLATES", tpl), mock.patch.object(archetypes, "guide", broken), mock.patch.object(self.revive, "RESTART_GAP_MS", 0):
             self.assertEqual(self.revive.restart_assistant(self.terms["t4"], "hi"), "t9")
         self.assertEqual([c for c in self.calls if c[:2] == ["hc", "run"]][0][-2:], ["assistant", "hi"])
 

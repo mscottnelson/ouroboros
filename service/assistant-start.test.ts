@@ -6,10 +6,10 @@ import { execTemplate } from "./spaces.ts";
 
 // #1051: a space's Assistant started from the web ran the stock template's `claude`, whatever Settings › Agents chose.
 // A hub whose machine.exec runs here, with HOME a throwaway (its templates folder) and PATH only the CLIs given.
-function machine(clis: string[], task?: string) {
+function machine(clis: string[], task?: string, command: string | null = "claude") {
   const home = mkdtempSync(join(tmpdir(), "shep-assistant-start-")), bin = join(home, "bin"), dir = join(home, ".config", "herdr-core", "templates");
   mkdirSync(bin); mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "assistant.md"), "---\nname: assistant\ndescription: The Guide\ncommand: claude\n---\nYou are the Guide.\n");
+  writeFileSync(join(dir, "assistant.md"), `---\nname: assistant\ndescription: The Guide\n${command ? `command: ${command}\n` : ""}---\nYou are the Guide.\n`);
   for (const c of clis) { writeFileSync(join(bin, c), "#!/bin/sh\n"); chmodSync(join(bin, c), 0o755); }
   // a fake ouroboros-task there: what `archetypes guide --space <id> --json` answers (the space's Guide archetype)
   if (task !== undefined) { writeFileSync(join(bin, "ouroboros-task"), `#!/bin/sh\n${task}`); chmodSync(join(bin, "ouroboros-task"), 0o755); }
@@ -75,4 +75,40 @@ test("Yggdrasil's start says it is Yggdrasil's: the service knows its root, the 
   const ygg = JSON.stringify({ name: "yggdrasil", text: "You are the Guide.\n\nROOT WORDS" });
   const { hub } = machine(["claude"], `[ "$*" = "archetypes guide --space home --yggdrasil --json" ] || exit 9\nprintf '%s\\n' '${ygg}'\n`);
   expect((await execTemplate(hub, "assistant", null, null, { space: "home", root: true })).words).toBe("You are the Guide.\n\nROOT WORDS");
+});
+
+// Every way a Guide starts carries the context hooks (core/clean-env.js HOOK_WRAP, service/restart.sh, ouro.command_line)
+const HOOKED = /_ouro-wrap -- "\$@"/;
+
+test("a Guide started from the template's own command, or from the chosen agent, carries the hooks", async () => {
+  const own = machine(["claude"]);
+  await execTemplate(own.hub, "assistant", null, null);
+  expect(commandOf(own.made()[0])).toMatch(HOOKED);
+  for (const agent of ["claude", "codex"]) {
+    const { hub, made } = machine([agent]);
+    await execTemplate(hub, "assistant", null, { agent, model: null, effort: null, fast: false, perm: "auto" });
+    expect(commandOf(made()[0])).toMatch(new RegExp(`set -- ${agent}[^;]*; .*_ouro-wrap -- "\\$@"`));
+  }
+});
+
+test("a template with no command: the chosen agent starts it, with the hooks and the Guide's archetype words", async () => {
+  const lead = JSON.stringify({ name: "lead", text: "You are the Guide.\n\nLEAD WORDS" });
+  for (const agent of ["claude", "codex"]) {
+    const { hub, made } = machine([agent], `printf '%s\\n' '${lead}'\n`, null);
+    const t = await execTemplate(hub, "assistant", null, { agent, model: null, effort: null, fast: false, perm: "auto" }, { space: "sp1", root: false });
+    expect(t.name).not.toBe("assistant");
+    const [file] = made();
+    expect(commandOf(file)).toMatch(new RegExp(`set -- ${agent}[^;]*; .*_ouro-wrap -- "\\$@"`));
+    expect(file.slice(file.indexOf("\n---\n") + 5)).toBe("You are the Guide.\n\nLEAD WORDS\n");
+  }
+});
+
+test("a template with no command and no agent chosen: the archetype's words still start it", async () => {
+  const lead = JSON.stringify({ name: "lead", text: "LEAD WORDS" });
+  const { hub, made } = machine([], `printf '%s\\n' '${lead}'\n`, null);
+  const t = await execTemplate(hub, "assistant", null, null, { space: "sp1", root: false });
+  expect(t.words).toBe("LEAD WORDS");
+  expect(commandOf(made()[0])).toBe("");
+  const none = machine([], undefined, null);
+  expect((await execTemplate(none.hub, "assistant", null, null, { space: "sp1", root: false })).name).toBe("assistant");
 });
