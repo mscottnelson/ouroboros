@@ -372,10 +372,17 @@ def _who(st):
     return st["who"]
 
 
+def _fired(data):
+    """Where a session keeps the rules it was given: a subagent (agent_id) has its own context, so its own list."""
+    a = data.get("agent_id")
+    return f"fired:{a}" if isinstance(a, str) and a else "fired"
+
+
 def _flag(st, w, hits):
     """Agent-workflow files changed: noted for the session once each and kept on the task for its helpers."""
-    new = [h for h in hits if h not in st.setdefault("flagged", [])]
-    st["flagged"] += new
+    flagged = st.setdefault("flagged", [])
+    new = [h for h in hits if h not in flagged]
+    flagged += new
     if new and w.get("key"):
         from . import rules
         with rules.task(w["key"]) as t:
@@ -401,7 +408,8 @@ def session_start(data, harness="claude"):
     with rules.session(data.get("session_id")) as st:
         st["who"] = w
         if data.get("source") in ("compact", "clear"):
-            st["fired"] = []   # their words left the context with it
+            for k in [k for k in st if k.startswith("fired")]:   # their words left the context with it
+                del st[k]
         if w.get("kind") in WORKERS and data.get("cwd") and "start" not in st:   # a Claude reviewer has Bash: not read-only
             st["start"] = rules.git_start(data["cwd"])
     with rules.task(w.get("key") if w.get("kind") == "helper" else None) as t:
@@ -422,7 +430,7 @@ def pre_tool(data, harness):
     with rules.session(data.get("session_id")) as st:
         w = _who(st)
         st["top"] = st.get("top") or rules.top(data.get("cwd"))
-        fired = set(st.get("fired") or [])
+        fired = set(st.get(_fired(data)) or [])
     found = rules.matching(rules.sources(w, st["top"], harness), paths, command, data.get("cwd"), st["top"])
     return w, [(r["id"], rules.words(r, others), r["layer"]) for r, others in found if r["id"] not in fired]
 
@@ -476,7 +484,7 @@ def prompt(data, harness):
         notes, st["notes"] = st.get("notes") or [], []
         w = _who(st)
         st["top"] = st.get("top") or rules.top(data.get("cwd"))
-        fired = set(st.get("fired") or [])
+        fired = set(st.get(_fired(data)) or [])
     found = rules.asked(rules.sources(w, st["top"], harness), data.get("prompt"))
     return w, [("note", n, None) for n in notes] + [(r["id"], rules.words(r, o), r["layer"]) for r, o in found
                                                     if r["id"] not in fired]
@@ -507,6 +515,8 @@ def log(event, rule, text, data, w, harness, layer=None):
     from . import analytics, rules
     ids = dict(hook=event, rule=rule, session=data.get("session_id"), task=w.get("task"), space=w.get("space"),
                kind=w.get("kind"), agent=harness, n=len(text))
+    if layer == "repo":   # a repo's rule names are its own words
+        ids["rule"] = "repo:" + rules._key(rule)[:12]
     analytics.record("context.injected", **ids)
     rules.log("injected", layer=layer, **ids)
 
@@ -524,7 +534,8 @@ def answer(event, data, harness):
     if event in ("PreToolUse", "UserPromptSubmit"):
         from . import rules
         with rules.session(data.get("session_id")) as st:
-            st["fired"] = sorted(set(st.get("fired") or []) | {r for r, _, layer in kept if layer})
+            k = _fired(data)
+            st[k] = sorted(set(st.get(k) or []) | {r for r, _, layer in kept if layer})
     words = "\n\n".join([p[1] for p in kept] + ([more] if more else []))
     return json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": words}})
 

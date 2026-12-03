@@ -24,14 +24,19 @@ from .shipped_archetypes import RULES as SHIPPED
 # source until streams are built (Built in order 4).
 LAYERS = ("user", "sidecar", "repo", "stream", "space", "archetype", "shipped")
 EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
-# Files that steer agents: their instructions, settings and hooks, and git's hooks. Any case: macOS's disk ignores it,
-# so claude.md is the CLAUDE.md a CLI loads.
+# Files that steer agents by name: their instructions, settings and hooks, and git's hooks. Any case: macOS's disk
+# ignores it, so claude.md is the CLAUDE.md a CLI loads. HOME_WORKFLOW and own() add the folders outside a repo.
 WORKFLOW = re.compile(r"(?:^|/)(?:\.claude|\.codex|\.githooks|\.husky|\.git/hooks)/|(?:^|/)(?:CLAUDE(?:\.local)?|AGENTS)\.md$", re.I)
+HOME_WORKFLOW = (".claude/CLAUDE.md", ".claude/settings.json", ".claude/rules", ".claude/agents", ".claude/commands",
+                 ".claude/skills", ".claude/hooks", ".codex/AGENTS.md", ".codex/config.toml", ".codex/hooks.json",
+                 ".codex/rules", ".codex/prompts")
 KNOWN = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")   # a repo's own, which another name can be a hard link to
 STATUS = re.compile(r"Status: (done|partial|blocked|needs-input) after (\d+) pass(?:es)?: \S")
 LOG_FIELDS = {"hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n", "state", "passes"}
 WORD = re.compile(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$")
 SESSION_DAYS = 30
+# git reads that write nothing under .git and run no fsmonitor (core/worktree.js's READ): a hook runs every turn
+READ = ("--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false")
 
 
 # ---- rules -------------------------------------------------------------------------------------------------------
@@ -126,7 +131,8 @@ def sources(w, top, harness):
     out = {layer: [] for layer in LAYERS}
     out["user"] = _folder(root(), "user")
     if harness != "claude" and top:   # Claude Code reads a repo's path-scoped .claude/rules itself
-        out["repo"] = _folder(os.path.join(top, ".claude", "rules"), "repo", need="paths")
+        # a repo's rules steer by path only, as Claude Code's do: a cloned repo never answers a command or a message
+        out["repo"] = [{**r, "commands": [], "when": []} for r in _folder(os.path.join(top, ".claude", "rules"), "repo", need="paths")]
     space = w.get("space") or ""
     if re.fullmatch(r"[\w.-]+", space):
         out["space"] = _folder(os.path.join(root(), "spaces", space), "space")
@@ -135,11 +141,12 @@ def sources(w, top, harness):
     return out
 
 
-def resolve(found):
-    """[(rule, others)] in layer order, one per id: the first layer's, with any later one whose words differ."""
+def resolve(found, fires):
+    """[(rule, others)] in layer order, one per id among the rules that fire: the first layer's, with any later one
+    whose words differ. Matched first, so a rule that doesn't fire here never silences one that does."""
     first, order = {}, []
     for layer in LAYERS:
-        for r in found.get(layer, []):
+        for r in filter(fires, found.get(layer, [])):
             if r["id"] not in first:
                 first[r["id"]] = (r, [])
                 order.append(r["id"])
@@ -169,21 +176,28 @@ def _path_ok(pattern, rel):
     return bool(_glob(pattern).match(rel if "/" in pattern else os.path.basename(rel)))
 
 
+WRAPPERS = {"env", "command", "sudo", "time", "nohup", "exec", "builtin"}
+
+
 def segments(command):
-    """Each simple command's words: split at operators, its leading VAR=value words left out."""
+    """Each simple command's words: split at operators and newlines, its leading VAR=value words, wrappers (env,
+    sudo, …) and their options left out."""
+    from .ouro import _OPS, _shell_words
     try:
-        lex = shlex.shlex(command, posix=True, punctuation_chars=True)
-        lex.whitespace_split = True
-        tokens = list(lex)
+        tokens = _shell_words(command, True)
     except ValueError:
         tokens = command.split()
-    seg = []
+    seg, wrapped = [], False
     for t in tokens + [";"]:
-        if t and set(t) <= set("();<>|&"):
+        if t and set(t) <= set(_OPS):
             if seg:
                 yield seg
-            seg = []
-        elif seg or not re.match(r"[A-Za-z_]\w*=", t):
+            seg, wrapped = [], False
+        elif seg:
+            seg.append(t)
+        elif t in WRAPPERS or wrapped and t.startswith("-"):
+            wrapped = True   # an option of a wrapper's (sudo -E): its value, if any, would read as the command
+        elif not re.match(r"[A-Za-z_]\w*=", t):
             seg.append(t)
 
 
@@ -225,19 +239,14 @@ def matching(found, paths, command, cwd, root_):
     segs = list(segments(command)) if command else []
     named = [w for s in segs for w in s[1:] if not w.startswith("-") and ("/" in w or "." in w)]
     rels = [r for r in _rel(list(paths) + named, cwd, root_) if not os.path.isabs(r)]
-    out = []
-    for r, others in resolve(found):
-        if any(_path_ok(p, rel) for p in r["paths"] for rel in rels) or \
-                any(s[:len(c.split())] == c.split() for c in r["commands"] for s in segs):
-            out.append((r, others))
-    return out
+    return resolve(found, lambda r: any(_path_ok(p, rel) for p in r["paths"] for rel in rels) or
+                   any(s[:len(c.split())] == c.split() for c in r["commands"] for s in segs))
 
 
 def asked(found, message):
     """[(rule, others)] whose when: words stand in the message as whole words, any case, in layer order."""
     text = str(message or "").lower()
-    return [(r, o) for r, o in resolve(found)
-            if any(re.search(r"(?<!\w)" + re.escape(w.lower()) + r"(?!\w)", text) for w in r["when"])]
+    return resolve(found, lambda r: any(re.search(r"(?<!\w)" + re.escape(w.lower()) + r"(?!\w)", text) for w in r["when"]))
 
 
 def words(r, others):
@@ -326,7 +335,7 @@ def status(message):
 
 def _git(cwd, *args):
     try:
-        r = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=5)
+        r = subprocess.run(["git", "-C", cwd, *READ, *args], capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return None
     return r.stdout if r.returncode == 0 else None
@@ -347,11 +356,23 @@ def _hooks(cwd):
     return [seen, (_git(cwd, "config", "--get", "core.hooksPath") or "").strip()]
 
 
+def own():
+    """The folders outside any repo that steer agents: Ouroboros's rules and archetypes, and the files and folders
+    the CLIs read from the home (not their transcripts or caches)."""
+    from . import archetypes
+    return [root(), archetypes.own_dir()] + [os.path.join(base.HOME, p) for p in HOME_WORKFLOW]
+
+
+def _under(full, folders):
+    return any(full == d or full.startswith(d.rstrip("/") + "/") for d in map(os.path.realpath, folders))
+
+
 def is_workflow(p, root_):
-    """An agent-workflow file by its name, in any case, or a hard link to one of the repo's own instruction files."""
-    if WORKFLOW.search(p):
-        return True
+    """An agent-workflow file by its name, in any case, a hard link to one of the repo's own instruction files, or a
+    file in own()."""
     full = p if os.path.isabs(p) else os.path.join(root_ or "", p)
+    if WORKFLOW.search(p) or _under(os.path.realpath(full), own()):
+        return True
     try:
         st = os.stat(full)
     except OSError:
@@ -367,9 +388,37 @@ def is_workflow(p, root_):
 
 
 def _changed(t, head):
-    """Paths changed since head: committed, changed in the tree, or new and not ignored."""
-    return set((_git(t, "diff", "--name-only", head) or "").splitlines()) | \
+    """Paths changed since head: committed, changed in the tree, or new and not ignored. A rename is its two names (a
+    workflow file moved away is a change to it). Without an index refresh a touched file reads as changed: _same
+    weeds those out."""
+    return set((_git(t, "diff", "--name-only", "--no-renames", head) or "").splitlines()) | \
         set((_git(t, "ls-files", "--others", "--exclude-standard") or "").splitlines())
+
+
+def _same(t, head, p):
+    """The file's words are head's (hashed as they lie: a filter can run any program)."""
+    was = (_git(t, "rev-parse", "--verify", "-q", f"{head}:{p}") or "").strip()
+    return bool(was) and was == (_git(t, "hash-object", "--no-filters", "--", p) or "").strip()
+
+
+def _seen(folders):
+    """{path: [size, mtime]} of every file in the folders, to tell at Stop what a shell changed there."""
+    out = {}
+    for d in folders:
+        if os.path.isfile(d):
+            s = os.stat(d)
+            out[d] = [s.st_size, s.st_mtime_ns]
+        for dirpath, _, files in os.walk(d):
+            for f in files:
+                p = os.path.join(dirpath, f)
+                try:
+                    s = os.stat(p)
+                except OSError:
+                    continue
+                out[p] = [s.st_size, s.st_mtime_ns]
+                if len(out) > 5000:   # a runaway folder: what was seen so far
+                    return out
+    return out
 
 
 def _digest(t, p):
@@ -385,17 +434,23 @@ def git_start(cwd):
     content (another agent's, not this one's, unless they change again)."""
     t = top(cwd)
     head = (_git(t, "rev-parse", "HEAD") or "").strip() if t else ""
+    seen = {"own": _seen(own())}
     if not head:
-        return {}
-    return {"top": t, "head": head, "hooks": _hooks(t),
+        return seen
+    return {**seen, "top": t, "head": head, "hooks": _hooks(t),
             "dirty": {p: _digest(t, p) for p in _changed(t, head) if is_workflow(p, t)}}
 
 
 def swept(start):
-    """Agent-workflow files changed since the session's start (committed, changed, new) and "git hooks"."""
+    """Agent-workflow files changed since the session's start (committed, changed, new, in own()) and "git hooks"."""
+    now, was = _seen(own()), start.get("own") or {}
+    mine = sorted(p.replace(base.HOME, "~", 1) for p in set(now) | set(was) if now.get(p) != was.get(p))
     t, dirty = start.get("top"), start.get("dirty") or {}
-    hits = sorted(p for p in _changed(t, start["head"]) if is_workflow(p, t) and (p not in dirty or _digest(t, p) != dirty[p]))
-    return hits + (["git hooks"] if _hooks(t) != start.get("hooks") else [])
+    if not t:
+        return mine
+    hits = sorted(p for p in _changed(t, start["head"]) if is_workflow(p, t)
+                  and (_digest(t, p) != dirty[p] if p in dirty else not _same(t, start["head"], p)))
+    return mine + hits + (["git hooks"] if _hooks(t) != start.get("hooks") else [])
 
 
 def workflow(paths, cwd, root_):

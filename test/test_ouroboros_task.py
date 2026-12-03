@@ -13179,3 +13179,109 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(sorted(vals), sorted(f"hooks.{e}" for e in self.ouro.EVENTS))
         self.assertEqual(vals["hooks.PreToolUse"][0]["matcher"], "Bash|apply_patch")
         self.assertEqual(self.ouro.hooks_argv(got), got)   # resumed: each once
+
+    # ---- review fixes -----------------------------------------------------------------------------------------
+    def repo(self):
+        repo = os.path.realpath(os.path.join(self.tmp, "repo"))
+        os.makedirs(repo)
+        self.git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", *a],  # noqa: E731
+                                             check=True, capture_output=True)
+        self.git("init", "-q")
+        return repo
+
+    def write(self, path, text="x\n"):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def stop_note(self, repo, sid="s-1"):
+        self.hook("Stop", {"session_id": sid, "cwd": repo, "last_assistant_message": "Status: done after 1 pass: ok"})
+        return self.context("UserPromptSubmit", {"session_id": sid, "prompt": "next", "cwd": repo})
+
+    def test_a_rename_away_from_a_workflow_name_is_flagged_at_stop(self):
+        repo = self.repo()
+        self.write(os.path.join(repo, "CLAUDE.md"), "rules\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+        self.git("mv", "CLAUDE.md", "notes.md")
+        self.git("commit", "-q", "-m", "mv")
+        self.assertIn("CLAUDE.md", self.stop_note(repo))
+
+    def test_a_winning_rule_that_does_not_fire_never_silences_a_lower_one(self):
+        self.rule(os.path.join(self.ruledir, "spaces", "sp1"), "deploy", 'commands: ["make deploy"]', "SPACE: deploy from main.")
+        self.rule(os.path.join(self.folder, ".claude", "rules"), "deploy", 'paths: ["never/**"]', "REPO words.")
+        self.assertIn("SPACE: deploy from main.", self.run_cmd("make deploy", harness="codex"))
+        self.rule(self.ruledir, "style", 'paths: ["**/*.go"]', "USER: gofmt.")
+        self.rule(os.path.join(self.ruledir, "spaces", "sp1"), "style", 'paths: ["**/*.ts"]', "SPACE: prettier.")
+        got = self.read("web/a.ts", session="s-2")
+        self.assertIn("SPACE: prettier.", got)
+        self.assertNotIn("USER: gofmt.", got)
+
+    def test_ouroboros_own_rules_archetypes_and_the_agents_home_config_are_workflow_files(self):
+        home = os.path.join(self.tmp, "home")
+        arch = os.path.join(self.tmp, "archetypes")
+        with self.mock.patch.object(self.base, "HOME", home):
+            for i, p in enumerate((os.path.join(self.ruledir, "evil.md"), os.path.join(arch, "worker.md"),
+                                   os.path.join(home, ".claude", "CLAUDE.md"))):
+                self.write(p)
+                got = self.context("PostToolUse", {"session_id": f"w-{i}", "cwd": self.folder, "tool_name": "Write",
+                                                   "tool_input": {"file_path": p}})
+                self.assertIn("flagged for review", got, p)
+            # a shell's writes there are swept at Stop: the folders are seen at the start
+            repo = self.repo()
+            self.git("commit", "-q", "--allow-empty", "-m", "base")
+            self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+            for p in (os.path.join(self.ruledir, "spaces", "sp1", "sneak.md"), os.path.join(arch, "rules", "x.md"),
+                      os.path.join(home, ".claude", "settings.json"), os.path.join(home, ".codex", "config.toml")):
+                self.write(p)
+            self.write(os.path.join(self.ruledir, "evil.md"), "changed, longer\n")
+            note = self.stop_note(repo)
+            for want in ("sneak.md", os.path.join("rules", "x.md"), "evil.md", ".claude/settings.json", ".codex/config.toml"):
+                self.assertIn(want, note)
+            self.write(os.path.join(home, ".claude", "projects", "t.jsonl"))   # a transcript is not workflow
+            self.assertNotIn("t.jsonl", self.stop_note(repo))
+
+    def test_once_a_session_is_once_per_agent_so_a_subagent_gets_its_own(self):
+        self.rule(self.ruledir, "py", 'paths: ["**/*.py"]', "Python words.")
+        self.assertIn("Python words.", self.read("a.py"))
+        sub = lambda: self.context("PreToolUse", {"session_id": "s-1", "agent_id": "a-1", "cwd": self.folder,  # noqa: E731
+                                                  "tool_name": "Read", "tool_input": {"file_path": os.path.join(self.folder, "b.py")}})
+        self.assertIn("Python words.", sub())
+        self.assertEqual(sub(), "")
+        self.assertEqual(self.read("c.py"), "")
+
+    def test_the_sweep_writes_nothing_under_git_and_runs_no_fsmonitor(self):
+        repo = self.repo()
+        self.write(os.path.join(repo, "CLAUDE.md"), "rules\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        marker = os.path.join(self.tmp, "fsmonitor-ran")
+        script = os.path.join(self.tmp, "fsmonitor.sh")
+        self.write(script, f"#!/bin/sh\ntouch {marker}\n")
+        os.chmod(script, 0o755)
+        self.git("config", "core.fsmonitor", script)
+        index = os.path.join(repo, ".git", "index")
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+        os.utime(os.path.join(repo, "CLAUDE.md"), (1e9, 1e9))   # stat-dirty, same words
+        before = os.stat(index).st_mtime_ns
+        note = self.stop_note(repo)
+        self.assertEqual(os.stat(index).st_mtime_ns, before, "the sweep refreshed the index")
+        self.assertFalse(os.path.exists(marker), "the sweep ran core.fsmonitor")
+        self.assertNotIn("CLAUDE.md", note)   # a touched file with the same words is not a change
+
+    def test_repo_rules_fire_only_by_path_and_their_ids_are_hashed_in_the_log(self):
+        self.rule(os.path.join(self.folder, ".claude", "rules"), "acme-secret", 'paths: ["api/**"]\ncommands: ["git"]\nwhen: ["the"]',
+                  "REPO words.")
+        self.assertEqual(self.run_cmd("git status", harness="codex"), "")
+        self.assertEqual(self.context("UserPromptSubmit", {"session_id": "s-1", "prompt": "fix the bug", "cwd": self.folder},
+                                      "codex"), "")
+        self.assertIn("REPO words.", self.run_cmd("cat api/x.ts", harness="codex"))
+        [row] = [r for r in self.log("injected") if r["layer"] == "repo"]
+        self.assertNotIn("acme", row["rule"])
+        self.assertTrue(row["rule"].startswith("repo:"), row)
+
+    def test_a_command_rule_sees_past_wrappers_and_newlines(self):
+        for i, cmd in enumerate(("env GH_TOKEN=1 gh pr create", "command gh pr create", "sudo -E nohup time gh pr create",
+                                 "cd sub\ngh pr create --fill")):
+            self.assertIn("ouroboros-task ready", self.run_cmd(cmd, session=f"c-{i}"), cmd)
