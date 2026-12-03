@@ -10,6 +10,7 @@ import { everythingOf, ROOT, sameFolder } from "../core/spaces.js";
 import { readSettings, repoLayer, REPO_SECTIONS, writeSettings } from "./settings.ts";
 import { repoKey, repoOf } from "../core/host.js";
 import * as SC from "../core/settings.js";
+import { guideArchetypes, guideOf, putGuide } from "./guide-archetype.ts";
 
 /** the plugins: Tasks, Artifacts, Search and Alerts are always on; the rest each have a switch */
 /** offByDefault: off until switched on in Settings › Plugins (kept in everywhere.plugins_on) */
@@ -134,7 +135,7 @@ export function reposOf(spaces: { id: string; folder?: string; machine?: string 
   return [...out.values()].sort((a, b) => b.tasks - a.tasks || a.folder.localeCompare(b.folder));
 }
 
-export function configOf(input: { defaults: Defaults; spaces: string[]; secrets: { name: string; space: string | null }[]; plans: Config["plans"]; addMachine?: string; desktops?: string[]; repos?: RepoInfo[] }): Config {
+export function configOf(input: { defaults: Defaults; spaces: string[]; root?: string | null; secrets: { name: string; space: string | null }[]; plans: Config["plans"]; addMachine?: string; desktops?: string[]; repos?: RepoInfo[] }): Config {
   const f = file();
   const start: LevelConfig = { agents: input.defaults, review: false, reviewBoth: false, merge: "done", proof: true };
   const all = levelOf(f.everywhere, start).lv;
@@ -160,6 +161,8 @@ export function configOf(input: { defaults: Defaults; spaces: string[]; secrets:
     plans: input.plans,
     shortcuts: shortcutsOf(f),
     codexPerm: (SC as any).codexPermOf(f),
+    guides: Object.fromEntries(input.spaces.map((id) => [id, guideOf(f, id, id === input.root)])),
+    ...(guideArchetypes ? { guideArchetypes } : {}),
     ...(input.addMachine ? { addMachine: input.addMachine } : {}),
     ...(input.desktops?.length ? { desktops: input.desktops } : {}),
   };
@@ -168,7 +171,7 @@ export function configOf(input: { defaults: Defaults; spaces: string[]; secrets:
 /** One setting changed from the settings window: for everything ("all"), a repo ("repo:<its key>", SHEP-335) or a space;
  *  null puts a row back to Everything's value (Reset). A task's setting asked of a space (a voice call) goes to the repo
  *  it sits on (scope.repo); on a repo, `scope` is a space sitting on it, if any (what a file not moved yet carries). */
-export function setConfig(place: string, key: string, value: unknown, scope?: { id: string; name: string; machine: string | null; folder?: string | null; repo?: string | null } | null) {
+export function setConfig(place: string, key: string, value: unknown, scope?: { id: string; name: string; machine: string | null; folder?: string | null; repo?: string | null; root?: boolean } | null) {
   const next = structuredClone(file());
   if (key.startsWith("plugin.")) {
     const id = key.slice(7);
@@ -245,6 +248,7 @@ export function setConfig(place: string, key: string, value: unknown, scope?: { 
     if (value !== null && !(String(value) in MERGE_BACK)) throw new Error("Not one of its choices.");
     task("merge", value === null ? null : MERGE_BACK[value as LevelConfig["merge"]]);
   } else if (key === "proof") task("proof", value === null ? null : !!value);
+  else if (key === "guide.archetype" && !all && !repo) putGuide(layer, value, !!scope!.root);
   else throw new Error("That setting can't be changed here.");
   writeSettings(next);
 }

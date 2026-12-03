@@ -216,8 +216,24 @@ function Agents({ snap, place, only }: { snap: Snapshot; place: string; only?: R
   return (
     <>
       {rows.filter(([r]) => !only || only.includes(r)).map(([r, t]) => row(r, t))}
+      {place !== 'all' && !repo && <GuideArchetype c={c} place={place} />}
       {place === 'all' && !only && <CodexPerm value={c.codexPerm ?? 'auto'} />}
     </>
+  )
+}
+
+/** a space's Guide archetype (spaces.<id>.guide.archetype): who its Guide starts as, from its next start */
+export function GuideArchetype({ c, place }: { c: Config; place: string }) {
+  const list = c.guideArchetypes ?? []
+  const now = c.guides?.[place]
+  if (!list.length || !now) return null
+  const about = list.find((a) => a.name === now.name)?.about
+  const reset = () => void set(place, 'guide.archetype', null)
+  return (
+    <SRow label={<>Guide archetype<small>{about ? `${about[0]!.toUpperCase()}${about.slice(1)}. ` : ''}Applies at the Guide's next start.</small>
+      <small>{now.own ? <>Set here · <span className="lk" role="button" tabIndex={0} onClick={reset} onKeyDown={(e) => e.key === 'Enter' && reset()}>Reset</span></> : 'Default'}</small></>} wrap>
+      <Seg label="Guide archetype" values={list.map((a) => a.name)} value={now.name} onChange={(v) => v !== now.name && void set(place, 'guide.archetype', v)} />
+    </SRow>
   )
 }
 
