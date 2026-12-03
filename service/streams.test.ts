@@ -37,9 +37,11 @@ test("only live agents count: no plain shells, finished terminals or terminals w
     term("t9", "working", { state: "finished" }),
     term("t10", "working", { foreground: { name: "fish", argv: ["fish", "-ic", "claude"] } }),
     term("t11", "working", { name: "notes" }),
+    term("t12", null, { status: { state: "done", app: "claude-code" }, foreground: { name: "2.1.335", argv: ["claude"] } }),
   ] as any, { spaces: [], rows: [], tasks: [] });
   expect(got).toEqual([
     { address: "t10", machine: null, state: "working", role: "agent" },
     { address: "t11", machine: null, state: "working", cli: "claude", role: "agent", name: "notes" },
+    { address: "t12", machine: null, state: "idle", cli: "claude", role: "agent" },
   ]);
 });

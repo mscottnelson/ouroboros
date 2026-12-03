@@ -86,6 +86,7 @@ export const liveAgents: LiveAgent[] = [
   { address: 't22', machine: null, state: 'working', cli: 'codex', since: NOW - 3 * min, line: 'Reading the diff', role: 'helper', parent: 't15', task: 'SHOP-15', place: P.shop },
   { address: 't23', machine: null, state: 'working', cli: 'codex', since: NOW - min, line: 'Running the tests', role: 'helper', parent: 't22', task: 'SHOP-15', place: P.shop },
   { address: 'vm/t14', machine: 'vm', state: 'blocked', cli: 'claude', since: NOW - 8 * min, line: 'Allow a command?', role: 'helper', parent: 'vm/t11', task: 'vm:GARDEN-3', place: P.garden },
+  { address: 't25', machine: null, state: 'working', cli: 'claude', since: NOW - 2 * min, line: 'Searching the order history', role: 'agent', parent: 't3', place: P.shop },
   { address: 't24', machine: null, state: 'idle', cli: 'claude', since: NOW - 40 * min, role: 'agent', name: 'scratch' },
   { address: 'vm/t20', machine: 'vm', state: 'stalled', cli: 'codex', since: NOW - 22 * min, line: 'Error: the model is overloaded', role: 'worker', parent: 'vm/t4', task: 'vm:ROOT-2', place: P.vmRoot },
 ]

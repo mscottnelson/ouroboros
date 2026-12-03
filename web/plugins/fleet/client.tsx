@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { definePlugin, getState, registry, setUI, togglePane, useSnap, useUI, watchAlso, type Thread } from '@client/kernel.ts'
 import { cx, I, IB } from '@client/ui.tsx'
+import { closeTop } from '@client/overlay.tsx'
 import type { Snapshot } from '@shared/types.ts'
 import { agoShort, statusWord } from '@shared/view.ts'
 import { placeholderOf } from '@client/App.tsx'
@@ -294,5 +295,12 @@ export default definePlugin({
     // the phone's Fleet is a pane; a desktop's fills the window over everything (overlays), its pane left empty
     reg.panes.push({ id: 'fleet', View: PhoneFleet })
     reg.overlays.push(DesktopFleet)
+    // Escape closes what is open over Fleet first (a menu, a dialog), then Fleet itself
+    reg.keys.push({ order: 50, handle: (e) => {
+      const ui = getState().ui
+      if (e.key !== 'Escape' || ui.phone || ui.pane !== 'fleet' || ui.settings || ui.search) return false
+      if (!closeTop()) togglePane(null)
+      return true
+    } })
   },
 })

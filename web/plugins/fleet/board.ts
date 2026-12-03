@@ -3,7 +3,7 @@
 // urgent child's level, as Herdr's Agents panel does (blocked over working over idle).
 import type { LiveAgent, Need, Place, Snapshot, Task } from '@shared/types.ts'
 import { machineName } from '@shared/types.ts'
-import { isEverything, spaceName, taskLine, tstate } from '@shared/view.ts'
+import { spaceName, taskLine, tstate } from '@shared/view.ts'
 
 export type Level = 'need' | 'stalled' | 'ready' | 'work' | 'wait' | 'idle'
 const RANK: Record<Level, number> = { need: 5, stalled: 4, ready: 3, work: 2, wait: 1, idle: 0 }
@@ -13,7 +13,8 @@ const ofTask = (t: Task): Level => ({ ask: 'need', ready: 'ready', working: 'wor
 
 export interface HelperNode { agent: LiveAgent; title: string; kids: HelperNode[]; level: Level }
 export interface TaskNode { task: Task; agent?: LiveAgent; helpers: HelperNode[]; after: Task[]; level: Level }
-export interface SpaceNode { place: Place; name: string; guide?: LiveAgent; tasks: TaskNode[]; level: Level; agents: number }
+/** kids: what its Guide started (sub-agents, a reviewer) and any second Guide still live there */
+export interface SpaceNode { place: Place; name: string; guide?: LiveAgent; kids: HelperNode[]; tasks: TaskNode[]; level: Level; agents: number }
 export interface StreamNode { id: string; name: string; emoji?: string; spaces: SpaceNode[]; level: Level; agents: Count; needs: number }
 export interface NeedRow { kind: 'ask' | 'guide' | 'ready'; stream: string; place: Place; task?: Task; why: string; at: number }
 export interface Count { working: number; idle: number; blocked: number; stalled: number }
@@ -30,11 +31,12 @@ function afterOf(snap: Snapshot, t: Task): Task[] {
 
 export function boardOf(snap: Snapshot): Board {
   const agents = snap.agents ?? []
-  const helpersOf = (t: Task, parent: string | undefined, seen: Set<string>): HelperNode[] =>
-    agents.filter((a) => a.task === t.id && a.role === 'helper' && a.parent === parent && !seen.has(a.address)).map((a) => {
+  // a task's helpers hang under its workers; a Guide's own (no task) under the Guide
+  const helpersOf = (t: Task | undefined, parent: string | undefined, seen: Set<string>): HelperNode[] =>
+    agents.filter((a) => (t ? a.task === t.id && a.role === 'helper' : !a.task && a.role !== 'guide') && a.parent === parent && !seen.has(a.address)).map((a) => {
       seen.add(a.address)
       const kids = helpersOf(t, a.address, seen)
-      return { agent: a, title: t.subagents?.find((s) => s.chat === `t:${a.address}`)?.title ?? 'Sub-agent', kids, level: top(kids.map((k) => k.level), ofAgent(a)) }
+      return { agent: a, title: t?.subagents?.find((s) => s.chat === `t:${a.address}`)?.title ?? a.name ?? 'Sub-agent', kids, level: top(kids.map((k) => k.level), ofAgent(a)) }
     })
   const taskNode = (t: Task): TaskNode => {
     const workers = agents.filter((a) => a.task === t.id && a.role === 'worker')
@@ -48,9 +50,13 @@ export function boardOf(snap: Snapshot): Board {
     return { task: t, agent, helpers, after: t.status === 'queued' ? afterOf(snap, t) : [], level: top([ofTask(t), ofAgent(agent), ...helpers.map((h) => h.level)]) }
   }
   const spaceNode = (p: Place): SpaceNode => {
-    const guide = agents.find((a) => a.role === 'guide' && a.place === p.id)
-    const tasks = byLevel(snap.tasks.filter((t) => t.place === p.id && !t.archived && t.status !== 'done').map(taskNode))
-    return { place: p, name: spaceName(snap, p), guide, tasks, level: top([p.needs ? 'need' : ofAgent(guide), ...tasks.map((t) => t.level)]), agents: agents.filter((a) => a.place === p.id).length }
+    const guides = agents.filter((a) => a.role === 'guide' && a.place === p.id)
+    const guide = guides.find((a) => a.state === 'blocked') ?? guides[0]
+    const seen = new Set<string>()
+    const kids = [...guides.filter((g) => g !== guide).map((g) => ({ agent: g, title: 'Another Guide', kids: [], level: ofAgent(g) })), ...guides.flatMap((g) => helpersOf(undefined, g.address, seen))]
+    // a done or archived task still shows while an agent of its own is live
+    const tasks = byLevel(snap.tasks.filter((t) => t.place === p.id && ((!t.archived && t.status !== 'done') || agents.some((a) => a.task === t.id))).map(taskNode))
+    return { place: p, name: spaceName(snap, p), guide, kids, tasks, level: top([p.needs ? 'need' : ofAgent(guide), ...kids.map((k) => k.level), ...tasks.map((t) => t.level)]), agents: agents.filter((a) => a.place === p.id).length }
   }
   const shown = snap.places.filter((p) => !p.archived)
   const groups = (snap.sections ?? []).filter((s) => s.id !== 'pinned')
@@ -58,7 +64,7 @@ export function boardOf(snap: Snapshot): Board {
   const streams: StreamNode[] = [...groups.map((s) => ({ id: s.id, name: s.name, emoji: s.emoji, ids: s.spaces })), { id: '', name: 'Ungrouped', emoji: undefined, ids: shown.filter((p) => !grouped.has(p.id)).map((p) => p.id) }]
     .map(({ ids, ...s }) => {
       // a space with no agent running and no task open adds nothing to a view of the agents
-      const spaces = byLevel(ids.map((id) => shown.find((p) => p.id === id)).filter((p): p is Place => !!p).map(spaceNode).filter((p) => p.guide || p.tasks.length || p.place.needs))
+      const spaces = byLevel(ids.map((id) => shown.find((p) => p.id === id)).filter((p): p is Place => !!p).map(spaceNode).filter((p) => p.guide || p.kids.length || p.tasks.length || p.place.needs))
       const mine = agents.filter((a) => a.place && ids.includes(a.place))
       return { ...s, spaces, level: top(spaces.map((p) => p.level)), agents: count(mine), needs: 0 }
     })
@@ -86,11 +92,18 @@ export function boardOf(snap: Snapshot): Board {
 
   const all = count(agents), per = new Map<string, number>()
   for (const a of agents) { const m = machineName(snap.machines, a.machine ?? snap.host); per.set(m, (per.get(m) ?? 0) + 1) }
-  const placed = new Set(streams.flatMap((s) => s.spaces.map((p) => p.place.id)))
+  // every agent shows exactly once: whatever no stream placed is listed apart
+  const shownOnce = new Set<string>()
+  const mark = (hs: HelperNode[]) => { for (const h of hs) { shownOnce.add(h.agent.address); mark(h.kids) } }
+  for (const s of streams) for (const p of s.spaces) {
+    if (p.guide) shownOnce.add(p.guide.address)
+    mark(p.kids)
+    for (const t of p.tasks) { if (t.agent) shownOnce.add(t.agent.address); mark(t.helpers) }
+  }
   return {
     counts: { total: agents.length, ...all, machines: [...per].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n) },
     needs, streams,
-    other: agents.filter((a) => !a.place || !placed.has(a.place)).filter((a) => !(a.place && isEverything(snap, a.place) && placed.has(a.place))),
+    other: agents.filter((a) => !shownOnce.has(a.address)),
   }
 }
 
@@ -131,10 +144,10 @@ const words = (cli?: string, model?: string) => [cli && cli[0].toUpperCase() + c
 export function fleetRows(snap: Snapshot, b: Board = boardOf(snap)): FleetRow[] {
   const out: FleetRow[] = []
   const add = (r: Omit<FleetRow, 'kids'>) => { const row = { ...r, kids: 0 }; out.push(row); return row }
-  const helper = (t: Task, h: HelperNode, depth: number): number => {
-    const r = add({ key: h.agent.address, depth, kind: 'agent', level: h.level, name: h.title, role: h.agent.role === 'worker' ? 'Worker' : /review/i.test(h.title) ? 'Reviewer' : 'Helper', agent: h.agent, task: t, place: t.place, chat: `t:${h.agent.address}`, runs: words(h.agent.cli), line: h.agent.line })
+  const helper = (t: Task | undefined, place: string, h: HelperNode, depth: number): number => {
+    const r = add({ key: h.agent.address, depth, kind: 'agent', level: h.level, name: h.title, role: h.agent.role === 'worker' ? 'Worker' : h.agent.role === 'guide' ? 'Guide' : /review/i.test(h.title) ? 'Reviewer' : 'Helper', agent: h.agent, task: t, place, chat: `t:${h.agent.address}`, runs: words(h.agent.cli), line: h.agent.line })
     const at = out.length
-    for (const k of h.kids) helper(t, k, depth + 1)
+    for (const k of h.kids) helper(t, place, k, depth + 1)
     r.kids = out.length - at
     return r.kids + 1
   }
@@ -145,12 +158,13 @@ export function fleetRows(snap: Snapshot, b: Board = boardOf(snap)): FleetRow[] 
       const g = p.guide
       const pr = add({ key: g ? g.address : `p:${p.place.id}`, depth: 1, kind: g ? 'agent' : 'space', level: p.level, name: p.name, role: 'Guide', agent: g, place: p.place.id, chat: p.place.chat, runs: words(g?.cli ?? p.place.agent?.kind, p.place.agent?.modelLabel), line: g?.line ?? (p.place.needs ? 'Waits for you' : undefined) })
       const pat = out.length
+      for (const h of p.kids) helper(undefined, p.place.id, h, 2)
       for (const t of p.tasks) {
         const a = t.agent, settings = t.task.agent?.settings
         const tr = add({ key: a ? a.address : `t:${t.task.id}`, depth: 2, kind: a ? 'agent' : 'task', level: t.level, name: t.task.name, role: a ? 'Worker' : undefined, agent: a, task: t.task, place: t.task.place, chat: t.task.agent?.chat ?? `${t.task.id}/worker`,
           runs: words(a?.cli ?? settings?.kind ?? t.task.agent?.cli, settings?.modelLabel), line: taskLine(t.task) || a?.line || (t.task.status === 'queued' ? 'Queued' : t.task.status === 'todo' ? 'Up next' : undefined), after: t.after })
         const tat = out.length
-        for (const h of t.helpers) helper(t.task, h, 3)
+        for (const h of t.helpers) helper(t.task, t.task.place, h, 3)
         tr.kids = out.length - tat
       }
       pr.kids = out.length - pat

@@ -100,3 +100,20 @@ test('folding a row hides the rows under it, and only those', () => {
   const rows = fleetRows(snap())
   expect(unfolded(rows, { 's:s:one': true, 'vm/t8': true }).map((r) => r.name)).toEqual(['One', 'Two', 'gamma', 'Task C-1', 'Other agents', 'scratch'])
 })
+
+test('no agent is ever dropped: a Guide\'s own sub-agents and reviewer, a second Guide, a worker on a done task', () => {
+  const base = snap()
+  const s = { ...base, agents: [...base.agents!,
+    agent('t30', 'working', { place: 'a', parent: 't1' }),
+    agent('t31', 'blocked', { role: 'helper', place: 'a', parent: 't1' }),
+    agent('t32', 'idle', { role: 'guide', place: 'a' }),
+    agent('t33', 'idle', { role: 'worker', task: 'A-3', place: 'a' }),
+    agent('t34', 'working', { place: 'old' }),
+  ] } as Snapshot
+  const rows = fleetRows(s)
+  const shown = rows.filter((r) => r.agent).map((r) => r.agent!.address)
+  expect(shown.sort()).toEqual(s.agents!.map((a) => a.address).sort())
+  expect(rows.filter((r) => r.place === 'a' && r.depth === 2 && r.kind === 'agent' && !r.task).map((r) => [r.agent!.address, r.role])).toEqual([['t32', 'Guide'], ['t30', 'Helper'], ['t31', 'Helper']])
+  expect(rows.find((r) => r.agent?.address === 't33')?.task?.id).toBe('A-3')
+  expect(boardOf(s).other.map((a) => a.address)).toEqual(['t20', 't34'])
+})
