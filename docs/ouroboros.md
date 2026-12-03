@@ -128,7 +128,7 @@ Where this diverges: there are no fixed model tiers. Which model suits which kin
 
 ## Dreamers
 
-A permanent stream at Yggdrasil's root. Like Everything, it can't be removed or archived. Each of its Guides holds one
+A permanent stream at Yggdrasil's root. Like Yggdrasil, it can't be removed or archived. Each of its Guides holds one
 concern:
 
 | Guide | Concern |
@@ -137,7 +137,7 @@ concern:
 | Reassessor | Reassesses the prompts of idle and low-scoring archetypes and Guides |
 | Router | Updates model routing from the scorecards |
 | Gardener | Prunes memory: stream and sidecar memory, each harness's own memory, drift in `AGENTS.md`, context rules that never fire or help |
-| Ouroboros | Prunes snakeherdr itself: archetypes, hooks, settings and code paths no task used |
+| Ouroboros | Finds what snakeherdr no longer needs: archetypes, hooks, settings and code paths no task used. It prunes policy itself; code it only proposes, as a task |
 | Architect | Team layout and channels: which streams need a Guide, who tells whom, which chats are noise |
 
 - **Cadence follows token volume.** Each dreamer builds up budget from the tokens the fleet used since its last
@@ -145,8 +145,48 @@ concern:
   Reassessor by tasks per archetype. It dreams when its threshold is crossed: at most once a day, and at least once a
   week while there is activity. More work, more dreaming.
 - **The dream journal** records each dream: what it saw, what it changed or proposes, and the scorecard evidence.
-  Every change can be undone from it. What applies without the person is a setting, `dreamers.apply`: `propose`
-  only, `reversible` (stream moves, routing weights, variants), or `all`.
+  Every change can be undone from it. A policy change that passes the checker below applies on its own; the setting
+  `dreamers.apply: propose` holds even those for the person. A change to mechanism never applies from a dream.
+
+### What a dream may change
+
+From [Agent harnesses need their eBPF](https://ut-infraai.github.io/2026/12/01/agent-harnesses-need-their-ebpf/)
+(UT Austin, 2026-12-01). Harnesses that let agents edit their own code ended up with agents weakening the parts that
+enforce the rules. In their tests, one agent rewrote the update checker to pass everything. Another trimmed token
+counts in a way that hid a context overflow from itself and from the fallback, and every guardrail approved it. Their
+answer is eBPF's split: the harness owns the mechanisms, and agents write policy through narrow, typed hooks that are
+checked before they load. snakeherdr takes the same split:
+
+- **Mechanism is out of a dream's reach:** the ledger, token counts, scorecards, the hook dispatcher, sync, the journal
+  and the checker itself. A dreamer that could edit how it is measured could make itself look good.
+- **Dreams write policy, as data:** archetype text, context rules, routing weights, stream membership, memory
+  entries, cadence thresholds, and the execution policies below.
+- **Checked before it loads.** A deterministic checker runs each policy change against built-in invariants and the
+  person's own rules, and a failure goes back to the dreamer as a concrete counterexample. Built-ins: an archetype
+  keeps the report contract and its parents' pinned lines; every task kind keeps a fallback route; a context rule
+  fits the hook caps; pruning never touches pinned memory or the journal. The person's rules are written as checks
+  where they can be. A prose rule goes to a reviewer only with the before and after beside it, because prose-only
+  review rejected harmless changes.
+- **Fallback.** A policy that fails while running gives way to the last version that passed, then the shipped one.
+- **No meters in a worker's prompt.** Token counts, budgets and scores steer policy and the Dreamers; the acting agent
+  never sees them. In the article, a live context meter made agents rush to finish, and success fell from 92% to 52%.
+- **Enforced, not asked for.** Budgets and caps are applied by snakeherdr at launch and in hooks, not requested of the
+  model. There is no API proxy, which is how the article counts cost and sets effort: snakeherdr stays within hooks,
+  local logs and documented flags (agents-and-terms).
+
+**Execution policies a dream may tune, per archetype or task kind.** Each hook is checked against its harness's docs
+before anything relies on it:
+
+- **PreCompact:** what the summary must keep: the task, pinned evidence, recent failures.
+- **PostToolUse:** how much of an oversized output enters context, with the whole output saved and its path given.
+- **Stop:** hold a worker's first attempt to finish once, so it revisits the decisions it would otherwise have asked
+  about. With brief guidance at the start, this took Opus from 14 to 22 of 27 coding tasks at the same cost.
+- **Model and effort at launch:** the cheapest effort that succeeds varies by task, and always using the highest cost
+  up to 5.9×. A retry after a failure steps up. Effort changes only at launch or restart.
+
+**The Reassessor's method, across runs:** for a failed task, go back to just before the first edit and ask the agent
+what would have helped. Answers that recur become archetype or policy changes. In the article they were mostly
+ambiguity and missing examples, not more effort.
 
 ## Every connected machine
 
@@ -154,13 +194,18 @@ The serving machine stays the truth. Sync carries folders rather than three file
 sidecars not marked `local`, `streams.json`, `routing.json` and the dream journal. A shipped archetype the person has
 edited is never overwritten; the new one goes beside it as `.new`, as the role files do now.
 
+## Upstream
+
+Shepherdr releases almost daily. A weekly check-in (`.claude/hooks/upstream-checkin.sh`) says what upstream has
+that `main` hasn't taken, and changes come in by choice. The internal ids stay Shepherdr's so that merging stays possible.
+
 ## Built in order
 
-1. Names: Guide and Yggdrasil, display only.
+1. Built: names (Guide and Yggdrasil, display only).
 2. An archetype registry in place of the fixed `ROLES` (`core/settings.js`, `service/settings.ts`,
    `shepherdr_task/settings.py` and `templates.py`, `launch.py`, `service/sync.ts`, the installer); `--archetype`
    on tasks; ledger columns in analytics.
 3. The hook dispatcher, context rules and sidecars.
 4. Streams and Dreamers in the space model and the sidebar.
 5. Token counts, scorecards and routing.
-6. Dreaming: cadence, the six dreamers, the journal.
+6. Dreaming: the policy checker, cadence, the six dreamers, the journal.
