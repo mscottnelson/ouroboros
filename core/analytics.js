@@ -30,12 +30,13 @@ export const EVENTS = {
   "settings.changed": "a setting changed (key: which one, never its value)",
   "ouroboros.updated": "Ouroboros updated on a machine",
   "analytics.on": "personal analytics switched on",
+  "context.injected": "words a context hook added to an agent's context (hook: its event; rule: which one, or bearings; session; n: characters)",
 };
 
 export const FIELDS = [
   "task", "space", "machine", "chat", "agent", "model", "effort", "how", "device", "by", "mode", "key", "kind",
   "merged", "auto", "n", "ms", "wait_ms", "worked_ms", "waited_ms", "blocked_ms", "round", "version", "archetype",
-  "archetype_version",
+  "archetype_version", "hook", "rule", "session",
 ];
 
 export const CHOICES = {

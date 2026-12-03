@@ -142,6 +142,22 @@ def compose(name):
             "version": hashlib.sha256(text.encode()).hexdigest()[:8]}
 
 
+def identity(name):
+    """Its identity paragraph: the first paragraph of its own level's words (a base's: its role file's), up to a blank
+    line or the first list item; "" when it can't be read. What a session hears again after compaction (ouro.py)."""
+    try:
+        top = chain(name)[-1]
+    except Fail:
+        return ""
+    body = top["body"] if top["body"] is not None else templates.instructions(BASES[top["name"]][0])
+    lines = []
+    for line in body.strip().splitlines():
+        if not line.strip() or line.lstrip().startswith(("- ", "* ")):
+            break
+        lines.append(line.strip())
+    return " ".join(lines)
+
+
 def defaults(name):
     """A task archetype's agent, model and effort, without reading any role file; {} when it can't be read (its
     start says why)."""
@@ -262,10 +278,11 @@ def guide_template(space):
     cmd = re.search(r"^command:[ \t]*(.+)$", head.group(0), re.M) if head else None
     if not cmd:
         return None
+    from .ouro import command_line
     one = f"ouroboros-guide-{os.getpid()}"
     with open(os.path.join(templates.TEMPLATES, f"{one}.md"), "w") as f:
         f.write(f"---\nname: {one}\ndescription: A one-off Guide start as the {g['name']} archetype, removed after use.\n"
-                f"command: {cmd.group(1).strip()}\n---\n{g['text']}\n")
+                f"command: {command_line(cmd.group(1).strip())}\n---\n{g['text']}\n")
     return one
 
 

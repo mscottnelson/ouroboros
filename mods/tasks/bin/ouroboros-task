@@ -94,6 +94,12 @@ if os.path.isfile(os.path.dirname(os.path.realpath(__file__))):
 # Ouroboros's data in its own folders: moved there once, before anything reads a path (ouroboros_task/layout.py).
 from ouroboros_task import layout  # noqa: E402
 
+# A context hook (ouro.py) runs inside a harness's timeout, maybe on every tool call, and _ouro-wrap inside an agent's
+# start: neither moves data (the next ordinary run does), and each answers before the rest of ouroboros-task is imported.
+if sys.argv[1:2] in (["ouro-hook"], ["_ouro-wrap"]):
+    from ouroboros_task.ouro import entry  # noqa: E402
+    sys.exit(entry(sys.argv[1:], layout.moving))
+
 if layout.ensure() == "newer":
     sys.exit("ouroboros-task: this machine's Ouroboros data is on a newer layout than this ouroboros-task knows: update Ouroboros.")
 

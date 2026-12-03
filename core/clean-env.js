@@ -26,5 +26,12 @@ export const cleanCommand = (cmd) => `${CLEAN_ENV} ${AGENT_PATH} exec ${String(c
 // keeps them equal); ouroboros-task runs `ouroboros-mcp --wrap --json` itself (launch.py mcp_wrap).
 export const MCP_WRAP = `w=$(ouroboros-mcp --wrap -- "$@" 2>/dev/null) && [ -n "$w" ] && eval "set -- $w";`;
 
-/** cleanCommand with the agent's MCP servers behind ouroboros-mcp: its words go to "$@" first (MCP_WRAP) */
-export const wrappedCommand = (cmd) => `${CLEAN_ENV} ${AGENT_PATH} set -- ${String(cmd).trim().replace(/^exec\s+/, "")}; ${MCP_WRAP} exec "$@"`;
+// Context hooks (docs/ouroboros.md): `ouroboros-task _ouro-wrap` puts the dispatcher on the agent's own launch flags
+// (--settings, -c), never in its config files. Run after AGENT_PATH, with the command in "$@"; no ouroboros-task, or any
+// failure: the command as it was. The same line is in service/restart.sh (test/test_restart.py keeps them equal);
+// ouroboros-task adds them itself (launch.py, ouro.hooks_argv).
+export const HOOK_WRAP = `w=$(ouroboros-task _ouro-wrap -- "$@" 2>/dev/null) && [ -n "$w" ] && eval "set -- $w";`;
+
+/** cleanCommand with the context hooks and the agent's MCP servers behind ouroboros-mcp: its words go to "$@" first
+ *  (HOOK_WRAP, MCP_WRAP) */
+export const wrappedCommand = (cmd) => `${CLEAN_ENV} ${AGENT_PATH} set -- ${String(cmd).trim().replace(/^exec\s+/, "")}; ${HOOK_WRAP} ${MCP_WRAP} exec "$@"`;

@@ -182,13 +182,16 @@ test("a Guide's template command: the agent's words through ouroboros-mcp --wrap
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "claude"), '#!/bin/sh\necho "claude ran $*"\n', { mode: 0o755 });
   writeFileSync(join(bin, "ouroboros-mcp"), `#!/bin/sh\nshift 2; a=$1; shift; printf "%s --mcp-config '/x/a b.json'" "$a"; for w; do printf " %s" "$w"; done; echo\n`, { mode: 0o755 });
+  // the context hooks' wrap first (core/clean-env.js HOOK_WRAP): a stand-in that marks the words it was given
+  writeFileSync(join(bin, "ouroboros-task"), `#!/bin/sh\nshift 2; a=$1; shift; printf "%s --hooked" "$a"; for w; do printf " '%s'" "$w"; done; echo\n`, { mode: 0o755 });
   const sh = (cmd: string) => Bun.spawnSync(["sh", "-c", cmd], { env: { PATH: "/usr/bin:/bin", HOME: home } }).stdout.toString().trim();
-  expect(sh(wrappedCommand("exec claude --model 'opus[1m]'"))).toBe("claude ran --mcp-config /x/a b.json --model opus[1m]");
+  expect(sh(wrappedCommand("exec claude --model 'opus[1m]'"))).toBe("claude ran --mcp-config /x/a b.json --hooked --model opus[1m]");
   expect(startCommand("claude --model opus")).toBe(wrappedCommand("claude --model opus"));
   // anything but an agent's own command: as before
   expect(startCommand("my-agent --x")).not.toContain("ouroboros-mcp");
   // no ouroboros-mcp there: the agent as it was
   writeFileSync(join(bin, "ouroboros-mcp"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(bin, "ouroboros-task"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   expect(sh(wrappedCommand("claude --model opus"))).toBe("claude ran --model opus");
 });
 

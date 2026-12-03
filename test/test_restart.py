@@ -267,6 +267,16 @@ class BarePath(unittest.TestCase):
         sh = re.search(r"^mcpwrap='(.*)'$", read(SCRIPT), re.M).group(1)
         self.assertEqual(sh, js)
 
+    def test_same_hooks_as_a_fresh_start(self):
+        """The context hooks (docs/ouroboros.md): restart.sh puts the dispatcher on the agent's flags as a fresh start does."""
+        js = re.search(r"export const HOOK_WRAP = `(.*)`;", read(os.path.join(ROOT, "core", "clean-env.js"))).group(1)
+        sh = re.search(r"^hookwrap='(.*)'$", read(SCRIPT), re.M).group(1)
+        self.assertEqual(sh, js)
+        # every agent start that wraps its MCP servers puts the hooks on first: a new start path can't skip them
+        uses = read(SCRIPT).count("$mcpwrap")
+        self.assertGreater(uses, 0)
+        self.assertEqual(read(SCRIPT).count("$hookwrap $mcpwrap"), uses)
+
     def test_same_path_as_a_fresh_start(self):
         js = re.search(r"export const AGENT_PATH = `(.*)`;", read(os.path.join(ROOT, "core", "clean-env.js"))).group(1)
         sh = re.search(r"^apath='(.*)'$", read(SCRIPT), re.M).group(1)

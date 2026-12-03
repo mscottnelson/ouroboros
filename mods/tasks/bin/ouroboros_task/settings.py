@@ -734,6 +734,9 @@ def reviewer_command(who, model=None, effort=None, folder=None, fast=None):
         # #1458: don't-ask mode refuses a Read outside its folder, and its instructions (the brief points it at
         # templates/reviewer.md) are outside it. As one word, as --tools: --add-dir takes a list too.
         a += ["--add-dir=" + TEMPLATES]
+        # the context hooks (ouro.py), inline: a worker starts it with hc's environment and these words alone
+        from .ouro import reviewer_settings
+        a += ["--settings", reviewer_settings()]
         a += ["--model", model] if model else []
         a += ["--effort", effort] if effort else []
         if fast is not None:

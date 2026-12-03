@@ -1,0 +1,397 @@
+"""Context, just in time (docs/ouroboros.md): one dispatcher, `ouroboros-task ouro-hook <event> --harness claude|codex`.
+
+Every agent Ouroboros starts gets it on its own launch flags (hooks_argv: Claude Code's --settings, Codex's -c), never
+in ~/.claude or ~/.codex. It reads the hook's JSON on stdin and answers with hookSpecificOutput.additionalContext, the
+shape both harnesses take for these events. SessionStart gives bearings, read from the agent's terminal labels and its
+task list; after compaction, its archetype's identity paragraph again. Never a token count, budget or score: the
+acting agent never sees a meter. At most CAP characters an answer. Each injection is a personal-analytics event, ids
+and numbers only.
+
+The ouroboros-task entry runs entry() before any data move and before importing the rest (a hook can run on every tool
+call): keep the imports at the top light, and anything heavier inside the function that needs it.
+"""
+
+import hashlib
+import json
+import os
+import re
+import shlex
+import sys
+
+from . import base
+from .base import ENTRY
+
+EVENTS = ("SessionStart",)
+TIMEOUT = 10        # seconds a harness waits on it; part of what Codex trusts, so it never changes per launch
+MARK = " ouro-hook "
+CAP = 2000          # characters one hook adds at most, well under both harnesses' caps (docs/ouroboros.md)
+TITLE_MAX = 120
+BYPASS = "--dangerously-bypass-hook-trust"
+# A shell start's words with the hooks on, after the shell has expanded them; no ouroboros-task or any failure: as they
+# were. The same line is core/clean-env.js HOOK_WRAP and service/restart.sh's hookwrap (tests keep them equal).
+HOOK_WRAP = 'w=$(ouroboros-task _ouro-wrap -- "$@" 2>/dev/null) && [ -n "$w" ] && eval "set -- $w";'
+
+
+# ---- registration: on each launch, never in the agent's own config ---------------------------------------------
+
+def hook_command(event, harness, entry=None):
+    """The same words on every launch: Codex trusts a hook by its command and timeout, so the person trusts it once."""
+    return f"{shlex.quote(entry or ENTRY)} ouro-hook {event} --harness {harness}"
+
+
+def hook_groups(harness, entry=None):
+    """{event: [matcher group]}, as both harnesses' hooks config holds them."""
+    return {e: [{"hooks": [{"type": "command", "command": hook_command(e, harness, entry), "timeout": TIMEOUT}]}] for e in EVENTS}
+
+
+def _json(value):
+    try:
+        return json.loads(value)
+    except ValueError:
+        return None
+
+
+def _read_settings(value, folder):
+    """A --settings value as Claude Code takes it: JSON, else a file (relative to the agent's folder). None: unreadable."""
+    got = _json(value)
+    if got is None:
+        try:
+            with open(os.path.join(folder or os.getcwd(), os.path.expanduser(value))) as f:
+                got = json.load(f)
+        except (OSError, ValueError):
+            return None
+    return got if isinstance(got, dict) else None
+
+
+def _settings_file(settings):
+    """settings as a 0600 file in Ouroboros's private state, named by its content: what a person's settings file held
+    stays out of the argv that herdr-core keeps and `ps` shows."""
+    text = json.dumps(settings, sort_keys=True)
+    d = os.path.join(base.WHERE.roots["state"], "agent-settings")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    os.chmod(d, 0o700)
+    p = os.path.join(d, hashlib.sha256(text.encode()).hexdigest()[:16] + ".json")
+    if not os.path.isfile(p):
+        tmp = f"{p}.{os.getpid()}.tmp"
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            f.write(text)
+        os.replace(tmp, p)
+    return p
+
+
+def claude_settings(argv, change, folder=None):
+    """Claude Code's argv with change(settings) applied to the --settings it honours, the last (measured: it reads only
+    that one, docs/agents-and-terms.md), in that one's place; the earlier ones, which it ignores, dropped. None given:
+    one added after the command. A last one it can't read: argv as it was. A file stays a file (_settings_file)."""
+    out, at, last, i = [], None, None, 0
+    while i < len(argv):
+        w = argv[i]
+        n = 1 if w.startswith("--settings=") else 2 if w == "--settings" and i + 1 < len(argv) else 0
+        if n:
+            last, at = (w[len("--settings="):] if n == 1 else argv[i + 1]), len(out)
+        else:
+            out.append(w)
+        i += n or 1
+    got = {} if last is None else _read_settings(last, folder)
+    if got is None:
+        return list(argv)
+    change(got)
+    value = json.dumps(got)
+    if last is not None and _json(last) is None:
+        try:
+            value = _settings_file(got)
+        except OSError:
+            pass
+    at = 1 if at is None else at
+    return out[:at] + ["--settings", value] + out[at:]
+
+
+def _without_ours(groups):
+    """Matcher groups with this dispatcher's hooks taken out (another install's or an older entry's): ours goes back."""
+    out = []
+    for g in groups if isinstance(groups, list) else []:
+        if isinstance(g, dict) and isinstance(g.get("hooks"), list):
+            g = {**g, "hooks": [h for h in g["hooks"] if not (isinstance(h, dict) and MARK in str(h.get("command", "")))]}
+            if not g["hooks"]:
+                continue
+        out.append(g)
+    return out
+
+
+def _add_claude_hooks(settings):
+    hooks = dict(settings["hooks"]) if isinstance(settings.get("hooks"), dict) else {}
+    for event, entry in hook_groups("claude").items():
+        hooks[event] = _without_ours(hooks.get(event)) + entry
+    settings["hooks"] = hooks
+
+
+def _toml(entry):
+    """One hooks.<Event> matcher group as Codex's -c takes it (TOML inline tables; json.dumps quotes a string the same)."""
+    head = f"matcher={json.dumps(entry['matcher'])}," if entry.get("matcher") else ""
+    hooks = ",".join(f"{{type=\"command\",command={json.dumps(h['command'])},timeout={h['timeout']}}}" for h in entry["hooks"])
+    return f"{{{head}hooks=[{hooks}]}}"
+
+
+# One matcher group of ours inside a -c hooks.<Event> value, as _toml writes it (any entry path, any timeout), with the
+# comma that joins it to the person's: the one after it (ours first), else the one before (an older launch's, last).
+_OUR = r'\{hooks=\[\{type="command",command="(?:[^"\\]|\\.)*' + re.escape(MARK) + r'(?:[^"\\]|\\.)*",timeout=\d+\}\]\}'
+_OUR_TOML = re.compile(rf"{_OUR}\s*,\s*|\s*,\s*{_OUR}|{_OUR}")
+
+
+def _config_values(argv):
+    """(index, prefix, value) of each -c / --config value in a Codex argv, however it is given."""
+    for i in range(1, len(argv)):
+        if argv[i - 1] in ("-c", "--config"):
+            yield i, "", argv[i]
+        elif argv[i].startswith("--config="):
+            yield i, "--config=", argv[i][len("--config="):]
+
+
+def _codex_hooks(argv):
+    """Codex's argv with ours in each -c hooks.<Event>: an older one of ours taken out, and ours first in the person's
+    last -c for that key (the one Codex reads; a second -c on the key would replace it). First, its place never moves:
+    Codex keys its trust by the group's index too. A value that isn't an array: ours goes before it, theirs read."""
+    out = list(argv)
+    for event, groups in hook_groups("codex").items():
+        ours, key = ",".join(_toml(g) for g in groups), re.compile(rf"\s*hooks\.{event}\s*=\s*(.*?)\s*$", re.S)
+        last = None
+        for i, head, v in list(_config_values(out)):
+            if key.match(v):
+                v = _OUR_TOML.sub("", v)
+                out[i], last = head + v, (i, head, key.match(v).group(1))
+        if last and last[2].startswith("[") and last[2].endswith("]"):
+            i, head, rest = last[0], last[1], last[2][1:-1].strip()
+            out[i] = f"{head}hooks.{event}=[{ours}{',' if rest else ''}{rest}]"
+        else:
+            out[1:1] = ["-c", f"hooks.{event}=[{ours}]"]
+    return out
+
+
+def codex_takes_bypass():
+    """Whether this Codex's --help lists BYPASS: one that doesn't refuses the flag and never starts."""
+    from .flags import help_flags
+    return BYPASS in help_flags("codex")
+
+
+def hooks_argv(argv, folder=None):
+    """argv with the dispatcher on it for this launch: Claude Code's --settings, Codex's -c hooks.<Event> (and, in
+    Full access, Codex's own trust bypass: a -c hook is a trust source of its own, as launch.codex_full_trust says for
+    task workers). Once, however often a resume gives it again. A Codex with hooks off (a worker's read-only reviewer:
+    settings.reviewer_command) and any other agent: as it was. folder: where the agent starts (a relative settings file)."""
+    from .settings import agent_key, argv_perm
+    k = agent_key(argv) if argv else None
+    if k == "claude":
+        return claude_settings(argv, _add_claude_hooks, folder)
+    if k != "codex" or any(a == "--disable" and b == "hooks" for a, b in zip(argv, argv[1:])):
+        return list(argv)
+    out = _codex_hooks(argv)
+    if argv_perm(out) == "full" and BYPASS not in out and codex_takes_bypass():
+        out[1:1] = [BYPASS]
+    return out
+
+
+def cmd_wrap(argv):
+    """`ouroboros-task _ouro-wrap -- <argv>`: those words with the dispatcher on them, for a shell start's eval
+    (HOOK_WRAP), run in the agent's folder."""
+    argv = argv[1:] if argv[:1] == ["--"] else argv
+    if not argv:
+        return 1
+    print(shlex.join(hooks_argv(argv, os.getcwd())))
+    return 0
+
+
+def reviewer_settings(entry=None):
+    """The hooks as a worker's Claude reviewer takes them: one inline --settings value (settings.reviewer_command),
+    never a file, which anything that can write the store (the worker under review too) could swap between the
+    allow-list's check and the reviewer reading it."""
+    return json.dumps({"hooks": hook_groups("claude", entry)})
+
+
+def is_reviewer_settings(value):
+    """Exactly reviewer_settings() for this ouroboros-task or an install's, at the install's fixed places (bin/ouroboros's
+    SHARE and its ~/.local/bin link, or remote's zipapp there): what launch.REVIEWERS allows. Never a PATH lookup, which
+    a ./ouroboros-task planted in the agent's own folder could answer."""
+    bin_ = os.path.join("mods", "tasks", "bin", "ouroboros-task")
+    places = {ENTRY, os.path.join(base.SHARE, bin_), os.path.join(base.HOME, ".local", "share", "ouroboros", bin_),
+              os.path.join(base.HOME, ".local", "bin", "ouroboros-task")}
+    return value in {reviewer_settings(p) for p in places}
+
+
+_OPS = "();<>|&\n"   # a shell's operators and its newline: more than one plain command
+_RESERVED = {"!", "{", "}", "[[", "case", "coproc", "for", "function", "if", "select", "time", "until", "while"}
+
+
+def _shell_words(line, comments):
+    lex = shlex.shlex(line, posix=True, punctuation_chars=_OPS)
+    lex.whitespace, lex.whitespace_split, lex.commenters = " \t", True, "#" if comments else ""
+    return list(lex)
+
+
+def command_line(cmd):
+    """A template's command, which a shell runs, with the hooks put on after the shell has expanded its words: `set --
+    <cmd>; HOOK_WRAP exec "$@"`, the form core/clean-env.js uses (wrappedCommand). One that is more than a plain
+    command (an operator, a comment, a newline, a reserved word, exec's own options, a variable set first): as it was.
+    An operator inside quotes reads as one too: left as it was, never wrapped wrong."""
+    words = re.sub(r"^\s*exec\s+(?=[^-\s])", "", cmd).strip()
+    try:
+        tokens = _shell_words(words, True)
+        plain = tokens == _shell_words(words, False)
+    except ValueError:
+        return cmd
+    if (not tokens or not plain or tokens[0] in _RESERVED | {"exec"} or re.match(r"[A-Za-z_]\w*=", tokens[0])
+            or any(t and set(t) <= set(_OPS) for t in tokens)):
+        return cmd
+    return f'set -- {words}; {HOOK_WRAP.replace("ouroboros-task", shlex.quote(ENTRY), 1)} exec "$@"'
+
+
+# ---- who the agent is ------------------------------------------------------------------------------------------
+
+def task_of(key):
+    """A task by its label's key (<slug>#<id>), read from its list without the lock: {ref, title, space, archetype,
+    archetype_version}, or {}."""
+    from .store import auto_prefix, is_task_list, read_list
+    slug, _, num = (key or "").rpartition("#")
+    if not slug or not num.isdigit():
+        return {}
+    d = read_list(os.path.join(base.STORE, slug + ".json"))
+    t = next((x for x in d["tasks"] if isinstance(x, dict) and x.get("id") == int(num)), None) if is_task_list(d) else None
+    if not t:
+        return {}
+    prefix = d.get("prefix") or auto_prefix(os.path.basename(d["folder"]))
+    return {"ref": f"{prefix}-{t['id']}", "title": t.get("title"), "space": t.get("space"),
+            "archetype": t.get("archetype"), "archetype_version": t.get("archetype_version")}
+
+
+def who(terminal):
+    """The agent in `terminal` from its labels: {kind (guide | worker | helper), space, space_name, task, title, guide,
+    archetype, version}, or {} for none of Ouroboros's (or outside Herdr)."""
+    from .base import hc_json
+    from .settings import ASSISTANT_TEMPLATES, bare
+    from . import archetypes
+    k = hc_json("get", terminal) if terminal else None
+    if not k:
+        return {}
+    labels = k.get("labels") or {}
+    if labels.get("ouroboros.role") == "coordinator" or k.get("template") in ASSISTANT_TEMPLATES:
+        space = bare(labels.get("ouroboros.coordinator.space") or labels.get("ouroboros.space"))
+        w = {"kind": "guide", "space": space, "archetype": archetypes.guide_name(space) or "guide"}
+    elif labels.get("ouroboros.task"):
+        t = task_of(labels["ouroboros.task"])
+        w = {"space": bare(labels.get("ouroboros.task.space") or t.get("space")), "task": t.get("ref"), "title": t.get("title")}
+        mine = t.get("archetype") or "worker"
+        if labels.get("ouroboros.role") in ("reviewer", "helper"):
+            try:
+                pair = archetypes.compose(mine)["settings"].get("pairs")
+            except archetypes.Fail:
+                pair = None
+            w.update(kind="helper", archetype=pair or "reviewer")
+        else:
+            w.update(kind="worker", archetype=mine, version=t.get("archetype_version"), guide=k.get("parent"))
+    else:
+        return {}
+    try:
+        w["version"] = w.get("version") or archetypes.compose(w["archetype"])["version"]
+    except archetypes.Fail:
+        w.pop("archetype")
+    from .launch import core_spaces
+    w["space_name"] = next((x.get("name") for x in core_spaces() if x["id"] == w.get("space")), None)
+    return {f: v for f, v in w.items() if v}
+
+
+def bearings(w):
+    """Where the agent is, in a few plain words. Never a meter (docs/ouroboros.md "No meters in a worker's prompt")."""
+    if not w:
+        return ""
+    space = w.get("space_name") or w.get("space")
+    where = f" in the space {space}" if space else ""
+    title = str(w.get("title") or "")
+    title = title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
+    task = (f'the task "{title}" ({w["task"]})' if title else f"the task {w['task']}") if w.get("task") else "a task"
+    if w["kind"] == "guide":
+        head = f"You are the Guide of the space {space}." if space else "You are a Guide."
+    elif w["kind"] == "helper":
+        head = f"You are a helper on {task}{where}, started by its worker."
+    else:
+        head = f"You work on {task}{where}" + (f", for its Guide ({w['guide']})" if w.get("guide") else "") + "."
+    arch = f" You started as the {w['archetype']} archetype, version {w['version']}." if w.get("archetype") else ""
+    if w.get("now") and w["now"] != w.get("version"):
+        arch += f" Its words below are its version {w['now']}, as it is now."
+    return "Bearings: " + head + arch
+
+
+# ---- the dispatcher --------------------------------------------------------------------------------------------
+
+def session_start(data):
+    """-> (who, [(rule id, text)]): bearings, and after compaction the archetype's identity paragraph. Only the
+    archetype's present words are kept, so when they changed since launch the bearings name the version given."""
+    from . import archetypes
+    w = who(os.environ.get("HC_TERMINAL_ID"))
+    ident = ""
+    if data.get("source") == "compact" and w.get("archetype"):
+        ident = archetypes.identity(w["archetype"])
+        try:
+            w["now"] = archetypes.compose(w["archetype"])["version"] if ident else None
+        except archetypes.Fail:
+            ident = ""
+    pieces = [("bearings", bearings(w)), ("identity", "Who you are, again: " + ident if ident else "")]
+    return w, [(r, t) for r, t in pieces if t]
+
+
+def fit(pieces, cap=CAP):
+    """Pieces in priority order: the most that fit in cap characters, the lowest left out first and how many said; a
+    first piece too long on its own is cut. -> (kept, note)"""
+    def note(n):
+        return f"({len(pieces) - n} more left out here.)" if n < len(pieces) else ""
+    for n in range(len(pieces), 0, -1):
+        if len("\n\n".join([t for _, t in pieces[:n]] + ([note(n)] if note(n) else []))) <= cap:
+            return pieces[:n], note(n)
+    if not pieces:
+        return [], ""
+    rule, text = pieces[0]
+    room = cap - (len(note(1)) + 2 if note(1) else 0) - 1
+    return [(rule, text[:room].rstrip() + "…")], note(1)
+
+
+def log(event, rule, text, data, w, harness):
+    """One injection, as personal analytics keeps it: ids and numbers, never the words (analytics.clean)."""
+    from . import analytics
+    analytics.record("context.injected", hook=event, rule=rule, session=data.get("session_id"), task=w.get("task"),
+                     space=w.get("space"), kind=w.get("kind"), agent=harness, n=len(text))
+
+
+def answer(event, data, harness):
+    """The hook's stdout for this event, "" for nothing to add."""
+    if event == "SessionStart":
+        w, pieces = session_start(data)
+    else:
+        return ""
+    kept, more = fit(pieces)
+    if not kept:
+        return ""
+    for rule, text in kept:
+        log(event, rule, text, data, w, harness)
+    words = "\n\n".join([t for _, t in kept] + ([more] if more else []))
+    return json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": words}})
+
+
+def entry(argv, moving=lambda: False):
+    """The ouroboros-task entry's fast path: `ouro-hook …` or `_ouro-wrap -- …`. While the data is being moved
+    (layout.moving), a hook adds nothing; a wrap only puts the hooks on the words, so it never waits."""
+    verb, rest = (argv[0], argv[1:]) if argv else ("", [])
+    if verb == "_ouro-wrap":
+        return cmd_wrap(rest)
+    return 0 if moving() else main(rest)
+
+
+def main(argv):
+    """`ouroboros-task ouro-hook <event> [--harness claude|codex]`: always exits 0, so a hook never fails a session."""
+    event = argv[0] if argv else ""
+    harness = argv[argv.index("--harness") + 1] if "--harness" in argv[:-1] else "claude"
+    try:
+        data = json.loads(sys.stdin.read() or "{}")
+        out = answer(event, data if isinstance(data, dict) else {}, harness)
+    except Exception:
+        out = ""
+    if out:
+        sys.stdout.write(out + "\n")
+    return 0

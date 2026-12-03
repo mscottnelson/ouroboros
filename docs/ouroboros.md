@@ -78,8 +78,8 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
 A launch brief carries only the task, the archetype's identity paragraph and the report contract. Everything else
 arrives through hooks at the moment it becomes relevant.
 
-- One dispatcher, `ouro-hook <event>`, passed on each launch (Claude Code `--settings <file>`, Codex `-c` hook
-  overrides). Nothing is written into `~/.claude` or `~/.codex`.
+- One dispatcher, `ouro-hook <event>`, passed on each launch (Claude Code `--settings`, Codex `-c` hook overrides).
+  Nothing is written into `~/.claude` or `~/.codex`.
 
 | Hook | Injects |
 |---|---|
@@ -122,6 +122,21 @@ From [agentic-dev-configs](https://github.com/ericlakich/agentic-dev-configs):
   along with other work.
 
 Where this diverges: there are no fixed model tiers. Which model suits which kind of task is measured and learned.
+
+### Hooks by harness
+
+Checked against each harness's docs on 2026-12-03 ([agents-and-terms](agents-and-terms.md), "Context hooks on each
+launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for the events snakeherdr uses.
+
+| | Claude Code | Codex | Fallback |
+|---|---|---|---|
+| Given per launch | in the last `--settings`, the one Claude Code reads (the earlier ones dropped; a person's file stays a file), beside the person's own hooks | `-c hooks.<Event>=[…]`, a trust source of its own. Ours first in the person's own last `-c` for the key. Full access: Codex's `--dangerously-bypass-hook-trust` on every start, when its `--help` lists it. Otherwise Codex stops once at "Hooks need review" (a Needs-you card) until the person trusts it with `/hooks`; the command and timeout never change, so once holds. `codex exec` skips an untrusted hook without a word | the launch brief |
+| Cap on added words | 10,000 characters; ours 2,000 | about 2,500 tokens; ours 2,000 characters | the lowest priority left out first, and how many said |
+| SessionStart: `startup`, `resume`, `clear`, `compact` | yes | yes (and `fork`) | the launch brief |
+| UserPromptSubmit | yes | yes | none: memory waits for the next prompt |
+| PreToolUse | yes: Read, Edit, Write, MultiEdit, NotebookEdit (`file_path`), Bash (`command`) | yes: Bash, `apply_patch` (`command`); files are read with shell commands | PostToolUse |
+| PostToolUse | yes | yes | — |
+| A worker's read-only reviewer | hooks on: `--settings` JSON inline in its start line, allowed word for word for an install's own entry, never one found on PATH; never a file, which the worker under review could swap | hooks off (`--disable hooks`, so the person's hooks and trust screen stay away from a reviewer nobody watches) | its worker's prompt |
 
 ## Measuring
 

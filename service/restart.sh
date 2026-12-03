@@ -140,6 +140,9 @@ tpl=$tdir/assistant.md
 # MCP Apps: the agent's stdio MCP servers behind ouroboros-mcp, the folder's own too (core/clean-env.js MCP_WRAP, the same
 # line; test_repo keeps them equal). ouroboros-mcp decides whether MCP Apps is on here; without it, the command as it was.
 mcpwrap='w=$(ouroboros-mcp --wrap -- "$@" 2>/dev/null) && [ -n "$w" ] && eval "set -- $w";'
+# Context hooks: the dispatcher on the agent's own launch flags (core/clean-env.js HOOK_WRAP, the same line; test_restart
+# keeps them equal). Without ouroboros-task here, the command as it was.
+hookwrap='w=$(ouroboros-task _ouro-wrap -- "$@" 2>/dev/null) && [ -n "$w" ] && eval "set -- $w";'
 # A coordinator restarted without an argv: the assistant template's own command and words.
 own=""
 [ -z "$argv" ] && [ "$role" = coordinator ] && own=$(awk '/^---[[:space:]]*$/ {f++; next} f == 1 && sub(/^command:[ \t]*/, "") {print; exit}' "$tpl" 2>/dev/null)
@@ -148,7 +151,7 @@ argv_cmd() { local a; cmd=(); while IFS= read -r a; do cmd+=("$a"); done < <(jq 
 if [ -n "${OUROBOROS_RESTART_RESUME:-}" ] && [ -n "$argv" ]; then
   argv_cmd
   [ ${#cmd[@]} -gt 0 ] || exit 1
-  new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$(basename "${cmd[0]}")" -- sh -c "$clean $apath $mcpwrap"' exec "$@"' ouroboros-clean "${cmd[@]}" | jq -r '.address // empty')
+  new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$(basename "${cmd[0]}")" -- sh -c "$clean $apath $hookwrap $mcpwrap"' exec "$@"' ouroboros-clean "${cmd[@]}" | jq -r '.address // empty')
 elif [ -z "$argv" ] && [ "$role" = coordinator ] && [ -z "$own" ]; then
   new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" assistant ${handoff:+"$handoff"} | jq -r .address)
 else
@@ -178,7 +181,7 @@ else
   # a reset's is no handoff: its chat says "New session" (core/chat-view.js briefLabel)
   [ -n "${OUROBOROS_RESTART_FRESH:-}" ] && one=ouroboros-reset-$$
   file=$tdir/$one.md
-  case $key in claude|codex) start="$clean $apath set -- $line; $mcpwrap exec \"\$@\"" ;; *) start="$clean $apath exec $line" ;; esac
+  case $key in claude|codex) start="$clean $apath set -- $line; $hookwrap $mcpwrap exec \"\$@\"" ;; *) start="$clean $apath exec $line" ;; esac
   { printf -- '---\nname: %s\ndescription: A one-off Ouroboros handoff, removed after use.\ncommand: %s\n---\n' "$one" "$start"
     printf '%s\n' "$msg"; } >"$file"
   out=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$key" "$one")

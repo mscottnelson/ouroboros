@@ -304,6 +304,7 @@ def restart_assistant(k, message):
     from the assistant template (its space's Guide archetype's words: archetypes.guide_template), the message its
     task, when its conversation isn't known. This machine's terminals only. -> the new address, or None."""
     from .launch import clean_env, mcp_wrap
+    from .ouro import hooks_argv
     addr = str((k or {}).get("address") or "")
     if not addr or "/" in addr:
         return None
@@ -331,7 +332,7 @@ def restart_assistant(k, message):
         cwd = rec.get("cwd") or k.get("cwd") or HOME
         base = ["hc", "run", "--bg", "--json", "--no-parent", "--cwd", cwd, *keep, *place, "--label", "ouroboros.role=coordinator"]
         if rec.get("kind") in ("claude", "codex") and rec.get("session") and rec.get("argv"):
-            argv = mcp_wrap(resume_argv(rec["kind"], list(rec["argv"]), rec["session"], message), cwd)
+            argv = mcp_wrap(hooks_argv(resume_argv(rec["kind"], list(rec["argv"]), rec["session"], message), cwd), cwd)
             r = run([*base, "--label", f"ouroboros.agent={rec['kind']}", "--", *clean_env(argv)])
         elif message:
             from . import archetypes, templates   # its space's Guide archetype, else the assistant template as it is
