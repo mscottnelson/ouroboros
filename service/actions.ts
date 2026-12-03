@@ -414,7 +414,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     const same = (a: string[], c: string[]) => a.length === c.length && a.every((x) => c.includes(x));
     if (sec(b.under)) {
       const x = d.sections.find((y: any) => y.id === sec(b.under));
-      if (!x || !same(ids, x.spaces ?? [])) throw new Error("That section changed meanwhile.");
+      if (!x || !same(ids, x.spaces ?? [])) throw new Error("That stream changed meanwhile.");
       x.spaces = ids;
     } else if (b.under === "sections" || b.under.startsWith("sections:")) {
       // the groups at the top or a machine's: their new order
@@ -443,7 +443,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
       const machine = typeof b.machine === "string" && b.machine !== compat.host ? b.machine : null;
       const id = `sec-${Date.now().toString(36)}`;
       await sh.set("spaces-chat", withSection(bar(), { id, name: b.name.trim().slice(0, 60), machine, icon: typeof b.emoji === "string" ? b.emoji.slice(0, 16) : null }));
-      // its id as the list names it, so a space can be moved straight into it (Move to group › New group…)
+      // its id as the list names it, so a space can be moved straight into it (Move to stream › New stream…)
       return { ok: true, id: `s:${id}` };
     }
     if (b.op === "delete" && sec(b.id)) {

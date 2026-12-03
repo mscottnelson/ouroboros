@@ -65,7 +65,7 @@ and the agents' instructions over, then tells every machine. The new one shares 
 the old one stops. `--take-link` sets aside a `/ouroboros` that machine already shares to something else; moving away
 puts it back. The machine needs Python 3.8+, herdr-core and Tailscale.
 
-- The serving machine holds the shared data: the list of spaces and groups, the settings file and the agents'
+- The serving machine holds the shared data: the list of spaces and streams, the settings file and the agents'
   instructions. Every other machine's service reads and writes it there, through herdr-core's link.
 - Each machine with a service runs its own schedules and task checks. Push alerts and the glance feed
   ([glance.md](glance.md), [native-chat.md](native-chat.md)) come from the serving machine only.
