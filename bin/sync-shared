@@ -4,8 +4,8 @@
 The helpers that go to other machines as one file each (ouroboros-secret, ouroboros-artifact) carry a block of
 Ouroboros's paths between "# ---- SHEP:" and "# ---- end SHEP ----": the source is
 mods/tasks/bin/ouroboros_task/layout.py's PY, written in here. Edit layout.py, never a block, then run this.
-ouroboros-task carries the shipped archetypes the same way: archetypes/*.md is the source, written into
-ouroboros_task/shipped_archetypes.py. Edit the folder, never that file.
+ouroboros-task carries the shipped archetypes and context rules the same way: archetypes/*.md and archetypes/rules/*.md
+are the source, written into ouroboros_task/shipped_archetypes.py. Edit the folder, never that file.
 
   bin/sync-shared            write each copy
   bin/sync-shared --check    change nothing; exit 1 if a copy differs from its source (or is missing)
@@ -74,17 +74,26 @@ def shep_blocks(check):
     return bad, made
 
 
-def shipped_module():
-    """shipped_archetypes.py as archetypes/*.md say: each file's text, by its name."""
-    out = ['"""The shipped archetypes, so they travel inside ouroboros-task\'s one file. Written by bin/sync-shared from',
-           'archetypes/*.md: edit those, never this."""', "", "ARCHETYPES = {"]
-    folder = os.path.join(HOME, ARCHETYPES)
+def _texts(folder):
+    """{name: its lines} for folder's *.md."""
+    out = {}
     for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         if f.endswith(".md") and not f.startswith("."):
             with open(os.path.join(folder, f), encoding="utf-8") as fh:
-                lines = fh.read().splitlines(keepends=True)
-            out += [f"    {f[:-3]!r}: ("] + [f"        {x!r}" for x in lines] + ["    ),"]
-    return ("\n".join(out + ["}", ""])).encode()
+                out[f[:-3]] = fh.read().splitlines(keepends=True)
+    return out
+
+
+def shipped_module():
+    """shipped_archetypes.py as archetypes/*.md and archetypes/rules/*.md say: each file's text, by its name."""
+    out = ['"""The shipped archetypes and context rules, so they travel inside ouroboros-task\'s one file. Written by',
+           'bin/sync-shared from archetypes/*.md and archetypes/rules/*.md: edit those, never this."""', ""]
+    for var, folder in (("ARCHETYPES", os.path.join(HOME, ARCHETYPES)), ("RULES", os.path.join(HOME, ARCHETYPES, "rules"))):
+        out.append(f"{var} = {{")
+        for name, lines in _texts(folder).items():
+            out += [f"    {name!r}: ("] + [f"        {x!r}" for x in lines] + ["    ),"]
+        out += ["}", ""]
+    return ("\n".join(out)).encode()
 
 
 def shipped_archetypes(check):
