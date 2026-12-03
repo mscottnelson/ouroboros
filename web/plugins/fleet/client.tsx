@@ -59,6 +59,8 @@ const openFleet = () => setUI({ pane: 'fleet', task: null, art: null, artWide: f
 /* ---------- words and marks ---------- */
 
 const STATE_WORD: Record<string, string> = { working: 'Working', idle: 'Idle', blocked: 'Needs you', stalled: 'Stalled' }
+/** the Tasks panel's split of Needs you (needs-you.ts) */
+const WAIT_WORD = { asks: 'Asks you', stopped: 'Stopped', reply: 'Your reply' } as const
 const LEVEL_WORD: Record<Level, string> = { need: 'Needs you', stalled: 'Stalled', ready: 'Ready', work: 'Working', wait: 'Waiting', idle: 'Idle' }
 /** its mark's level: an agent by its own state, a task with no agent by the task's, a heading by its most urgent row */
 const markOf = (r: FleetRow): Level => (r.agent && r.kind !== 'stream' ? ({ blocked: 'need', stalled: 'stalled', working: 'work', idle: r.level === 'ready' ? 'ready' : 'idle' } as const)[r.agent.state] : r.level)
@@ -257,7 +259,7 @@ function PhoneFleet() {
                   <Mark level={n.kind === 'ready' ? 'ready' : 'need'} label={n.kind === 'ready' ? 'Ready' : 'Needs you'} />
                   <span className="fnt">
                     <span className="fname">{n.task?.name ?? r?.name ?? n.place.name}</span>
-                    <span className="fline">{n.stream} · {n.why}</span>
+                    <span className="fline">{[n.stream, n.wait && !n.why.startsWith(WAIT_WORD[n.wait]) && WAIT_WORD[n.wait], n.why].filter(Boolean).join(' · ')}</span>
                   </span>
                 </button>
               )

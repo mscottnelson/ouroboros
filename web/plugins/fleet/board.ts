@@ -4,6 +4,7 @@
 import type { LiveAgent, Need, Place, Snapshot, Task } from '@shared/types.ts'
 import { machineName } from '@shared/types.ts'
 import { spaceName, taskLine, tstate } from '@shared/view.ts'
+import { waitOf, type Wait } from '@shared/needs-you.ts'
 
 export type Level = 'need' | 'stalled' | 'ready' | 'work' | 'wait' | 'idle'
 const RANK: Record<Level, number> = { need: 5, stalled: 4, ready: 3, work: 2, wait: 1, idle: 0 }
@@ -16,7 +17,8 @@ export interface TaskNode { task: Task; agent?: LiveAgent; helpers: HelperNode[]
 /** kids: what its Guide started (sub-agents, a reviewer) and any second Guide still live there */
 export interface SpaceNode { place: Place; name: string; guide?: LiveAgent; kids: HelperNode[]; tasks: TaskNode[]; level: Level; agents: number }
 export interface StreamNode { id: string; name: string; emoji?: string; spaces: SpaceNode[]; level: Level; agents: Count; needs: number }
-export interface NeedRow { kind: 'ask' | 'guide' | 'ready'; stream: string; place: Place; task?: Task; why: string; at: number }
+/** wait: why a task waits, as the Tasks panel splits Needs you (needs-you.ts waitOf) */
+export interface NeedRow { kind: 'ask' | 'guide' | 'ready'; stream: string; place: Place; task?: Task; why: string; at: number; wait?: Wait }
 export interface Count { working: number; idle: number; blocked: number; stalled: number }
 export interface Board { counts: Count & { total: number; machines: { name: string; n: number }[] }; needs: NeedRow[]; streams: StreamNode[]; other: LiveAgent[] }
 
@@ -82,7 +84,8 @@ export function boardOf(snap: Snapshot): Board {
       if (st === 'ready') needs.push({ kind: 'ready', stream: s.name, place: p.place, task: t.task, why: taskLine(t.task), at: t.task.needsAt ?? 0 })
       else if (t.level === 'need') {
         const h = st === 'ask' || t.agent?.state === 'blocked' ? null : findNeed(t.helpers)
-        needs.push({ kind: 'ask', stream: s.name, place: p.place, task: t.task, why: h ? `${h.title} needs you` : taskLine(t.task) || 'Waits for you', at: t.task.needsAt ?? 0 })
+        const wait = waitOf(snap, t.task) ?? undefined
+        needs.push({ kind: 'ask', stream: s.name, place: p.place, task: t.task, why: h ? `${h.title} needs you` : taskLine(t.task) || 'Waits for you', at: t.task.needsAt ?? 0, ...(wait ? { wait } : {}) })
       }
     }
   }
