@@ -292,7 +292,7 @@ export class Compat {
   /** A task's brief as the first message of its chat (SHEP-330, core/chat-view.js taskBrief). launch: the text its
    *  agent was started with, as its log has it. */
   briefMessage(r: Row, id: string, state: "waiting" | "sent" | "read", launch = "", at?: number): Message {
-    const tb = CV.taskBrief({ title: r.title, prompt: this.promptOf?.(r.key) ?? r.prompt ?? "", launch, from: "Assistant", state });
+    const tb = CV.taskBrief({ title: r.title, prompt: this.promptOf?.(r.key) ?? r.prompt ?? "", launch, from: "Guide", state });
     return { id, who: "you", ...(at ? { at } : {}), text: tb.text, taskBrief: tb } as Message;
   }
 
@@ -452,7 +452,7 @@ export class Compat {
       // what 3.0's pane header says under it: "Assistant · Claude Code" (just "Assistant" until it has started), and the
       // folder it works in, home shortened to ~
       const kind = s.assistant ? kindOfTerm((this as any).terminalsOf?.(s.assistant)) : null;
-      const header = `Assistant${kind ? ` · ${CLI_NAMES[kind] ?? kind}` : ""}`;
+      const header = `Guide${kind ? ` · ${CLI_NAMES[kind] ?? kind}` : ""}`;
       // its folder with its own machine's home as ~ (another machine's home by its usual place, never this one's)
       const where = s.machine ? SPc.tilde(s.folder) : s.folder === HOME ? "~" : s.folder.startsWith(HOME + "/") ? `~${s.folder.slice(HOME.length)}` : s.folder;
       // the folder the header shows, as the window's (mods/pane-chat): where its Assistant works now, home as ~ (another

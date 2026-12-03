@@ -14,7 +14,7 @@ test("the most specific level wins, and a choice equal to what it would get anyw
   expect(s.machines).toEqual({});
 });
 
-test("tasks always notify; an Assistant by its space's level", () => {
+test("tasks always notify; a Guide by its space's level", () => {
   const s = withSpace({}, "sp1", "Off");
   const asst = { address: "t1", labels: { "shepherdr.coordinator.space": "sp1" } };
   expect(spaceOfTerminal({ address: "vm/t1", labels: { "shepherdr.space": "sp9" } })).toBe("vm/sp9");

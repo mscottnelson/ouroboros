@@ -823,7 +823,7 @@ def task_worker(task, folder, live):
 
 
 def assistant_for(folder, live):
-    """The live Assistant of the space this folder is: the one working in it, else in one of its repo's worktrees."""
+    """The live Guide of the space this folder is: the one working in it, else in one of its repo's worktrees."""
     r = run(["hc", "ls", "--label", "shepherdr.role=coordinator", "--json"])
     try:
         d = json.loads(r.stdout)
@@ -853,7 +853,7 @@ def assistant_for(folder, live):
 
 def keeper(a, folder):
     """Who hears the person about an artifact: the agent that made it, while it runs; else its task's worker; else,
-    with that agent gone, the Assistant of its space (the space's chat)."""
+    with that agent gone, the Guide of its space (the space's chat)."""
     live = live_terminals()
     if a.get("publisher") in live:
         return a["publisher"], "made it"
@@ -862,7 +862,7 @@ def keeper(a, folder):
         return w, f"works on {a['task']}"
     c = assistant_for(folder, live)
     if c:
-        return c, "is its space's Assistant (the agent that made it has ended)"
+        return c, "is its space's Guide (the agent that made it has ended)"
     raise Fail("The agent that made this page has ended, and its space has no chat running. Open the space's chat, then send it again.")
 
 

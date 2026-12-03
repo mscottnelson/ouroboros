@@ -25,11 +25,11 @@ export const WORDS = {
   sendNow: "Send now",
   ended: "This task's agent has ended.",
   resuming: "Resuming…",
-  emptyTitle: "What should the Assistant do?",
+  emptyTitle: "What should the Guide do?",
   emptyBody: "It plans the work, starts a task for each part and keeps you posted.",
   late: "Not in the conversation. Check the terminal.",
   // an Assistant asked for on a machine that's offline: its first message waits for it
-  offline: (machine) => `${machine} is offline. The Assistant starts when it's back.`,
+  offline: (machine) => `${machine} is offline. The Guide starts when it's back.`,
   publishing: "Publishing an artifact…",
   stopping: "Stopping…",
   working: "Working",
@@ -42,7 +42,7 @@ export const WORDS = {
   opening: "Opening the conversation…",
   restarting: "Restarting the agent…",
   agentEnded: "This agent has ended",
-  assistantEnded: "The Assistant has ended",
+  assistantEnded: "The Guide has ended",
   assistantEndedBody: "Restart it to carry on the same conversation here.",
   taskEnded: "This task's agent has ended",
   unsupported: "No chat for this agent",
@@ -51,7 +51,7 @@ export const WORDS = {
   notFoundBody: "Chat reads the agent's own session log, and Shepherdr can't tell which one this agent writes. Rather than show the wrong one, it shows none.",
   noAgent: "No agent to show",
   noAgentBody: "This chat pane isn't tied to an agent.",
-  startingAssistant: "Starting the Assistant…",
+  startingAssistant: "Starting the Guide…",
   sessionGone: "Earlier session was gone, starting a new one…",
 };
 
@@ -199,7 +199,7 @@ export function senderName(from, text = null, { find = () => null, machine = nul
   const at = local ? null : full.includes("/") ? full.split("/")[0] : null;
   const away = at !== machine && (at ?? here) ? ` on ${machineName(at ?? here) || (at ?? here)}` : "";
   if (l["shepherdr.role"] === "reviewer" || /\breview/i.test(name)) return "Reviewer";
-  if (l["shepherdr.role"] === "coordinator" || /^(shepherdr-)?(assistant|coordinator)\b/.test(k?.template ?? "") || /^coord/i.test(name)) return `Assistant${away}`;
+  if (l["shepherdr.role"] === "coordinator" || /^(shepherdr-)?(assistant|coordinator)\b/.test(k?.template ?? "") || /^coord/i.test(name)) return `Guide${away}`;
   // SHEP-322: its task's title (taskOf), never its key; one not in the lists by its hc name ("shep-4-…") is "Task"
   const task = taskOf(full) ?? (local ? taskOf(local) : null) ?? (/^([a-z][a-z0-9]*)-(\d+)(?:-|$)/i.test(name) ? "Task" : null);
   if (task) return `${task}${away}`;
@@ -207,8 +207,8 @@ export function senderName(from, text = null, { find = () => null, machine = nul
   return `${name || signed || "Another agent"}${away}`;
 }
 
-// A space's Assistant by its space, as its chat's header names it: "#Home", "Everything" (the Assistant of every space).
-export const spaceWord = (space) => (/^everything$/i.test(String(space ?? "").trim()) ? "Everything" : `#${String(space ?? "").trim().replace(/^#/, "")}`);
+// A space's Assistant by its space, as its chat's header names it: "#Home", "Yggdrasil" (the Guide of every space).
+export const spaceWord = (space) => (/^(everything|yggdrasil)$/i.test(String(space ?? "").trim()) ? "Yggdrasil" : `#${String(space ?? "").trim().replace(/^#/, "")}`);
 
 // Agent to agent, as a group chat (SHEP-27). Who sent a user item another agent sent: another Assistant's
 // (<shepherdr-assistant>, x.assistant: { machine, space }) by its space and machine ("#Home on Mac mini"; its machine
@@ -219,7 +219,7 @@ export function fromName(x, sender = (f) => f, { machineName = (m) => m, here = 
   const a = x?.assistant;
   if (!a) return sender(x?.from, x?.text);
   const m = a.machine && a.machine !== here ? machineName(a.machine) || a.machine : null;
-  return `${a.space ? spaceWord(a.space) : "Assistant"}${m ? ` on ${m}` : ""}`;
+  return `${a.space ? spaceWord(a.space) : "Guide"}${m ? ` on ${m}` : ""}`;
 }
 
 // Whom a message the chat's agent sent went to (a "sent" item: { to, how }): a terminal by senderName ("Fix login",
@@ -234,13 +234,13 @@ export function sentTo(x, sender = (f) => f, task = (id) => null) {
     const at = to.lastIndexOf("/");
     return at > 0 ? `${spaceWord(to.slice(at + 1))} on ${to.slice(0, at).split(">").pop()}` : spaceWord(to);
   }
-  return String(sender(to.split(">").pop())).replace(/^(Another agent|t\d[0-9a-z]*)\b/, "Assistant");
+  return String(sender(to.split(">").pop())).replace(/^(Another agent|t\d[0-9a-z]*)\b/, "Guide");
 }
 
 // Who the chat's own agent is in its group chat: "Assistant" for a space's, its task's title for a task's worker, else
 // its CLI's name ("Claude").
 export function selfName({ assistant = false, task = null, kind = null } = {}) {
-  if (assistant) return "Assistant";
+  if (assistant) return "Guide";
   if (task) return task;
   return { claude: "Claude", codex: "Codex" }[kind] ?? "Agent";
 }
@@ -308,7 +308,7 @@ export function briefPrompt(text) {
 // The brief's message: { title, text, settings, from, state }. prompt: the task's own (as the Assistant wrote it),
 // else cut from the launch text; state: waiting (no agent yet), sent (its agent started and hasn't taken it in), read
 // (its agent took it in: its log has it).
-export function taskBrief({ title = "", prompt = "", launch = "", from = "Assistant", state = "waiting" } = {}) {
+export function taskBrief({ title = "", prompt = "", launch = "", from = "Guide", state = "waiting" } = {}) {
   const text = String(prompt ?? "").trim() || briefPrompt(launch) || String(title ?? "");
   const settings = briefSettings(launch);
   return { title: String(title ?? ""), text, ...(settings.length ? { settings } : {}), from, state };

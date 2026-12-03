@@ -13,7 +13,7 @@ function world(state: string, status: string | null) {
   return { hub, compat, revived };
 }
 
-test("Restart on a working (stuck) Assistant reopens it on its own conversation", async () => {
+test("Restart on a working (stuck) Guide reopens it on its own conversation", async () => {
   const { hub, compat, revived } = world("live", "working");
   expect(await act(hub, { type: "agent-restart", chat: "p:sp1" }, compat)).toEqual({ ok: true, terminal: "t2" });
   expect(revived).toEqual(["t1"]);

@@ -129,10 +129,10 @@ ignores them. A chat's own messages (read, send, mark read) are in [native-chat.
 ]
 ```
 
-Every space that isn't archived, last used first (its Assistant's last change or its newest task's, to the minute; none
-yet: no `used`, last), 30 at most. A new task by voice is a message to its Assistant:
+Every space that isn't archived, last used first (its Guide's last change or its newest task's, to the minute; none
+yet: no `used`, last), 30 at most. A new task by voice is a message to its Guide:
 `POST /api/action {"type": "send", "chat": "<chat>", "text": "<words>", "cid": "<a fresh id>", "human": true}`. The
-Assistant makes the task, or asks back.
+Guide makes the task, or asks back.
 
 ### On a Ready item: `review`, `checks`, `proofs`
 
@@ -157,7 +157,7 @@ Offer a firm "Mark as done" only when nothing is red: `review` isn't `changes` a
 ]
 ```
 
-The chats `unread` counts (an Assistant's chat with a new message, its space's Notify not Off, no card of its own
+The chats `unread` counts (a Guide's chat with a new message, its space's Notify not Off, no card of its own
 waiting), in the sidebar's order, 10 at most. `text`: its newest words in plain text, at most 280 characters, cut at a
 word; absent while Shepherdr is still reading it (it comes in a later frame). Open it with `chat`
 ([native-chat.md](native-chat.md)), or reply to it with a `send`. A chat leaves once read.

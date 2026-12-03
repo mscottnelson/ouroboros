@@ -11,7 +11,7 @@ test("the service runs the background work unless it is told not to", () => {
   delete process.env.SHEPHERDR_JOBS;
 });
 
-test("other machines running an Assistant or a revivable agent get ticked (it comes back after a crash)", () => {
+test("other machines running a Guide or a revivable agent get ticked (it comes back after a crash)", () => {
   expect(agentMachines([
     { address: "t1", state: "live", labels: { "shepherdr.role": "coordinator" } },
     { address: "vm/t2", state: "live", labels: { "shepherdr.role": "coordinator" } },

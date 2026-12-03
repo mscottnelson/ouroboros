@@ -1,4 +1,4 @@
-"""SHEP-286: news routing, Assistants and other machines (GitHub #1203, #1182, #1179, #1117, #1126, #1105, #1091, #1209)."""
+"""SHEP-286: news routing, Guides and other machines (GitHub #1203, #1182, #1179, #1117, #1126, #1105, #1091, #1209)."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import base64
 import hashlib
@@ -282,7 +282,7 @@ class InstalledVersion(unittest.TestCase):
 
 
 class ServingMachine(unittest.TestCase):
-    """3.2: the home round (every machine's news to Everything) is the scheduler's on the machine that serves the web
+    """3.2: the home round (every machine's news to Yggdrasil) is the scheduler's on the machine that serves the web
     app: a service runs here, and Serve from's record names this machine or there is none."""
 
     def setUp(self):
@@ -835,7 +835,7 @@ class InstallerCarriesOver(unittest.TestCase):
 
     def test_agents_left_in_the_default_session_are_said_and_the_next_update_looks_again(self):
         _, rec, notes = self.go({"ok": True, "machines": [], "documents": [], "scheduler": "none", "agents": [
-            {"name": "the Assistant of space sp1", "address": "t1", "state": "moved", "to": "t7"},
+            {"name": "the Guide of space sp1", "address": "t1", "state": "moved", "to": "t7"},
             {"name": "task #3 (shop)", "address": "t2", "state": "waiting", "why": "it's at work now"}]})
         self.assertEqual(rec, {"carry_over": "done", "carry_over_agents": "waiting", "carry_over_records": "waiting"})
         self.assertEqual(notes, ["task #3 (shop) (t2) still runs in herdr-core's default session, outside Shepherdr: it's at work now"])
@@ -856,7 +856,7 @@ class InstallerCarriesOver(unittest.TestCase):
         os.makedirs(os.path.dirname(helper))
         open(helper, "w").close()
         ran = []
-        answer = {"agents": [{"name": "the Assistant of space sp1", "address": "t1", "state": "would-move"},
+        answer = {"agents": [{"name": "the Guide of space sp1", "address": "t1", "state": "would-move"},
                              {"name": "task #3 (shop)", "address": "t2", "state": "kept", "why": "Shepherdr's session runs its own already"}]}
 
         def run(argv, **k):
@@ -866,7 +866,7 @@ class InstallerCarriesOver(unittest.TestCase):
         with mock.patch.object(self.sh.shutil, "which", lambda n: "/x/hc"):
             lines = self.sh.agents_left_behind(root, run=run)
             self.assertEqual(ran[0][1:], [helper, "carry-over", "--agents", "--dry-run", "--json"])
-            self.assertEqual(lines, ["the Assistant of space sp1 (t1) still runs in herdr-core's default session, outside Shepherdr: "
+            self.assertEqual(lines, ["the Guide of space sp1 (t1) still runs in herdr-core's default session, outside Shepherdr: "
                                      "`shepherdr-task carry-over` moves it into Shepherdr's session",
                                      "task #3 (shop) (t2) still runs in herdr-core's default session, outside Shepherdr: "
                                      "Shepherdr's session runs its own already"])
@@ -963,8 +963,8 @@ class InstallerCarriesOver(unittest.TestCase):
 
 
 class TaskSpaceByRepo(unittest.TestCase):
-    """#1209: a task started without --space by another space's Assistant belongs to its repo's own space, so its news
-    go to that space's Assistant and no other."""
+    """#1209: a task started without --space by another space's Guide belongs to its repo's own space, so its news
+    go to that space's Guide and no other."""
 
     def spaces(self, rows):
         from unittest import mock
@@ -990,7 +990,7 @@ class TaskSpaceByRepo(unittest.TestCase):
         os.makedirs(drama), os.makedirs(folio)
         launch = self.spaces([{"id": "sp1", "name": "portfolio", "folder": folio}, {"id": "sp2", "name": "dramabias", "folder": drama},
                               {"id": "vm/sp9", "name": "dramabias", "folder": drama, "machine": "vm"}])
-        self.assertEqual(launch.space_for_folder(drama, "sp1"), "sp2")       # the portfolio Assistant starts a dramabias task
+        self.assertEqual(launch.space_for_folder(drama, "sp1"), "sp2")       # the portfolio Guide starts a dramabias task
         self.assertEqual(launch.space_for_folder(drama, "sp2"), "sp2")
         self.assertEqual(launch.space_for_folder(os.path.join(root, "other"), "sp1"), None)  # no space of its own: the caller's
 
@@ -1017,8 +1017,8 @@ if __name__ == "__main__":
 
 
 class ReplyBack(unittest.TestCase):
-    """An Assistant on a VM answers the Mac's, which it can't reach: its answer waits on the VM (the outbox), the Mac,
-    which asked, fetches it over its own link and gives it to its Assistant as a real <shepherdr-assistant> message."""
+    """A Guide on a VM answers the Mac's, which it can't reach: its answer waits on the VM (the outbox), the Mac,
+    which asked, fetches it over its own link and gives it to its Guide as a real <shepherdr-assistant> message."""
 
     def setUp(self):
         from unittest import mock
@@ -1084,7 +1084,7 @@ class ReplyBack(unittest.TestCase):
                 self.mock.patch.object(machines, "nodes", lambda g: [{"route": [{"to": "laptop", "how": "herdr-core"}], "node": {"core": {"name": "laptop"}}}]), \
                 self.mock.patch.object(machines.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "")), \
                 self.mock.patch.object(machines, "route_text", lambda r: "laptop" if r else ""):
-            for target in ("laptop/t4", "Everything", "vm-kil/t9"):
+            for target in ("laptop/t4", "Yggdrasil", "vm-kil/t9"):
                 with self.assertRaises(machines.Fail):
                     self.run_on(self.vm, lambda: machines.tell(target, "hi", sender="t3"))
         self.assertFalse(os.path.exists(os.path.join(self.vm, "outbox")))
@@ -1192,7 +1192,7 @@ class SyncedMachineCore(unittest.TestCase):
             got = machines.sync_machine("vm-demo", m, "check", link={"name": "vm-demo", "session": "shepherdr"})
         self.assertEqual(got["state"], "needs-fix")
         self.assertTrue(any("pins every session's socket" in d for d in got["details"]), got["details"])
-        self.assertTrue(any(d.startswith("no Assistant runs there") for d in got["details"]), got["details"])
+        self.assertTrue(any(d.startswith("no Guide runs there") for d in got["details"]), got["details"])
         res["health"] = {"session": "shepherdr"}
         with mock.patch.object(machines, "_remote_python", lambda *a, **k: res), mock.patch.object(machines, "core_name", lambda: "mac"), \
                 mock.patch.object(machines, "_reach_cache", lambda: None):

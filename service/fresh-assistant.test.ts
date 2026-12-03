@@ -22,7 +22,7 @@ const { CHOICE_KEY, choiceOf } = AG as any;
 
 const home = mkdtempSync(join(tmpdir(), "shep-fresh-")), bin = join(home, "bin"), tpl = join(home, ".config", "herdr-core", "templates");
 mkdirSync(bin); mkdirSync(tpl, { recursive: true }); mkdirSync(join(home, ".codex"));
-writeFileSync(join(tpl, "assistant.md"), "---\nname: assistant\ndescription: The Assistant\ncommand: claude\n---\nYou are the Assistant.\n");
+writeFileSync(join(tpl, "assistant.md"), "---\nname: assistant\ndescription: The Guide\ncommand: claude\n---\nYou are the Guide.\n");
 for (const c of ["claude", "codex"]) { writeFileSync(join(bin, c), "#!/bin/sh\n"); chmodSync(join(bin, c), 0o755); }
 // Codex's models come from OpenAI's published list (core/agents.js): Shepherdr never asks Codex's App Server.
 const appServer = join(home, "app-server-called");
@@ -79,7 +79,7 @@ test("before its first message the chat says what Settings will start it on: Cod
   expect(chat.cli).toBe("codex");
 });
 
-test("no Settings choice: the CLI's own default, never 'Not known yet'; a space whose Assistant runs has no fresh chat", async () => {
+test("no Settings choice: the CLI's own default, never 'Not known yet'; a space whose Guide runs has no fresh chat", async () => {
   const { compat } = world(null);
   await compat.agents.freshMenu(null, null);
   const chat = compat.freshChat("p:sp1");
@@ -127,7 +127,7 @@ test("the first message starts it on the choice (Codex, its model, service_tier 
   expect(choiceOf(doc[CHOICE_KEY], "sp1")).toBeNull();
 });
 
-test("a page with the chat open is sent the fresh chat, again only when it changed, and not the moment an Assistant goes", async () => {
+test("a page with the chat open is sent the fresh chat, again only when it changed, and not the moment a Guide goes", async () => {
   const { compat, doc } = world();
   await compat.agents.freshMenu(null, SOL);
   const store: any = { on: () => () => {}, load: async () => ({ version: 1, value: {} }), doc: { version: 1, value: {} } };

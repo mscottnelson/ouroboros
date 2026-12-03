@@ -169,7 +169,7 @@ test("another app's window on the same host doesn't quiet it; a test alert shows
   expect(t.shown.length).toBe(1)
 })
 
-test('Restart all on a restart alert starts the stopped Assistants again (#1545)', async () => {
+test('Restart all on a restart alert starts the stopped Guides again (#1545)', async () => {
   const w = worker(() => ({ status: 200, body: { ok: true, started: 2 } }))
   await w.push({ title: 'vm-a · Not back after the restart', body: 'The machine\'s restart stopped shop, docs.', tag: 'alert:a1', actions: [{ action: 'restart-all', title: 'Restart all' }], restart: { alert: 'a1' } })
   expect(w.shown[0].options.actions).toEqual([{ action: 'restart-all', title: 'Restart all' }])

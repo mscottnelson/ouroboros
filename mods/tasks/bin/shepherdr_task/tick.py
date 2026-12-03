@@ -112,7 +112,7 @@ def queue_pass(s, t, v, report):
 
 def refuse_queue(s, t, v, report):
     """#1174: a pull request put back in GitHub's merge queue from outside Herdr (an agent's or the
-    Assistant's gh pr merge, GitHub's button) while it conflicts with its base, or at the commit whose
+    Guide's gh pr merge, GitHub's button) while it conflicts with its base, or at the commit whose
     merge group just failed, comes out again: each such try fails a merge group and costs every pull
     request behind it a new one. A failed group's commit is refused once (queued again after that, it
     is the person's call); a conflict always (the queue can't merge it). True when it took it out."""
@@ -321,7 +321,7 @@ def squash_merged(s, t):
 
 def back_pass(s, t, report):
     """A Ready task whose agent took up work again (a message from anyone in its chat) is Working
-    again until its next ready (busy_again()); its Assistant hears it (news: working-again)."""
+    again until its next ready (busy_again()); its Guide hears it (news: working-again)."""
     live = live_agents(s.key(t))
     # Cheap while nothing works: hc ls alone; its records in full (roles) only then.
     if any(status_word(k) == "working" for k in live) and busy_again(t, mid_turn_agents(live, detail)):
@@ -660,7 +660,7 @@ def end_done_pass(report, folder=None, pressed=False):
 
 def quiet_hc(verb, k):
     """hc kill / rm of a Done task's terminal, asked as its parent: a parent that ends its own
-    child has seen the news, so no "exited" note is typed into the Assistant (hc's caller)."""
+    child has seen the news, so no "exited" note is typed into the Guide (hc's caller)."""
     guard(["hc"])
     env = dict(os.environ)
     env.pop("HC_TERMINAL_ID", None)

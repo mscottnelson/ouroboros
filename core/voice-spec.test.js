@@ -213,15 +213,15 @@ test("SHEP-113: the person's ask holds the updates until it is answered, tools a
   expect(g.holding(41000)).toBe(false);
 });
 
-test("3.2: the app's own words: Everything, spaces, tasks by title, Ready for review, Mark as done; nothing of what was dropped", () => {
+test("3.2: the app's own words: Yggdrasil, spaces, tasks by title, Ready for review, Mark as done; nothing of what was dropped", () => {
   const p = prompt();
-  for (const w of ["Everything is the root chat", 'written "#shop", said "shop"', "named by its title", "Needs you", "Ready for review", '"Mark as done and merge"', '"Not now"', "Stopped by you", "Up next",
+  for (const w of ["Yggdrasil is the root chat", 'written "#shop", said "shop"', "named by its title", "Needs you", "Ready for review", '"Mark as done and merge"', '"Not now"', "Stopped by you", "Up next",
     '"nothing to do"', "Take over", "Hand back", "Needs your hands", "View as terminal", "your terminal", "Tasks, Scheduled"]) expect(p).toContain(w);
   expect(p).toContain("You are Shepherdr speaking, in the first person");
   expect(p).toContain("Name a task by its title, never by an id or number");
   // every word the voice agent is given: the prompt, each tool, each parameter and choice
   const spec = JSON.stringify(agentSpec().conversation_config.agent);
-  expect(spec).not.toMatch(/\b(Assistant|coordinator|worker|Accept(ed|ing|s)?|Autopilot|automations?|add-ons?|window|tabs?|layout)\b/i);
+  expect(spec).not.toMatch(/\b(Guide|coordinator|worker|Accept(ed|ing|s)?|Autopilot|automations?|add-ons?|window|tabs?|layout)\b/i);
   expect(spec).not.toMatch(/\b[A-Z]{2,8}[- ]\d+\b/);
   expect(spec).not.toMatch(/call_view|full.screen|minimi[sz]e|worktree/i);
   expect(spec).not.toMatch(/\b(Files|Changes) (panel|pane)|\bReview card\b/);
@@ -254,10 +254,10 @@ test("3.2: the app's own words: Everything, spaces, tasks by title, Ready for re
 test("SHEP-173: hang_up only right after the person answered a question, with no tool since", () => {
   const g = hangUpGuard();
   expect(g.may()).toBe(false);
-  g.seen("user_transcript", "Tell Everything to update codex.");
+  g.seen("user_transcript", "Tell Yggdrasil to update codex.");
   g.seen("agent_response", "On it.");
   g.seen("client_tool_call", "send");
-  g.seen("agent_response", "Passed it to Everything.");
+  g.seen("agent_response", "Passed it to Yggdrasil.");
   g.seen("client_tool_call", "hang_up");
   expect(g.may()).toBe(false);
   // asked, then a yes: may (in any language: only the question mark counts)

@@ -306,7 +306,7 @@ def main():
                                      "paragraph. Folded under Details in the Accept card")
     c.add_argument("--proof", help="its proof artifact's id (shepherdr-artifact publish prints it); default: its newest artifact titled \"... · Proof\"")
     c.add_argument("--agents-md", help="\"For AGENTS.md\": one line about setting up or testing this repo that the next agent "
-                                       "would need and AGENTS.md lacks; the Assistant decides whether to add it")
+                                       "would need and AGENTS.md lacks; the Guide decides whether to add it")
     c.add_argument("--pr", help="take a pull request already open, by its number (#1155): its review, checks and Accept go there "
                                 "instead of a new one, and ready pushes to its branch (\"\" lets go)")
     c.add_argument("--pr-title", help="the pull request's title, when the repo wants its own form (#1087; default: "
@@ -325,25 +325,25 @@ def main():
     c.add_argument("--report", help="the round's findings in a line (levels, what was fixed)")
     c.add_argument("--commit", help="the commit the round reviewed, when fixes were committed since (default: the newest commit of "
                                          "the task's branch, wherever it is checked out)")
-    cmd("review-more", cmd_review_more, "the Assistant gives a task one more review round, once all are used (never its own agent)")
+    cmd("review-more", cmd_review_more, "the Guide gives a task one more review round, once all are used (never its own agent)")
     c = cmd("status", cmd_status, "a task's agent says what it's doing now, at the start, each natural step and at least every 5 minutes: status 4 \"Fixing the two failing tests\" --done 40 --left 5m")
     c.add_argument("text", help=f"what it is doing, at most {ROW_MAX} characters to show uncut on a phone, a few plain words "
                                     f"(longer than {LINE_MAX} is cut at a word)")
     c.add_argument("--done", type=int, help="how far through the whole task, 0-100 (%%)")
     c.add_argument("--left", help="your best guess of how long is left: 5m, 90s, 1h30m; on every status, the first too (a rough guess beats none)")
-    c = cmd("alert", cmd_alert, "tell the person something that can't wait: a toast and a sound (an Assistant's follow its space's Notify): alert \"Deploy is down\" --body \"why\"", id=False)
+    c = cmd("alert", cmd_alert, "tell the person something that can't wait: a toast and a sound (a Guide's follow its space's Notify): alert \"Deploy is down\" --body \"why\"", id=False)
     c.add_argument("title", help="what can't wait, a few words")
     c.add_argument("--body", help="why, a line or two")
-    c.add_argument("--task", help="the task it's about (an Assistant's alert about one of its tasks always reaches the person)")
+    c.add_argument("--task", help="the task it's about (a Guide's alert about one of its tasks always reaches the person)")
     c = cmd("feedback", cmd_feedback, "a problem in Shepherdr itself (not the project's): feedback \"<one line>\" --details \"goal, what "
-            "was tried, what went wrong, expected, suggested fix\" returns at once and your Assistant offers the person to file it "
-            "on GitHub; an Assistant gets whether to offer, and files it only on the person's yes (--file)", id=False)
+            "was tried, what went wrong, expected, suggested fix\" returns at once and your Guide offers the person to file it "
+            "on GitHub; a Guide gets whether to offer, and files it only on the person's yes (--file)", id=False)
     c.add_argument("line", nargs="?", default="", help="the problem in one line")
     c.add_argument("--details", help="goal, what was tried, what went wrong, expected, suggested fix (no secrets, no logs whole)")
     c.add_argument("--key", help="the problem's key, as its news line or an earlier answer gave it")
     g = c.add_mutually_exclusive_group()
-    g.add_argument("--file", action="store_true", help="Assistant, after the person's yes: search open issues for a duplicate, then file it")
-    g.add_argument("--no", action="store_true", help="Assistant: the person said no; never offered again")
+    g.add_argument("--file", action="store_true", help="Guide, after the person's yes: search open issues for a duplicate, then file it")
+    g.add_argument("--no", action="store_true", help="Guide: the person said no; never offered again")
     g.add_argument("--list", action="store_true", help="what waits to be offered in this space")
     for f, words in (("goal", "what they were trying to do"), ("happened", "what went wrong"), ("tried", "what was tried"),
                      ("expected", "what should have happened"), ("fix", "a suggested fix"), ("repro", "minimal steps to reproduce")):
@@ -493,10 +493,10 @@ def main():
     c.add_argument("--go", action="store_true", help="try each listed host once now (ssh, batch mode); at most once every 10 minutes")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_machines)
-    ho = sub.add_parser("home", help="a machine's home Assistant: show (default) says whether you are one and how the machine is now")
+    ho = sub.add_parser("home", help="a machine's home Guide: show (default) says whether you are one and how the machine is now")
     ho.set_defaults(fn=cmd_home, home=None, json=False)
     hs = ho.add_subparsers(dest="home")
-    c = hs.add_parser("show", help="whether you are this machine's home Assistant (or the main machine's), its health, stuck processes and leftover worktrees")
+    c = hs.add_parser("show", help="whether you are this machine's home Guide (or the main machine's), its health, stuck processes and leftover worktrees")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_home)
     c = hs.add_parser("report")  # the main machine's round reads another machine with it
@@ -507,15 +507,15 @@ def main():
     c.set_defaults(fn=cmd_home)
     c = hs.add_parser("pass", help="one home round now (the scheduler runs one every minute)")
     c.add_argument("--only", help="just this machine (local or its name)")
-    c.add_argument("--to", help="send everything to this Assistant instead (a test's own)")
+    c.add_argument("--to", help="send everything to this Guide instead (a test's own)")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_home)
-    c = sub.add_parser("assistants", help="every live Assistant on every machine reachable from here: its address (machine/terminal), space and folder")
+    c = sub.add_parser("assistants", help="every live Guide on every machine reachable from here: its address (machine/terminal), space and folder")
     c.add_argument("--refresh", action="store_true", help="look again now")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_assistants)
-    c = sub.add_parser("tell-assistant", help="message an Assistant or reply to a task terminal: tell-assistant vm-demo/t3 \"...\" (or name an Assistant's space)")
-    c.add_argument("target", help="an Assistant's space or address, or a task message's from address (t3, vm-demo/t3, laptop>vm-x/t3)")
+    c = sub.add_parser("tell-assistant", help="message a Guide or reply to a task terminal: tell-assistant vm-demo/t3 \"...\" (or name a Guide's space)")
+    c.add_argument("target", help="a Guide's space or address, or a task message's from address (t3, vm-demo/t3, laptop>vm-x/t3)")
     c.add_argument("text")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_tell)
@@ -544,14 +544,14 @@ def main():
     c.add_argument("--sandboxed", action="store_true")  # Codex's: its proof and commits run escalated (#866)
     c.add_argument("--auto-review", action="store_true")  # Codex's Approve for me: its own review answers the rest (#1464)
     c.set_defaults(fn=cmd_allow, json=False)
-    c = sub.add_parser("_outbox")  # another machine fetching the Assistants' answers left here for it (machines.replies_pass)
+    c = sub.add_parser("_outbox")  # another machine fetching the Guides' answers left here for it (machines.replies_pass)
     c.add_argument("--for", dest="for_", required=True)
     c.set_defaults(fn=cmd_outbox, json=False)
-    c = sub.add_parser("_session-note")  # the chat's SessionStart hook (mods/chat/session-note.sh): an Assistant's extra words
+    c = sub.add_parser("_session-note")  # the chat's SessionStart hook (mods/chat/session-note.sh): a Guide's extra words
     c.add_argument("terminal")
     c.add_argument("--source")  # the hook's: startup, resume, clear, compact or fork
     c.set_defaults(fn=cmd_session_note, json=False)
-    c = sub.add_parser("_hold-news")  # feedback's report, queued for its Assistant in the background (feedback.queue_news)
+    c = sub.add_parser("_hold-news")  # feedback's report, queued for its Guide in the background (feedback.queue_news)
     c.add_argument("to")
     c.add_argument("text")
     c.set_defaults(fn=lambda a: __import__("shepherdr_task.news", fromlist=["hold"]).hold(a.to, a.text, "news"), json=False)

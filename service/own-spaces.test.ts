@@ -86,7 +86,7 @@ test("reorder: a machine's spaces in the order dragged, kept in the sidebar's da
   expect(w.calls()).toEqual([]);
 });
 
-test("remove: gone from the list, its group, its icon and the order; its Assistant ends, nobody else's", async () => {
+test("remove: gone from the list, its group, its icon and the order; its Guide ends, nobody else's", async () => {
   const w = world();
   expect(await act(w.hub, { type: "space-remove", place: "vm/sp1" }, w.compat)).toEqual({ ok: true });
   expect(w.ids()).toEqual(["spA", "spB", "vm/sp2"]);
@@ -96,13 +96,13 @@ test("remove: gone from the list, its group, its icon and the order; its Assista
   expect(existsSync(join(DIR, "herdr-app"))).toBe(false);
 });
 
-test("Everything can't be removed: refused in plain words, nothing changed, its Assistant kept (SHEP-296)", async () => {
+test("Yggdrasil can't be removed: refused in plain words, nothing changed, its Guide kept (SHEP-296)", async () => {
   const w = world();
   // this computer's home folder, written with a trailing slash: still Everything
   w.shared.spaces = [{ id: "home", name: "Home", folder: `${HOME}/`, machine: null }, ...w.shared.spaces];
   w.hub.terminals.set("t0", { address: "t0", state: "live", labels: { "shepherdr.role": "coordinator", "shepherdr.coordinator.space": "home" } });
   const before = structuredClone(w.shared);
-  await expect(act(w.hub, { type: "space-remove", place: "home", stop: true }, w.compat)).rejects.toThrow("Everything is the root chat, so it can't be removed or archived.");
+  await expect(act(w.hub, { type: "space-remove", place: "home", stop: true }, w.compat)).rejects.toThrow("Yggdrasil is the root chat, so it can't be removed or archived.");
   expect(w.shared).toEqual(before);
   expect(w.calls()).toEqual([]);
   // a second home space an older store holds (Everything is "home"): that one can go
@@ -111,7 +111,7 @@ test("Everything can't be removed: refused in plain words, nothing changed, its 
   expect(w.ids()).toEqual(["home", "spA", "spB", "vm/sp1", "vm/sp2"]);
 });
 
-test("a space's own agent stops with hc kill of its Assistant: count, keep its workers, or stop them first", async () => {
+test("a space's own agent stops with hc kill of its Guide: count, keep its workers, or stop them first", async () => {
   const w = world();
   expect(await act(w.hub, { type: "assistant-close", place: "vm/sp1", mode: "count" }, w.compat)).toEqual({ ok: true, workers: 1 });
   expect(w.calls()).toEqual([]);
@@ -119,7 +119,7 @@ test("a space's own agent stops with hc kill of its Assistant: count, keep its w
   expect(w.calls()).toEqual(["kill vm/t1"]);
   await act(w.hub, { type: "assistant-close", place: "vm/sp1", mode: "stop" }, w.compat);
   expect(w.calls().slice(1)).toEqual(["kill vm/t7", "kill vm/t1"]);
-  await expect(act(w.hub, { type: "assistant-close", place: "spB" }, w.compat)).rejects.toThrow("no Assistant running");
+  await expect(act(w.hub, { type: "assistant-close", place: "spB" }, w.compat)).rejects.toThrow("no Guide running");
 });
 
 test("the sidebar forgets a removed space; one it never had leaves it as it was", () => {

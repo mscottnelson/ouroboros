@@ -25,7 +25,7 @@ def parent_of(k):
 
 def is_helper(k, mine=()):
     """hc ls gives no labels: a helper is also told by its parent, another terminal of the same task
-    (a worker's parent is its Assistant, never the task's)."""
+    (a worker's parent is its Guide, never the task's)."""
     return bool(k.get("parent")) and ((k.get("labels") or {}).get("shepherdr.role") in HELPER_ROLES or parent_of(k) in mine)
 
 
@@ -365,7 +365,7 @@ NOT_A_PROMPT = re.compile(r"^\s*<(task-notification|local-command-\w+|command-na
 
 
 def prompted(task, k):
-    """Someone wrote to this agent since its task said ready (its session log): the person, its Assistant,
+    """Someone wrote to this agent since its task said ready (its session log): the person, its Guide,
     news, a fix. True when its log can't be read (as before #1082)."""
     log = agent_log(task, k.get("address"))
     rows = log_tail(log, 131072) if log else None

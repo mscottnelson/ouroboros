@@ -643,7 +643,7 @@ def on_branch(t, wt):
     has = f" (its pull request is #{pr['number']})" if pr.get("number") else ""
     raise Fail(f"HEAD is on {here}, not on this task's branch {br}{has}: ready pushes and opens only {br}. Put the work "
                f"on {br} (git switch {br}, then merge or cherry-pick it), or, for a second pull request, open it yourself "
-               "and ask your Assistant for a task to track it (add --pr <its number>).")
+               "and ask your Guide for a task to track it (add --pr <its number>).")
 
 
 def pr_words(t, args):
@@ -1079,14 +1079,14 @@ def cmd_reviewed(args):
 
 
 def cmd_review_more(args):
-    """The Assistant gives a task exactly one more review round (as Shepherdr's `task review-more`), when the person
+    """The Guide gives a task exactly one more review round (as Shepherdr's `task review-more`), when the person
     asks for it (#1557: never on its own): only once all its rounds are used. The limit stops an agent reviewing for
     ever, so the task's own agent can never raise it. Its agent is told."""
     labels = caller_labels()
     with open_store(args) as s:
         t = s.find(args.id)
         if labels.get("shepherdr.task") == s.key(t) or labels.get("shepherdr.role") == "reviewer":
-            raise Fail("A task's own agent can't add review rounds: say why in your chat and end your turn; your Assistant decides.")
+            raise Fail("A task's own agent can't add review rounds: say why in your chat and end your turn; your Guide decides.")
         on, rounds = review_limits(s, t)
         if not on:
             raise Fail(f"Review is off for {s.name(t)}.")
@@ -1103,7 +1103,7 @@ def cmd_review_more(args):
         if live:
             ht, folder = own_path(), shlex.quote(s.loc["folder"])
             from .news import hold, NO_AGENT, send_or_hold
-            note = (f"Your Assistant added one review round to {s.name(t)}: {rounds + 1} in all. Have your final commit reviewed "
+            note = (f"Your Guide added one review round to {s.name(t)}: {rounds + 1} in all. Have your final commit reviewed "
                     "(what changed since the last reviewed commit: does it fix that round's findings?), "
                     f"record it with `{ht} reviewed {s.ref(t)} --folder {folder} --report \"<findings, a line>\"`, then run ready again.")
             r = send_or_hold(live[-1]["address"], note)
@@ -1205,7 +1205,7 @@ ALERT = "shepherdr.alert"
 def cmd_alert(args):
     """An agent tells the person something that can't wait (as Shepherdr's `shepherdr alert`): a
     toast and a sound in every Herdr window. Never asks permission. A task's agent (or an alert
-    --task names) always reaches the person; an Assistant's follows its space's Notify (Off:
+    --task names) always reaches the person; a Guide's follows its space's Notify (Off:
     nothing). It sets the core label shepherdr.alert on the caller's own terminal, which every Herdr
     client sees at once, here or on another machine; Herdr shows each new one once (inbox.js)."""
     title, body = " ".join(str(args.title or "").split()), " ".join(str(args.body or "").split())
@@ -1242,7 +1242,7 @@ def cmd_alert(args):
 def back_to_work(s, t, why, said=WORKING_AGAIN, auto=False):
     """A Ready task taken back to work (shepherdr-task fix or resume, or its agent at work again):
     Working, its status line saying so until its agent reports, and no Accept until its next
-    ready. why: what took it back, for its Assistant's news ("SHEP-7 is working again: why").
+    ready. why: what took it back, for its Guide's news ("SHEP-7 is working again: why").
     auto: only its agent's own turn took it back (a message, a background job's notice), not a
     fix asked for: Ready again when that turn changed nothing (tick's settle_back())."""
     if t["state"] != "ready":

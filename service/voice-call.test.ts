@@ -145,11 +145,11 @@ test("SHEP-173: hang_up after a send is refused and the call goes on; after the 
   const c = phone.start({ client: "web", device: "phone", machine: "eliass-mac-mini", call: "p:h1" });
   await until(() => !!agent);
   const ev = (m: object) => agent.send(JSON.stringify(m));
-  ev({ type: "user_transcript", user_transcription_event: { user_transcript: "Tell Everything to update codex." } });
+  ev({ type: "user_transcript", user_transcription_event: { user_transcript: "Tell Yggdrasil to update codex." } });
   ev({ type: "agent_response", agent_response_event: { agent_response: "On it." } });
-  ev({ type: "client_tool_call", client_tool_call: { tool_name: "send", tool_call_id: "s1", parameters: { to: "Everything", text: "Update codex." } } });
+  ev({ type: "client_tool_call", client_tool_call: { tool_name: "send", tool_call_id: "s1", parameters: { to: "Yggdrasil", text: "Update codex." } } });
   await until(() => results.some((r) => r.tool_call_id === "s1"));
-  ev({ type: "agent_response", agent_response_event: { agent_response: "Passed it to Everything." } });
+  ev({ type: "agent_response", agent_response_event: { agent_response: "Passed it to Yggdrasil." } });
   ev({ type: "client_tool_call", client_tool_call: { tool_name: "hang_up", tool_call_id: "h1", parameters: {} } });
   await until(() => results.some((r) => r.tool_call_id === "h1"));
   const refused = results.find((r) => r.tool_call_id === "h1");
@@ -256,11 +256,11 @@ test("SHEP-105: updates wait while the person talks, then come together; a send 
   expect(open.conversation_config_override.agent.prompt.prompt).toContain("It is with Shepherdr, not one agent");
   // send to Everything: followed from now on
   const n = results.length;
-  agent.send(JSON.stringify({ type: "client_tool_call", client_tool_call: { tool_name: "send", tool_call_id: "s1", parameters: { to: "Everything", text: "Check the build" } } }));
+  agent.send(JSON.stringify({ type: "client_tool_call", client_tool_call: { tool_name: "send", tool_call_id: "s1", parameters: { to: "Yggdrasil", text: "Check the build" } } }));
   await until(() => results.length > n);
   expect(sent).toEqual(["p:h1"]);
   // its answer to the tool's result (SHEP-113: updates wait until the person's ask is answered)
-  agent.send(JSON.stringify({ type: "agent_response", agent_response_event: { agent_response: "Passed it to Everything." } }));
+  agent.send(JSON.stringify({ type: "agent_response", agent_response_event: { agent_response: "Passed it to Yggdrasil." } }));
   // the person keeps talking while a reply comes in
   const loud = new Uint8Array(new Int16Array(1600).map((_, i) => (i % 2 ? 5000 : -5000)).buffer);
   const before = heard.length;
@@ -271,7 +271,7 @@ test("SHEP-105: updates wait while the person talks, then come together; a send 
   await until(() => heard.slice(before).some((m) => m.type === "user_message"));
   const said = heard.slice(before).filter((m) => m.type === "user_message");
   expect(said).toHaveLength(1);
-  expect(said[0].text).toContain('A reply in Everything: """The build is green."""');
+  expect(said[0].text).toContain('A reply in Yggdrasil: """The build is green."""');
   c.end();
 }, 10000);
 

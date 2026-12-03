@@ -1,6 +1,6 @@
 """shepherdr-artifact (Shepherdr 3.2): an artifact is a web page (index.html and the files beside it). Publish keeps every
 version (the last 20), a task's proof stays on its task until kept, and the person's note or answer goes to the agent
-that made it, else its task's worker, else its space's Assistant. Runs in a throwaway store; no browser, no hc."""
+that made it, else its task's worker, else its space's Guide. Runs in a throwaway store; no browser, no hc."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import glob
 import importlib.machinery
@@ -286,7 +286,7 @@ class ProofAndFlags(Base):
 
 
 class Hc:
-    """hc as shepherdr-artifact asks it: the live terminals, the Assistants (with their folders), and what was sent."""
+    """hc as shepherdr-artifact asks it: the live terminals, the Guides (with their folders), and what was sent."""
 
     def __init__(self, live=(), assistants=None, blocked=False):
         self.live, self.assistants, self.blocked, self.sent = list(live), assistants or {}, blocked, []
@@ -351,7 +351,7 @@ class Told(Base):
         hc = Hc(live=["t1", "t2"], assistants={"t1": other, "t2": self.folder})
         out = self.tell(hc, id=a["id"], text="Change the title")
         self.assertEqual(out["to"], "t2")
-        self.assertIn("Assistant", out["why"])
+        self.assertIn("Guide", out["why"])
         body = hc.sent[0][1]
         self.assertIn("The agent that made this page has ended, so this comes to you.", body)
         self.assertIn(self.files(a["id"], 1), body)

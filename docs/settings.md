@@ -33,13 +33,13 @@ notes, extra flags) are the repo's (or plain folder's) the task works in, on its
 A task gets Everywhere's, then its repo's, then its own (`shepherdr-task add --set`). `shepherdr-task show` and
 `shepherdr-task config` say where each value comes from.
 
-Settings › Tasks has "Applies to" at the top: Everything, or a repo picked from a searchable list (the repos and
-folders that have tasks or a space, by machine). On a repo, each row says "Same as Everything", or "Set here" with
+Settings › Tasks has "Applies to" at the top: Yggdrasil, or a repo picked from a searchable list (the repos and
+folders that have tasks or a space, by machine). On a repo, each row says "Same as Yggdrasil", or "Set here" with
 Reset.
 
 ## A space's own settings
 
-A space's menu › Settings opens the window for that space: Agents (its own Assistant, "Chats"), Tasks and Secrets.
+A space's menu › Settings opens the window for that space: Agents (its own Guide, "Chats"), Tasks and Secrets.
 Its Tasks page lists the repos its tasks work in, each opening that repo's settings. A space on a repo has
 Repo settings in its menu too.
 
@@ -131,7 +131,7 @@ edits the file, or edit it yourself.
 | `automations.enabled` | Off: schedules don't run |
 | `machine.start_memory`, `machine.start_load`, `machine.start_disk` | A machine's limits before new tasks start there |
 | `machine.low_priority`, `machine.worker_memory` | How task agents run on a machine |
-| `machine.home` | A machine's own Assistant, in its home folder: on for the serving machine, off for others unless set |
+| `machine.home` | A machine's own Guide, in its home folder: on for the serving machine, off for others unless set |
 
 Ignored from 3.2 on, wherever a file still has them: `autopilot`, `tasks.max_running` (Tasks at once), the add-ons'
 `off` list and Notify.

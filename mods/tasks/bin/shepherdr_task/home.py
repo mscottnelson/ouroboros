@@ -1,5 +1,5 @@
-"""Home: each machine's home space (the space at its home folder, ~) has an Assistant that also
-looks after the machine; on the machine that serves the web app it is Everything (3.2), the one the
+"""Home: each machine's home space (the space at its home folder, ~) has a Guide that also
+looks after the machine; on the machine that serves the web app it is Yggdrasil (3.2), the one the
 person asks about all their spaces and machines. Herdr tells it in tagged lines only what changed:
 every machine's task news that needs the person, one line each (the overview), and each machine's
 health news (HERD-40's sample: a meter crossing its alert limit or coming back, a process newly
@@ -10,14 +10,14 @@ Who runs it: the scheduler on the machine that serves the web app (main_here), o
 (home_pass): it reads itself and each machine it links to (`shepherdr-task home report` there, over its
 herdr-core link), judges, and sends. Nothing is installed or run on another machine beyond shepherdr-task
 itself. Health news per machine: Shepherdr settings machines[<name> | "local"].home (true / false);
-unset, on for this computer only. A machine with a home Assistant of its own (a space at its home
+unset, on for this computer only. A machine with a home Guide of its own (a space at its home
 folder there) is told its own health too.
 
 The lead (#1029): while no Serve from record names one machine, each machine with a service serves
 itself; of those that link each other one keeps the overview, the hub, the one the others link to
 (lead_of). What the lead reads anyway (itself and the machines it links to) only the lead sends; a
 machine the lead doesn't link to keeps its own overview for what the lead doesn't read (#1188): news
-never goes to a home Assistant that can't reach the machine it's about.
+never goes to a home Guide that can't reach the machine it's about.
 """
 
 import json
@@ -40,8 +40,8 @@ BACK_UNDER = 0.9               # back under: below this share of its limit, so a
 STUCK_AFTER_S = 30 * 60        # busy since at least this long ...
 STUCK_SHARE = 0.9              # ... at this share of one core all along: stuck
 LEFTOVER_MS = 24 * 3600000     # a finished task's worktree this long after it finished: left over
-KEEP_MS = 6 * 3600000          # lines nobody could be told (no live home Assistant) this long: dropped
-OVERVIEW_KEEP_MS = 30 * 60000  # overview lines this old: stale (the space's own Assistant has handled it by now)
+KEEP_MS = 6 * 3600000          # lines nobody could be told (no live home Guide) this long: dropped
+OVERVIEW_KEEP_MS = 30 * 60000  # overview lines this old: stale (the space's own Guide has handled it by now)
 LEAD_KEEP_MS = 10 * 60000      # a lead that misses a round still leads this long (one slow answer never doubles the overview)
 
 
@@ -52,8 +52,8 @@ OVERVIEW_OWN_EVENTS = ("needs-you", "failed", "accept-failed")
 
 
 def main_here():
-    """Whether this machine serves the web app: then the home round (home_pass) is its scheduler's, and Everything
-    (the Assistant in its home folder) is the one told every machine's task news and health. So: Shepherdr's service
+    """Whether this machine serves the web app: then the home round (home_pass) is its scheduler's, and Yggdrasil
+    (the Guide in its home folder) is the one told every machine's task news and health. So: Shepherdr's service
     runs here (the service.json it keeps while it runs, its process alive), and Serve from's record (herdr-core
     document "shepherdr.host" in Shepherdr's session) names this machine, or there is none (each machine with a
     service serves itself; two that link each other settle who leads, lead_of). A machine that only runs tasks has
@@ -83,7 +83,7 @@ def read_settings():
 
 
 def home_on(cfg, key):
-    """Whether machine `key` ("local" or its name) has a home Assistant: its own setting, else on
+    """Whether machine `key` ("local" or its name) has a home Guide: its own setting, else on
     for this computer only. On another machine its pushed settings say which it is ("here")."""
     v = ((cfg.get("machines") or {}).get(key) or {}).get("home")
     return v if isinstance(v, bool) else key == LOCAL_MACHINE
@@ -226,7 +226,7 @@ def lead_of(me, others):
 
 
 def assistant_in(space):
-    """The space's live Assistant here, or None."""
+    """The space's live Guide here, or None."""
     from .launch import coordinator_in
     return coordinator_in(space)
 
@@ -263,7 +263,7 @@ def local_report(candidates=None, since=None, news_only=False):
 
 def log_news(entries):
     """news_pass's sent batches go here too (at most NEWSLOG_KEEP lines): the lead machine's home
-    Assistant reads every machine's (overview)."""
+    Guide reads every machine's (overview)."""
     try:
         with open(NEWSLOG) as f:
             log = json.load(f)
@@ -394,7 +394,7 @@ def health_lines(name, rep, st):
 
 
 def stale_text(link, on=None):
-    """A broken link (SHEP-310), for the home Assistant: what it is, and the fix it can run."""
+    """A broken link (SHEP-310), for the home Guide: what it is, and the fix it can run."""
     from .machines import STALE_WORDS
     where = "here" if not on else f"on {on} (`hc exec --on {on} -- shepherdr-task carry-over`)"
     return (f"The link to {link} is broken: {STALE_WORDS}, and Shepherdr can't reach {link} until it's linked again. "
@@ -403,7 +403,7 @@ def stale_text(link, on=None):
 
 
 def deliver(to, lines, quiet=None, idle_only=False):
-    """Sends one message of lines to an Assistant; False when it can't take it now. idle_only:
+    """Sends one message of lines to a Guide; False when it can't take it now. idle_only:
     not while it works (the overview alone never steers a turn about something else)."""
     from .news import news_send, READ
     from .agents import status_word
@@ -418,9 +418,9 @@ def deliver(to, lines, quiet=None, idle_only=False):
 
 def home_pass(report, force=False, only=None, to=None):
     """A window's round, at most every EVERY_MS: each home machine's health news to its own home
-    Assistant; every machine's task news and each home machine's health news, one line each, to
-    this window's own home Assistant, leaving out what the lead reads (lead_of; module doc). only: just this machine ("local" or a name; a
-    test). to: send everything to this address instead (a test's own Assistant)."""
+    Guide; every machine's task news and each home machine's health news, one line each, to
+    this window's own home Guide, leaving out what the lead reads (lead_of; module doc). only: just this machine ("local" or a name; a
+    test). to: send everything to this address instead (a test's own Guide)."""
     if not main_here() and not to:
         return
     try:
@@ -525,9 +525,9 @@ def home_pass(report, force=False, only=None, to=None):
                 for line in x.get("lines") or []:
                     mt = re.match(r'<shepherdr-news task="([^"]*)" event="([^"]*)"[^>]*>(.*)</shepherdr-news>$', line)
                     task, event, text = mt.groups() if mt else (None, None, re.sub(r"<[^>]+>", "", line))
-                    text = text.split(" · For AGENTS.md:")[0]  # the space's own Assistant decides that
+                    text = text.split(" · For AGENTS.md:")[0]  # the space's own Guide decides that
                     if x.get("to") and event not in OVERVIEW_OWN_EVENTS:
-                        continue  # #1126: its space's own Assistant had it and acts on it
+                        continue  # #1126: its space's own Guide had it and acts on it
                     outbox.append({"to": over_to, "line": tagged("shepherdr-overview", f"{place}: {text}", machine=m or "",
                                                                                space=space, task=task, event=event), "at": now()})
     # Each line waits for its home's Assistant (as seen this round): one that isn't live yet, or
@@ -571,9 +571,9 @@ def home_pass(report, force=False, only=None, to=None):
 # ---- the command ----------------------------------------------------------------------------
 
 def cmd_home(args):
-    """shepherdr-task home: what the home Assistant asks. `show` (default): is this Assistant its
+    """shepherdr-task home: what the home Guide asks. `show` (default): is this Guide its
     machine's home one, the main machine's, and the machine now. `report`: the facts, for the
-    main machine's round. `pass`: one round now (--to: a test's own Assistant)."""
+    main machine's round. `pass`: one round now (--to: a test's own Guide)."""
     what = getattr(args, "home", None) or "show"
     if what == "report":
         try:
@@ -611,12 +611,12 @@ def cmd_home(args):
     if args.json:
         print(json.dumps(out))
         return
-    role = ("the lead machine's home Assistant: this machine, plus every machine's overview" if out["main"]
-            else f"this machine's home Assistant ({lead} keeps the overview)" if home and lead else
-            "this machine's home Assistant" if home else
-            "this computer's own ~ space's Assistant, not its home Assistant (Everything looks after the machine and "
+    role = ("the lead machine's home Guide: this machine, plus every machine's overview" if out["main"]
+            else f"this machine's home Guide ({lead} keeps the overview)" if home and lead else
+            "this machine's home Guide" if home else
+            "this computer's own ~ space's Guide, not its home Guide (Yggdrasil looks after the machine and "
             "is told every task's news)" if tilde else
-            "not a home Assistant" + ("" if out["on"] else " (Home Assistant is off for this machine in Settings)"))
+            "not a home Guide" + ("" if out["on"] else " (Home Guide is off for this machine in Settings)"))
     print(f"You are {role}.")
     print(f"Now: {meters_words(rep['health'])}")
     for k, v in rep["top"].items():

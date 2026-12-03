@@ -6,7 +6,7 @@ task made (test databases, containers, caches). Unlike the start and finish note
 It runs once per task, in the background (`shepherdr-task _after-accept`): Accept never waits on it and
 never undoes for it. Its outcome is kept on the task (after_accept: {state, at, command, code?,
 tail?, log?}): running, ok or failed. A failure shows on the task's Done row and is told to its
-space's Assistant (news.py); its whole output is in a log file."""
+space's Guide (news.py); its whole output is in a log file."""
 
 import os
 import shlex

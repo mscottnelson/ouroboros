@@ -15,7 +15,7 @@ const launch = (extra = []) => [
   "Your space's instructions:\nBe kind.",
 ].join("\n\n");
 
-test("the prompt is what the Assistant wrote: from 'Your task' to where it works", () => {
+test("the prompt is what the Guide wrote: from 'Your task' to where it works", () => {
   expect(briefPrompt(launch())).toBe(PROMPT);
   expect(briefPrompt(launch(["Before you start:\n- read the docs"]))).toBe(PROMPT);
   // a task in its folder (no worktree line): up to its notes or how to finish
@@ -32,7 +32,7 @@ test("the Settings block's lines, apart", () => {
 
 test("the brief: the task's own prompt first, else cut from the launch text, else its title", () => {
   expect(taskBrief({ title: "Bigger card", prompt: "As written.", launch: launch(), state: "read" }))
-    .toEqual({ title: "Bigger card", text: "As written.", settings: ["Review: off", "Merge: after checks: Shepherdr merges it"], from: "Assistant", state: "read" });
+    .toEqual({ title: "Bigger card", text: "As written.", settings: ["Review: off", "Merge: after checks: Shepherdr merges it"], from: "Guide", state: "read" });
   expect(taskBrief({ title: "Bigger card", launch: launch(), state: "read" }).text).toBe(PROMPT);
-  expect(taskBrief({ title: "Bigger card" })).toEqual({ title: "Bigger card", text: "Bigger card", from: "Assistant", state: "waiting" });
+  expect(taskBrief({ title: "Bigger card" })).toEqual({ title: "Bigger card", text: "Bigger card", from: "Guide", state: "waiting" });
 });

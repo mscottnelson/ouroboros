@@ -36,6 +36,8 @@ export function nodes(graph) {
 // spaces the service already knows on that machine (known: [{ id, name, folder, machine, emoji, assistant }], the
 // sidebar's list): a machine whose herdr-core document the map read as empty still lists its spaces. A space with no
 // name of its own is named as Herdr names it (SHEP-185): "Home" in its machine's home folder, else its folder's name.
+const ROOT_NAME = "Yggdrasil";
+
 export function reachable(graph, known = []) {
   const out = [], roots = [], seen = new Set();
   for (const { node, route } of nodes(graph)) {
@@ -53,7 +55,7 @@ export function reachable(graph, known = []) {
       if (root ? roots.some((x) => x.target === target) : seen.has(s.id)) continue;
       if (!root) seen.add(s.id);
       const emoji = s.icon || s.emoji;
-      (root ? roots : out).push({ id: s.id, name: root ? "Everything" : spaceName(s, node.home), route: r, machine: name, target,
+      (root ? roots : out).push({ id: s.id, name: root ? ROOT_NAME : spaceName(s, node.home), route: r, machine: name, target,
         ...(emoji ? { emoji } : {}), assistant: live.has(s.id) || !!s.assistant });
     }
   }
@@ -79,8 +81,9 @@ export function typing(text) {
 // Spaces for what is typed: names that start with it first, then names or machines that contain it.
 export function match(list, word, n = 6) {
   const w = String(word ?? "").toLowerCase();
-  const starts = list.filter((s) => s.name.toLowerCase().startsWith(w));
-  const has = list.filter((s) => !s.name.toLowerCase().startsWith(w) && (s.name.toLowerCase().includes(w) || s.machine.toLowerCase().includes(w)));
+  const names = (s) => [s.name.toLowerCase(), ...(s.name === ROOT_NAME ? ["everything"] : [])];  // the root's old name still finds it
+  const starts = list.filter((s) => names(s).some((x) => x.startsWith(w)));
+  const has = list.filter((s) => !names(s).some((x) => x.startsWith(w)) && (names(s).some((x) => x.includes(w)) || s.machine.toLowerCase().includes(w)));
   return [...starts, ...has].slice(0, n);
 }
 

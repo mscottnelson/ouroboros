@@ -36,13 +36,13 @@ def in_task_terminal(env=None):
 
 
 def set_allowed(a, value, env=None):
-    """auto add|edit --may-update-shepherdr on|off: only the person (their own terminal, their Assistant, the app)."""
+    """auto add|edit --may-update-shepherdr on|off: only the person (their own terminal, their Guide, the app)."""
     v = str(value).strip().lower()
     if v not in ("on", "off", "yes", "no", "true", "false"):
         raise Fail("--may-update-shepherdr takes on or off.")
     if in_task_terminal(env):
         raise Fail("Only the person can let a schedule update Shepherdr: a task's agent can't. Ask them to set it from "
-                   "their own terminal or their Assistant (`shepherdr-task auto edit <schedule> --may-update-shepherdr on`).")
+                   "their own terminal or their Guide (`shepherdr-task auto edit <schedule> --may-update-shepherdr on`).")
     if v in ("on", "yes", "true"):
         a["may_update"] = True
     else:

@@ -98,7 +98,7 @@ export async function execTemplate(hub: Hub, name: string, machine: string | nul
   if (pick?.agent === "claude" || pick?.agent === "codex") {
     if (await has(pick.agent)) cmd = argvFor(pick, { agent: null, argv: [] }).argv.map(shellWord).join(" ");
     else if (!(await has(own.split(/\s+/)[0]))) {
-      throw new Error(`${(NAMES as Record<string, string>)[pick.agent] ?? pick.agent} isn't installed on ${machine ?? "this computer"}. Install it, or pick another agent for the Assistant in Settings › Agents.`);
+      throw new Error(`${(NAMES as Record<string, string>)[pick.agent] ?? pick.agent} isn't installed on ${machine ?? "this computer"}. Install it, or pick another agent for the Guide in Settings › Agents.`);
     }
   }
   const one = `shepherdr-${name}-${Date.now().toString(36)}`;
@@ -154,7 +154,7 @@ export async function newSpace(hub: Hub, opts: { machine: string | null; path: s
   const list = Array.isArray(opts.store.value("spaces")) ? opts.store.value("spaces") : [];
   // this computer's ~ space made again: unnamed (it shows as ~), unless a name was typed
   const entry = { id, name: opts.unnamed || (tilde && !opts.name) ? "" : name, folder: abs, machine, at: Date.now() };
-  const after = tilde ? list.indexOf(SP.everythingOf(list, home)) + 1 : list.length;   // the ~ space: right after Everything
+  const after = tilde ? list.indexOf(SP.everythingOf(list, home)) + 1 : list.length;   // the ~ space: right after Yggdrasil
   await opts.store.set("spaces", [...list.slice(0, after), entry, ...list.slice(after)]);
   await iconOf(machine ? `${machine}/${id}` : id);
   const place = machine ? `${machine}/${id}` : id;
@@ -177,7 +177,7 @@ export async function newSpace(hub: Hub, opts: { machine: string | null; path: s
 /** What New space says when the folder has its space already, and it opened that one instead */
 export function existedWords(made: { place?: string; home?: boolean; tilde?: boolean; name?: string }, machine: string | null) {
   if (made.tilde) return "This computer's home space (~) already works in your home folder, so it's open now.";
-  if (made.home && !machine) return "Everything already works in your home folder, so it's open now.";
+  if (made.home && !machine) return "Yggdrasil already works in your home folder, so it's open now.";
   if (made.home) return `${machine}'s home space (~) already works in that folder, so it's open now.`;
   return `#${made.name || "that space"} already works in that folder, so it's open now.`;
 }

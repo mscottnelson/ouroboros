@@ -50,7 +50,7 @@ function world() {
 
 beforeEach(() => forgetAll());
 
-test("a message to a space whose Assistant was killed starts it again and goes to the new one, once", async () => {
+test("a message to a space whose Guide was killed starts it again and goes to the new one, once", async () => {
   const { hub, compat, sent, revives } = world();
   // the page asks, loses the answer, asks again with the same id (send-once.ts); a second device sends meanwhile
   const first = act(hub, { type: "send", chat: "p:sp1", text: "hello", cid: "c1" }, compat);
@@ -80,7 +80,7 @@ test("one that started meanwhile (the Restart card, another device) gets the mes
   expect(sent).toEqual([{ addr: "t5", text: "hi" }]);
 });
 
-test("a busy restarted Assistant gets the message at its turn, not typed over its work", async () => {
+test("a busy restarted Guide gets the message at its turn, not typed over its work", async () => {
   const { hub, compat, sent } = world();
   compat.agents.revive = async () => {
     hub.terminals.set("t2", { address: "t2", state: "live", status: { state: "working" }, labels: { ...SPACE } });
@@ -100,7 +100,7 @@ writeFileSync(hcFile, `#!/bin/sh\nprintf '%s\\n' "$*" >> "${ran}"\n[ "$1" = run 
 const hcWas = process.env.SHEPHERDR_HC;
 afterAll(() => { if (hcWas === undefined) delete process.env.SHEPHERDR_HC; else process.env.SHEPHERDR_HC = hcWas; });
 
-test("one that can't start again (its record gone) gives way to a fresh Assistant, the message its task, once", async () => {
+test("one that can't start again (its record gone) gives way to a fresh Guide, the message its task, once", async () => {
   process.env.SHEPHERDR_HC = hcFile;
   writeFileSync(ran, "");
   const { hub, compat, sent } = world();
@@ -118,7 +118,7 @@ test("one that can't start again (its record gone) gives way to a fresh Assistan
   expect(sent).toEqual([]);
 });
 
-test("Agents.revive restarts a finished Assistant from its record: its CLI, flags and conversation", async () => {
+test("Agents.revive restarts a finished Guide from its record: its CLI, flags and conversation", async () => {
   // what shepherdr-task's tick recorded while it ran (revive.py record_of); the terminal itself has no foreground left
   const rec = { kind: "codex", session: "019a0000-0000-7000-8000-000000000001", log: "/home/me/.codex/sessions/rollout-019a0000-0000-7000-8000-000000000001.jsonl",
     argv: ["codex", "--no-daemon", "-m", "gpt-6.2-sol", "-c", 'model_reasoning_effort="high"'] };
@@ -135,7 +135,7 @@ test("Agents.revive restarts a finished Assistant from its record: its CLI, flag
 
 // SHEP-324: herdr-core lost the Assistant's program and kept its terminal as a plain shell (still "live"): the message
 // was typed into that shell as a command. Now it counts as ended: it starts again and the message goes to the new one.
-test("an Assistant whose terminal is left a plain shell starts again; nothing is typed into the shell", async () => {
+test("a Guide whose terminal is left a plain shell starts again; nothing is typed into the shell", async () => {
   const { hub, compat, sent, revives } = world();
   const shell = { address: "t1", state: "live", status: { state: "idle", app: "claude-code" }, labels: { ...SPACE, "shepherdr.agent": "claude" },
     foreground: { name: "bash", argv: ["/bin/bash"], pid: 7 } };

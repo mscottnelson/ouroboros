@@ -2,7 +2,7 @@
 
 On 2026-11-23 a task's agent tried a throwaway herdr-core with `export HC_SESSION=<test>` in one shell call and a
 bare `hc server stop` in the next. Each call is a new shell, so the export was gone: the terminal's own
-HC_SESSION=shepherdr was back, and the stop took down Shepherdr's live core with every Assistant and task agent in it.
+HC_SESSION=shepherdr was back, and the stop took down Shepherdr's live core with every Guide and task agent in it.
 
 So every task agent starts with a folder of small stand-ins first on its PATH (guard_argv): hc, herdr-core,
 systemctl, pkill, killall and shepherdr. Each runs the real one, except for what would stop, restart, replace or

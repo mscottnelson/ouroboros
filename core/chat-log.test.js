@@ -166,7 +166,7 @@ test("a react line with <hc no-reply/> shows only the reaction", async () => {
 });
 
 // A running Assistant told Reactions changed (shepherdr-task's <shepherdr-setting>): nothing of it shows, nor its no-reply.
-test("a Reactions change told to the Assistant shows nothing", async () => {
+test("a Reactions change told to the Guide shows nothing", async () => {
   const note = { ...person, uuid: "p3", message: { role: "user", content: '<shepherdr-setting name="reactions" value="off">Reactions are now off in Settings: don\'t react (no <hc react> lines). Nothing to answer: reply only <hc no-reply/>.</shepherdr-setting>' } };
   const c = await read([person, note, reply("m3", [text("<hc no-reply/>")])]);
   expect(c.items.map((x) => x.kind)).toEqual(["user"]);
@@ -201,7 +201,7 @@ test("an older log's Autopilot wake: its words never show (3.2 has no Autopilot;
 const told = (content, uuid = "h1") => ({ parentUuid: null, isSidechain: false, type: "user", message: { role: "user", content }, uuid, timestamp: at });
 const bash = (id, command) => ({ type: "tool_use", id, name: "Bash", input: { command }, caller: { type: "direct" } });
 
-test("another Assistant's message (tell-assistant) is a message from it, its machine and space kept", async () => {
+test("another Guide's message (tell-assistant) is a message from it, its machine and space kept", async () => {
   const c = await read([told('\n\n<pasted_content id="6418">\n<shepherdr-assistant from="mac/t13" machine="mac" space="Home" can-reply="no">From the Mac mini: a bug &amp; more</shepherdr-assistant>\n</pasted_content>')]);
   const u = c.items.find((x) => x.kind === "user");
   expect(u.from).toBe("mac/t13");
@@ -274,7 +274,7 @@ test("a reply's suggest line rides on the reply, never shows, and a later reply 
 
 // The bubbles' bug: a reply with suggestions, then another Assistant's message or a news line answered with a no-reply.
 // The no-reply turn adds no agent words, so the reply stays the agent's newest words with its suggestions.
-test("a no-reply answer to another Assistant's message or a news line adds no words after the suggested reply", async () => {
+test("a no-reply answer to another Guide's message or a news line adds no words after the suggested reply", async () => {
   const peer = '<shepherdr-assistant from="vmk/t2" machine="vmk" space="Ops" can-reply="no">Fixed it there</shepherdr-assistant>';
   const news = '<shepherdr-news task="SHOP-2" event="ready">SHOP-2 is ready: Fix login</shepherdr-news>';
   for (const [incoming, quiet] of [[peer, "<no-reply>"], [news, "<hc no-reply/>"], [peer, "<hc no-reply/>"]]) {

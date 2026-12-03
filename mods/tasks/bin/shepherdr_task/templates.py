@@ -21,20 +21,20 @@ WORKER_MD_BEFORE_TEMPLATES = WORKER_MD_BEFORE_NEWS.replace(
     "- If something blocks you or the task is unclear, ask in your chat and wait.\n",
     "- If something blocks you or the task is unclear, ask in your chat and wait. Before you ask the person or stop to wait, "
     "set your status line to why, in your own words (the `shepherdr-task status` command below, at most 40 characters, e.g. "
-    "\"Needs a go to screenshot the menu\"): the person and the Assistant see it. End your message with one full question "
+    "\"Needs a go to screenshot the menu\"): the person and the Guide see it. End your message with one full question "
     "that names what you need and why (\"Can I take the window for 30s to screenshot the More menu?\"), never a bare \"Go?\".\n")
 # Since the roles are templates: the reviewer's words are in its template.
 WORKER_MD_BEFORE_GATE = WORKER_MD_BEFORE_TEMPLATES.replace("~/.herdr/instructions/reviewer.md", "~/.config/herdr-core/templates/reviewer.md")
 # Since ready waits for a reviewed final commit (HERD-49), with GitHub news and "For AGENTS.md".
 REVIEW_GATE = (" After each round, record it on the commit it reviewed with the `shepherdr-task reviewed` command given at the end "
                "of your brief: `ready` refuses a final commit no round was recorded on. Rounds used and your final commit "
-               "unreviewed: say why in your chat, set your status line to it and end your turn; only your Assistant can add a round.")
+               "unreviewed: say why in your chat, set your status line to it and end your turn; only your Guide can add a round.")
 AFTER_READY = ("- After ready, GitHub news on your pull request may arrive (a <shepherdr-github> message: a failed check, a review "
                "or comment with words). A failure your change caused: fix it. One outside it (the base is red too): say so in "
                "one line. A clear wish that fits the brief: do it. Anything else: ask the person in one short message. Then "
                "run ready again.\n"
                "- Anything about setting up or testing this repo that the next agent would need and AGENTS.md lacks: add "
-               "`--agents-md \"<one line>\"` to your ready command. The Assistant decides whether it goes in; never commit it yourself.\n")
+               "`--agents-md \"<one line>\"` to your ready command. The Guide decides whether it goes in; never commit it yourself.\n")
 _REVIEW_END = "as do findings below the bar."
 WORKER_MD_BEFORE_SUMMARY = WORKER_MD_BEFORE_GATE.replace(_REVIEW_END, _REVIEW_END + REVIEW_GATE) + AFTER_READY
 # Since the ready summary is short and for the person (HERD-64, as Shepherdr's).
@@ -84,7 +84,7 @@ SUBAGENTS_RULE = ("read-only, as your own helper agent that people can watch and
                   "goes the same way, labelled shepherdr.role=helper. The reviewer reports")
 WORKER_MD_BEFORE_FEEDBACK = WORKER_MD_BEFORE_SUBAGENTS.replace(SUBAGENTS_OLD, SUBAGENTS_RULE)
 # Since agents offer feedback for Shepherdr itself through their Assistant (SHEP-78).
-FEEDBACK_RULE = ("- Shepherdr itself misbehaving, not your task's own code (a Shepherdr, shepherdr-task, web app or window feature that doesn't work as meant, a Herdr command failing like a bug, the person frustrated with Shepherdr, or a \"Shepherdr feedback:\" line in your reviewer's findings): run the `shepherdr-task feedback` command given at the end of your brief, once per problem, then carry on. It returns at once and your Assistant asks the person whether to file it; never file an issue yourself, and put no secrets, private paths or whole logs in it.\n")
+FEEDBACK_RULE = ("- Shepherdr itself misbehaving, not your task's own code (a Shepherdr, shepherdr-task, web app or window feature that doesn't work as meant, a Herdr command failing like a bug, the person frustrated with Shepherdr, or a \"Shepherdr feedback:\" line in your reviewer's findings): run the `shepherdr-task feedback` command given at the end of your brief, once per problem, then carry on. It returns at once and your Guide asks the person whether to file it; never file an issue yourself, and put no secrets, private paths or whole logs in it.\n")
 WORKER_MD_BEFORE_COMMAND = WORKER_MD_BEFORE_FEEDBACK + FEEDBACK_RULE
 # Since the brief's Reviewer line gives the reviewer's whole command: Codex's with --no-daemon (#745).
 COMMAND_OLD = "its command `codex --sandbox read-only --ask-for-approval never` or `claude --permission-mode plan` (never"
@@ -198,7 +198,7 @@ ROUNDS_MUST_RULE = ("Review rounds is the number of rounds the person asked for:
                     "round, writing plainly in your ready details that the last fix wasn't reviewed again and what it fixed. "
                     "Only findings at or above Must fix get fixed: leave the rest as follow-ups in your summary, unfixed.")
 ROUNDS_GATE_OLD = ("Rounds used and your final commit unreviewed: say why in your chat, set your status line to it and end your "
-                   "turn; only your Assistant can add a round.")
+                   "turn; only your Guide can add a round.")
 ROUNDS_GATE_RULE = ("Once all rounds are used, `ready` takes your final commit unreviewed. Never ask for or wait on another round: "
                     "only the person adds one.")
 WORKER_MD_BEFORE_TRUST = WORKER_MD_BEFORE_LIMIT_ROUNDS.replace(ROUNDS_DELTA_OLD, ROUNDS_DELTA_RULE).replace(

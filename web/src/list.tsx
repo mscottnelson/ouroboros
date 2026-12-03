@@ -298,7 +298,7 @@ export function feedbackDialog() {
         const ev = snap && everything(snap)
         if (!t || !ev) return
         close()
-        if (await tryAct({ type: 'send', chat: ev.chat, text: `File this feedback as an issue on the Shepherdr GitHub repository: “${t}”`, human: true, cid: `fb-${Date.now().toString(36)}` }, 'Sent to Shepherdr in Everything', 'Sending…')) go(ev.id)
+        if (await tryAct({ type: 'send', chat: ev.chat, text: `File this feedback as an issue on the Shepherdr GitHub repository: “${t}”`, human: true, cid: `fb-${Date.now().toString(36)}` }, 'Sent to Shepherdr in Yggdrasil', 'Sending…')) go(ev.id)
       }
       return (
         <>
@@ -310,7 +310,7 @@ export function feedbackDialog() {
               <DictateButton setText={setText} />
             </div>
           </div>
-          <p>This is sent as a message to Shepherdr in Everything, which files it as an issue on Shepherdr's GitHub repository.</p>
+          <p>This is sent as a message to Shepherdr in Yggdrasil, which files it as an issue on Shepherdr's GitHub repository.</p>
           <div className="acts">
             <Btn onClick={close}>Cancel</Btn>
             <Btn kind="pri" onClick={() => void send()}>Send</Btn>
@@ -357,7 +357,7 @@ export function spaceMenu(anchor: Element, placeId: string, head = false) {
   const rows = spaceRows(placeId, head)
   if (!snap || !p || !rows) return
   const tilde = isTilde(snap, p)
-  if (isEverything(snap, p.id)) return openMenu(anchor, rows, { label: 'Everything' })
+  if (isEverything(snap, p.id)) return openMenu(anchor, rows, { label: 'Yggdrasil' })
   openMenu(anchor, rows, { label: spaceLabel(snap, p.id), ...(nameCut(anchor) && !tilde ? { top: () => <WholeName name={p.name} id={p.id} /> } : {}) })
 }
 
@@ -694,7 +694,7 @@ export function List({ snap }: { snap: Snapshot }) {
       </div>
       {ev && (
         <div className="rowx">
-          <Row lead={<SpaceIcon snap={snap} id={ev.id} />} label="Everything" current={ui.at === ev.id} onClick={() => go(ev.id)} />
+          <Row lead={<SpaceIcon snap={snap} id={ev.id} />} label="Yggdrasil" current={ui.at === ev.id} onClick={() => go(ev.id)} />
         </div>
       )}
       {machines.flatMap((m) => {

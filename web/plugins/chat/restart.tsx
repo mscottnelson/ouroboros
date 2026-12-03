@@ -42,7 +42,7 @@ export function endRows(p: Space): MenuRow[] {
 export function resetRows(p: Space): MenuRow[] {
   const chat = getState().chats[p.chat]
   if (!chat || chat.fresh || chat.notice === 'gone') return []
-  const name = NAMES[chat.agent?.kind ?? ''] ?? 'the Assistant'
+  const name = NAMES[chat.agent?.kind ?? ''] ?? 'the Guide'
   const ask = () =>
     confirm({
       title: `Reset ${name}?`,

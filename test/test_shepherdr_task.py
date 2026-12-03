@@ -49,7 +49,7 @@ class ShepherdrTask(unittest.TestCase):
         self.assertFalse(settings.reactions_on(None, off))
 
     def test_tell_takes_a_chat_mention(self):
-        """A chat's #-mention (core/mentions.js) names its Assistant for tell-assistant: whole, its target, or #name."""
+        """A chat's #-mention (core/mentions.js) names its Guide for tell-assistant: whole, its target, or #name."""
         code = ("import sys, json; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]);"
                 "from shepherdr_task.machines import _find;"
                 "rows = [{'target': 'vm-demo/t3', 'route': 'vm-demo', 'space': 'sp-shop', 'space_name': 'shop'},"
@@ -403,7 +403,7 @@ def home_world(mini_links_laptop=True):
 
 class HomeLead(unittest.TestCase):
     """#1029: with windows on two machines, the hub (the one the others link to) keeps the overview;
-    each window still tells its own home Assistant its own health. home_pass with a fake world."""
+    each window still tells its own home Guide its own health. home_pass with a fake world."""
 
     CFG = {"machines": {"mini": {"home": True}, "laptop": {"home": True}}}
 
@@ -444,7 +444,7 @@ class HomeLead(unittest.TestCase):
         world["mini"]["stale_links"] = [{"name": "vm-demo", "answers": "e5a9"}]
         line = lambda sent: [(to, l) for to, l in sent if 'event="link-stale"' in l]
         [(to, l)] = line(self.round(world, "mini", at=1))
-        self.assertEqual(to, "t1", "this machine's own home Assistant")
+        self.assertEqual(to, "t1", "this machine's own home Guide")
         self.assertIn("The link to vm-demo is broken: a different herdr-core answers there now", l)
         self.assertIn("Run `shepherdr-task carry-over` here", l)
         self.assertEqual(line(self.round(world, "mini", at=1 + 61000)), [], "told once")
@@ -473,17 +473,17 @@ class HomeLead(unittest.TestCase):
         self.assertNotIn("key=", l.split(">", 1)[1])
 
     def test_a_hub_that_doesnt_link_back_gets_none_of_the_others_news(self):
-        """#1188: the mini can't reach the laptop, so its home Assistant never gets the laptop's news
-        (it could only sum up items it can't check); the laptop's own home Assistant keeps them."""
+        """#1188: the mini can't reach the laptop, so its home Guide never gets the laptop's news
+        (it could only sum up items it can't check); the laptop's own home Guide keeps them."""
         world = home_world(mini_links_laptop=False)
         mini, laptop = self.round(world, "mini"), self.round(world, "laptop")
         self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(mini)], ["~/shop: SHOP-1 needs you"])
         self.assertEqual(self.lead("laptop"), "mini")
-        self.assertNotIn("mini/t1", {to for to, _ in laptop}, "the laptop sent its news to a home Assistant that can't reach it")
+        self.assertNotIn("mini/t1", {to for to, _ in laptop}, "the laptop sent its news to a home Guide that can't reach it")
         self.assertEqual([(to, l.split(">", 1)[1].split("<")[0]) for to, l in self.overview(laptop)], [("t2", "~/shop: SHOP-2 needs you")])
 
     def test_stale_overview_lines_are_dropped(self):
-        """#1188: overview lines queued for another machine's home Assistant (an older version's way),
+        """#1188: overview lines queued for another machine's home Guide (an older version's way),
         or waiting over OVERVIEW_KEEP_MS (30 min), are never sent."""
         world, t = home_world(mini_links_laptop=False), 10 ** 12
         path = os.path.join(self.store, ".home-laptop.json")
@@ -505,7 +505,7 @@ class HomeLead(unittest.TestCase):
         self.assertEqual({to for to, _ in sent}, {"t1"})
 
     def test_only_what_needs_the_person_from_a_space_with_its_own_assistant(self):
-        """GitHub #1126: a space's own live Assistant got its news and acts on it; the overview keeps only what needs
+        """GitHub #1126: a space's own live Guide got its news and acts on it; the overview keeps only what needs
         the person (needs-you, failed), not every ready, done or working-again line."""
         world = {"mini": dict(home_world()["mini"], links=[], linked_by=0)}
         line = lambda task, ev, words: f'<shepherdr-news task="{task}" event="{ev}">{words}</shepherdr-news>'
@@ -3082,7 +3082,7 @@ class TimeLeft(unittest.TestCase):
         self.assertNotEqual(templates.WORKER_MD_BEFORE_CLOCK, templates.WORKER_MD)
 
     def test_titles_and_status_lines_fit_a_phone_row(self):
-        """SHEP-370: a task's title and its agent's status line fit a phone's task row uncut: the Assistant, the
+        """SHEP-370: a task's title and its agent's status line fit a phone's task row uncut: the Guide, the
         worker's system prompt, its brief's footer and shepherdr-task's help all ask for at most ROW_MAX characters."""
         from shepherdr_task import templates
         from shepherdr_task.agents import ROW_MAX
@@ -4654,8 +4654,8 @@ class CleanEnv(unittest.TestCase):
 
 
 class NeverRevived(unittest.TestCase):
-    """3.2 (step 38): an Assistant or a task's agent the core gave a plain shell (a crash, a power loss, a reboot) is
-    never typed back into that shell; only an Assistant a restart of the machine cut off starts again, beside it (#1545,
+    """3.2 (step 38): a Guide or a task's agent the core gave a plain shell (a crash, a power loss, a reboot) is
+    never typed back into that shell; only a Guide a restart of the machine cut off starts again, beside it (#1545,
     BackAfterReboot). Each tick still records a running agent's session on its terminal (the chat
     reads its log from there). A fake core in memory: hc and the agents' session files are never touched."""
 
@@ -4743,7 +4743,7 @@ class NeverRevived(unittest.TestCase):
 
 
 class BackAfterReboot(unittest.TestCase):
-    """#1545: herdr-core brings an Assistant's terminal back after a reboot as a plain shell, labels kept. One that was
+    """#1545: herdr-core brings a Guide's terminal back after a reboot as a plain shell, labels kept. One that was
     running when the machine went down starts again on its own conversation (revive.restart_assistant, no message);
     one the person had stopped stays stopped; one that can't start is listed in one alert with Restart all. The
     machine's boot is SHEPHERDR_TASK_BOOT_ID; the restart itself is faked (NeverRevived's core allows only labels)."""
@@ -5453,7 +5453,7 @@ class AgentReactions(unittest.TestCase):
 
     def test_every_agent_type_is_told_by_its_space(self):
         """A task worker and an automation's run (their task's space), a plain agent tab (the space whose folder
-        holds its folder, else Everywhere's): the Assistant's Reactions words, on and off, without its block."""
+        holds its folder, else Everywhere's): the Guide's Reactions words, on and off, without its block."""
         self.worker("t9", "sp2")
         self.worker("t10", "sp1", **{"shepherdr.task": "dev#auto-3"})
         self.terminals["t11"] = {"state": "live", "cwd": "/repos/shop/web", "labels": {}}
@@ -5476,7 +5476,7 @@ class AgentReactions(unittest.TestCase):
 
     def test_running_agents_of_every_type_are_told_once(self):
         """Workers, automation runs and agent tabs their hook taught are told once when it changes for their
-        space, and told to carry on; one never taught (started before) and Assistants (the settings pass
+        space, and told to carry on; one never taught (started before) and Guides (the settings pass
         tells them) are left alone."""
         self.worker("t9", "sp1", **{"shepherdr.reactions": "on"})
         self.worker("t10", "sp2", **{"shepherdr.reactions": "on", "shepherdr.task": "dev#auto-3"})
@@ -5506,7 +5506,7 @@ class AgentReactions(unittest.TestCase):
 
 
 class AssistantSettings(unittest.TestCase):
-    """SHEP-42/SHEP-49: a space's Assistant is told its settings (Reactions among them): the block its
+    """SHEP-42/SHEP-49: a space's Guide is told its settings (Reactions among them): the block its
     session gets at the start, and the one message a running one gets when some change. A throwaway
     settings file and state; hc is faked (its terminals are dicts), nothing is sent."""
 
@@ -5565,7 +5565,7 @@ class AssistantSettings(unittest.TestCase):
 
     def test_the_assistants_reactions_from_before_still_apply(self):
         """SHEP-48: SHEP-42 kept it as assistant.reactions: read where a layer has no agents.reactions (the
-        window and the web app move it on their next change), in reactions_on and the Assistant's block."""
+        window and the web app move it on their next change), in reactions_on and the Guide's block."""
         self.write({"everywhere": {"assistant": {"reactions": False}}, "spaces": {"sp2": {"assistant": {"reactions": True}},
                                                                                  "sp3": {"assistant": {"reactions": True}, "agents": {"reactions": False}}}})
         self.assertFalse(self.settings.reactions_on("sp1"))
@@ -5596,7 +5596,7 @@ class AssistantSettings(unittest.TestCase):
         self.assertIn("- Suggested replies: on (end each reply with one to three replies", note)
 
     def test_after_clear_or_compact_it_is_pointed_back_at_its_instructions(self):
-        """An Assistant's instructions are its first message: after /clear (gone) or /compact (only a summary) its
+        """A Guide's instructions are its first message: after /clear (gone) or /compact (only a summary) its
         SessionStart hook says where they are, first; a start or resume doesn't, nor does any other agent."""
         from unittest import mock
         tpl = os.path.join(self.dir, "templates")
@@ -5704,7 +5704,7 @@ class AssistantSettings(unittest.TestCase):
 
     def test_old_instructions_are_ignored_and_a_told_assistant_hears_once_they_are_gone(self):
         """SHEP-319: Settings › Instructions is gone. A file still holding them (or a stored Autopilot or Tasks-at-once)
-        breaks nothing and none of it reaches the block; an Assistant told some before is told once they no longer
+        breaks nothing and none of it reaches the block; a Guide told some before is told once they no longer
         apply, one never told any hears nothing."""
         self.write({"everywhere": {"instructions": "Write British English.", "autopilot": {"every": "every 30 minutes"}, "tasks": {"max_running": 2}},
                     "spaces": {"sp1": {"instructions": "This shop sells tea."}, "sp2": {"autopilot": {"direction": "x"}}}})
@@ -5794,7 +5794,7 @@ class AssistantSettings(unittest.TestCase):
 
 class NoStarPrompt(unittest.TestCase):
     """SHEP-225 (#981): the one-time "Enjoying Shepherdr?" GitHub star card (SHEP-79) is gone: no command, no module,
-    no words in the Assistant's instructions; a settings file still holding its star_prompt reads as before."""
+    no words in the Guide's instructions; a settings file still holding its star_prompt reads as before."""
 
     def test_gone(self):
         self.assertFalse(os.path.exists(os.path.join(BIN, "shepherdr_task", "star.py")))
@@ -5819,7 +5819,7 @@ class NoStarPrompt(unittest.TestCase):
 
 class Feedback(unittest.TestCase):
     """SHEP-78: an agent's report of a problem in Shepherdr itself returns at once and reaches its
-    Assistant as a feedback news line; the Assistant offers once per problem, remembers the
+    Guide as a feedback news line; the Guide offers once per problem, remembers the
     person's No, searches for a duplicate before filing and files a redacted issue. A throwaway
     store and settings file; hc and gh are faked, nothing is sent or filed. Made-up names only."""
 
@@ -5935,7 +5935,7 @@ class Feedback(unittest.TestCase):
     def test_only_an_assistant_files(self):
         code, out = self.say("Ready refuses a reviewed commit", "--file")
         self.assertEqual(code, 1)
-        self.assertIn("Only an Assistant", out)
+        self.assertIn("Only a Guide", out)
         self.assertEqual(self.gh, [])
 
     def test_a_duplicate_is_offered_before_filing(self):
@@ -5987,7 +5987,7 @@ class Feedback(unittest.TestCase):
             self.assertNotIn(w, q.lower())
 
     def test_filing_holds_no_lock_while_gh_runs(self):
-        """A worker's report while the Assistant's gh call is slow: it still returns at once."""
+        """A worker's report while the Guide's gh call is slow: it still returns at once."""
         import fcntl
         self.assistant()
         locked = []
@@ -6760,7 +6760,7 @@ class TaskFlow(unittest.TestCase):
 
     def test_reviewed_spends_no_round_on_a_clean_merge(self):
         """#1178: out of rounds, an agent that merged main ran `reviewed` again, was refused and waited for its
-        Assistant's review-more. A commit that only adds the base to a reviewed one is said so, with no round used."""
+        Guide's review-more. A commit that only adds the base to a reviewed one is said so, with no round used."""
         import argparse
         wt = self.reviewed_task()
         self.task["reviews"] += [{"round": 2, "result": "report", "at": 3, "head": self.task["reviews"][0]["head"]},
@@ -6775,7 +6775,7 @@ class TaskFlow(unittest.TestCase):
             self.commands.cmd_reviewed(argparse.Namespace(id="SHEP-1", json=True, folder=None, report="", commit=None))
 
     def test_a_fix_after_the_last_round_goes_ready_unreviewed(self):
-        """#1557: "at most 1 round" ran 13: ready refused the fix of the last findings and the Assistant was told to add
+        """#1557: "at most 1 round" ran 13: ready refused the fix of the last findings and the Guide was told to add
         a round each time. Now the number of rounds is what the person asked for: ready takes the last fix unreviewed,
         `reviewed` past the limit says to say ready, and every agent's words say so (nobody adds a round on their own)."""
         import argparse
@@ -6802,7 +6802,7 @@ class TaskFlow(unittest.TestCase):
             self.assertIn(templates.ROUNDS_MUST_RULE, words)
             self.assertIn(templates.ROUNDS_GATE_RULE, words)
             self.assertIn(templates.ROUNDS_DELTA_RULE, words)
-            self.assertNotIn("only your Assistant can add a round", words)
+            self.assertNotIn("only your Guide can add a round", words)
             self.assertNotIn("needs a round of its own", words)
         for words in (templates.REVIEWER_MD, texts["reviewer.md"]):
             self.assertIn(templates.REVIEWER_FIXCHECK_RULE, words)
@@ -6836,7 +6836,7 @@ class TaskFlow(unittest.TestCase):
 
     def test_out_of_rounds_after_fixing_a_conflict_needs_you_at_once(self):
         """#1040: a conflict its agent fixed by merging the base, then ready refused for rounds: its fresh status
-        line kept it Working on the conflict, and only the 20-minute stall reached the Assistant."""
+        line kept it Working on the conflict, and only the 20-minute stall reached the Guide."""
         from shepherdr_task import agents, base
         t = base.now()
         self.task.update(started=t - 3600000, agents=[{"address": "t1", "at": t - 3600000}],
@@ -7953,7 +7953,7 @@ class ReadyMergeGit(unittest.TestCase):
 
 class CodexGuardianRollout(unittest.TestCase):
     """GitHub #1201: a Codex process holds its approval reviewer's ("guardian") rollout open beside its own (and
-    its spawned helpers'). The task's recorded session and the Assistant's saved resume record (shepherdr.resume) must
+    its spawned helpers'). The task's recorded session and the Guide's saved resume record (shepherdr.resume) must
     name its own conversation, whichever file it opened first."""
 
     OWN, GUARDIAN, HELPER = ("00000000-0000-0000-0000-00000000000" + c for c in "cab")
@@ -8452,7 +8452,7 @@ class LinkActions(unittest.TestCase):
 
 class Systemic(unittest.TestCase):
     """SHEP-270 (#1195, #1174): one failing check behind several tasks (a red base, or one check failing
-    merge-queue groups for several pull requests): the Assistant hears once, the tasks' fix requests wait
+    merge-queue groups for several pull requests): the Guide hears once, the tasks' fix requests wait
     until the base is green again, and a pull request dropped only because its group failed goes back in
     the queue once. GitHub is faked; gh and hc never run."""
     setUp_flow, patch, git, commit = TaskFlow.setUp, TaskFlow.patch, TaskFlow.git, TaskFlow.commit
@@ -8654,7 +8654,7 @@ class Systemic(unittest.TestCase):
         return asked, report
 
     def test_queued_again_from_outside_after_its_group_failed_comes_out_once(self):
-        """#1174: an agent (or the Assistant) puts it back in the queue by hand at the commit whose group just failed:
+        """#1174: an agent (or the Guide) puts it back in the queue by hand at the commit whose group just failed:
         taken out again, Needs you stays; a second time at that commit is the person's call (followed)."""
         self.groups = [("g1", [7], ["unit"])]
         self.drop(self.task)
@@ -8698,7 +8698,7 @@ class Systemic(unittest.TestCase):
 class AcceptCommand(unittest.TestCase):
     """#1102, SHEP-275: a space's "When a task is accepted" command (tasks.accept_command) runs once a
     task is done, in the background, in its repo, with the task named in env vars; a failure is kept on
-    the task and told to its Assistant, and the task stays done. A throwaway repo and settings file;
+    the task and told to its Guide, and the task stays done. A throwaway repo and settings file;
     hc is never run."""
 
     def setUp(self):
@@ -8802,7 +8802,7 @@ class AcceptCommand(unittest.TestCase):
 
 
 class AcceptCommandNews(unittest.TestCase):
-    """SHEP-275: a failed "When a task is accepted" command is told to its space's Assistant once, as its
+    """SHEP-275: a failed "When a task is accepted" command is told to its space's Guide once, as its
     own line (news.py). A throwaway news file; hc is never run."""
 
     def setUp(self):
@@ -8861,8 +8861,8 @@ class AcceptCommandNews(unittest.TestCase):
 
 
 class TildeNewsGoesToEverything(AcceptCommandNews):
-    """3.2.8: this computer's own ~ space sits beside Everything in the home folder. A task in it is told to Everything,
-    which keeps every task's news, once; never to the ~ space's own Assistant too. Throwaway files; hc is never run."""
+    """3.2.8: this computer's own ~ space sits beside Yggdrasil in the home folder. A task in it is told to Yggdrasil,
+    which keeps every task's news, once; never to the ~ space's own Guide too. Throwaway files; hc is never run."""
 
     def setUp(self):
         from unittest import mock
@@ -11036,8 +11036,8 @@ class ParallelCollisions(unittest.TestCase):
 
 class NeverTypedIntoAShell(unittest.TestCase):
     """SHEP-324: herdr-core lost the agents' programs and kept their terminals as plain shells; messages meant for the
-    agents (another Assistant's, news, a task's) were typed into those shells as commands. Now nothing is typed into a
-    terminal whose agent isn't in front: an Assistant starts again with the message, a task's agent's message is kept
+    agents (another Guide's, news, a task's) were typed into those shells as commands. Now nothing is typed into a
+    terminal whose agent isn't in front: a Guide starts again with the message, a task's agent's message is kept
     for the agent that restarts the task, and the sender is told. A fake hc (no real one runs), a throwaway held file."""
 
     WORKER_KEY = "dev-shop#7"

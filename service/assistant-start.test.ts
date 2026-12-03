@@ -9,7 +9,7 @@ import { execTemplate } from "./spaces.ts";
 function machine(clis: string[]) {
   const home = mkdtempSync(join(tmpdir(), "shep-assistant-start-")), bin = join(home, "bin"), dir = join(home, ".config", "herdr-core", "templates");
   mkdirSync(bin); mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "assistant.md"), "---\nname: assistant\ndescription: The Assistant\ncommand: claude\n---\nYou are the Assistant.\n");
+  writeFileSync(join(dir, "assistant.md"), "---\nname: assistant\ndescription: The Guide\ncommand: claude\n---\nYou are the Guide.\n");
   for (const c of clis) { writeFileSync(join(bin, c), "#!/bin/sh\n"); chmodSync(join(bin, c), 0o755); }
   const hub: any = {
     call: async (_: string, a: { argv: string[] }) => {
@@ -25,14 +25,14 @@ function machine(clis: string[]) {
 }
 const commandOf = (file: string) => /^command:(.*)$/m.exec(file)?.[1] ?? "";
 
-test("the Assistant runs the agent its settings choose, with its model, effort and permissions", async () => {
+test("the Guide runs the agent its settings choose, with its model, effort and permissions", async () => {
   const { hub, made } = machine(["codex"]);
   const t = await execTemplate(hub, "assistant", null, { agent: "codex", model: "gpt-5.5", effort: "high", fast: false, perm: "full" });
   const [file] = made();
   expect(commandOf(file)).toContain("set -- codex --no-daemon -m gpt-5.5");
   expect(commandOf(file)).toContain("--dangerously-bypass-approvals-and-sandbox");
   expect(commandOf(file)).not.toMatch(/set -- claude/);
-  expect(t.words).toBe("You are the Assistant.");
+  expect(t.words).toBe("You are the Guide.");
 });
 
 test("no choice: the template's own command, as before", async () => {

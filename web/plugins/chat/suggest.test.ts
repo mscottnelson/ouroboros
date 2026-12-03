@@ -28,10 +28,10 @@ test('rows that are not words (activity, news) never hide or replace them', () =
     .toEqual({ id: 'm0', texts: ['yes'] })
 })
 
-test('messages between agents never clear them: one from another Assistant, one this agent sent, then its no-reply', () => {
+test('messages between agents never clear them: one from another Guide, one this agent sent, then its no-reply', () => {
   const ask = { text: 'Merge it?', suggests: ['yes', 'not yet'] }
-  const peerIn = { who: 'you', text: 'Fixed it there', brief: { label: 'Message from Assistant on vmk', from: 'Assistant on vmk' }, relay: { dir: 'from', name: 'Assistant on vmk' } } as Partial<Message>
-  const sentOut = { who: 'agent', text: 'Go on', brief: { label: 'Message to Fix login', from: 'Assistant', to: 'Fix login' }, relay: { dir: 'to', name: 'Fix login' } } as Partial<Message>
+  const peerIn = { who: 'you', text: 'Fixed it there', brief: { label: 'Message from Guide on vmk', from: 'Guide on vmk' }, relay: { dir: 'from', name: 'Guide on vmk' } } as Partial<Message>
+  const sentOut = { who: 'agent', text: 'Go on', brief: { label: 'Message to Fix login', from: 'Guide', to: 'Fix login' }, relay: { dir: 'to', name: 'Fix login' } } as Partial<Message>
   const news = { news: { task: 'SHOP-2', ref: 'SHOP-2', mark: 'ready', what: 'is ready', text: 'Fix login' } } as Partial<Message>
   expect(suggestionOf(chat([ask, peerIn]), true)).toEqual({ id: 'm0', texts: ['yes', 'not yet'] })
   expect(suggestionOf(chat([ask, peerIn, sentOut, news]), true)).toEqual({ id: 'm0', texts: ['yes', 'not yet'] })

@@ -43,7 +43,7 @@ function Own({ place, own, k }: { place: string; own: boolean; k: string }) {
           Set here · <span className="lk" role="button" tabIndex={0} onClick={() => void set(place, k, null)} onKeyDown={(e) => e.key === 'Enter' && void set(place, k, null)}>Reset</span>
         </>
       ) : (
-        'Same as Everything'
+        'Same as Yggdrasil'
       )}
     </small>
   )
@@ -102,13 +102,13 @@ function RepoPicker({ snap, value, onPick, close }: { snap: Snapshot; value: str
   }
   const machines = [...new Set(repos.map((r) => r.machine ?? snap.host))]
   const blocks = machines.map((m) => ({ m, list: repos.filter((r) => (r.machine ?? snap.host) === m && hit(r.name, r.folder, machineLabel(snap, m))) })).filter((b) => b.list.length)
-  const all = hit('Everything')
+  const all = hit('Yggdrasil', 'Everything')
   return (
     <div className="pk">
       <PickerHead title="Applies to" close={close} />
       <input className="inp" name="rq" aria-label="Search repos and folders" placeholder="Search repos and folders" value={q} autoComplete="off" data-autofocus onChange={(e) => setQ(e.target.value)} />
       <div className="list">
-        {all && <Row icon="layers" label="Everything" current={!value} end={!value ? <I n="check" /> : undefined} onClick={() => pick(null)} />}
+        {all && <Row icon="layers" label="Yggdrasil" current={!value} end={!value ? <I n="check" /> : undefined} onClick={() => pick(null)} />}
         {blocks.map((b) => (
           <div key={b.m} style={{ display: 'contents' }}>
             <div className="lab">{machineLabel(snap, b.m)}</div>
@@ -126,7 +126,7 @@ function RepoPicker({ snap, value, onPick, close }: { snap: Snapshot; value: str
 /** Everything's Tasks page: which level its rows set, Everything or one repo (a searchable picker: there can be dozens) */
 function AppliesTo({ snap, repo }: { snap: Snapshot; repo: RepoConfig | undefined }) {
   const s = useUI((u) => u.settings)!
-  const name = repo ? repo.name : 'Everything'
+  const name = repo ? repo.name : 'Yggdrasil'
   const where = repo ? `${tilde(repo.folder)}${repo.machine ? ` · ${repoMachine(snap, repo)}` : ''}` : ''
   return (
     <div className="fld">
@@ -592,7 +592,7 @@ function Section({ snap, place, sec }: { snap: Snapshot; place: string; sec: str
   if (extra) return <extra.View place={place} />
   if (sec === 'About') return <About />
   if (!snap.config) return null
-  if (sec === 'General') return <><General /><h3>Everything</h3><IconRow snap={snap} id={everything(snap)?.id ?? ''} /></>
+  if (sec === 'General') return <><General /><h3>Yggdrasil</h3><IconRow snap={snap} id={everything(snap)?.id ?? ''} /></>
   if (sec === 'Space') return <IconRow snap={snap} id={place} />
   // a space's Agents: its own Assistant only (its tasks' agents are its repos', SHEP-335)
   if (sec === 'Agents') return <Agents snap={snap} place={place} only={place === 'all' ? undefined : ['Chats']} />

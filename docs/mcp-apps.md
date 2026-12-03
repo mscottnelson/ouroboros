@@ -6,7 +6,7 @@ or any agent that takes an MCP server on stdio.
 
 ## What shows views
 
-With MCP Apps on (Settings › Plugins), for agents Shepherdr starts (tasks and Assistant chats), on this computer and on
+With MCP Apps on (Settings › Plugins), for agents Shepherdr starts (tasks and Guide chats), on this computer and on
 linked VMs alike. `service/mcp/matrix.test.ts` runs these rows as cases (Claude Code and Codex, Mac and VM); the
 SSE, own-terminal and Codex plugin HTTP rows follow from the code and aren't run.
 
@@ -58,7 +58,7 @@ claude mcp add --scope user flowbound -- shepherdr-mcp flowbound -- npx -y flowb
 
 Many tools write their own MCP config into a folder (`flowbound init` writes `.mcp.json` and `.codex/config.toml`),
 often under the same name as yours. The agent then runs the folder's plain copy, not yours behind `shepherdr-mcp`, and no
-view shows. Shepherdr covers that itself: while MCP Apps is on, every agent it starts (tasks and Assistant chats,
+view shows. Shepherdr covers that itself: while MCP Apps is on, every agent it starts (tasks and Guide chats,
 Claude Code and Codex, on this computer and on other machines) gets each of its stdio MCP servers behind `shepherdr-mcp`,
 the folder's ones too. Nothing to set up per folder, and nothing in the folder changes (no git diff):
 

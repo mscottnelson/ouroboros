@@ -92,7 +92,7 @@ test("an ended assistant stays visible until a new one starts", () => {
   expect(lastAssistantOf(space, [newer, { ...old, created_ms: 100 }])).toEqual(newer);
 });
 
-test("a space whose Assistants all finished has none to send to (SHEP-297)", () => {
+test("a space whose Guides all finished has none to send to (SHEP-297)", () => {
   const space = { id: "box/sp1", machine: "box" };
   const gone = { address: "box/t1", state: "finished", created_ms: 100, labels: { "shepherdr.role": "coordinator", "shepherdr.coordinator.space": "sp1" } };
   const later = { ...gone, address: "box/t2", created_ms: 200 };
@@ -106,7 +106,7 @@ test("a space whose Assistants all finished has none to send to (SHEP-297)", () 
   expect(assistantOf(space, [{ ...live, address: "t0" }, { ...live, labels: { ...live.labels, "shepherdr.coordinator.space": "sp2" } }])).toBeNull();
 });
 
-test("folders compare as one path, and Everything is always the same one of two home spaces (SHEP-296)", async () => {
+test("folders compare as one path, and Yggdrasil is always the same one of two home spaces (SHEP-296)", async () => {
   const { folderKey, sameFolder, everythingOf } = await import("./spaces.js");
   const home = ["", "home", "u"].join("/");
   expect(folderKey("~/", home)).toBe(home);
@@ -124,7 +124,7 @@ test("folders compare as one path, and Everything is always the same one of two 
   expect(everythingOf([vm], home)).toBe(null);
 });
 
-test("this computer's own ~ space is the other one in Everything's folder, never Everything (3.2.8)", async () => {
+test("this computer's own ~ space is the other one in Yggdrasil's folder, never Yggdrasil (3.2.8)", async () => {
   const { everythingOf, tildeOf } = await import("./spaces.js");
   const home = ["", "home", "u"].join("/");
   const every = { id: "home", folder: home, machine: null }, tilde = { id: "tilde", folder: `${home}/`, machine: null };

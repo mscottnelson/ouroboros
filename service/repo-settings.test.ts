@@ -42,7 +42,7 @@ test("the repos: where tasks work or a space sits, per machine, a subfolder on i
   expect(spaceRepo(spaces[2])).toBe("vm:/srv/api");
 });
 
-test("a repo's rows: its own or Everywhere's; a space shows only its Assistant's as its own", () => {
+test("a repo's rows: its own or Everywhere's; a space shows only its Guide's as its own", () => {
   withFile({ everywhere: { tasks: { merge: "checks" } },
     repos: { "/home/u/dev/shop": { tasks: { merge: "auto" }, worker: codex }, "/old/gone": { tasks: { proof: false } } },
     spaces: { sproot: { folder: "/", coordinator: codex, tasks: { merge: "ask" } } } }, () => {
@@ -60,7 +60,7 @@ test("a repo's rows: its own or Everywhere's; a space shows only its Assistant's
   });
 });
 
-test("set a repo's row, a space's task row goes to its repo, Reset; a space's Assistant stays the space's", () => {
+test("set a repo's row, a space's task row goes to its repo, Reset; a space's Guide stays the space's", () => {
   withFile({ everywhere: { tasks: { merge: "checks" } }, spaces: { spshop: { folder: "/home/u/dev/shop", worker: codex, tasks: { proof: false } } } }, (path) => {
     const read = () => JSON.parse(readFileSync(path, "utf8"));
     // the first change to a repo takes along what the space on it still kept (a file not moved yet): nothing lost

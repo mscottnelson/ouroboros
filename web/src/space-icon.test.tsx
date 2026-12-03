@@ -6,7 +6,7 @@ import { Glyph, NameWithIcon } from './space-icon.tsx'
 
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
-test('a picture, an emoji, or the glyph (Everything: its layers)', () => {
+test('a picture, an emoji, or the glyph (Yggdrasil: its layers)', () => {
   const pic = renderToStaticMarkup(<Glyph icon={png} />)
   expect(pic).toStartWith('<img class="sic pic"')
   expect(pic).toContain('alt=""')

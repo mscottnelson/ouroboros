@@ -37,7 +37,7 @@ and summed timings), and those go after 24 months.
   stored" lists every event as kept.
 - **Agents:** `shepherdr-task analytics` prints a short summary of the last week, across your machines. `--period day`,
   `week` or `month` (or `--days N`), `--json` for every number, `raw --json` for the events themselves, `--here` for this
-  machine only. Ask your Assistant "how do I use Shepherdr, and what should I change?": it reads this and answers.
+  machine only. Ask your Guide "how do I use Shepherdr, and what should I change?": it reads this and answers.
   In a voice call it reads the same summary.
 
 ## Export, switch off, delete

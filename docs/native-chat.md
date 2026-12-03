@@ -8,7 +8,7 @@ list of what needs the person, and the chats with something new, is the glance f
 Every call goes through the app's gate like the glance feed: from the tailnet, the machine owner's login, on the
 serving machine's tailnet name, with `Origin: https://<name>[:port]` and `x-shepherdr: 1`.
 
-A chat is named by its key: a space's Assistant `p:<space id>` (the glance feed's `spaces[].chat`, `chats[].chat`), a
+A chat is named by its key: a space's Guide `p:<space id>` (the glance feed's `spaces[].chat`, `chats[].chat`), a
 task's agent `<task id>/worker` (an item's `reply.chat` or `answer.chat`).
 
 ## Read: `GET /api/chat?chat=<key>[&before=<id>][&limit=<n>]`
@@ -46,7 +46,7 @@ Poll it only while the chat is on screen; the glance feed says when something ne
 
 `cid`: a fresh id of your own; the message that comes back in the chat carries it. `human: true`: said by the person (only
 such a message can take back a merge yes). Answer to a message: add `"reply": "<its id>"`. A new task by voice is a
-`send` to the space's Assistant (`spaces[].chat`).
+`send` to the space's Guide (`spaces[].chat`).
 
 ## Mark read: `POST /api/action`
 
@@ -54,5 +54,5 @@ such a message can take back a merge yes). Answer to a message: add `"reply": "<
 { "type": "read", "chats": { "p:sp2": 1 } }
 ```
 
-Marks each named Assistant's chat read (20 at most; the values are not used), on every device: the web app's bold row
+Marks each named Guide's chat read (20 at most; the values are not used), on every device: the web app's bold row
 goes, and the glance feed's `unread` and `chats` drop it with the next frame. A task's agent's chat has no read mark.

@@ -70,7 +70,7 @@ class Repo(unittest.TestCase):
 
     def test_the_window_notice(self):
         """herdr/window-notice (SHEP-355) goes in the place of each of 3.1's window views: self-contained, place none, one
-        button that opens the web app's link (at the space an Assistant tab names), never a tooltip, and it parses."""
+        button that opens the web app's link (at the space a Guide tab names), never a tooltip, and it parses."""
         top = J("herdr", "window-notice")
         self.assertEqual(sorted(os.listdir(top)), ["blank.js", "full.js", "mod.json", "notice.js"])
         self.assertEqual(json.load(open(os.path.join(top, "mod.json"))), {"place": "none", "title": "Shepherdr"})
@@ -376,7 +376,8 @@ console.log(JSON.stringify(out));"""
             if os.path.abspath(f) == os.path.abspath(__file__):
                 continue
             try:
-                lines = open(f, encoding="utf-8").read().split("\n")
+                with open(f, encoding="utf-8") as fh:
+                    lines = fh.read().split("\n")
             except (UnicodeDecodeError, OSError):
                 continue
             for i, line in enumerate(lines):
@@ -414,6 +415,47 @@ def shell_scripts():
             continue
         if re.match(r"#!\s*(/usr/bin/env\s+)?(/bin/)?(ba)?sh\b", first):
             yield f
+
+
+
+class DisplayNames(unittest.TestCase):
+    """A space's long-lived agent is the Guide and the root chat is Yggdrasil, in everything a person reads or an
+    agent is told. The ids stay (role `coordinator`, templates/assistant.md, assistantOf), and what people say today
+    (assistant, everything) still resolves, but is never shown. Comment-only lines and CHANGELOG history are exempt."""
+    COMMENT = re.compile(r"^\s*(//|#|\*|/\*)")
+    # "Everything" as an English word, a notify level or a must-fix level: not the root chat
+    GENERIC_EVERYTHING = re.compile(
+        r"Everything (else|in this folder|recorded|the app shows|that goes into|stored|back to|it comes after|"
+        r"Shepherdr runs|runs in|that needs)|Needs me, Everything or Off|\"minor\", \"Everything\"|everything shown instead|"
+        r"may still say Everything|'Yggdrasil'?,? ?'?Everything|Yggdrasil Everything|words: 'Everything'")
+    # Files whose old names are the point: the notify level, and what migration shows of the old install
+    EXEMPT = ("web/plugins/alerts/device.ts", "core/legacy-names.js", "mods/tasks/bin/shepherdr_task/rename.py",
+              "core/grace.cases.json")
+
+    def files(self):
+        for f in list(text_files()) + [J("README.md")] + [J("docs", d) for d in sorted(os.listdir(J("docs")))
+                                                         if d.endswith(".md")]:
+            rel = os.path.relpath(f, ROOT)
+            if rel in self.EXEMPT or ".test." in rel or "/demo/" in rel or not os.path.isfile(f):
+                continue
+            yield rel, f
+
+    def test_no_assistant_or_everything_shown(self):
+        bad = []
+        for rel, f in self.files():
+            try:
+                with open(f, encoding="utf-8") as fh:
+                    lines = fh.read().split("\n")
+            except UnicodeDecodeError:
+                continue
+            for n, line in enumerate(lines, 1):
+                if self.COMMENT.match(line):
+                    continue
+                if re.search(r"\bAssistants?\b", line) and "Assistant)$/" not in line:
+                    bad.append(f"{rel}:{n}: Assistant -> Guide: {line.strip()[:100]}")
+                if re.search(r"\bEverything\b", line) and not self.GENERIC_EVERYTHING.search(line):
+                    bad.append(f"{rel}:{n}: Everything -> Yggdrasil: {line.strip()[:100]}")
+        self.assertEqual(bad, [], "\n" + "\n".join(bad[:40]))
 
 
 class NoTaskNumbers(unittest.TestCase):
@@ -507,7 +549,7 @@ class ShellScripts(unittest.TestCase):
 
 class SessionNote(unittest.TestCase):
     """SHEP-42, SHEP-48: the chat's SessionStart hook (hooks/session-note.sh) adds every agent's Reactions
-    words (shepherdr-task _session-note, on or off by its space) to its JSON: an Assistant's, a task worker's, an
+    words (shepherdr-task _session-note, on or off by its space) to its JSON: a Guide's, a task worker's, an
     agent tab's. Outside Herdr it says nothing. hc and shepherdr-task are fakes."""
 
     def run_hook(self, role, terminal="t5", stdin=""):
@@ -553,7 +595,7 @@ class SessionNote(unittest.TestCase):
 
     def test_it_passes_on_how_the_session_started(self):
         """Claude Code and Codex give the hook their JSON on stdin; its source (clear, compact...) goes to shepherdr-task, so
-        an Assistant is pointed back at its instructions after /clear or /compact. None: asked as before."""
+        a Guide is pointed back at its instructions after /clear or /compact. None: asked as before."""
         for src in ("clear", "compact", "startup"):
             _, asked = self.run_hook("coordinator", stdin=json.dumps({"session_id": "x", "hook_event_name": "SessionStart", "source": src, "cwd": "/a b"}, indent=1))
             self.assertEqual(asked.split(), ["_session-note", "t5", "--source", src])

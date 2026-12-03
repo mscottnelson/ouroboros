@@ -1,5 +1,5 @@
 """Machines: the same task tools on every machine (sync), what each machine reaches (the reach
-map, hop by hop), the Assistants there (the directory) and messages between them.
+map, hop by hop), the Guides there (the directory) and messages between them.
 
 Reach is only what the person's own herdr-core links allow, seen from where each link starts: a
 machine's links (`hc machine ls` there), and through each, what that one links to, hop by hop over
@@ -472,15 +472,15 @@ def problems(machine, link, health):
 
 
 def no_assistant(machine, assistants):
-    """A note (never the machine's state: a machine may run tasks only) when no Assistant runs there, else None."""
+    """A note (never the machine's state: a machine may run tasks only) when no Guide runs there, else None."""
     if assistants is None or assistants:
         return None
-    return (f"no Assistant runs there (the reach map's last look): its tasks start only from here (`shepherdr-task --on {machine} …`), "
+    return (f"no Guide runs there (the reach map's last look): its tasks start only from here (`shepherdr-task --on {machine} …`), "
             "and nothing there answers tell-assistant; open its home space in the web app to start one")
 
 
 def _assistants_on(machine):
-    """The live Assistants straight over the link named `machine`, from the reach map's cached view (never a new look,
+    """The live Guides straight over the link named `machine`, from the reach map's cached view (never a new look,
     which can take a minute), or None when there is none."""
     d = _reach_cache()
     if not d or not isinstance(d.get("graph"), dict):
@@ -970,7 +970,7 @@ if hc:
         me["everything"] = every
     def space_info(s, name):
         return {"id": s["id"], "name": name, "folder": s.get("folder"), "machine": None, "icon": s.get("icon")}
-    me["spaces"] = [space_info(s, "Everything" if s["id"] == every else s.get("name")) for s in spaces]
+    me["spaces"] = [space_info(s, "Yggdrasil" if s["id"] == every else s.get("name")) for s in spaces]
     if current and serving:
         # The serving machine also holds the names for its linked machines, which may have no local copy.
         ids = {m.get("name"): m["id"] for m in ms if m.get("id")}
@@ -1317,7 +1317,7 @@ def cmd_find(args):
 # ---- the Assistant directory and messages ---------------------------------------------------
 
 def directory(refresh=False, max_age=30000):
-    """Every live Assistant on every machine reachable from here: [{target, machine, route,
+    """Every live Guide on every machine reachable from here: [{target, machine, route,
     address, space, space_name, folder}]. target is how to address it (vm-demo/t3, laptop>vm-x/t3,
     t3 here)."""
     d = reach(refresh=refresh, max_age=max_age)
@@ -1336,9 +1336,9 @@ def cmd_assistants(args):
         print(json.dumps(rows))
         return
     if not rows:
-        print("No live Assistants on any machine reachable from here.")
+        print("No live Guides on any machine reachable from here.")
     for a in rows:
-        role = {"everything": "  (Everything: answers for every machine)", "home": "  (its own ~ space, beside Everything)"}.get(a.get("role"), "")
+        role = {"everything": "  (Yggdrasil: answers for every machine)", "home": "  (its own ~ space, beside Yggdrasil)"}.get(a.get("role"), "")
         print(f"{a['target']:<28} {a.get('space_name') or '?':<20} {a.get('folder') or ''}{role}")
 
 
@@ -1350,7 +1350,7 @@ def _space_target(target):
 
 
 def _everything_name(target):
-    return target.casefold() in ("everything", "everywhere")
+    return target.casefold() in ("yggdrasil", "everything", "everywhere")
 
 
 def _find(rows, target):
@@ -1500,13 +1500,13 @@ def tell(target, text, sender=None):
             every = n["node"].get("everything")
             route = route_text(n["route"])
             if every and (_everything_name(t) or t == (f"{route}/{every}" if route else every)):
-                raise Fail("Everything's Assistant isn't running. Open Everything and send a message to start it")
+                raise Fail("Yggdrasil's Guide isn't running. Open Yggdrasil and send a message to start it")
         left = _leave(d["graph"], target, text, sender)
         if left:
             return left
-        raise Fail(f"no live Assistant or task terminal {target!r} reachable from here (shepherdr-task assistants lists Assistants)")
+        raise Fail(f"no live Guide or task terminal {target!r} reachable from here (shepherdr-task assistants lists Guides)")
     if len(hits) > 1:
-        raise Fail(f"{target!r} is more than one Assistant: " + ", ".join(a["target"] for a in hits))
+        raise Fail(f"{target!r} is more than one Guide: " + ", ".join(a["target"] for a in hits))
     to = hits[0]
     me = sender or os.environ.get("HC_TERMINAL_ID")
     graph = d["graph"]
@@ -1534,7 +1534,7 @@ def tell(target, text, sender=None):
             restarted = restart_assistant(hc_json("get", to["address"]), msg)
             if not restarted:
                 raise Fail("its agent isn't running (its terminal is a plain shell now), so nothing was typed into it, "
-                           "and it couldn't be started again. Restart that Assistant from its chat, then send again")
+                           "and it couldn't be started again. Restart that Guide from its chat, then send again")
         ok, held = bool(got), got == "held"
     else:
         ok = _deliver(to["route"].split(">"), to["how"], to["address"], msg)
@@ -1659,7 +1659,7 @@ FETCH = 'p=$(command -v shepherdr-task || echo "$HOME/.local/bin/shepherdr-task"
 
 def replies_pass(report):
     """Fetches the answers left for this machine on machines it asked that can't reach it, and gives each to the
-    Assistant it's for. Nothing to do (no hc call) unless this machine asked one lately."""
+    Guide it's for. Nothing to do (no hc call) unless this machine asked one lately."""
     if not os.path.exists(AWAITING):
         return
     due = [(r, v) for r, v in _awaiting().items() if now() - (v.get("fetched") or 0) >= FETCH_EVERY_MS]
@@ -1722,7 +1722,7 @@ def _timed(fn, seconds):
     t.start()
     t.join(seconds)
     if t.is_alive():
-        raise Fail(f"no answer from Herdr in {seconds} s, so it may not have arrived; check that Assistant before sending again")
+        raise Fail(f"no answer from Herdr in {seconds} s, so it may not have arrived; check that Guide before sending again")
     if "e" in box:
         raise box["e"]
     return box["r"]

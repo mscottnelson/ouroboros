@@ -1,5 +1,5 @@
 """SHEP-270 (#1195, #1174): one failure behind many tasks. When the base branch itself is red, or one
-check fails GitHub merge-queue groups for several pull requests, the space's Assistant hears it once
+check fails GitHub merge-queue groups for several pull requests, the space's Guide hears it once
 (news: systemic) with the check and the tasks it holds; their fix requests (a failing-check news to
 the agent, a Needs you) wait until the base is green again. A pull request whose own checks pass and
 that the queue dropped only because its group failed goes back in the queue once."""
@@ -202,7 +202,7 @@ def dropped(s, t, v, since, report):
 
 
 def systemic_pass(s, report):
-    """Each held base: its Assistant told once per space, and the holds let go once the base is green
+    """Each held base: its Guide told once per space, and the holds let go once the base is green
     again (a newer commit, not red) or after HOLD_MS: pull requests the queue dropped go back in it once,
     the rest's failing checks reach them as before."""
     for base, p in list((s.data.get("systemic") or {}).items()):

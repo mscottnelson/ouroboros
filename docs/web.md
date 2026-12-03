@@ -35,7 +35,7 @@ An artifact's page runs in a frame that cannot reach the app.
   the page one snapshot over a socket, again whenever something changes.
 - Shepherdr's chats, tasks and terminals run in a herdr-core session of their own, named `shepherdr`. They don't show
   in the Herdr app, and the Herdr app's terminals don't show in Shepherdr.
-- Everything is one agent in the home folder of the serving machine. Each space has its own agent in its folder.
+- Yggdrasil is one agent in the home folder of the serving machine. Each space has its own agent in its folder.
 - A status is worked out by plain rules from the agent's own report and facts Shepherdr knows
   (`web/shared/view.ts`). No model sits in that path.
 - Every feature of the page is a plugin ([Plugins](plugins.md)).

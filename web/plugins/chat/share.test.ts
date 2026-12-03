@@ -50,7 +50,7 @@ const png = (bytes: number[], name = 'Screenshot_20261123-101500.png') => new Fi
 
 const snap = {
   places: [
-    { id: 'p:everything', name: 'Everything', chat: 'all', machine: 'vm', home: true },
+    { id: 'p:everything', name: 'Yggdrasil', chat: 'all', machine: 'vm', home: true },
     { id: 'p:shop', name: 'shop', chat: 'shop', machine: 'vm' },
   ],
   tasks: [

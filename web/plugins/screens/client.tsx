@@ -529,7 +529,7 @@ function ScreenPane() {
   driveNow.current = drive
   const setScr = (p: Partial<ScreenAt>) => setUI({ scr: { ...scr, ...p } })
   const mach = machineLabel(snap, sc.d?.of ?? machine)
-  const sub = (kind === 'chat' ? `${place && !isEverything(snap, place) ? ((p) => (p ? (spaceName(snap, p) === '~' ? '~' : `#${p.name}`) : ''))(placeOf(snap, place)) : 'Everything'} on ${mach}` : kind === 'machine' ? '' : mach) + (src === 'd' ? `${kind === 'machine' ? '' : ' · '}${sc.d?.own ? 'its own desktop' : 'shared desktop'}` : '')
+  const sub = (kind === 'chat' ? `${place && !isEverything(snap, place) ? ((p) => (p ? (spaceName(snap, p) === '~' ? '~' : `#${p.name}`) : ''))(placeOf(snap, place)) : 'Yggdrasil'} on ${mach}` : kind === 'machine' ? '' : mach) + (src === 'd' ? `${kind === 'machine' ? '' : ' · '}${sc.d?.own ? 'its own desktop' : 'shared desktop'}` : '')
   const back = () => {
     if (kind === 'task') setUI({ pane: 'tasks', task: id })
     else if (kind === 'machine') { setUI({ pane: null }); openSettings('all', 'Machines') }

@@ -30,7 +30,7 @@ What goes where (each under --root, default your home):
                                         (hooks/), the role instructions (templates/), the Herdr button (herdr/)
   .local/share/shepherdr/installed.json what it installed (a sha256 per file), so running it again changes only what changed
   .local/bin/{shepherdr-task,shepherdr-artifact,shepherdr-secret,shepherdr-browser,shepherdr-desktop,shepherdr-mcp,shepherdr}   links into that folder
-  .config/herdr-core/templates/*.md     the Assistant's, worker's and reviewer's instructions
+  .config/herdr-core/templates/*.md     the Guide's, worker's and reviewer's instructions
   .config/systemd/user/shepherdr.service    Linux: keeps the service running (systemctl --user)
   Library/LaunchAgents/dev.shepherdr.service.plist   macOS: the same with launchd
   ~/.claude/settings.json, ~/.codex/hooks.json   the question-card hooks (not with --no-hooks)
@@ -1809,7 +1809,7 @@ def carry_env():
 
 
 def agents_left_behind(root, run=subprocess.run):
-    """doctor's lines for Shepherdr's agents (an Assistant, a task's agent) still in herdr-core's default session, where
+    """doctor's lines for Shepherdr's agents (a Guide, a task's agent) still in herdr-core's default session, where
     Shepherdr doesn't see them: the installed shepherdr-task's `carry-over --agents --dry-run`, read-only. [] when there
     are none, or it can't be asked (no hc, an older shepherdr-task)."""
     helper = os.path.join(root, SHARE, "mods", "tasks", "bin", "shepherdr-task")
@@ -2438,7 +2438,7 @@ def notices_line(root, rec):
     if here:
         return (f"the Herdr window: {len(here)} of Shepherdr 3.1's old views show a notice that Shepherdr lives in the web app "
                 "(nothing breaks there; Herdr's own layout: Ctrl+Shift+L). `shepherdr window --remove` takes them out, once "
-                "you closed the old Assistant tabs")
+                "you closed the old Guide tabs")
     if not rec.get("notices_removed") and herdr_app_here(root) and window_ran(root):
         return ("the Herdr window ran Shepherdr 3.1's views here and has no notices in their place: a window still showing "
                 "them shows red errors. Run `shepherdr update` to put them in, or pick Herdr's own layout there (Ctrl+Shift+L)")
@@ -2459,7 +2459,7 @@ def cmd_window(a):
     rec["notices_removed"] = True
     save_record(root, rec)
     say(f"took out {len(gone)} notice{'s' if len(gone) != 1 else ''} from the Herdr window; updates won't put them back."
-        + (" An old Assistant tab still open in Herdr now says it can't load: close it." if "chat" in gone else ""))
+        + (" An old Guide tab still open in Herdr now says it can't load: close it." if "chat" in gone else ""))
     return 0
 
 
@@ -2847,7 +2847,7 @@ def main(argv):
     mg.add_argument("--force", action="store_true", help="move even on a network disk (no other machine uses this home)")
     mg.add_argument("--yes", action="store_true")
     wn = sub.add_parser("window", help="the Herdr window's notices where 3.1's Shepherdr views were")
-    wn.add_argument("--remove", action="store_true", help="take them out (an old Assistant tab still open in Herdr then says it can't load)")
+    wn.add_argument("--remove", action="store_true", help="take them out (an old Guide tab still open in Herdr then says it can't load)")
     wn.add_argument("--root", help=argparse.SUPPRESS)
     sub.add_parser("version")
     a = ap.parse_args(argv)

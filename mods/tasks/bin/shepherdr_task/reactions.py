@@ -1,10 +1,10 @@
 """Reactions (Settings › Agents › Reactions, on unless turned off): every agent in Herdr reacts to
-some of the person's messages with an emoji: Assistants, task workers, automation runs and plain
+some of the person's messages with an emoji: Guides, task workers, automation runs and plain
 agent tabs. Each learns how at the start of each session (the chat's SessionStart hook,
-mods/chat/session-note.sh, asks `shepherdr-task _session-note`): an Assistant with its settings block
+mods/chat/session-note.sh, asks `shepherdr-task _session-note`): a Guide with its settings block
 (assistant_settings.py), any other agent just these words (agent_note), and its terminal is
 labelled with what it was taught. A running one is told once when the setting changes for its
-space, as SHEP-49's <shepherdr-setting> line: an Assistant by assistant_settings' pass, every other
+space, as SHEP-49's <shepherdr-setting> line: a Guide by assistant_settings' pass, every other
 agent its hook taught by reactions_pass here. A reviewer runs as its worker's helper agent (SHEP-54):
 taught like any other, it seldom gets the person's messages to react to."""
 
@@ -35,7 +35,7 @@ CARRY_ON = "Nothing to answer: carry on with what you were doing; if nothing, re
 
 
 def space_of(k, d=None):
-    """The space an agent works for: its terminal's label (an Assistant's, a task's), else the
+    """The space an agent works for: its terminal's label (a Guide's, a task's), else the
     space whose folder holds its folder (a plain agent tab), else None (Everywhere's)."""
     labels = (k or {}).get("labels") or {}
     for key in ("shepherdr.space", "shepherdr.coordinator.space", "shepherdr.task.space"):
@@ -60,7 +60,7 @@ def scope_of(space, d):
 
 
 def agent_note(terminal, k):
-    """What a new session of an agent that isn't an Assistant (a task worker, an automation's run,
+    """What a new session of an agent that isn't a Guide (a task worker, an automation's run,
     an agent tab) is told: when and how with Reactions on in its space, never with them off."""
     space = space_of(k)
     on = reactions_on(space)
@@ -77,7 +77,7 @@ def told(on, scope="everywhere"):
 
 
 def agents():
-    """The live agents here its hook taught (labelled), Assistants left out: theirs is the settings pass."""
+    """The live agents here its hook taught (labelled), Guides left out: theirs is the settings pass."""
     found = []
     for v in ("on", "off"):
         found += [k["address"] for k in (hc_json("ls", "--label", f"{LABEL}={v}") or {}).get("terminals", [])
@@ -86,7 +86,7 @@ def agents():
 
 
 def reactions_pass(report, quiet):
-    """Tells each live agent here that isn't an Assistant once when Reactions changed for its space
+    """Tells each live agent here that isn't a Guide once when Reactions changed for its space
     since it was last taught (its LABEL). One started before this (no label) isn't told: its next
     start teaches it. quiet: news_pass's {address: {turn, at}}, so a no-reply leaves a read chat read."""
     try:

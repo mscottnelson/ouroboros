@@ -572,14 +572,14 @@ def _at_home(folder):
 
 
 def everything_of(spaces):
-    """Everything's id among this machine's spaces ([{id, folder}], as core/spaces.js everythingOf): of those in the home
+    """Yggdrasil's id among this machine's spaces ([{id, folder}], as core/spaces.js everythingOf): of those in the home
     folder, id "home", else the smallest. None: none there."""
     there = sorted(str(x["id"]) for x in spaces if _at_home(x.get("folder")))
     return "home" if "home" in there else (there[0] if there else None)
 
 
 def tilde_of(spaces):
-    """This machine's own ~ space beside Everything in the home folder (3.2.8; core/spaces.js tildeOf), or None."""
+    """This machine's own ~ space beside Yggdrasil in the home folder (3.2.8; core/spaces.js tildeOf), or None."""
     every = everything_of(spaces)
     there = sorted(str(x["id"]) for x in spaces if _at_home(x.get("folder")) and str(x["id"]) != every)
     return "tilde" if "tilde" in there else (there[0] if there else None)
@@ -593,7 +593,7 @@ def _inside(path, top):
 def space_for_folder(folder, caller=None):
     """The space a task in `folder` (its repo) belongs to when no --space says (GitHub #1209): the caller's when its
     folder is in that repo, else the one space on this machine whose folder is, so its news goes to that space's
-    Assistant, not to the Assistant that happened to start it. None: no single space (core_spaces)."""
+    Guide, not to the Guide that happened to start it. None: no single space (core_spaces)."""
     if not folder:
         return None
     spaces = core_spaces()
@@ -673,7 +673,7 @@ def closing_line(s, task, parent=None, argv=None):
     from .feedback import feedback_on
     if feedback_on(task.get("space")):
         text += (f" A problem in Shepherdr itself, not this task's code: `{ht} feedback \"<one line>\" --details \"<goal, what was "
-                 f"tried, what went wrong, expected, suggested fix>\"` returns at once and your Assistant offers the person to file "
+                 f"tried, what went wrong, expected, suggested fix>\"` returns at once and your Guide offers the person to file "
                  f"it; carry on.")
     text += (f" Your shepherdr-task command is {ht}: write that full path each time (never the bare name), as one plain command; "
              f"then its {', '.join(OWN)} commands run without asking.")
