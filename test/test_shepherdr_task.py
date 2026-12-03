@@ -12069,11 +12069,11 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(bad.returncode, 1)
         self.assertIn("broken extends nowhere", bad.stderr)
 
-    def guide_spaces(self, settings, serving=True, legacy=None):
+    def guide_spaces(self, settings, serving=True, legacy=None, current=True):
         """The settings file holds `settings`. This machine's herdr-core files, as written (docs.json, core.json): 3.2's
         list of spaces, Shepherdr's own (doc "shepherdr" -> "spaces"), has Yggdrasil (home, in the home folder) and sp1;
         `legacy` is a pre-3.2 window's list (doc "herdr-app"). serving: a service runs here and Serve from names this
-        machine (home.main_here); False: another machine serves."""
+        machine (home.main_here); False: another machine serves. current=False: a pre-3.2 machine, whose Shepherdr document has no list."""
         import shepherdr_task.home as home
         import shepherdr_task.launch as launch
         with open(os.path.join(self.tmp, "settings.json"), "w") as f:
@@ -12085,6 +12085,8 @@ class Archetypes(unittest.TestCase):
         docs = {"shepherdr": {"value": {"spaces": [{"id": "home", "folder": launch.HOME, "name": "Home"},
                                                    {"id": "sp1", "folder": "/w", "name": "Shop"}]}},
                 "shepherdr.host": {"value": {"id": "id-here" if serving else "id-other", "at": 1}}}
+        if not current:
+            docs["shepherdr"] = {"value": {}}
         if legacy is not None:
             docs["herdr-app"] = {"value": {"spaces": legacy}}
         for path, value in ((os.path.join(core, "docs.json"), docs), (os.path.join(core, "core.json"), {"id": "id-here"}),
@@ -12119,6 +12121,20 @@ class Archetypes(unittest.TestCase):
         # a space's own wins over Yggdrasil's default
         self.guide_spaces({"spaces": {"home": {"guide": {"archetype": "dreamer"}}}})
         self.assertEqual(self.arch.guide_name("home"), "dreamer")
+
+    def test_core_spaces_is_3_2s_list_on_the_serving_machine_and_the_old_one_only_before_3_2(self):
+        """core_spaces: the serving machine's 3.2 list, never the window's old document beside it; another machine
+        serving: none (its folders are not this machine's); a pre-3.2 machine, with no such list: the old document."""
+        import shepherdr_task.launch as launch
+        old = [{"id": "sp1", "folder": "/old/shop"}, {"id": "sp9", "folder": "/old/gone"}]
+        self.guide_spaces({}, legacy=old)
+        self.assertEqual([x["id"] for x in launch.core_spaces()], ["home", "sp1"])
+        self.assertEqual(launch.space_for_folder("/w"), "sp1")
+        self.assertIsNone(launch.space_for_folder("/old/gone"))
+        self.guide_spaces({}, legacy=old, serving=False)
+        self.assertEqual(launch.core_spaces(), [])
+        self.guide_spaces({}, legacy=old, current=False)
+        self.assertEqual([x["id"] for x in launch.core_spaces()], ["sp1", "sp9"])
 
     def test_yggdrasil_is_the_serving_machines_and_the_caller_may_say_so(self):
         """Review #1: Yggdrasil comes from 3.2's own list of spaces, on the machine that serves it; a pre-3.2 window's

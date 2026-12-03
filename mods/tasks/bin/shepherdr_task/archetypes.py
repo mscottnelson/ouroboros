@@ -208,14 +208,9 @@ def root_here():
     """Yggdrasil's space id, read only on the machine that serves the spaces (home.main_here): of 3.2's own list
     (herdr-core document "shepherdr" -> "spaces", this computer's), as core/spaces.js everythingOf. None anywhere
     else: a machine that only runs tasks, or one another machine serves, never guesses."""
-    from .home import _core_file, main_here
-    from .launch import everything_of
-    if not main_here():
-        return None
-    spaces = (((_core_file("docs.json") or {}).get("shepherdr") or {}).get("value") or {}).get("spaces")
-    if not isinstance(spaces, list):
-        return None
-    return everything_of([x for x in spaces if isinstance(x, dict) and x.get("id") and not x.get("machine") and x.get("folder")])
+    from .launch import everything_of, spaces_32
+    spaces = spaces_32()
+    return everything_of(spaces) if spaces is not None else None
 
 
 def guide_name(space, root=None):

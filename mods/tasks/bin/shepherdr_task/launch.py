@@ -554,18 +554,30 @@ def default_space():
     raise Fail("Which space? Pass --space <space id>.")
 
 
+def spaces_32():
+    """3.2's own list of spaces on the machine that serves them (home.main_here): herdr-core document "shepherdr" ->
+    "spaces", this computer's ([{id, folder, ...}]). None where no such list is read: another machine serves it, or
+    there is no list yet (a machine before 3.2)."""
+    from .home import _core_file, main_here
+    if not main_here():
+        return None
+    spaces = (((_core_file("docs.json") or {}).get("shepherdr") or {}).get("value") or {}).get("spaces")
+    return [x for x in spaces if isinstance(x, dict) and x.get("id") and not x.get("machine") and x.get("folder")] if isinstance(spaces, list) else None
+
+
 def core_spaces():
-    """This machine's spaces as Shepherdr keeps them: [{id, folder, ...}] from herdr-core's shared document in
-    Shepherdr's own session (its docs.json, read as a file). 3.2 has no Herdr window to ask."""
-    from .base import SESSION
-    path = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state"),
-                        "herdr-core", SESSION, "docs.json")
-    try:
-        with open(path) as f:
-            spaces = ((json.load(f).get("herdr-app") or {}).get("value") or {}).get("spaces") or []
-    except (OSError, ValueError, AttributeError):
+    """This machine's spaces as Shepherdr keeps them: [{id, folder, ...}], 3.2's list (spaces_32). A machine another
+    serves has none of its own to read ([]); only one with no 3.2 list at all (before 3.2) falls back to the window's
+    old "herdr-app" document, which nothing writes now."""
+    from .home import _core_file
+    docs = _core_file("docs.json") or {}
+    own = spaces_32()
+    if own is not None:
+        return own
+    if isinstance(((docs.get("shepherdr") or {}).get("value") or {}).get("spaces"), list):
         return []
-    return [x for x in spaces if isinstance(x, dict) and x.get("id") and "/" not in str(x["id"]) and not x.get("machine") and x.get("folder")]
+    spaces = ((docs.get("herdr-app") or {}).get("value") or {}).get("spaces")
+    return [x for x in spaces if isinstance(x, dict) and x.get("id") and "/" not in str(x["id"]) and not x.get("machine") and x.get("folder")] if isinstance(spaces, list) else []
 
 
 def _at_home(folder):
