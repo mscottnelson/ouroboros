@@ -17,7 +17,7 @@ import { join } from "node:path";
 import * as HC from "../core/host.js";
 import { buildId } from "./build.ts";
 import { underTest } from "./paths.ts";
-import { ARCHETYPE_FILE, ARCHETYPES_LS, ARCHETYPES_SH, SH, TEMPLATES_SH } from "../core/paths.js";
+import { ARCHETYPES_LIST, ARCHETYPES_SH, archetypeList, SH, TEMPLATES_SH } from "../core/paths.js";
 
 const { HOST_DOC, NODE_DOC, newestHost, nodeAlive, renamer, relocateDoc, relocateSettings } = HC as any;
 const VERSION = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8")).version as string;
@@ -149,9 +149,9 @@ if ((record?.id ?? me.id) !== toId && (was === null || connected.includes(was)))
     if (w.code !== 0) fail(`couldn't write ${t}${to ? ` on ${to}` : ""}`);
   }
   // the person's archetypes, every one there (service/sync.ts keeps them in step after)
-  const ls = await exec(["sh", "-c", ARCHETYPES_LS], was);
+  const ls = await exec(["sh", "-c", ARCHETYPES_LIST], was);
   if (ls.code !== 0) fail(`couldn't list the archetypes on ${was ?? "this machine"}`);
-  for (const a of ls.stdout.split("\n").filter((n) => ARCHETYPE_FILE.test(n))) {
+  for (const a of archetypeList(ls.stdout).keys()) {
     const r = await exec(["sh", "-c", ARCHETYPES_SH + 'f="$SHEP_ARCHETYPES/$1"; [ -e "$f" ] || exit 3; cat "$f"', "sh", a], was);
     if (r.code === 3) continue;
     if (r.code !== 0) fail(`couldn't read archetype ${a} on ${was ?? "this machine"}`);

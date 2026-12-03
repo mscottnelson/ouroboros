@@ -5,13 +5,14 @@
 // service merges the two: each side's own changes since they were last the same go to the other (the host's when both
 // changed one). The file is moved between the two machines' names (core/host.js relocateSettings); what they were
 // last is kept in host-base.json in the service's folder. The host itself, or no host set: nothing to do.
-import { existsSync, readFileSync, readdirSync, writeFileSync, renameSync, mkdirSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, dirname, resolve } from "node:path";
 import type { Hub } from "./hub.ts";
 import type { Host } from "./host.ts";
 import { DATA, HOME, settingsFile, underTest, where, writableSettings } from "./paths.ts";
 import * as HC from "../core/host.js";
-import { ARCHETYPE_FILE, ARCHETYPES_LS, ARCHETYPES_SH, archetypesDir, SH, TEMPLATES_SH } from "../core/paths.js";
+import { ARCHETYPE_FILE, ARCHETYPES_LIST, ARCHETYPES_SH, archetypeList, archetypesDir, SH, TEMPLATES_SH } from "../core/paths.js";
 
 const { relocateSettings, merge3, pickFile } = HC as any;
 const REL = ".herdr/shepherdr.json";   // the settings file: its old place, as a name (read and written through SH)
@@ -20,7 +21,7 @@ const TPL_REL = ".config/herdr-core/templates";   // a template's name here; on 
 const TPL_SH = TEMPLATES_SH + 'f="$SHEP_TEMPLATES/$(basename "$1")"; ';
 const ARCH_REL = ".config/ouroboros/archetypes";   // as TPL_REL: on each machine where its archetypes are
 const ARCH_SH = ARCHETYPES_SH + 'f="$SHEP_ARCHETYPES/$(basename "$1")"; ';
-const archetypeFiles = (names: unknown[]) => names.filter((n): n is string => typeof n === "string" && ARCHETYPE_FILE.test(n));
+const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 const BASE = join(DATA, "host-base.json");
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -34,9 +35,11 @@ function writeAtomic(path: string, text: string) {
   writeFileSync(`${path}.host-tmp`, text, { mode: 0o600 });
   renameSync(`${path}.host-tmp`, path);
 }
-function removeAtomic(path: string) {
-  if (underTest() && resolve(path).startsWith(`${resolve(HOME)}/`)) throw new Error("A test may not write the real home folder.");
-  try { unlinkSync(path); } catch (e: any) { if (e?.code !== "ENOENT") throw e; }
+// an archetype going away here: into .deleted/ beside it (a name no archetype has), so it can be put back
+function setAside(dir: string, f: string) {
+  if (underTest() && resolve(dir).startsWith(`${resolve(HOME)}/`)) throw new Error("A test may not write the real home folder.");
+  mkdirSync(join(dir, ".deleted"), { recursive: true });
+  try { renameSync(join(dir, f), join(dir, ".deleted", `${f}.${Date.now()}`)); } catch (e: any) { if (e?.code !== "ENOENT") throw e; }
 }
 // a settings file as it reads here, without what only a pushed copy has
 const own = (f: any) => { const { pushed_from: _p, here: _h, ...rest } = f ?? {}; return rest; };
@@ -52,18 +55,58 @@ export class Sync {
   private templatesHere() { return this.dirs.templates ?? where().templates; }
   private archetypesHere() { return this.dirs.archetypes ?? archetypesDir(HOME, process.env); }
 
-  /** The archetype files the host has (their names). */
-  private async list(on: string): Promise<string[]> {
-    const r = await this.hub.call<{ code: number; stdout: string }>("machine.exec", { on, argv: ["sh", "-c", ARCHETYPES_LS], timeout: 20 }, 25_000);
+  /** The archetype files the host has: name -> sha256 (core/paths.js ARCHETYPES_LIST), in one call. */
+  private async list(on: string): Promise<Map<string, string>> {
+    const r = await this.hub.call<{ code: number; stdout: string }>("machine.exec", { on, argv: ["sh", "-c", ARCHETYPES_LIST], timeout: 20 }, 25_000);
     if (r.code !== 0) throw new Error("couldn't list the archetypes there");
-    return Buffer.from(r.stdout ?? "", "base64").toString("utf8").split("\n");
+    return archetypeList(Buffer.from(r.stdout ?? "", "base64").toString("utf8"));
   }
 
-  /** Deletes a file on the host (an archetype deleted here). */
+  /** An archetype deleted here goes on the host too: into .deleted/ there, as here (setAside). */
   private async remove(on: string, rel: string) {
     if (underTest()) throw new Error("A test may not write another machine's files.");
-    const r = await this.hub.call<{ code: number }>("machine.exec", { on, argv: ["sh", "-c", ARCH_SH + 'rm -f "$f"', "sh", rel], timeout: 20 }, 25_000);
+    const argv = ["sh", "-c", ARCH_SH + '[ -e "$f" ] || exit 0; d="$(dirname "$f")/.deleted"; mkdir -p "$d" && mv -f "$f" "$d/$(basename "$f").$2"', "sh", rel, String(Date.now())];
+    const r = await this.hub.call<{ code: number }>("machine.exec", { on, argv, timeout: 20 }, 25_000);
     if (r.code !== 0) throw new Error(`couldn't delete ${rel} there`);
+  }
+
+  /** The person's archetypes, every one either side has, each file whole (core/host.js pickFile), against what they
+   *  were last with this host (base.archetypes, kept per host: a new host is a first contact, so nothing is deleted
+   *  for lacking there). A copy here that loses is kept beside it (.<name>.md.conflict-<ms>); a delete here goes into
+   *  .deleted/. Only what the listing says changed is read. -> what went wrong, or null. */
+  private async archetypes(on: string, base: any): Promise<string | null> {
+    const host = this.host.hostNode!.id;
+    if (base.archetypes?.host !== host) base.archetypes = { host, files: {} };
+    const known: Record<string, string> = base.archetypes.files;
+    const dir = this.archetypesHere();
+    const theirs = new Map([...(await this.list(on))].filter(([f]) => ARCHETYPE_FILE.test(f)));
+    if (theirs.size === 0 && Object.keys(known).length > 1) {
+      return `the serving machine lists none of the ${Object.keys(known).length} archetypes it had: none synced until it has them again`;
+    }
+    const here = existsSync(dir) ? readdirSync(dir).filter((f) => ARCHETYPE_FILE.test(f)) : [];
+    const failed: string[] = [];
+    for (const f of new Set([...here, ...theirs.keys(), ...Object.keys(known).filter((k) => ARCHETYPE_FILE.test(k))])) {
+      try {
+        const path = join(dir, f), rel = `${ARCH_REL}/${f}`, was = known[f];
+        const mineT = existsSync(path) ? readFileSync(path, "utf8") : null;
+        const h = theirs.get(f);
+        const theirsT = h === undefined ? null : was !== undefined && h === sha(was) ? was : mineT !== null && h === sha(mineT) ? mineT : await this.read(on, rel);
+        const next = pickFile(was, mineT, theirsT, f in known);
+        if (mineT !== null && next !== mineT && mineT !== was && next !== null) writeAtomic(join(dir, `.${f}.conflict-${Date.now()}`), mineT);
+        if (next === null) {
+          if (mineT !== null) setAside(dir, f);
+          if (theirsT !== null) await this.remove(on, rel);
+          delete known[f];
+          continue;
+        }
+        if (next !== mineT) writeAtomic(path, next);
+        if (next !== theirsT) await this.write(on, rel, next);
+        known[f] = next;
+      } catch (e) {
+        failed.push(`${f} (${(e as Error).message})`);
+      }
+    }
+    return failed.length ? `couldn't sync archetype ${failed.join(", ")}` : null;
   }
 
   start() { setInterval(() => void this.round(), 5000); }
@@ -137,27 +180,11 @@ export class Sync {
         if (next !== theirsT) await this.write(on, `${TPL_REL}/${f}`, next);
         base.templates[f] = next;
       }
-      // the person's archetypes, every one either side has, each file whole (core/host.js pickFile): a delete goes over too
-      base.archetypes ??= {};
-      const dir = this.archetypesHere();
-      const here = existsSync(dir) ? archetypeFiles(readdirSync(dir)) : [];
-      for (const f of new Set([...here, ...archetypeFiles(await this.list(on)), ...archetypeFiles(Object.keys(base.archetypes))])) {
-        const path = join(dir, f), rel = `${ARCH_REL}/${f}`;
-        const mineT = existsSync(path) ? readFileSync(path, "utf8") : null;
-        const theirsT = await this.read(on, rel);
-        const next = pickFile(base.archetypes[f], mineT, theirsT, f in base.archetypes);
-        if (next === null) {
-          if (mineT !== null) removeAtomic(path);
-          if (theirsT !== null) await this.remove(on, rel);
-          delete base.archetypes[f];
-          continue;
-        }
-        if (next !== mineT) writeAtomic(path, next);
-        if (next !== theirsT) await this.write(on, rel, next);
-        base.archetypes[f] = next;
-      }
+      // the person's archetypes: their own step, so one that fails never holds up the rest
+      let archErr: string | null;
+      try { archErr = await this.archetypes(on, base); } catch (e) { archErr = (e as Error).message; }
       if (JSON.stringify(base) !== was) writeAtomic(BASE, JSON.stringify(base) + "\n");
-      this.last = { at: Date.now(), error: null };
+      this.last = { at: Date.now(), error: archErr };
     } catch (err) {
       this.last = { at: Date.now(), error: (err as Error).message };
     } finally {
