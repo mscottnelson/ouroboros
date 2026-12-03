@@ -434,16 +434,22 @@ CLEAN_ENV = ("for v in $(env | sed -nE 's/^(CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_[A
              "grep -vE '^CLAUDE_CODE_(USE|SKIP|DISABLE|ENABLE|MAX|OAUTH|CLIENT|API)_'); do unset \"$v\"; done;")
 
 
-def mcp_wrap(argv, folder):
+def mcp_wrap(argv, folder, role=None, policy=None):
     """MCP Apps (docs/mcp-apps.md): the agent's argv with each of its stdio MCP servers behind ouroboros-mcp, the folder's
     own .mcp.json or .codex/config.toml ones too, through the agent's documented launch flags (--mcp-config, -c), by
     `ouroboros-mcp --wrap --json` run in its folder on this machine (service/mcp/wrap.ts; it decides whether MCP Apps is on
-    here, and takes out an earlier start's wrap). No ouroboros-mcp, or anything failing: argv as it was."""
+    here, and takes out an earlier start's wrap). role (worker, helper, reviewer; worker when none) and the archetype's
+    `mcp` policy tell it who gets the managed MCP set (OUROBOROS_ROLE, OUROBOROS_MCP_SET: the same words as
+    core/clean-env.js GUIDE_ROLE for a Guide). No ouroboros-mcp, or anything failing: argv as it was."""
     exe = os.environ.get("OUROBOROS_MCP") or os.path.expanduser("~/.local/bin/ouroboros-mcp")
     if not argv or not os.access(exe, os.X_OK):
         return argv
+    env = {k: v for k, v in os.environ.items() if k != "OUROBOROS_MCP_SET"}
+    env["OUROBOROS_ROLE"] = role or "worker"
+    if policy:
+        env["OUROBOROS_MCP_SET"] = policy
     try:
-        r = subprocess.run([exe, "--wrap", "--json", "--", *argv], cwd=folder or None, stdin=subprocess.DEVNULL,
+        r = subprocess.run([exe, "--wrap", "--json", "--", *argv], cwd=folder or None, stdin=subprocess.DEVNULL, env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30)
         out = json.loads(r.stdout) if r.returncode == 0 else None
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -1157,7 +1163,9 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
             raise Fail(codex_update_words(old))
     if not role:
         cmd = own_argv(cmd, folder_for(s, task), also=ouro.add_claude_hooks)
-    cmd = mcp_wrap(ouro.hooks_argv(cmd, folder_for(s, task)), folder_for(s, task))   # Claude: as it was; Codex: its -c
+    # who it is for, and what the archetype says of the managed MCP set; a reviewer's strict start takes none
+    mcp = None if role == "reviewer" else archetypes.mcp_policy_or_default(task.get("archetype") or "worker")
+    cmd = mcp_wrap(ouro.hooks_argv(cmd, folder_for(s, task)), folder_for(s, task), role or "worker", mcp)   # Claude: as it was; Codex: its -c
     if message:
         cmd = cmd + [message]
     if setup and not role:
@@ -1169,12 +1177,14 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
         labels += ["--label", f"ouroboros.coordinator={ctab}"]
     if role:
         labels += ["--label", f"ouroboros.role={role}"]
+    elif mcp and mcp != "guides":   # a restart (service/restart.sh) passes it on to the wrap again
+        labels += ["--label", f"ouroboros.mcp={mcp}"]
     rel = ["--parent", parent, "--outlive-parent"] if parent else ["--no-parent"]
     name = agent_name(s, task, "review" if role else None)
     # OUROBOROS_BROWSER_TASK and OUROBOROS_BROWSER_SPACE: whose tab ouroboros-browser drives in which space's browser, and whose
     # desktop ouroboros-desktop uses (3.2; HERD-57), for it and its children. guard_argv: nothing it runs can take down
     # the live session it runs in (SHEP-323).
-    env = [*browser_env(key, bare(space)), f"OUROBOROS_TASK_CODEX_AUTO_REVIEW={int(auto_review)}"]
+    env = [*browser_env(key, bare(space)), f"OUROBOROS_TASK_CODEX_AUTO_REVIEW={int(auto_review)}", f"OUROBOROS_ROLE={role or 'worker'}"]
     r = run(["hc", "run", "--bg", "--json", "--keep", "--cwd", folder_for(s, task), "--name", name,
              *labels, *rel, "--", *low_priority(clean_env(["env", *env, *in_shell(guard_argv(cmd))]), name)])
     try:

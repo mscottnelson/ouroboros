@@ -4654,6 +4654,81 @@ class CleanEnv(unittest.TestCase):
         with open(os.path.join(d, "cwd")) as f:
             self.assertEqual(os.path.realpath(f.read().strip()), os.path.realpath(folder))
 
+    def test_a_guide_one_off_start_says_it_is_a_guide_and_wraps_its_mcp_servers(self):
+        """archetypes.guide_template's command (ouro.command_line, guide=True): the Guide's role and the MCP wrap, the same
+        words as core/clean-env.js, run before the agent whatever it is (Claude Code or Codex)."""
+        sys.path.insert(0, BIN)
+        from ouroboros_task import ouro
+        js = open(os.path.join(ROOT, "core", "clean-env.js")).read()
+        role = re.search(r"export const GUIDE_ROLE = `(.*)`;", js).group(1)
+        wrap = re.search(r"export const MCP_WRAP = `(.*)`;", js).group(1)
+        self.assertEqual(ouro.GUIDE_ROLE, role)
+        self.assertEqual(ouro.MCP_WRAP, wrap)
+        for agent in ("claude", "codex"):
+            line = ouro.command_line(f"{agent} --model opus", guide=True)
+            self.assertTrue(line.startswith(f"{role} set -- {agent} --model opus; "), line)
+            self.assertTrue(line.endswith(f" {wrap} exec \"$@\""), line)
+            self.assertNotIn("OUROBOROS_ROLE", ouro.command_line(f"{agent} --model opus"))
+            # one that is more than a plain command stays as it was, role and all (it carries its own, core/clean-env.js)
+            self.assertEqual(ouro.command_line("FOO=1 " + agent, guide=True), "FOO=1 " + agent)
+            d = tempfile.mkdtemp()
+            for name, body in ((agent, "#!/bin/sh\necho \"$*\"\n"), ("ouroboros-mcp", "#!/bin/sh\necho \"$OUROBOROS_ROLE\" > \"$HOME/role\"; shift 2; echo \"$*\" \"--wrapped\"\n"),
+                               ("ouroboros-task", "#!/bin/sh\nexit 1\n")):
+                with open(os.path.join(d, name), "w") as f:
+                    f.write(body)
+                os.chmod(os.path.join(d, name), 0o755)
+            out = subprocess.run(["sh", "-c", line], capture_output=True, text=True, env={"PATH": f"{d}:/usr/bin:/bin", "HOME": d}).stdout
+            self.assertIn("--wrapped", out, agent)   # the wrap ran (the hooks' own flags come first, ouro.hooks_argv)
+            with open(os.path.join(d, "role")) as f:
+                self.assertEqual(f.read().strip(), "guide")
+
+    def test_mcp_wrap_tells_ouroboros_mcp_who_the_agent_is_for(self):
+        """The managed MCP set (docs/mcp-apps.md): OUROBOROS_ROLE and the archetype's mcp reach the wrap, nothing else of the
+        environment is made up, and a start with no policy leaves an inherited one out."""
+        sys.path.insert(0, BIN)
+        import ouroboros_task.launch as L
+        from unittest import mock
+        d, exe = self._fake_mcp('echo "$OUROBOROS_ROLE|${OUROBOROS_MCP_SET-unset}" > "$(dirname "$0")/env"\necho \'["claude"]\'\n')
+        def seen(**k):
+            with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe, "OUROBOROS_MCP_SET": "stale", "OUROBOROS_ROLE": "guide"}):
+                L.mcp_wrap(["claude"], "/tmp", **k)
+            with open(os.path.join(d, "env")) as f:
+                return f.read().strip()
+        self.assertEqual(seen(role="worker", policy="all"), "worker|all")
+        self.assertEqual(seen(role="helper", policy="notes,docs"), "helper|notes,docs")
+        self.assertEqual(seen(role="reviewer"), "reviewer|unset")
+        self.assertEqual(seen(), "worker|unset")
+
+    def test_a_task_agent_whose_archetype_gives_the_managed_set_says_so_in_a_label(self):
+        """launch() asks this machine's ouroboros-mcp --wrap, in the task's folder, and starts what it says, the first
+        message still last (service/mcp/wrap.ts does the wrapping; its tests are wrap.test.ts)."""
+        from types import SimpleNamespace
+        from unittest import mock
+        sys.path.insert(0, BIN)
+        import ouroboros_task.launch as L
+        d, exe = self._fake_mcp('echo "$OUROBOROS_ROLE|${OUROBOROS_MCP_SET-unset}" > "$(dirname "$0")/env"\n'
+                                'echo \'["claude","--mcp-config","/x/launch/a.json","--model","opus"]\'\n')
+        folder = tempfile.mkdtemp()
+        ran = []
+
+        def run(argv, *a, **k):
+            ran.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
+        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        task = {"id": 6, "title": "fake", "agents": [], "archetype": "every"}
+        with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
+                mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
+                mock.patch.object(L, "track", lambda *a: None), mock.patch.object(L, "coordinator_tab", lambda a: None), \
+                mock.patch.object(L, "own_argv", lambda a, *_, **__: a), mock.patch.object(L, "in_shell", lambda a: a), \
+                mock.patch.object(L, "low_priority", lambda a, n: a), mock.patch.object(L, "clean_env", lambda a: a), \
+                mock.patch.object(L, "guard_argv", lambda a: a), mock.patch.object(L.ouro, "hooks_argv", lambda a, f=None: a), \
+                mock.patch.object(L.archetypes, "mcp_policy_or_default", lambda n: "all"):
+            L.launch(s, task, ["claude", "--model", "opus"], "sp1", message="do the thing")
+        hc = ran[0]
+        self.assertIn("ouroboros.mcp=all", hc)
+        with open(os.path.join(d, "env")) as f:
+            self.assertEqual(f.read().strip(), "worker|all")
+
     def test_mcp_wrap_falls_back_to_the_command_as_it_was(self):
         sys.path.insert(0, BIN)
         import ouroboros_task.launch as L
@@ -11360,6 +11435,20 @@ class NeverTypedIntoAShell(unittest.TestCase):
         self.assertIn(["hc", "kill", "t3"], self.calls)
         self.assertIn(["hc", "rm", "t3"], self.calls)
 
+    def test_a_revived_guide_tells_the_wrap_it_is_a_guide(self):
+        """The managed MCP set (docs/mcp-apps.md): a Guide started again on its own conversation is a Guide to ouroboros-mcp
+        --wrap, never the worker mcp_wrap defaults to."""
+        import ouroboros_task.launch as launch
+        from unittest import mock
+        seen = []
+        def spy(argv, folder, *role):
+            seen.append(role)
+            return argv
+        self.assistant()
+        with mock.patch.object(launch, "mcp_wrap", spy):
+            self.assertEqual(self.revive.restart_assistant(self.terms["t3"], "hello"), "t9")
+        self.assertEqual(seen, [("guide",)])
+
     def test_an_assistant_without_a_record_starts_fresh_with_the_message_as_its_task(self):
         self.assistant(record=False)
         self.assertEqual(self.revive.restart_assistant(self.terms["t3"], "hello"), "t9")
@@ -11395,7 +11484,7 @@ class NeverTypedIntoAShell(unittest.TestCase):
         self.assertIn("ouroboros.role=coordinator", r)
         cmd = next(x for x in seen["file"].splitlines() if x.startswith("command: "))
         # its context hooks go on once the shell has its words (ouro.command_line)
-        self.assertTrue(cmd.startswith("command: set -- claude --model opus; ") and cmd.endswith(' exec "$@"'), cmd)
+        self.assertTrue(cmd.startswith("command: OUROBOROS_ROLE=guide; export OUROBOROS_ROLE; set -- claude --model opus; ") and cmd.endswith(' exec "$@"'), cmd)
         self.assertIn(" _ouro-wrap -- ", cmd)
         self.assertTrue(seen["file"].endswith("---\nGUIDE BODY\n\nLEAD for sp1\n"), seen["file"])
         self.assertEqual(sorted(os.listdir(tpl)), ["assistant.md"], "the one-off is gone")
@@ -11416,7 +11505,7 @@ class NeverTypedIntoAShell(unittest.TestCase):
                 r = [c for c in self.calls if c[:2] == ["hc", "run"]][0]
                 self.assertTrue(r[-2].startswith("ouroboros-guide-"), r)
                 cmd = next(x for x in seen["file"].splitlines() if x.startswith("command: "))
-                self.assertTrue(cmd.startswith(f"command: set -- {agent} --model opus; ") and " _ouro-wrap -- " in cmd, cmd)
+                self.assertTrue(cmd.startswith(f"command: OUROBOROS_ROLE=guide; export OUROBOROS_ROLE; set -- {agent} --model opus; ") and " _ouro-wrap -- " in cmd and " --wrap -- " in cmd, cmd)
                 self.assertTrue(seen["file"].endswith("---\nGUIDE BODY\n"), seen["file"])
         with open(os.path.join(tpl, "assistant.md"), "w") as f:
             f.write("---\nname: assistant\n---\nGUIDE BODY\n")
@@ -12006,6 +12095,41 @@ class Archetypes(unittest.TestCase):
     def write(self, name, head, body):
         with open(os.path.join(self.own, f"{name}.md"), "w") as f:
             f.write(f"---\nname: {name}\n{head}\n---\n{body}\n")
+
+    def test_mcp_says_which_servers_of_the_managed_set_an_agent_gets(self):
+        """`mcp: guides | all | none | [names]` (docs/mcp-apps.md, the managed set): what ouroboros-mcp --wrap is told for a
+        worker or helper that starts as the archetype. Nothing says guides; a child's word wins; a list is names."""
+        self.write("plain", "extends: worker\nkind: worker", "x")
+        self.write("every", "extends: worker\nkind: worker\nmcp: all", "x")
+        self.write("some", "extends: worker\nkind: worker\nmcp: [notes, docs]", "x")
+        self.write("one", "extends: some\nmcp: none", "x")
+        self.write("nameless", "extends: worker\nkind: worker\nmcp: { a: 1 }", "x")
+        self.write("odd", "extends: worker\nkind: worker\nmcp: sometimes", "x")
+        self.write("badname", "extends: worker\nkind: worker\nmcp: [\"bad name\"]", "x")
+        self.write("dotted", "extends: worker\nkind: worker\nmcp: [\"a.b\"]", "x")   # a dot splits Codex's -c key
+        self.write("empty", "extends: worker\nkind: worker\nmcp: []", "x")
+        pol = self.arch.mcp_policy
+        self.assertEqual([pol(n) for n in ("worker", "plain", "every", "some", "one")], ["guides", "guides", "all", "notes,docs", "none"])
+        self.assertEqual(pol("empty"), "none")
+        for bad in ("nameless", "odd", "badname", "dotted"):
+            with self.assertRaisesRegex(self.Fail, r"mcp"):
+                pol(bad)
+        # a start never stops on it: an archetype that can't be read says nothing, so the guides' default
+        self.assertEqual(self.arch.mcp_policy_or_default("odd"), "guides")
+        self.assertEqual(self.arch.mcp_policy_or_default("nope"), "guides")
+        self.assertEqual(self.arch.mcp_policy_or_default(None), "guides")
+        self.assertEqual(self.arch.mcp_policy_or_default("every"), "all")
+
+    def test_a_bad_mcp_is_said_in_the_listing_and_means_guides(self):
+        self.write("odd", "extends: worker\nkind: worker\nmcp: sometimes\nstatus: active", "x")
+        row = next(r for r in self.arch.listing() if r["name"] == "odd")
+        self.assertIn("mcp", row["warning"])
+        self.assertIn("guides", row["warning"])
+
+    def test_a_guide_archetype_that_names_mcp_is_told_it_is_ignored(self):
+        self.write("lead", "extends: guide\nkind: guide\nmcp: none\nstatus: active", "x")
+        row = next(r for r in self.arch.listing() if r["name"] == "lead")
+        self.assertIn("mcp is ignored", row["warning"])
 
     def test_a_chain_composes_from_the_base_up_and_the_child_wins(self):
         import hashlib
@@ -12733,7 +12857,7 @@ class ContextHooks(unittest.TestCase):
                 self.mock.patch.object(L, "agent_name", lambda *a: "shop-2-fix"), self.mock.patch.object(L, "track", lambda *a: None), \
                 self.mock.patch.object(L, "coordinator_tab", lambda a: None), self.mock.patch.object(L, "in_shell", lambda a: a), \
                 self.mock.patch.object(L, "low_priority", lambda a, n: a), self.mock.patch.object(L, "clean_env", lambda a: a), \
-                self.mock.patch.object(L, "guard_argv", lambda a: a), self.mock.patch.object(L, "mcp_wrap", lambda a, f: a):
+                self.mock.patch.object(L, "guard_argv", lambda a: a), self.mock.patch.object(L, "mcp_wrap", lambda a, f, *r, **k: a):
             L.launch(s, {"id": 2, "title": "Fix login", "agents": []}, ["claude", "--model", "opus"], "sp1", message="go")
             L.launch(s, {"id": 3, "title": "Other", "agents": []}, ["codex", "-s", "workspace-write"], "sp1", message="go")
             # a person's settings file: its card hook, our hooks and its words in one private file, written once

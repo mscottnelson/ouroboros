@@ -423,3 +423,22 @@ test("the installer's hold is read as ouroboros-task reads it", () => {
     expect([c.name, sync.held()]).toEqual([c.name, c.held]);
   }
 });
+
+test("the settings' mcp section reaches another machine, and comes from it", async () => {
+  Sync.forget();
+  const settings = join(mkdtempSync(join(tmpdir(), "shep-mcp-")), "settings.json");
+  const saved = process.env.OUROBOROS_TASK_SETTINGS;
+  process.env.OUROBOROS_TASK_SETTINGS = settings;
+  try {
+    const SET = { servers: { notes: { command: "npx", args: ["-y", "notes-mcp"], env: { K: "v" } }, docs: { url: "https://d.example/mcp" } }, scope: "guides" };
+    const r = rig({});
+    const REL = ".ouroboros/ouroboros.json";
+    writeFileSync(settings, JSON.stringify({ version: 1, mcp: SET }));
+    await r.sync.round();
+    expect(JSON.parse(r.host[REL]).mcp).toEqual(SET);                  // here -> the other machine
+    const other = { ...JSON.parse(r.host[REL]), mcp: { ...SET, servers: { ...SET.servers, more: { command: "m" } } } };
+    r.host[REL] = JSON.stringify(other);
+    await r.sync.round();
+    expect(JSON.parse(readFileSync(settings, "utf8")).mcp.servers.more).toEqual({ command: "m" });   // the other machine -> here
+  } finally { if (saved === undefined) delete process.env.OUROBOROS_TASK_SETTINGS; else process.env.OUROBOROS_TASK_SETTINGS = saved; }
+});
