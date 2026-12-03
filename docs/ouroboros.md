@@ -10,7 +10,7 @@ well it all works and changes it. This page is the design. Nothing on it is buil
 |---|---|---|
 | Everything | **Yggdrasil** (ygg) | The root Guide: every stream, space and machine, from one chat |
 | a space's Assistant | **Guide** | A long-lived team member of a stream or space |
-| (none) | **Stream** | A named group of spaces by what they are tasked with; streams nest |
+| a sidebar group (`sections`) | **Stream** | A named group of spaces by what they are tasked with; streams nest |
 | (none) | **Dreamers** | The permanent stream that arranges the others and dreams |
 | `assistant.md`, `worker.md`, `reviewer.md` | **archetypes** | Personas that start generic and specialise |
 
