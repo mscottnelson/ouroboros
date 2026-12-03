@@ -416,8 +416,9 @@ def session_start(data, harness="claude"):
     with rules.task(w.get("key") if w.get("kind") == "helper" else None) as t:
         changed = t.get("workflow") or []
     pieces = [("bearings", bearings(w)), ("pinned", PINNED if w.get("kind") in WORKERS else ""),
-              ("workflow", f"This task's work changed agent-workflow files: {', '.join(changed)}. Review those changes as "
-                           "such: they are flagged, and never ride along with other work." if changed else ""),
+              ("workflow", f"Agent-workflow files changed during this task's work: {', '.join(changed)}. Review those "
+                           "changes as such: they are flagged, and never ride along with other work. One outside the "
+                           "repo may be another program's doing." if changed else ""),
               ("identity", "Who you are, again: " + ident if ident else "")]
     return w, [(r, t, None) for r, t in pieces if t]
 
@@ -473,8 +474,15 @@ def stop(data, harness):
         if new:
             rules.log("workflow", hook="Stop", n=len(new), session=data.get("session_id"), task=w.get("task"),
                       kind=w.get("kind"), agent=harness)
-            notes.append(f"Agent-workflow files changed this turn: {', '.join(new)}. They are flagged for review (nothing "
-                         "was undone): keep them in a commit of their own and name them in your report.")
+            inside = [p for p in new if not p.startswith(("/", rules.LOST))]
+            outside = [p for p in new if p not in inside]
+            if inside:
+                notes.append(f"Agent-workflow files changed this turn: {', '.join(inside)}. They are flagged for review "
+                             "(nothing was undone): keep them in a commit of their own and name them in your report.")
+            if outside:   # the home is shared: anything on the machine may have done it
+                notes.append(f"Agent-workflow files outside the repo changed during this turn: {', '.join(outside)}. "
+                             "They are flagged for review (nothing was undone). If you changed them, name them in your "
+                             "report; if not, say they weren't yours.")
     return w, []
 
 

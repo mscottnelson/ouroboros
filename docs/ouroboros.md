@@ -112,8 +112,10 @@ arrives through hooks at the moment it becomes relevant.
 - An agent-workflow file (`.claude/`, `CLAUDE.md`, `AGENTS.md`, `.codex/`, git hooks; in any case, since macOS's disk
   ignores it, or by a link to one; Ouroboros's rules and archetypes; the CLIs' instructions, settings, rules, skills
   and hooks in the home) that a worker or a helper changes, renames or deletes is flagged, never reverted: at once after
-  an edit tool, and at Stop for what the turn's commands, commits and git's hooks changed. The sweep's git reads write
-  nothing under `.git`. What was already changed when the
+  an edit tool, and at Stop for what the turn's commands, commits and git's hooks changed (by mode and words, as git
+  would commit them). The home is shared, so a change there is named as during the turn, not as the agent's, and
+  what the tools write themselves (Claude Code's skill sync, bytecode, the service's sync) is left out. The sweep's
+  git reads write nothing under `.git`. What was already changed when the
   session started counts only if it changes again. The agent is told, and its task's helpers hear of it at their
   start.
 - Each hook's output stays well under the caps in [agents-and-terms](agents-and-terms.md): Claude Code 10,000

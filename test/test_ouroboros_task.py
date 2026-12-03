@@ -13285,3 +13285,37 @@ class ContextRules(unittest.TestCase):
         for i, cmd in enumerate(("env GH_TOKEN=1 gh pr create", "command gh pr create", "sudo -E nohup time gh pr create",
                                  "cd sub\ngh pr create --fill")):
             self.assertIn("ouroboros-task ready", self.run_cmd(cmd, session=f"c-{i}"), cmd)
+
+    def test_a_mode_change_or_a_link_is_judged_by_what_git_would_commit(self):
+        repo = self.repo()
+        self.write(os.path.join(repo, ".githooks", "pre-commit"), "#!/bin/sh\n")
+        self.write(os.path.join(repo, "AGENTS.md"), "rules\n")
+        os.symlink("AGENTS.md", os.path.join(repo, "CLAUDE.md"))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+        os.utime(os.path.join(repo, "CLAUDE.md"), (1e9, 1e9), follow_symlinks=False)   # the same link, touched
+        os.chmod(os.path.join(repo, ".githooks", "pre-commit"), 0o755)   # an inert hook switched on
+        note = self.stop_note(repo)
+        self.assertIn(".githooks/pre-commit", note)
+        self.assertNotIn("CLAUDE.md", note)
+
+    def test_the_home_sweep_judges_words_skips_what_tools_write_and_never_fails_open(self):
+        home = os.path.join(self.tmp, "home")
+        skills = os.path.join(home, ".claude", "skills")
+        for p in ("a/SKILL.md", "synced/x/manifest.json", "a/__pycache__/m.pyc"):
+            self.write(os.path.join(skills, p))
+        os.symlink(skills, os.path.join(skills, "a", "loop"))   # a link back up: seen once, never walked forever
+        with self.mock.patch.object(self.base, "HOME", home):
+            self.assertLess(len(self.rules._seen([skills])), 10)
+            repo = self.repo()
+            self.git("commit", "-q", "--allow-empty", "-m", "base")
+            self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
+            os.utime(os.path.join(skills, "a", "SKILL.md"), (1e9, 1e9))   # touched, same words
+            self.write(os.path.join(skills, "synced", "x", "manifest.json"), "the CLI's own sync\n")
+            self.write(os.path.join(skills, "a", "__pycache__", "m.pyc"), "bytecode\n")
+            self.write(os.path.join(self.tmp, "archetypes", ".deleted", "w.md"))
+            self.assertEqual(self.stop_note(repo), "")
+            # the record of the start lost (pruned, unreadable): said, never a silent pass
+            os.remove(self.rules._own_file("s-1"))
+            self.assertIn("record", self.stop_note(repo))

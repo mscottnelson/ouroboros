@@ -28,8 +28,14 @@ EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
 # ignores it, so claude.md is the CLAUDE.md a CLI loads. HOME_WORKFLOW and own() add the folders outside a repo.
 WORKFLOW = re.compile(r"(?:^|/)(?:\.claude|\.codex|\.githooks|\.husky|\.git/hooks)/|(?:^|/)(?:CLAUDE(?:\.local)?|AGENTS)\.md$", re.I)
 HOME_WORKFLOW = (".claude/CLAUDE.md", ".claude/settings.json", ".claude/rules", ".claude/agents", ".claude/commands",
-                 ".claude/skills", ".claude/hooks", ".codex/AGENTS.md", ".codex/config.toml", ".codex/hooks.json",
-                 ".codex/rules", ".codex/prompts")
+                 ".claude/skills", ".claude/hooks", ".claude/output-styles", ".claude/settings.local.json",
+                 ".codex/AGENTS.md", ".codex/config.toml", ".codex/hooks.json", ".codex/rules", ".codex/prompts",
+                 ".codex/skills", ".agents/skills")
+# What the tools write there themselves, never an agent's doing: Claude Code's skill sync, Python's bytecode, the
+# service's sync of archetypes (service/sync.ts). ~/.claude.json is left out of HOME_WORKFLOW for the same reason.
+MACHINE = re.compile(r"/(?:skills/synced|__pycache__|\.deleted)/|\.host-tmp$")
+LOST = "agent-workflow folders outside the repo (the record of them at the session's start was lost)"
+SEEN_CAP = 3000     # files and folders one own() folder may hold before the sweep says it can't check it
 KNOWN = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")   # a repo's own, which another name can be a hard link to
 STATUS = re.compile(r"Status: (done|partial|blocked|needs-input) after (\d+) pass(?:es)?: \S")
 LOG_FIELDS = {"hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n", "state", "passes"}
@@ -396,28 +402,67 @@ def _changed(t, head):
 
 
 def _same(t, head, p):
-    """The file's words are head's (hashed as they lie: a filter can run any program)."""
-    was = (_git(t, "rev-parse", "--verify", "-q", f"{head}:{p}") or "").strip()
-    return bool(was) and was == (_git(t, "hash-object", "--no-filters", "--", p) or "").strip()
+    """The file is what head holds: its mode and its blob (a link's target, not what it points to), hashed here as it
+    lies (no filter runs: one can run any program)."""
+    got = (_git(t, "ls-tree", head, "--", p) or "").split()
+    if len(got) < 3:
+        return False
+    full = os.path.join(t, p)
+    try:
+        st = os.lstat(full)
+        if os.path.islink(full):
+            data, mode = os.readlink(full).encode(), "120000"
+        else:
+            with open(full, "rb") as fh:
+                data = fh.read()
+            mode = "100755" if st.st_mode & 0o100 else "100644"
+    except OSError:
+        return False
+    h = (hashlib.sha256 if len(got[2]) == 64 else hashlib.sha1)(b"blob %d\0" % len(data) + data).hexdigest()
+    return (got[0], got[2]) == (mode, h)
 
 
-def _seen(folders):
-    """{real path: [size, mtime]} of every file in the folders, to tell at Stop what a shell changed there."""
-    out = {}
+def _seen(folders, was=None):
+    """{real path: [size, mtime, sha256]} of every file in the folders but MACHINE's, to tell at Stop what changed
+    there by its words (a file whose size and mtime are was's keeps was's digest unread). Each folder is walked once
+    (a link back up is not walked again); one with more than SEEN_CAP entries is "<folder> (too big to check)"."""
+    was, out = was or {}, {}
+
+    def note(p):
+        try:
+            st = os.stat(p)
+            old = was.get(p)
+            if isinstance(old, list) and old[:2] == [st.st_size, st.st_mtime_ns]:
+                out[p] = old
+                return
+            with open(p, "rb") as fh:
+                out[p] = [st.st_size, st.st_mtime_ns, hashlib.sha256(fh.read()).hexdigest()]
+        except OSError:
+            pass
+
     for d in map(os.path.realpath, folders):
         if os.path.isfile(d):
-            s = os.stat(d)
-            out[d] = [s.st_size, s.st_mtime_ns]
-        for dirpath, _, files in os.walk(d, followlinks=True):   # skills are often links; the cap ends a loop
+            note(d)
+            continue
+        visited, n = set(), 0
+        for dirpath, dirs, files in os.walk(d, followlinks=True):   # skills are often links
+            try:
+                st = os.stat(dirpath)
+            except OSError:
+                dirs[:] = []
+                continue
+            if (st.st_dev, st.st_ino) in visited:
+                dirs[:] = []
+                continue
+            visited.add((st.st_dev, st.st_ino))
+            n += 1 + len(files)
+            if n > SEEN_CAP:
+                out[d + " (too big to check)"] = "cap"
+                break
             for f in files:
                 p = os.path.join(dirpath, f)
-                try:
-                    s = os.stat(p)
-                except OSError:
-                    continue
-                out[p] = [s.st_size, s.st_mtime_ns]
-                if len(out) > 5000:   # a runaway folder: what was seen so far
-                    return out
+                if not MACHINE.search(p):
+                    note(p)
     return out
 
 
@@ -453,10 +498,14 @@ def own_start(sid):
 
 def swept(start, sid):
     """Agent-workflow files changed since the session's start (committed, changed, new, in own()) and "git hooks"."""
-    with _Locked(_own_file(sid) if sid else None) as seen:
+    with _Locked(_own_file(sid) if sid else None) as seen:   # written back: its mtime keeps prune() off it
         was = seen.get("files")
-    now = _seen(own()) if was is not None else {}
-    mine = sorted(p for p in set(now) | set(was or {}) if now.get(p) != was.get(p))
+    if was is None:
+        mine = [LOST]
+    else:
+        now = _seen(own(), was)
+        words = lambda v: v[2:] if isinstance(v, list) else v   # noqa: E731  (a touch alone is no change)
+        mine = sorted(p for p in set(now) | set(was) if words(now.get(p)) != words(was.get(p)) or now[p] == "cap")
     t, dirty = start.get("top"), start.get("dirty") or {}
     if not t:
         return mine
