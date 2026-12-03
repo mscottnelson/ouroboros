@@ -282,6 +282,14 @@ class BarePath(unittest.TestCase):
                 subprocess.run(cmd, env=bare, capture_output=True, text=True, timeout=30)
                 self.assertEqual(read(os.path.join(d, "seen")).strip(), want, f"{name}, {'resume' if mode else 'handoff'}")
 
+    def test_a_chat_parked_task_agent_keeps_its_mcp_label(self):
+        """The chat path rebuilds the labels: a task agent parked behind a chat still keeps its archetype's mcp."""
+        get = json.dumps({"address": "t2", "cwd": "/tmp", "labels": {"ouroboros.space": "s1", "ouroboros.tab": "t1",
+                          "ouroboros.chat": "p7", "ouroboros.task": "dev#1", "ouroboros.mcp": "notes"}})
+        d, _, args = self.restart({"FAKE_GET": get, "OUROBOROS_RESTART_RESUME": "1"}, mcp=self.ROLE_WRAP)
+        self.assertIn("ouroboros.chat=p7", args)
+        self.assertIn("ouroboros.mcp=notes", args)
+
     def test_a_failing_wrap_starts_it_as_it_was(self):
         d, bare, _ = self.restart({}, mcp="#!/bin/sh\nexit 1\n")
         line = next(x for x in read(os.path.join(d, "one.md")).splitlines() if x.startswith("command: "))
