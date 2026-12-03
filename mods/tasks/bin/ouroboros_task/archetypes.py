@@ -15,7 +15,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 
 from .base import Fail, HOME
 from . import templates
