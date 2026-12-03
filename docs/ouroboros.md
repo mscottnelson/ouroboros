@@ -115,7 +115,7 @@ arrives through hooks at the moment it becomes relevant.
   and hooks in the home) that a worker or a helper changes, renames or deletes is flagged, never reverted: at once after
   an edit tool, and at Stop for what the turn's commands, commits and git's hooks changed (by mode and words, as git
   would commit them). The home is shared, so a change there is named as during the turn, not as the agent's, and
-  what the tools write themselves (Claude Code's skill sync, bytecode, the service's sync) is left out. The sweep's
+  what the tools write themselves (Claude Code's skill sync, the service's archetype sync) is left out where they write it. The sweep's
   git reads write nothing under `.git`. What was already changed when the
   session started counts only if it changes again. The agent is told, and its task's helpers hear of it at their
   start.

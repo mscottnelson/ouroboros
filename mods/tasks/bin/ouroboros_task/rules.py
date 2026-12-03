@@ -31,9 +31,8 @@ HOME_WORKFLOW = (".claude/CLAUDE.md", ".claude/settings.json", ".claude/rules", 
                  ".claude/skills", ".claude/hooks", ".claude/output-styles", ".claude/settings.local.json",
                  ".codex/AGENTS.md", ".codex/config.toml", ".codex/hooks.json", ".codex/rules", ".codex/prompts",
                  ".codex/skills", ".agents/skills")
-# What the tools write there themselves, never an agent's doing: Claude Code's skill sync, Python's bytecode, the
-# service's sync of archetypes (service/sync.ts). ~/.claude.json is left out of HOME_WORKFLOW for the same reason.
-MACHINE = re.compile(r"/(?:skills/synced|__pycache__|\.deleted)/|\.host-tmp$")
+# ~/.claude.json is left out: Claude Code rewrites it on its own all through a session. machine() leaves out the rest
+# the tools write themselves, each only where that tool writes it.
 LOST = "agent-workflow folders outside the repo (the record of them at the session's start was lost)"
 SEEN_CAP = 3000     # files and folders one own() folder may hold before the sweep says it can't check it
 KNOWN = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")   # a repo's own, which another name can be a hard link to
@@ -422,11 +421,23 @@ def _same(t, head, p):
     return (got[0], got[2]) == (mode, h)
 
 
+def machine():
+    """(folder, pattern) pairs of what the tools write themselves: Claude Code's skill sync, the service's archetype
+    sync (service/sync.ts: its tombstones and temporary files)."""
+    from . import archetypes
+    return [(os.path.realpath(os.path.join(base.HOME, ".claude", "skills", "synced")), re.compile(r"/")),
+            (os.path.realpath(archetypes.own_dir()), re.compile(r"^/\.deleted/|\.host-tmp$"))]
+
+
+def _machine(p, skip):
+    return any(p.startswith(d + "/") and pat.search(p[len(d):]) for d, pat in skip)
+
+
 def _seen(folders, was=None):
-    """{real path: [size, mtime, sha256]} of every file in the folders but MACHINE's, to tell at Stop what changed
+    """{real path: [size, mtime, sha256]} of every file in the folders but machine()'s, to tell at Stop what changed
     there by its words (a file whose size and mtime are was's keeps was's digest unread). Each folder is walked once
     (a link back up is not walked again); one with more than SEEN_CAP entries is "<folder> (too big to check)"."""
-    was, out = was or {}, {}
+    was, out, skip = was or {}, {}, machine()
 
     def note(p):
         try:
@@ -461,7 +472,7 @@ def _seen(folders, was=None):
                 break
             for f in files:
                 p = os.path.join(dirpath, f)
-                if not MACHINE.search(p):
+                if not _machine(p, skip):
                     note(p)
     return out
 

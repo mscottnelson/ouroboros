@@ -13313,9 +13313,15 @@ class ContextRules(unittest.TestCase):
             self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": repo})
             os.utime(os.path.join(skills, "a", "SKILL.md"), (1e9, 1e9))   # touched, same words
             self.write(os.path.join(skills, "synced", "x", "manifest.json"), "the CLI's own sync\n")
-            self.write(os.path.join(skills, "a", "__pycache__", "m.pyc"), "bytecode\n")
             self.write(os.path.join(self.tmp, "archetypes", ".deleted", "w.md"))
+            self.write(os.path.join(self.tmp, "archetypes", "w.md.host-tmp"))
             self.assertEqual(self.stop_note(repo), "")
+            # only where each tool writes: bytecode beside a hook, or a "synced" folder elsewhere, is still swept
+            self.write(os.path.join(skills, "a", "__pycache__", "m.pyc"), "planted\n")
+            self.write(os.path.join(home, ".claude", "rules", "synced", "r.md"))
+            note = self.stop_note(repo)
+            self.assertIn("m.pyc", note)
+            self.assertIn("synced/r.md", note)
             # the record of the start lost (pruned, unreadable): said, never a silent pass
             os.remove(self.rules._own_file("s-1"))
             self.assertIn("record", self.stop_note(repo))
