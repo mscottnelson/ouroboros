@@ -55,3 +55,29 @@ test('queued questions show under Needs you while their task stays Working', () 
   expect(taskLine({ ...t, queuedQuestions: undefined })).toBe('Working')
   expect(taskLine({ ...t, status: 'need' })).toBe('Needs a repo decision')
 })
+
+// Needs you counts honestly: each wait says why (a card, a dead agent, or a turn that ended on words to you)
+test('each wait says why: asks you, stopped, or your reply', async () => {
+  const { waitOf } = await import('./needs-you.ts')
+  const { waitGroups } = await import('./view.ts')
+  const tasks = [
+    task('ASK', { status: 'need', blocked: 'question', at: T0 + 1 }),
+    task('CARD', { status: 'need', at: T0 + 2 }),
+    task('DEAD', { status: 'need', stopped: { by: 'error', why: 'Its agent is no longer running.' }, at: T0 + 3 }),
+    task('CHECKS', { status: 'need', wait: 'attention', at: T0 + 4 }),
+    task('SAID', { status: 'need', at: T0 + 5 }),
+    task('ALERT', { status: 'need', at: T0 + 6 }),
+    task('DONE?', { status: 'ready', at: T0 + 7 }),
+  ]
+  const s = snapOf(tasks, [alert('a', { task: 'ALERT', chat: 'ALERT/worker', at: T0 })])
+  const inferred = (id: string) => ({ id: 'attention', chat: `${id}/worker`, place: 'shop', task: id, at: T0, text: 'x', assistantFirst: true as const })
+  s.needs = [...['ASK', 'DEAD', 'CHECKS', 'SAID', 'ALERT'].map(inferred),
+    { id: 'q1', chat: 'CARD/worker', place: 'shop', task: 'CARD', at: T0, question: { id: 'q1', title: 'Which?', kind: 'Question', to: 'CARD/worker', choices: [] } }] as Snapshot['needs']
+  const by = Object.fromEntries(tasks.map((t) => [t.id, waitOf(s, t, T0 + 10)]))
+  expect(by).toEqual({ ASK: 'asks', CARD: 'asks', DEAD: 'stopped', CHECKS: 'stopped', SAID: 'reply', ALERT: 'asks', 'DONE?': null })
+  expect(Object.fromEntries(needsYou(s, T0 + 10).map((w) => [w.task, w.wait]))).toEqual({ ASK: 'asks', CARD: 'asks', DEAD: 'stopped', CHECKS: 'stopped', SAID: 'reply', ALERT: 'asks' })
+  // the Tasks panel's Needs you, split the same way, asks first, the ones that only want a close last
+  const g = waitGroups(nowGroups(tasks, taskAlerts(s, T0 + 10)).find((x) => x.name === 'Needs you')!.tasks, s, T0 + 10)
+  expect(g.map((x) => [x.name, x.tasks.map((t) => t.id)])).toEqual([
+    ['Asks you', ['ASK', 'CARD', 'ALERT']], ['Stopped', ['DEAD', 'CHECKS']], ['Ready for review', ['DONE?']], ['Your reply', ['SAID']]])
+})

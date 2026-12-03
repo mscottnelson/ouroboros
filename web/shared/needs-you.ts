@@ -31,7 +31,14 @@ export type Waiting = {
   task: string
   need?: Need
   alert?: Alert
+  /** why it waits (waitOf) */
+  wait: Wait
 }
+
+/** Why a task waits on you, so "Needs you" means something: it asks you (a card, a prompt, its agent's alert), its
+ *  agent stopped or hit a problem nobody is on (stopped), or it ended its turn on words to you (reply: often a
+ *  finished thread that only wants closing, or a research task's report) */
+export type Wait = 'asks' | 'stopped' | 'reply'
 
 export type NeedsSnap = Pick<Snapshot, 'places' | 'tasks' | 'needs'> & Partial<Pick<Snapshot, 'alerts' | 'last' | 'read' | 'settings' | 'machines'>>
 
@@ -76,6 +83,16 @@ export function alertStands(a: Alert | undefined | null, snap: Pick<NeedsSnap, '
 }
 
 
+/** why a task in Needs you waits (null: it doesn't): a card or a standing alert first, as that is what to answer */
+export function waitOf(snap: NeedsSnap, t: Task, now = Date.now()): Wait | null {
+  if (t.archived || t.status === 'done' || t.status === 'ready') return null
+  const alerted = !!snap.alerts?.some((a) => taskOfAlert(snap, a)?.id === t.id && alertStands(a, snap, now))
+  if (t.status !== 'need' && !t.stopped && !alerted) return null
+  if (alerted || t.blocked || t.wait === 'asks' || snap.needs.some((n) => n.task === t.id && !n.assistantFirst)) return 'asks'
+  if (t.stopped || t.wait === 'stopped' || t.wait === 'attention') return 'stopped'
+  return 'reply'
+}
+
 /**
  * The tasks that wait on you, oldest first (ties by key), each once (its oldest). now: the clock alerts age by.
  */
@@ -90,20 +107,22 @@ export function needsYou(snap: NeedsSnap, now = Date.now()): Waiting[] {
   const forAssistant: Waiting[] = []
   for (const n of needs) {
     if (!n.task || !open(n.task)) continue
-    const item: Waiting = { key: `need:${n.chat}:${n.id}`, type: 'need', at: n.at, place: n.place, task: n.task, need: n }
+    const item: Waiting = { key: `need:${n.chat}:${n.id}`, type: 'need', at: n.at, place: n.place, task: n.task, need: n, wait: 'asks' }
     if (n.assistantFirst) forAssistant.push(item)
     else if (n.question?.queued) out.push(item)
     else add(item)
   }
   const inferred = new Set(forAssistant.map((w) => w.task))
-  for (const t of snap.tasks) if (t.status === 'need' && !t.archived && !inferred.has(t.id)) add({ key: `task:${t.id}`, type: 'task', at: t.at ?? 0, place: t.place, task: t.id })
+  for (const t of snap.tasks) if (t.status === 'need' && !t.archived && !inferred.has(t.id)) add({ key: `task:${t.id}`, type: 'task', at: t.at ?? 0, place: t.place, task: t.id, wait: 'asks' })
   for (const a of snap.alerts ?? []) {
     const t = taskOfAlert(snap, a)
     if (!t || !alertStands(a, snap, now)) continue
-    add({ key: `alert:${a.id}`, type: 'alert', at: Number(a.at) || 0, place: t.place, task: t.id, alert: a })
+    add({ key: `alert:${a.id}`, type: 'alert', at: Number(a.at) || 0, place: t.place, task: t.id, alert: a, wait: 'asks' })
   }
   // An explicit handoff can stand for a task whose inferred wait is still in the list.
   for (const w of forAssistant) add(w)
+  // a queued question asks you; the rest say why their task waits
+  for (const w of out) if (!w.need?.question?.queued) w.wait = waitOf(snap, tasks.get(w.task)!, now) ?? 'asks'
   return out.sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
 
