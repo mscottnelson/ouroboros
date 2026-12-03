@@ -92,6 +92,21 @@ test("Add machine links Ouroboros's own session on both ends, never herdr-core's
   expect(read("service/main.ts")).toContain("addMachine: MA.command(");
 });
 
+test("a link to the far machine's default core is caught, with the commands that link it again", () => {
+  const m = { name: "mini", target: "me@mini", session: null };
+  expect(MA.otherSession(m, "ouroboros")).toBe(true);
+  expect(MA.otherSession({ ...m, session: "ouroboros" }, "ouroboros")).toBe(false);
+  expect(MA.otherSession(m, "")).toBe(false);
+  expect(MA.relink(m, "ouroboros")).toBe(
+    "`HC_SESSION=ouroboros hc machine rm mini`, then `HC_SESSION=ouroboros hc machine add me@mini --session ouroboros --name mini`");
+  expect(MA.relink({ name: "box", target: "fly ssh console -C", via: true, session: null }, "ouroboros")).toBe(
+    "`HC_SESSION=ouroboros hc machine rm box`, then `HC_SESSION=ouroboros hc machine add --via 'fly ssh console -C' --session ouroboros --name box`");
+  // serve-from asks before it installs anything: a link to another core never shows Ouroboros's service there
+  const sf = read("service/serve-from.ts");
+  expect(sf).toContain("MA.otherSession(");
+  expect(sf.indexOf("MA.otherSession(")).toBeLessThan(sf.indexOf("const BUILD = buildId()"));
+});
+
 test("the Machine choice: only reachable machines, shown for two or more, preselected as asked", () => {
   const keys = N.reachable([{ key: null, on: true }, { key: "vm", on: false }, { key: "mini", on: true }]);
   expect(keys).toEqual([null, "mini"]);

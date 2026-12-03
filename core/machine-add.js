@@ -37,6 +37,15 @@ const named = (session) => (session && session !== "default" ? session : null);
 export const command = (target, session) =>
   named(session) ? `HC_SESSION=${session} hc machine add ${target} --session ${session}` : `hc machine add ${target}`;
 
+// A link (hc machine ls) that reaches another core on the far machine than the session's own (null: its default).
+export const otherSession = (m, session) => Boolean(named(session)) && (m?.session ?? null) !== session;
+
+// What the person runs to link it again into the session's own core there.
+export const relink = (m, session) => {
+  const how = m.via ? `--via '${String(m.target).replace(/'/g, `'\\''`)}'` : (m.target ?? m.name);
+  return `\`HC_SESSION=${session} hc machine rm ${m.name}\`, then \`${command(how, session)} --name ${m.name}\``;
+};
+
 // hc's arguments for an add from a process already in that session.
 export const addArgs = (target, session) => ["machine", "add", target, ...(named(session) ? ["--session", session] : []), "--json"];
 
