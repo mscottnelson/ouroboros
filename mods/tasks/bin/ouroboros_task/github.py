@@ -90,6 +90,23 @@ def publishes(s):
     return settings_for(s)["tasks"].get("github") is not False
 
 
+def unpublished(s):
+    """Publish to GitHub off: True, with what GitHub state the list kept from before set aside, so nothing asks GitHub
+    again and every task merges here at its own tip: a task's pull request (pr, pr_seen: kept as pr_left; merging it
+    would take GitHub's older head, then delete the branch) and the base branch's watches."""
+    if publishes(s):
+        return False
+    for t in s.data.get("tasks") or []:
+        for k in ("pr", "pr_seen"):
+            if t.get(k):
+                t.setdefault("pr_left", t.pop(k))
+                s.dirty = True
+    for k in ("main_watch", "systemic"):
+        if s.data.pop(k, None) is not None:
+            s.dirty = True
+    return True
+
+
 def released(s):
     """The task list's lock let go around slow git work (Store.released(), #1007); a no-op elsewhere."""
     let_go = getattr(s, "released", None)

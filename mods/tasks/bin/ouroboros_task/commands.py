@@ -21,7 +21,7 @@ from .agents import (
     status_word, STATUSES, SUMMARY_MAX, WORKING_AGAIN,
 )
 from .sessions import refresh_sessions
-from .github import (already_merged, checks_missing, collision, collision_reason, collision_words, github_unreachable, pr_for_branch, checks_since, drop_branch, expected_checks, finish, gh, github, landed, merged_here, needs_approval, note_checks, own_work, pr_adopt, pr_open,
+from .github import (already_merged, unpublished, checks_missing, collision, collision_reason, collision_words, github_unreachable, pr_for_branch, checks_since, drop_branch, expected_checks, finish, gh, github, landed, merged_here, needs_approval, note_checks, own_work, pr_adopt, pr_open,
                      merge_checks, merge_method, mid_turn, pr_pending, pr_problem, pr_view, queue_refusal, remote_of, update_main, watch_main)
 from .github import CHECKS_RUNNING as PR_CHECKS_RUNNING
 from .launch import (
@@ -1265,6 +1265,7 @@ def finalize(s, t):
     merges: auto (now), checks (once its checks pass) or ask (the person). Returns what to say."""
     wt = t.get("worktree")
     local = t.get("mode") != "worktree" or not wt or t.get("nothing_to_merge")
+    unpublished(s)
     repo = github(s) if not local and os.path.isdir(wt) else None
     failed = None
     if repo:
@@ -2071,6 +2072,7 @@ def cmd_accept(args):
     fast-forwarded when it can be, else its agent merges it (rebase, checks) and marks it done."""
     error, how, sent, started, back = None, "done", None, False, False
     with open_store(args) as s:
+        unpublished(s)
         t = s.find(args.id)
         if t["state"] != "ready":
             raise Fail(f"{s.name(t)} isn't ready ({t['state']}); only a Ready task can be accepted.")

@@ -7813,6 +7813,43 @@ class ReadyMergeGit(unittest.TestCase):
         self.assertEqual(subprocess.run(["git", "-C", self.main, "merge-base", "--is-ancestor", tip, "main"]).returncode, 0)
         self.assertEqual(asked, [])
 
+    def test_publish_to_github_off_sets_aside_a_pull_request_recorded_before(self):
+        """A task whose pull request opened while publishing was on, then more work after it went off: Accept merges
+        the branch's own tip here (never GitHub's older head, then deletes the branch), and a tick asks GitHub nothing."""
+        import ouroboros_task.github as github
+        import ouroboros_task.settings as settings
+        from ouroboros_task import tick
+        self.git(self.main, "remote", "add", "origin", "git@github.com:o/r.git")
+        self.store.loc["kind"] = "repo"
+        pushed = self.own_commit()
+        self.task["pr"] = {"number": 5, "url": "https://github.com/o/r/pull/5", "repo": "o/r"}
+        self.store.data["main_watch"] = {"main": {"repo": "o/r", "until": 1e15}}
+        path = os.path.join(self.root, "settings.json")
+        with open(path, "w") as f:
+            json.dump({"repos": {self.main: {"tasks": {"github": False}}}}, f)
+        self.patch(settings, "SETTINGS", path)
+        asked = []
+        self.patch(github.shutil, "which", lambda x: "/usr/bin/gh")
+        self.patch(github, "gh", lambda *a, **k: (asked.append(a), (False, "", "no"))[1])
+        self.patch(self.commands, "pr_view", lambda t: {"state": "MERGED", "headRefOid": pushed, "mergeCommit": {"oid": pushed}})
+        later = self.commit(self.task["worktree"], "more work after Publish off", "b.txt")
+        self.task.update(head=later)
+        github.own_work(self.store, self.task)
+        self.patch(self.commands, "merge_policy", lambda s, t: "ask")
+        self.commands.finalize(self.store, self.task)
+        self.assertNotIn("pr", self.task)
+        self.assertEqual(self.task["pr_left"]["number"], 5)
+        self.assertNotIn("main_watch", self.store.data)
+        self.commands.cmd_accept(self.args())
+        self.assertEqual(subprocess.run(["git", "-C", self.main, "merge-base", "--is-ancestor", later, "main"]).returncode, 0)
+        # a tick on a list that still holds a pull request: set aside before anything asks GitHub
+        self.task.update(state="ready", pr={"number": 6, "url": "u", "repo": "o/r"})
+        self.patch(tick, "live_agents", lambda key: [])
+        self.patch(tick, "tick_turn", lambda s, report: None)
+        tick.tick_store(self.store, {"done": []})
+        self.assertNotIn("pr", self.task)
+        self.assertEqual(asked, [])
+
     def test_accept_merges_the_open_pull_request_not_here(self):
         """#988: no pull request on record, its agent opened one: Accept merges that one on GitHub, the base here untouched."""
         import ouroboros_task.github as github
