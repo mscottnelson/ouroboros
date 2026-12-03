@@ -27,10 +27,10 @@ export function middleThread(snap: Snapshot, ui: { at: string; max: string | nul
   return t ? { chat: t.agent?.chat ?? `${t.id}/worker`, place: t.place, task: t, where: 'chat' } : { chat: p.chat, place: p.id, where: 'chat' }
 }
 
-/** the message box's placeholder: "Message Ouroboros", "Message #shop", "Add a reply" in a task */
+/** the message box's placeholder: "Message Yggdrasil", "Message #shop", "Add a reply" in a task */
 export function placeholderOf(snap: Snapshot, thread: Thread): string {
   if (thread.task) return 'Add a reply'
-  return isEverything(snap, thread.place) ? 'Message Ouroboros' : `Message ${spaceLabel(snap, thread.place)}`
+  return isEverything(snap, thread.place) ? 'Message Yggdrasil' : `Message ${spaceLabel(snap, thread.place)}`
 }
 
 function ChatHeader({ snap, thread, place, scrolled }: { snap: Snapshot; thread: Thread; place: Space; scrolled: boolean }) {

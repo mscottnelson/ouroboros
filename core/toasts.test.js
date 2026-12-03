@@ -10,10 +10,8 @@ const read = (p) => readFileSync(join(root, p), "utf8");
 test("titles say who and what, as the window's", () => {
   expect(toastTitle("HERD-4", NEEDS_YOU)).toBe("HERD-4 · Needs you");
   expect(toastTitle(assistantWho("tt-repo"), FINISHED)).toBe("#tt-repo · Ready for review");
-  // 3.2 never says Assistant: a space is "#name", the home space (or none) is Ouroboros itself
-  expect(assistantWho(null)).toBe("Ouroboros");
-  expect(assistantWho("Home")).toBe("Ouroboros");
-  expect(assistantWho("~")).toBe("Ouroboros");
+  // never Assistant: a space's Guide is "#name"; the root's (none, the home space, or one named Everything or Yggdrasil) is Yggdrasil
+  for (const root of [null, undefined, "", "Home", "home", "~", "Everything", "everything", "Yggdrasil", " yggdrasil "]) expect(assistantWho(root)).toBe("Yggdrasil");
   // this computer's task by its ref alone; another machine's with that machine's name
   expect(taskWho("SHEP-17", null)).toBe("SHEP-17");
   expect(toastTitle(taskWho("SHEP-17", "MacBook"), NEEDS_YOU)).toBe("SHEP-17 on MacBook · Needs you");

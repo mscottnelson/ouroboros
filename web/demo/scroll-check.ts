@@ -164,7 +164,7 @@ async function runChecks() {
         await bottom(page, 'late image and code')
 
         if (width < 600) {
-          await page.getByRole('textbox', { name: 'Message Ouroboros' }).focus()
+          await page.getByRole('textbox', { name: 'Message Yggdrasil' }).focus()
           await page.setViewportSize({ width, height: 510 })
           await bottom(page, 'keyboard opens')
           await page.setViewportSize({ width, height: 844 })
