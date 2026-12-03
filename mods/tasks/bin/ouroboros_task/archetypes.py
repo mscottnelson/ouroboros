@@ -166,10 +166,9 @@ def defaults(name):
     """A task archetype's agent, model and effort, without reading any role file; {} when it can't be read (its
     start says why)."""
     try:
-        conf = settings(chain(name))
+        return favours({"settings": settings(chain(name))})
     except Fail:
         return {}
-    return {k: conf[k] for k in ("agent", "model", "effort") if isinstance(conf.get(k), str) and conf[k]}
 
 
 def mcp_policy(name):
@@ -333,6 +332,35 @@ def guide_template(space):
     return one
 
 
+def favours(a):
+    """A composed archetype's agent, model and effort: what a task of it starts on unless it names its own."""
+    return {k: a["settings"][k] for k in ("agent", "model", "effort") if isinstance(a["settings"].get(k), str) and a["settings"][k]}
+
+
+def ignored(a):
+    """Which of its favours can't apply, and why, as one line; None when all do."""
+    st = favours(a)
+    if a["kind"] == "guide":   # a Guide starts on Settings' Guide pick and takes only the archetype's words
+        lost, why = list(st), "a Guide starts on Settings' Guide pick"
+    else:   # worker_pick applies them only to the CLI the archetype names
+        lost = [k for k in ("model", "effort") if k in st and "agent" not in st]
+        why = f"no agent: names the CLI {'it is' if len(lost) == 1 else 'they are'} for"
+    if not lost:
+        return None
+    return f"{', '.join(lost[:-1]) + ' and ' if len(lost) > 1 else ''}{lost[-1]} {'is' if len(lost) == 1 else 'are'} ignored: {why}"
+
+
+def favours_line(a):
+    """`archetypes show`'s first line: what it favours, and that a task's own wins or why they're ignored; "" for none."""
+    st = favours(a)
+    if not st:
+        return ""
+    words = ", ".join(filter(None, (st.get("agent"), st.get("model") and f"model {st['model']}",
+                                    st.get("effort") and f"{st['effort']} effort")))
+    why = ignored(a)
+    return f"Favours {words}: {why}" if why else f"Favours {words} (a task's own --agent, --model or --effort wins)"
+
+
 def listing():
     """Every archetype, bases first: compose()'s fields without the text, or {name, origin, error}."""
     found = files()
@@ -345,14 +373,8 @@ def listing():
             continue
         row = {**{k: v for k, v in a.items() if k != "text"}, "pick-when": a["settings"].get("pick-when")}
         st = a["settings"]
-        if a["kind"] == "guide":   # a Guide starts on Settings' Guide pick and takes only the archetype's words
-            lost = [k for k in ("agent", "model", "effort") if st.get(k)]
-            why = "a Guide starts on Settings' Guide pick"
-        else:   # worker_pick applies them only to the CLI the archetype names
-            lost = [k for k in ("model", "effort") if st.get(k) and not st.get("agent")]
-            why = f"no agent: names the CLI {'it is' if len(lost) == 1 else 'they are'} for"
-        if lost:
-            row["warning"] = f"{', '.join(lost[:-1]) + ' and ' if len(lost) > 1 else ''}{lost[-1]} {'is' if len(lost) == 1 else 'are'} ignored: {why}"
+        if why := ignored(a):
+            row["warning"] = why
         if a["kind"] != "guide" and st.get("mcp"):
             try:
                 mcp_policy(name)
@@ -374,7 +396,8 @@ def cmd_archetypes(args):
         return 0
     if getattr(args, "what", None) == "show":
         a = compose(args.name)
-        print(json.dumps(a) if args.json else a["text"])
+        line = favours_line(a)
+        print(json.dumps({**a, "favours": favours(a)}) if args.json else f"{line}\n\n{a['text']}" if line else a["text"])
         return 0
     rows = listing()
     if args.json:

@@ -12359,6 +12359,55 @@ class Archetypes(unittest.TestCase):
             self.assertEqual({k: pick(archetype="on-claude", agent="codex").get(k) for k in ("agent", "model", "effort")},
                              {"agent": "codex", "model": "gpt-5.5", "effort": "high"})
 
+    def test_writer_favours_astra_for_work_a_person_reads(self):
+        """The shipped `writer`: a worker whose main reader is a person (Slack messages, docs, summaries, explainers)
+        starts on Codex's GPT-6 Astra at medium effort unless the task names its own, and is told to have its facts
+        checked. Its model is one Ouroboros offers, with that effort (core/agents.js)."""
+        from ouroboros_task import settings
+        w = self.arch.compose("writer")
+        self.assertEqual((w["kind"], w["chain"], w["status"], w["origin"]), ("worker", ["worker", "writer"], "active", "shipped"))
+        self.assertEqual({k: w["settings"][k] for k in ("agent", "model", "effort")},
+                         {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
+        for word in ("person", "Slack", "docs", "summar", "explainer"):
+            self.assertIn(word, w["settings"]["pick-when"])
+        self.assertIn("facts checked", w["text"])
+        self.assertIn("reviewer", w["text"])
+        with open(os.path.join(ROOT, "core", "agents.js")) as f:
+            agents = f.read()
+        row = re.search(r'\{ id: "gpt-6-astra".*?efforts: (\w+)', agents)
+        self.assertIsNotNone(row, "gpt-6-astra is no longer in core/agents.js's Codex models")
+        self.assertIn('"medium"', re.search(rf"const {row.group(1)} = (\[.*?\])", agents).group(1))
+        with open(os.path.join(self.tmp, "settings.json"), "w") as f:
+            json.dump({"everywhere": {"worker": {"agent": "claude", "model": "opus", "effort": "high"}}}, f)
+        with self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
+            pick = lambda **t: {k: v for k, v in settings.worker_pick(s, {"id": 1, **t}, "sp1").items() if k in ("agent", "model", "effort")}
+            # the archetype over Settings, the task's own over the archetype
+            self.assertEqual(pick(archetype="writer"), {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
+            self.assertEqual(pick(archetype="writer", model="gpt-6.2-astra"), {"agent": "codex", "model": "gpt-6.2-astra", "effort": "medium"})
+            self.assertEqual(pick(archetype="writer", effort="high")["effort"], "high")
+            # the task's own CLI keeps Settings' pick whole: Astra never goes to Claude
+            self.assertEqual(pick(archetype="writer", agent="claude"), {"agent": "claude", "model": "opus", "effort": "high"})
+
+    def test_show_says_what_an_archetype_favours(self):
+        """`archetypes show` starts with the agent, model and effort a task of this archetype gets unless it names its
+        own, and says when they can't apply; one that favours nothing prints its words alone."""
+        self.write("loose", "extends: worker\nmodel: opus", "LOOSE")
+        shown = self.cli("show", "writer")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        head, _, rest = shown.stdout.partition("\n\n")
+        self.assertEqual(head, "Favours codex, model gpt-6-astra, medium effort (a task's own --agent, --model or --effort wins)")
+        self.assertEqual(rest.rstrip("\n"), self.arch.compose("writer")["text"])
+        self.assertTrue(self.cli("show", "loose").stdout.startswith("Favours model opus: model is ignored: no agent: names the CLI it is for\n\nWORKER BODY"))
+        self.assertTrue(self.cli("show", "helper").stdout.startswith("You are a helper"))
+        one = json.loads(self.cli("show", "writer", "--json").stdout)
+        self.assertEqual(one["favours"], {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
+
+    def test_the_guide_is_told_to_pick_writer_for_work_a_person_reads(self):
+        for f in (("templates", "assistant.md"), ("archetypes", "lead.md")):
+            with open(os.path.join(ROOT, *f)) as fh:
+                text = fh.read()
+            self.assertRegex(text, r"`writer`[^\n]*person|person[^\n]*`writer`", f)
+
     def cli(self, *argv, env=None):
         env = {**os.environ, "OUROBOROS_TASK_TEMPLATES": self.tpl, "OUROBOROS_TASK_ARCHETYPES": self.own, **(env or {})}
         return subprocess.run([sys.executable, os.path.join(BIN, "ouroboros-task"), "archetypes", *argv],
