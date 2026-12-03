@@ -487,6 +487,43 @@ test("managed set, Claude: a new generated file prunes old ones a day past, so w
   expect(readdirSync(dir).filter((f) => f.endsWith(".json")).length).toBe(1);
 });
 
+test("managed set, Codex: a restart never takes out the person's own block, even one ending in the same timeout", () => {
+  const { o } = place();
+  const set = { servers: { docs: { url: "https://d.example/mcp" } } };
+  // their block after another flag of theirs, and one right after ours (a shape ours never has: cwd)
+  for (const own of [["-c", 'model="x"', "-c", 'mcp_servers.own.url="https://o.example/mcp"', "-c", "mcp_servers.own." + MARK],
+                     ["-c", 'mcp_servers.own.command="x"', "-c", 'mcp_servers.own.cwd="/o"', "-c", "mcp_servers.own." + MARK]]) {
+    const out = wrapArgv(["codex", ...own, "hi"], { ...o, role: "guide", mcpSet: set, run: codexRun([]), note: () => {} });
+    expect(out.filter((a) => a.startsWith("mcp_servers.docs.")).length).toBe(2);
+    expect(unwrap(out, o.dir)).toEqual(["codex", ...own, "hi"]);
+  }
+});
+
+test("managed set, Claude: a generated file handed out again counts as new, so another start's prune leaves it", () => {
+  const { o } = place();
+  const first = wrapArgv(["claude"], { ...o, role: "guide", mcpSet: SET });
+  const file = first[first.indexOf("--mcp-config") + 1];
+  const aged = new Date(Date.now() - 3 * 86400_000);
+  utimesSync(file, aged, aged);
+  const again = wrapArgv(["claude"], { ...o, role: "guide", mcpSet: SET });
+  expect(again[again.indexOf("--mcp-config") + 1]).toBe(file);
+  wrapArgv(["claude"], { ...o, role: "guide", mcpSet: { servers: { docs: SET.servers.docs } } });   // another set's start prunes
+  expect(existsSync(file)).toBe(true);
+});
+
+test("managed set: ouroboros-mcp --wrap keeps its skip notes in the data folder (every start throws stderr away)", async () => {
+  const { root, home } = place();
+  const data = join(root, "data"), settings = join(root, "settings.json");
+  json(settings, { mcp: { servers: { "a.b": { command: "x" } } } });
+  const saved = { ...process.env };
+  Object.assign(process.env, { OUROBOROS_TASK_SETTINGS: settings, OUROBOROS_MCP_MANAGED_CLAUDE: join(root, "none"), HOME: home, OUROBOROS_ROLE: "guide" });
+  const err = process.stderr.write;
+  process.stderr.write = (() => true) as any;
+  try { expect(await cli(["--wrap", "--json", "--", "claude", "hi"], data, () => true)).toBe(0); }
+  finally { process.stderr.write = err; delete process.env.OUROBOROS_ROLE; Object.assign(process.env, saved); }
+  expect(readFileSync(join(data, "mcp-apps", "wrap.log"), "utf8")).toContain('managed server "a.b" skipped');
+});
+
 test("managed set: who gets it. A Guide, yes; a worker or helper only by its archetype; scope guides keeps it to Guides; none for no role or a reviewer", () => {
   const { o } = place();
   const names = (extra: Record<string, unknown>) => { const out = wrapArgv(["claude"], { ...o, mcpSet: SET, ...extra }); return out.includes("--mcp-config") ? Object.keys(configOf(out)) : []; };

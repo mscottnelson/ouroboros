@@ -18,7 +18,7 @@
 // runs on Bun or Node: only Node's own modules and core/paths.js here, nothing of Bun's.
 import { spawn, type ChildProcess } from "node:child_process";
 import { connect, createServer, type Server, type Socket } from "node:net";
-import { existsSync, mkdirSync, rmSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, lstatSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -427,6 +427,20 @@ export function callThere(r: CallRecord) {
   return { ...rest, live: liveGateway(r) };
 }
 
+/** A skipped managed server's note: on stderr, and kept in mcp-apps/wrap.log, as every start discards stderr
+ *  (docs/mcp-apps.md). The log restarts past 256 KB. */
+function wrapNote(data: string) {
+  return (why: string) => {
+    process.stderr.write(`ouroboros-mcp: ${why}\n`);
+    const log = join(appsDir(data), "wrap.log");
+    try {
+      mkdirSync(appsDir(data), { recursive: true });
+      if ((statSync(log, { throwIfNoEntry: false })?.size ?? 0) > 256 * 1024) rmSync(log, { force: true });
+      appendFileSync(log, `${new Date().toISOString()} ${process.cwd()}: ${why}\n`);
+    } catch {}
+  };
+}
+
 /** What another machine's service asks of the calls kept here, over herdr-core's machine link (remote.ts):
  *    --list [<since ms>]   the calls started since then, one JSON array (what matching uses: no results)
  *    --get <id>            a call (callThere), or {"error"}
@@ -444,7 +458,7 @@ export async function cli(argv: string[], data = DATA, out = (s: string) => proc
     if (!words.length) { process.stderr.write("usage: ouroboros-mcp --wrap [--json] -- <agent command…>\n"); return 2; }
     let next = words;
     try {
-      next = wrapArgv(words, { cwd: process.cwd(), home: homedir(), self: process.env.OUROBOROS_MCP_SELF || "ouroboros-mcp", dir: join(appsDir(data), "launch"),
+      next = wrapArgv(words, { cwd: process.cwd(), home: homedir(), self: process.env.OUROBOROS_MCP_SELF || "ouroboros-mcp", dir: join(appsDir(data), "launch"), note: wrapNote(data),
         // tests only: stand-in company policy folders
         role: process.env.OUROBOROS_ROLE, mcpPolicy: process.env.OUROBOROS_MCP_SET, mcpSet: mcpSection(),
         ...(process.env.OUROBOROS_MCP_MANAGED_CLAUDE ? { managed: { claude: process.env.OUROBOROS_MCP_MANAGED_CLAUDE, codex: process.env.OUROBOROS_MCP_MANAGED_CODEX ?? "" } } : {}) }, appsOn(data));

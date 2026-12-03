@@ -197,7 +197,7 @@ test("Agents and Tasks say the window's words: the model button, Other CLI, Must
   s.start();
   s.choices = C.choicesFrom({ claude: { model: "opus[1m]", effort: "high", per: {} }, codex: { models: [{ id: "gpt-5", label: "GPT-5", efforts: ["low", "high"] }] } });
   const agents = s.sections(null).find((x) => x.name === "Agents" && x.level === "all")!;
-  expect(agents.rows.map((r) => r.label)).toEqual(["Guide", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested replies", "Feedback offers", "Codex permission", "Feedback repo"]);
+  expect(agents.rows.map((r) => r.label)).toEqual(["Guide", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested replies", "Feedback offers", "Agent budget", "Codex permission", "Feedback repo"]);
   expect(agents.rows[0].value).toBe("Opus 5.5 · 1M · High");
   expect(agents.rows[2]).toMatchObject({ value: "Other CLI (Codex)", agent: { unset: true, other: false } });
   const tasks = s.sections(null).find((x) => x.name === "Tasks" && x.level === "all")!;
@@ -359,4 +359,38 @@ test("New spaces start in: a folder for every machine or one's own, empty for ~/
   s.set("machine.start_folder@vm", null);
   expect(s.startFolder("vm")).toBe(null);
   expect(JSON.parse(readFileSync(file, "utf8")).everywhere.machine?.start_folder).toBeUndefined();
+});
+
+// A Guide's soft agent budget (ouroboros-task's budget.py): 1 unit unless set, Everywhere's or a space's own; Off is 0;
+// the weights, by model family (and family:effort), are settable the same way but have no row
+test("Agent budget: 1 unit by default, Everywhere's or a space's own, and its weights", () => {
+  writeFileSync(file, "{}");
+  const s = new Settings();
+  s.start();
+  const sp = { id: "sp7", name: "shop", machine: null, folder: "/shop" };
+  const row = (level: string) => s.sections(null, [sp]).find((x) => x.name === "Agents" && x.level === level)!.rows.find((r) => r.key === "agents.budget")!;
+  expect(row("all")).toMatchObject({ label: "Agent budget", value: "1 unit", hint: CORE.BUDGET.about });
+  expect(row("all").steps?.slice(0, 3)).toEqual(["Off", "0.25 units", "0.5 units"]);
+  s.set("agents.budget", "2 units", "all");
+  let f = JSON.parse(readFileSync(file, "utf8"));
+  expect(f.everywhere.agents).toEqual({ budget: 2 });
+  expect(row("sp7")).toMatchObject({ value: "2 units", from: "Everywhere" });
+  s.set("agents.budget", "Off", "sp7", sp);
+  f = JSON.parse(readFileSync(file, "utf8"));
+  expect(f.spaces.sp7.agents).toEqual({ budget: 0 });
+  expect(row("sp7")).toMatchObject({ value: "Off", inherits: { value: "2 units", from: "Everywhere" } });
+  // the same as what it would inherit unsets it
+  s.set("agents.budget", "2 units", "sp7", sp);
+  s.set("agents.budget", "1 unit", "all");
+  f = JSON.parse(readFileSync(file, "utf8"));
+  expect(f.spaces.sp7.agents).toBeUndefined();
+  expect(f.everywhere.agents).toBeUndefined();
+  expect(() => s.set("agents.budget", "lots", "all")).toThrow();
+  s.set("agents.weights", JSON.stringify({ haiku: 0.1, "fable:max": 2 }), "sp7", sp);
+  f = JSON.parse(readFileSync(file, "utf8"));
+  expect(f.spaces.sp7.agents).toEqual({ weights: { haiku: 0.1, "fable:max": 2 } });
+  expect(() => s.set("agents.weights", JSON.stringify({ gpt: 1 }), "all")).toThrow();
+  expect(() => s.set("agents.weights", JSON.stringify({ opus: -1 }), "all")).toThrow();
+  s.set("agents.weights", null, "sp7", sp);
+  expect(JSON.parse(readFileSync(file, "utf8")).spaces.sp7.agents).toBeUndefined();
 });

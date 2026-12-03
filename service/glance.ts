@@ -11,7 +11,7 @@ import { needReason } from "../core/toasts.js";
 import { REASONS } from "../core/needs.js";
 import { suggestsOfMessage, suggestionsOn } from "../web/shared/suggest.ts";
 import { GROUPS } from "../web/shared/types.ts";
-import { ALERT_FRESH_MS, MEMORY_BACK_UNDER, alertStands, needsYou, unreadChats, waitingTasks } from "../web/shared/needs-you.ts";
+import { ALERT_FRESH_MS, MEMORY_BACK_UNDER, alertStands, needsYou, unreadChats, waitingTasks, type Wait } from "../web/shared/needs-you.ts";
 import { notifyOf, terminalQuestion } from "../web/shared/alerts.ts";
 import { taskLine, waitingReport } from "../web/shared/view.ts";
 
@@ -24,6 +24,9 @@ export type Item = {
   key: string;
   /** the list's section: needs (an agent waits on you), working, ready (to accept), done (today) */
   kind: "needs" | "working" | "ready" | "done";
+  /** a needs item: why it waits (web/shared/needs-you.ts waitOf): it asks you, its agent stopped, or it ended its turn on
+   *  words to you (often a finished thread to close) */
+  wait?: Wait;
   /** what it is: need (a question, a permission, a stalled agent), alert (ouroboros-task alert), task (a task's row). An
    *  Assistant's new message is no item (SHEP-253): Glance.unread counts those for a Chat badge */
   type: "need" | "alert" | "task";
@@ -82,7 +85,8 @@ export type Group = { kind: Kind; label: string; count: number };
 /** unread: how many Assistants' chats have a new message not yet read (their space not muted): Chat's badge, never in
  *  Needs you (SHEP-253) */
 /** spaces, chats, events, usage: SHEP-447's optional additions (an older app ignores them) */
-export type Glance = { format: number; v: string; urgent: string; at: number; counts: Counts; order: Kind[]; groups: Group[]; items: Item[]; unread: number;
+/** waits: counts.needs split by why (an optional addition: an older app ignores it) */
+export type Glance = { format: number; v: string; urgent: string; at: number; counts: Counts; waits: Record<Wait, number>; order: Kind[]; groups: Group[]; items: Item[]; unread: number;
   spaces: Space[]; chats: ChatNews[]; events: Event[]; usage?: Usage | null };
 
 /** the Tasks panel's statuses each kind lists (merging is Working here) */
@@ -182,10 +186,10 @@ export function glanceOf(snap: any, alerts: Map<string, any>, now = Date.now(), 
   const waits = needsYou(snap, now);
   for (const w of waits) {
     const t = tasks.get(w.task);
-    if (w.type === "task") { items.push({ ...taskItem(t, "needs", w.at || undefined), ...textOf(t.sub ?? t.report?.msg ?? t.summary) }); continue; }
+    if (w.type === "task") { items.push({ ...taskItem(t, "needs", w.at || undefined), wait: w.wait, ...textOf(t.sub ?? t.report?.msg ?? t.summary) }); continue; }
     const pushed = alerts.get(w.key);
     const a: any = pushed ?? (w.need ? needAlert(snap, w.need) : { title: w.alert!.title, body: w.alert!.body, tag: w.key, ...(w.place ? { place: w.place, url: urlOf(w.place) } : {}) });
-    const it: Item = { key: w.key, kind: "needs", type: w.type, tag: a.tag, title: clip(a.title, WATCH_TITLE), body: clip(a.body, WATCH_BODY),
+    const it: Item = { key: w.key, kind: "needs", wait: w.wait, type: w.type, tag: a.tag, title: clip(a.title, WATCH_TITLE), body: clip(a.body, WATCH_BODY),
       task: t.id, ...taskRow(t), ...(w.at ? { at: w.at } : {}), alert: !!pushed,
       url: a.url ?? (a.place ?? w.place ? urlOf(a.place ?? w.place) : "./"), ...textOf(w.need ? needText(w.need) : w.alert?.body ?? a.body) };
     if (a.accept) it.accept = a.accept;
@@ -222,7 +226,8 @@ export function glanceOf(snap: any, alerts: Map<string, any>, now = Date.now(), 
   items.sort((a, b) => rank[a.kind] - rank[b.kind] || (a.kind === "done" ? (b.at ?? 0) - (a.at ?? 0) : (a.at ?? 0) - (b.at ?? 0)));
   // each count is what its section lists (SHEP-248: Needs you said 1 over an Assistant's message and a task's card)
   const counts: Counts = { needs: 0, working: 0, ready: 0, done: 0 };
-  for (const i of items) counts[i.kind]++;
+  const why: Record<Wait, number> = { asks: 0, stopped: 0, reply: 0 };
+  for (const i of items) { counts[i.kind]++; if (i.wait) why[i.wait]++; }
   const groups: Group[] = KINDS.map((k) => ({ ...k, count: counts[k.kind] }));
   const order = KINDS.map((k) => k.kind);
   const kept = items.slice(0, MAX_ITEMS);
@@ -236,8 +241,8 @@ export function glanceOf(snap: any, alerts: Map<string, any>, now = Date.now(), 
   });
   const events = eventsOf(snap, now);
   const usage = usageOf(snap);
-  const v = Bun.hash(JSON.stringify([GLANCE_FORMAT, counts, kept, unread, spaces, chats, events, usage])).toString(36);
-  return { format: GLANCE_FORMAT, v, urgent: urgentOf(counts, kept, events), at: now, counts, order, groups, items: kept, unread, spaces, chats, events, usage };
+  const v = Bun.hash(JSON.stringify([GLANCE_FORMAT, counts, why, kept, unread, spaces, chats, events, usage])).toString(36);
+  return { format: GLANCE_FORMAT, v, urgent: urgentOf(counts, kept, events), at: now, counts, waits: why, order, groups, items: kept, unread, spaces, chats, events, usage };
 }
 
 /** a Ready task's review, checks and proof (SHEP-447): what a watch needs to offer Mark as done only when nothing is red */
