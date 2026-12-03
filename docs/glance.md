@@ -68,6 +68,7 @@ Unchanged from the web push buttons (SHEP-243): `POST /api/action` with
   "urgent": "1xpxeyin8gdj7",       // changes only with what notifies (alerts, their words, the counts)
   "at": 1794937795469,             // when it was built (ms)
   "counts": { "needs": 3, "working": 4, "ready": 0, "done": 24 },   // what each section lists, even past the 40 items
+  "waits": { "asks": 1, "stopped": 0, "reply": 2 },   // counts.needs split by why (each needs item's wait)
   "order": ["needs", "ready", "working", "done"],   // the sections, in the feed's own order: show them so
   "groups": [                      // the same sections in that order, with their names and the counts
     { "kind": "needs", "label": "Needs you", "count": 3 },
@@ -80,6 +81,7 @@ Unchanged from the web push buttons (SHEP-243): `POST /api/action` with
       "key": "need:ELIA-53/worker:q1",   // one thing, stable while it lasts: a new key is a new alert
       "kind": "needs",                   // needs | working | ready | done
       "type": "need",                    // need | alert (ouroboros-task alert) | task
+      "wait": "asks",                    // a needs item: asks (a card, a prompt, an alert) | stopped | reply
       "tag": "ELIA-53",                  // one notification per tag: a newer one takes its place
       "task": "ELIA-53",
       "title": "ELIA-53 · Needs you",    // <= 30 characters (a watch line)
@@ -213,6 +215,10 @@ its own, where the app lists "Ready for review" under Needs you.
   for 15 minutes, only while its terminal still runs and its task isn't done, and a machine's memory alert only while
   that machine's memory is still over 75%.
 - Each leaves everywhere at the same moment: answered, or its alert over.
+- Each needs item says why it waits (`wait`, `waitOf` in `needs-you.ts`), as the Tasks panel's Needs you splits:
+  `asks` (a card, a prompt, its agent's standing alert), `stopped` (its agent gone, or a problem such as failing
+  checks that nobody is on) or `reply` (its agent ended its turn on words to you: often a finished thread that only
+  wants closing). `waits` counts each; `counts.needs` stays their total.
 - `counts` are what each section lists, item for item (all of them, even past the 40 items): a header's number never
   differs from its list, nor from its app icon's count.
 - `order` lists the sections' kinds (Needs you, Ready, Working, Done last): an app shows its sections in that order,

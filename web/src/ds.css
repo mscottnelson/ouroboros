@@ -291,6 +291,7 @@ button.b{cursor:pointer}
 /* panes */
 .pane .scroll{padding:0 8px 16px}.pane .tabs{padding-inline:8px}
 .grp{display:flex;align-items:center;gap:4px;width:100%;height:var(--row);padding:0 8px;border-radius:8px;color:var(--muted);font-size:var(--sec);line-height:var(--secl)}
+.wsub{padding:6px 8px 2px;color:var(--muted);font-size:12px;line-height:16px}
 .grp .i{transition:transform .15s}.grp[aria-expanded="false"] .i{transform:rotate(-90deg)}
 .status{display:flex;gap:6px;padding:0 8px 8px;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden}
 .status span{color:var(--muted)}.status .lk{color:var(--link)}
