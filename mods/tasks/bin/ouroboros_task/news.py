@@ -80,9 +80,9 @@ def news_line(s, t, v, event, words=None):
             "working-again": f"{title} is working again: {words or (t.get('back') or {}).get('why') or 'its agent is at work again'}",
             # A schedule's run that only had something to say (ready --told): its words, for the space's chat.
             "told": f"{title}, a schedule's run, says: {words}",
-            # Its space's "When a task is accepted" command failed (after_accept.py): the task stays done.
             # Its start took its space over the Guide's agent budget (budget.py): the start still happened.
             "over-budget": f"{title} started over budget: {words}",
+            # Its space's "When a task is accepted" command failed (after_accept.py): the task stays done.
             "accept-failed": f"{title} is done, but its \"When a task is accepted\" command failed: {words}",
             "done": f"{title} is done" + (": merged" if t.get("merged") else ": nothing to merge" if t.get("nothing_to_merge")
                                           else ": accepted" if t.get("accepted_at") else "")}[event]

@@ -594,6 +594,7 @@ def cmd_start(args):
         if at:
             # start --at / --in: it starts by itself then, as this start would now.
             schedule(s, t, at, plan)
+            t.pop("budget", None)  # an earlier start's, not this one's
             v = view(s, t)
             reason = "scheduled"
         # A queued task started again goes now; other tasks wait their turn unless --now was given.
@@ -601,6 +602,7 @@ def cmd_start(args):
             t["state"], t["queued_at"] = "queued", now()
             t.pop("scheduled_for", None)
             t["queue"] = plan
+            t.pop("budget", None)  # an earlier start's, not this one's
             s.dirty = True
             v = view(s, t)
         else:

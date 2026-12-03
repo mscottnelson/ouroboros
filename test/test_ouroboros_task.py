@@ -13604,6 +13604,13 @@ class AgentBudgetStarts(unittest.TestCase):
             s.dirty = True
         v = self.run_cmd(self.commands.cmd_resume, id="2", space="sp1")
         self.assertEqual(v["budget"]["over"], 0.05)
+        # a later start within the budget clears the record; so does one that is queued
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(1)["state"] = "done"
+            s.find(2)["state"] = "stopped"
+            s.dirty = True
+        self.assertNotIn("budget", self.run_cmd(self.commands.cmd_resume, id="2", space="sp1"))
+        self.assertNotIn("budget", self.task(2))
 
     def test_another_space_and_a_space_off_are_not_counted(self):
         self.add("Elsewhere", here=True, space="sp2")
