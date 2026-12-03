@@ -4,6 +4,8 @@
 // opening the drawer again starts a fresh one. It is never an agent's session: that stays behind View as terminal.
 import type { Hub } from "./hub.ts";
 import { hc } from "./actions.ts";
+import { homeOf, startFolderOn } from "./spaces.ts";
+import { sameFolder } from "../core/spaces.js";
 
 export const SHELL_LABEL = "ouroboros.shell";
 
@@ -17,6 +19,14 @@ export interface ShellAt {
 export function shellOf(hub: Hub, key: string): string | null {
   for (const k of hub.terminals.values()) if (k.state === "live" && k.labels?.[SHELL_LABEL] === key) return k.address;
   return null;
+}
+
+/** The folder a new shell starts in: a home space's (Yggdrasil, Home) in the start folder (setting: Settings ›
+ *  Machines' for its machine; none: ~/Code when there), any other space's or task's in its own. */
+export async function shellFolder(hub: Hub, at: ShellAt, setting: string | null): Promise<string> {
+  const home = await homeOf(hub, at.machine);
+  if (!home || !sameFolder(at.folder, home, home)) return at.folder;
+  return (await startFolderOn(hub, at.machine, setting)) ?? at.folder;
 }
 
 const starting = new Map<string, Promise<string>>();

@@ -158,3 +158,27 @@ test("with other machines, New space at ~ here opens this computer's own ~ space
   expect(await SP.newSpace(hub, { machine: null, path: "~", others: true, store: s })).toMatchObject({ place: again.place, existed: true, tilde: true });
   expect(s.d.spaces.length).toBe(2);
 });
+
+test("New space starts in ~/Code when it's there, else ~; a home space shown starts there too, another space at its own folder", async () => {
+  expect(await SP.newSpaceInfo(hub, "vmb", null)).toMatchObject({ home: VMB, start: VMB, base: VMB });
+  mkdirSync(join(VMB, "Code"));
+  try {
+    expect(await SP.newSpaceInfo(hub, "vmb", null)).toMatchObject({ start: `${VMB}/Code`, base: `${VMB}/Code` });
+    // Yggdrasil or Home shown: never ~ itself
+    expect(await SP.newSpaceInfo(hub, "vmb", VMB)).toMatchObject({ start: `${VMB}/Code` });
+    expect(await SP.newSpaceInfo(hub, "vmb", `${VMB}/crescendo`)).toMatchObject({ start: `${VMB}/crescendo`, base: `${VMB}/Code` });
+    // Settings › Machines' folder wins; one that isn't there falls back to ~
+    expect(await SP.newSpaceInfo(hub, "vmb", VMB, "~/crescendo")).toMatchObject({ start: `${VMB}/crescendo`, base: `${VMB}/crescendo` });
+    expect(await SP.newSpaceInfo(hub, "vmb", VMB, "~/nope")).toMatchObject({ start: VMB, base: VMB });
+  } finally { rmSync(join(VMB, "Code"), { recursive: true }); }
+});
+
+test("a home space's own terminal starts in the start folder; any other space's in its folder", async () => {
+  const { shellFolder } = await import("./shells.ts");
+  mkdirSync(join(VMB, "Code"));
+  try {
+    expect(await shellFolder(hub, { folder: VMB, machine: "vmb" }, null)).toBe(`${VMB}/Code`);
+    expect(await shellFolder(hub, { folder: `${VMB}/crescendo`, machine: "vmb" }, null)).toBe(`${VMB}/crescendo`);
+    expect(await shellFolder(hub, { folder: VMB, machine: "vmb" }, "~/crescendo")).toBe(`${VMB}/crescendo`);
+  } finally { rmSync(join(VMB, "Code"), { recursive: true }); }
+});

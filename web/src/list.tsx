@@ -190,12 +190,12 @@ const ask = (u: string) => fetch(u, { headers: { 'x-ouroboros': '1' } }).then((r
 /** New space's folder help (3.1's): the machine's recent folders to pick instead of typing a path, and whether the folder
  *  is in a git repo yet (the service answers both; null while it hasn't) */
 function useFolderHelp(machine: string | null, path: string) {
-  const [info, setInfo] = useState<{ home: string; recent: string[] } | null>(null)
+  const [info, setInfo] = useState<{ home: string; base: string; recent: string[] } | null>(null)
   const [inRepo, setInRepo] = useState<boolean | null>(null)
   useEffect(() => {
     let on = true
     setInfo(null)
-    void ask(`api/newspace${machine ? `?machine=${encodeURIComponent(machine)}` : ''}`).then((j) => on && j?.home && setInfo({ home: j.home, recent: Array.isArray(j.recent) ? j.recent : [] }))
+    void ask(`api/newspace${machine ? `?machine=${encodeURIComponent(machine)}` : ''}`).then((j) => on && j?.home && setInfo({ home: j.home, base: typeof j.base === 'string' ? j.base : j.home, recent: Array.isArray(j.recent) ? j.recent : [] }))
     return () => void (on = false)
   }, [machine])
   useEffect(() => {
@@ -223,8 +223,12 @@ export function newSpaceDialog(machine?: string, pre?: { name: string; folder: s
       // it starts on Everything's choice for chats
       const [pick, setPick] = useState<Pick | null>(null)
       const [busy, setBusy] = useState(false)
-      const path = folder.trim() || (name.trim() ? `~/dev/${name.trim().replace(/^#\s*/, '')}` : '')
+      const typed = name.trim().replace(/^#\s*/, '')
+      // a name alone goes in the machine's start folder (Settings › Machines: ~/Code when there), once it's known
+      const [base, setBase] = useState<string | null>(null)
+      const path = folder.trim() || (typed && base ? `${base}/${typed}` : '')
       const { info, inRepo } = useFolderHelp(m === snap?.host ? null : m, path)
+      useEffect(() => setBase(info ? tilde(info.base, info.home).replace(/\/$/, '') : null), [info])
       // a folder outside git (not home or /) is made a repo, so each task gets its own worktree; on unless turned off
       const [repoOff, setRepoOff] = useState(false)
       const offerRepo = !!info && offersRepo(untilde(path.replace(/\/+$/, ''), info.home), inRepo, info.home)
@@ -260,7 +264,7 @@ export function newSpaceDialog(machine?: string, pre?: { name: string; folder: s
           <MachineField value={m} onChange={setM} />
           <label className="fld">
             <span>Folder</span>
-            <input className="inp" name="folder" value={folder} placeholder={name.trim() ? `~/dev/${name.trim().replace(/^#\s*/, '')}` : '~/dev/docs'} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => setFolder(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void ok()} />
+            <input className="inp" name="folder" value={folder} placeholder={`${base ?? '~/Code'}/${typed || 'docs'}`} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => setFolder(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void ok()} />
           </label>
           {info && picks.length > 0 && (
             <div className="nsr" role="group" aria-label="Recent folders">

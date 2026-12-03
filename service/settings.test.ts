@@ -324,3 +324,26 @@ test("SHEP-275: When a task is accepted is a command box under the notes, Everyw
   s.set("tasks.accept_command", null, "sp3", scope);
   expect(JSON.parse(readFileSync(file, "utf8")).repos["/api"].tasks?.accept_command).toBeUndefined();
 });
+
+test("New spaces start in: a folder for every machine or one's own, empty for ~/Code, and only a path", () => {
+  const s = new Settings();
+  s.start();
+  const rows = () => s.sections(null, [], ["vm"], "box").find((x) => x.name === "Machines")!.rows;
+  expect(rows().find((r) => r.key === "machine.start_folder")).toMatchObject({ label: "New spaces start in", value: "", text: true, placeholder: "~/Code" });
+  expect(s.startFolder(null)).toBe(null);
+  s.set("machine.start_folder", "~/work/", "all");
+  s.set("machine.start_folder@vm", "/srv/code");
+  const f = JSON.parse(readFileSync(file, "utf8"));
+  expect(f.everywhere.machine.start_folder).toBe("~/work");
+  expect(f.machines.vm.machine.start_folder).toBe("/srv/code");
+  expect(s.startFolder(null)).toBe("~/work");
+  expect(s.startFolder("vm")).toBe("/srv/code");
+  expect(s.startFolder("other")).toBe("~/work");
+  expect(rows().find((r) => r.key === "machine.start_folder@vm")).toMatchObject({ value: "/srv/code", text: true });
+  expect(() => s.set("machine.start_folder", "Code", "all")).toThrow();
+  // emptied: back to the default
+  s.set("machine.start_folder", "", "all");
+  s.set("machine.start_folder@vm", null);
+  expect(s.startFolder("vm")).toBe(null);
+  expect(JSON.parse(readFileSync(file, "utf8")).everywhere.machine?.start_folder).toBeUndefined();
+});
