@@ -1,7 +1,7 @@
 // A fictional day for the demo (bun web/demo/serve.ts): Sam, the machines mac-mini, vm, studio and pi, the spaces
 // shop, blog, notes and garden-app. Nothing here is real; it fills the same shapes the service sends, so every screen can be
 // looked at, and compared with the design, without a single agent running.
-import type { Automation, Catalog, Chat, Config, Message, Place, SettingRow, Snapshot, Task } from '../shared/types.ts'
+import type { Automation, Catalog, Chat, Config, LiveAgent, Message, Place, SettingRow, Snapshot, Task } from '../shared/types.ts'
 
 const NOW = Date.now()
 const min = 60_000
@@ -29,21 +29,21 @@ export const tasks: Task[] = [
   task('SHOP-14', 'Switch payment provider', P.shop, 'need', { needsAt: NOW - 2 * hour, blocked: 'question', repo: 'branch', report: { msg: 'Which provider, Stripe or Adyen?', progress: 35, paused: true } }),
   task('vm:GARDEN-4', 'Photo upload', P.garden, 'need', { agent: { chat: 'vm:GARDEN-4/worker', role: 'worker', cli: 'claude', status: 'need', running: true, age: '', note: '' }, needsAt: NOW - 5 * min, blocked: 'permission', repo: 'branch', report: { msg: 'Wants to run a command', progress: 80, paused: true } }),
   task('SHOP-17', "Download last month's invoices", P.shop, 'need', { needsAt: NOW - 4 * min, blocked: 'auth', report: { msg: 'Needs your hands: enter the sign-in code', progress: 20, paused: true } }),
-  task('SHOP-15', 'Bigger checkout button on phones', P.shop, 'work', { started: NOW - 10 * min, repo: 'branch', worktree: true, branch: 'task/bigger-checkout-button', base: 'main', pr: { number: 214, url: 'https://github.com/example/shop/pull/214', checks: 'failed' }, report: { msg: 'Changing the button', progress: 50, eta: 13 }, blocked: 'prompt' }),
+  task('SHOP-15', 'Bigger checkout button on phones', P.shop, 'work', { started: NOW - 10 * min, repo: 'branch', worktree: true, branch: 'task/bigger-checkout-button', base: 'main', pr: { number: 214, url: 'https://github.com/example/shop/pull/214', checks: 'failed' }, report: { msg: 'Changing the button', progress: 50, eta: 13 }, blocked: 'prompt', subagents: [{ chat: 't:t22', title: 'Reviewer · Codex', status: 'working', at: NOW - 3 * min }] }),
   // asked in Everything, works in shop: #shop's Tasks holds it too (SHEP-325)
   task('EV-14', 'Fix the cart badge count', EV, 'work', { started: NOW - 6 * min, repo: 'branch', work: work(...FOLDER[P.shop]), also: [P.shop], report: { msg: 'Reading the cart code', progress: 20 } }),
   // a repo no space works in: its tag still shows its tasks (SHEP-325)
   task('EV-13', 'New level select', EV, 'need', { needsAt: NOW - 20 * min, repo: 'branch', work: work('/Users/sam/dev/tor-gameboy', 'tor-gameboy'), report: { msg: 'Should locked levels show?' } }),
   task('SHOP-16', 'Dependency check', P.shop, 'work', { started: NOW - 10 * min, schedule: 'Dependency check', report: { msg: 'Updating 3 packages', progress: 85, eta: 2 } }),
   task('vm:ACME-7', 'Shipping rates by region', P.vmRoot, 'todo', { agent: undefined }),
-  task('vm:GARDEN-3', 'Watering reminders', P.garden, 'work', { started: NOW - 30 * min, repo: 'branch', worktree: true, branch: 'task/watering-reminders', base: 'main', pr: { number: 31, url: 'https://github.com/example/garden-app/pull/31', checks: 'running' }, report: { msg: 'Writing tests', progress: 25, eta: 110 } }),
+  task('vm:GARDEN-3', 'Watering reminders', P.garden, 'work', { started: NOW - 30 * min, repo: 'branch', worktree: true, branch: 'task/watering-reminders', base: 'main', pr: { number: 31, url: 'https://github.com/example/garden-app/pull/31', checks: 'running' }, report: { msg: 'Writing tests', progress: 25, eta: 110 }, subagents: [{ chat: 't:vm/t14', title: 'Reviewer · Claude', status: 'needs', at: NOW - 8 * min }] }),
   // SHEP-321: a task just started (no % yet: the turning ring) and one stopped by an error part way
   task('SHOP-18', 'Product page copy', P.shop, 'work', { started: NOW - 2 * min, report: { msg: 'Reading the product pages' } }),
   // #1441: its agent stopped at Claude Code's folder-trust screen
   task('BLOG-12', 'Add an RSS feed', P.blog, 'need', { needsAt: NOW - 3 * min, report: { msg: 'Asks to trust this folder', paused: true } }),
   task('BLOG-11', 'Newsletter signup form', P.blog, 'need', { needsAt: NOW - 12 * min, stopped: { by: 'error', why: 'its session ended' }, report: { msg: 'Adding the form', progress: 45, paused: true } }),
   task('SHOP-19', 'Product page reviews', P.shop, 'work', { started: NOW - min, repo: 'branch', worktree: true, branch: 'task/product-page-reviews', base: 'main' }),
-  task('BLOG-9', 'Dark mode for code blocks', P.blog, 'queued', { afterTitle: 'Fix typo on the About page', desc: 'Adds a dark theme to the code blocks on the blog', agent: undefined }),
+  task('BLOG-9', 'Dark mode for code blocks', P.blog, 'queued', { afterTitle: 'Fix typo on the About page', after: ['BLOG-10'], desc: 'Adds a dark theme to the code blocks on the blog', agent: undefined }),
   task('SHOP-13', 'Gift cards at checkout', P.shop, 'todo', { desc: 'Lets shoppers pay with a gift card at checkout', agent: undefined }),
   task('NOTES-5', "Sort last year's notes", P.notes, 'todo', { desc: "Sorts last year's notes into folders by topic", agent: undefined }),
   task('SHOP-10', 'Look for stuck work', P.shop, 'done', { doneAt: NOW - 18 * min, quiet: 'nothing', schedule: 'Look for stuck work' }),
@@ -67,6 +67,27 @@ export const tasks: Task[] = [
   task('studio:SITE-3', 'Swap the hero image', P.studioSite, 'work', { on: 'studio', started: NOW - 4 * min, repo: 'branch', work: work('/Users/sam/dev/site', 'site'), report: { msg: 'Resizing the images', progress: 60 } }),
   task('studio:SITE-4', 'App store screenshots', P.studioSite, 'todo', { on: 'studio', agent: undefined, work: work('/Users/sam/dev/mobile-app', 'mobile-app') }),
   task('EV-15', 'Old export script', '', 'done', { doneAt: NOW - 3 * day, work: work('/Users/sam/dev/exports', 'exports') }),
+]
+
+// Fleet's live agents: each space's Guide, each running task's worker, two reviewers (one blocked) with a
+// sub-agent under one, and an agent Ouroboros can't place
+const ago = (address: string) => NOW - ((address.length * 7 + Number(address.replace(/\D/g, ''))) % 50) * min
+const guide = (address: string, place: string, state: LiveAgent['state'], machine: string | null = null): LiveAgent => ({ address, machine, state, role: 'guide', place, cli: 'claude', since: ago(address), ...(state === 'working' ? { line: 'Planning the next tasks' } : {}) })
+const worker = (address: string, t: string, state: LiveAgent['state'], parent: string, machine: string | null = null): LiveAgent =>
+  ({ address, machine, state, role: 'worker', parent, task: t, place: tasks.find((x) => x.id === t)!.place, since: ago(address) })
+export const liveAgents: LiveAgent[] = [
+  guide('t2', EV, 'idle'), guide('t3', P.shop, 'working'), guide('t4', P.blog, 'idle'), guide('t5', P.notes, 'idle'),
+  guide('vm/t2', P.garden, 'working', 'vm'), guide('vm/t3', P.vmShop, 'idle', 'vm'), guide('vm/t4', P.vmRoot, 'idle', 'vm'), guide('vm/t5', P.vmPortal, 'idle', 'vm'), guide('studio/t2', P.studioSite, 'idle', 'studio'),
+  worker('t10', 'SHOP-12', 'idle', 't3'), worker('t11', 'BLOG-10', 'idle', 't4'), worker('t12', 'NOTES-4', 'idle', 't5'), worker('t13', 'SHOP-14', 'blocked', 't3'),
+  worker('vm/t10', 'vm:GARDEN-4', 'blocked', 'vm/t2', 'vm'), worker('t14', 'SHOP-17', 'blocked', 't3'), worker('t15', 'SHOP-15', 'working', 't3'), worker('t16', 'EV-14', 'working', 't2'),
+  worker('t17', 'EV-13', 'blocked', 't2'), worker('t18', 'SHOP-16', 'working', 't3'), worker('vm/t11', 'vm:GARDEN-3', 'working', 'vm/t2', 'vm'), worker('t19', 'SHOP-18', 'working', 't3'),
+  worker('t20', 'BLOG-12', 'blocked', 't4'), worker('t21', 'SHOP-19', 'working', 't3'), worker('vm/t12', 'vm:ROOT-2', 'working', 'vm/t4', 'vm'), worker('vm/t13', 'vm:PORTAL-2', 'working', 'vm/t5', 'vm'),
+  worker('studio/t3', 'studio:SITE-3', 'working', 'studio/t2', 'studio'),
+  { address: 't22', machine: null, state: 'working', cli: 'codex', since: NOW - 3 * min, line: 'Reading the diff', role: 'helper', parent: 't15', task: 'SHOP-15', place: P.shop },
+  { address: 't23', machine: null, state: 'working', cli: 'codex', since: NOW - min, line: 'Running the tests', role: 'helper', parent: 't22', task: 'SHOP-15', place: P.shop },
+  { address: 'vm/t14', machine: 'vm', state: 'blocked', cli: 'claude', since: NOW - 8 * min, line: 'Allow a command?', role: 'helper', parent: 'vm/t11', task: 'vm:GARDEN-3', place: P.garden },
+  { address: 't24', machine: null, state: 'idle', cli: 'claude', since: NOW - 40 * min, role: 'agent', name: 'scratch' },
+  { address: 'vm/t20', machine: 'vm', state: 'stalled', cli: 'codex', since: NOW - 22 * min, line: 'Error: the model is overloaded', role: 'worker', parent: 'vm/t4', task: 'vm:ROOT-2', place: P.vmRoot },
 ]
 
 const sched = (id: string, name: string, pl: string, when: string, nextWords: string, last: string, what: string, x: Partial<Automation> = {}): Automation => ({ id, name, place: pl, when, what, on: true, next: [], nextWords, last, ...x })
@@ -184,7 +205,9 @@ export function snapshot(mode: 'normal' | 'empty' | 'down' | 'more' | 'long' | '
       place(P.vmPortal, 'customer-portal-and-billing-redesign', 'vm', at('/home/sam/clients/northwind/portal')),
       // SHEP-429: every other machine's home space, its first row as ~; pi has nothing else
       place('p:mac-mini:tilde', 'home', 'mac-mini', at('/Users/sam', '~', { home: true, unnamed: true })), place('p:vm:home', 'home', 'vm', at('/home/sam', '~', { home: true, unnamed: true })), place('p:studio:home', 'home', 'studio', at('/Users/sam', '~', { home: true, unnamed: true })), place('p:pi:home', 'home', 'pi', at('/home/sam', '~', { home: true, unnamed: true }))],
-    sections: [{ id: 's:store', name: 'Store', machine: 'mac-mini', spaces: [P.shop, P.blog] }],
+    sections: [{ id: 's:store', name: 'Store', emoji: '🛒', machine: 'mac-mini', spaces: [P.shop, P.blog] }, { id: 's:clients', name: 'Clients', machine: 'vm', spaces: [P.vmShop, P.vmRoot, P.vmPortal] }],
+    // Fleet: every live agent herdr-core holds (service/streams.ts)
+    agents: empty ? [] : liveAgents,
     // #1560: blog's and garden-app's Assistants said something you haven't read: their rows are bold until opened
     last: empty ? {} : { [P.blog]: 3, [P.garden]: 2, [P.shop]: 5 },
     read: empty ? {} : { [P.blog]: 2, [P.garden]: 1, [P.shop]: 5 },

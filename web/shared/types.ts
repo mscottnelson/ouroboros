@@ -1316,6 +1316,30 @@ export interface PullRequest {
 /** what the side panel asks of a task's worktree */
 export type WorktreeAsk = { task: string } & ({ what: 'dir'; path?: string } | { what: 'marks' } | { what: 'files' } | { what: 'file'; path: string } | { what: 'diff' } | { what: 'patch'; path: string } | { what: 'pr' })
 
+/** One live agent herdr-core holds now (service/streams.ts), what Fleet counts: measured from its live
+ *  terminals, never from task rows. idle: its turn is over (hc's done or idle); blocked: it asks or waits at a prompt
+ *  (needs you); stalled: hc says it errored. guide: a space's Assistant; worker: a task's agent; helper: anything a worker started (a reviewer, a
+ *  sub-agent); agent: one Ouroboros can't place. */
+export interface LiveAgent {
+  address: string
+  /** its machine's key; none: the machine that serves Ouroboros */
+  machine: string | null
+  state: 'working' | 'idle' | 'blocked' | 'stalled'
+  role: 'guide' | 'worker' | 'helper' | 'agent'
+  /** since when it has been in this state (hc's status_ms) */
+  since?: number
+  /** its CLI: claude, codex, … */
+  cli?: string
+  /** what it says it is doing now: its status line (hc status msg, else its title) */
+  line?: string
+  /** the agent that started it (hc's parent link) */
+  parent?: string
+  task?: string
+  place?: string
+  /** its terminal's own name, for one with no task or space */
+  name?: string
+}
+
 export interface Snapshot {
   /** 3.2: each chat's and task's screen where its agent has one open or needs the person's hands, by "chat:<space>",
    *  "task:<id>" or "machine:<key>" (none: idle, and yours to use) */
@@ -1360,6 +1384,8 @@ export interface Snapshot {
   /** the sidebar's sections, as Slack's, each with its spaces in the human's order: the top ones first (Pinned, id
    *  'pinned', among them), then each machine's, its machine in order (shared/order.ts) */
   sections?: Section[]
+  /** every live agent herdr-core holds now (Fleet): Guides, workers, their helpers and sub-agents */
+  agents?: LiveAgent[]
 }
 
 export type Action =
