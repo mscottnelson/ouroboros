@@ -26,14 +26,12 @@ export const tone = (level) => (level === "alert" || level === "error" ? "red" :
 
 export const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-// One title format for what an agent says: "HERD-4 · Needs you", "~ Assistant · Finished".
+// One title format for what an agent says: "HERD-4 · Needs you", "#shop · Ready for review".
 export const NEEDS_YOU = "Needs you";
 export const FINISHED = "Ready for review";
 export const toastTitle = (who, what) => `${who} · ${what}`;
-// Who an Assistant is, by its space's name ("tt-repo Assistant"); a task's agent is its task's ref ("HERD-4"), on
-// another machine with that machine's name, as the chat names an agent there (core/chat-view.js): "HERD-4 on vm".
-// (3.2: the app never says Assistant: a space's chat is "#shop", Everything's is Ouroboros itself)
-export const assistantWho = (spaceName) => (spaceName && !/^(home|~)$/i.test(spaceName) ? `#${spaceName}` : "Ouroboros");
+// A task's agent is its task's ref ("HERD-4"), on another machine with that machine's name, as the chat names an agent
+// there (core/chat-view.js): "HERD-4 on vm". A Guide is named by its place (service/push.ts guideWho), never here.
 export const taskWho = (ref, machine) => (machine ? `${ref} on ${machine}` : ref);
 
 // Several toasts at once, in one line (a phone shows one toast): "2 tasks need you" when each is a task needing

@@ -222,51 +222,6 @@ export function alertUrl(go: Alert['go']) {
   return `./?${q}`
 }
 
-/** what the service worker gets */
-export interface PushPayload {
-  id: string
-  title: string
-  body: string
-  /** one notification per tag: a newer one replaces it */
-  tag: string
-  /** about something that waits on you (a task, a coordinator's question): it goes once that no longer waits */
-  waits?: true
-  url: string
-  /** the count for the app icon */
-  badge: number
-  /** the tags of what still waits on you: alerts with other tags go */
-  open: string[]
-  /** nothing new: it only takes what no longer waits off the screen, quietly */
-  clear?: true
-  /** the card a button answers, and the buttons (devices that show them) */
-  answer?: { chat: string; question: string }
-  actions?: { action: string; title: string }[]
-}
-
-/** cut to n characters, keeping its lines, never through an emoji */
-const cut = (text: string, n: number) => {
-  const chars = Array.from(text)
-  return chars.length > n ? `${chars.slice(0, n - 1).join('').trimEnd()}…` : text
-}
-
-export function pushPayload(a: Alert, w: { count: number; tags: string[] }): PushPayload {
-  const title = a.from === 'Ouroboros' ? a.title : `${a.from}: ${a.title}`
-  return {
-    id: a.id,
-    title: clip(title, TITLE_MAX + 20),
-    body: cut(a.body, BODY_MAX),
-    tag: a.tag ?? a.id,
-    ...(a.tag ? { waits: true as const } : {}),
-    url: alertUrl(a.go),
-    badge: w.count,
-    open: w.tags,
-    ...(a.clear ? { clear: true as const } : {}),
-    ...(a.card?.choices.length
-      ? { answer: { chat: a.card.chat, question: a.card.question }, actions: a.card.choices.map((c) => ({ action: String(c.choice), title: clip(c.label, ACTION_MAX) })) }
-      : {}),
-  }
-}
-
 /* ---------- phone alerts: what each device is told about (Settings › Notifications) ---------- */
 
 /** what a device can be told about, each its own switch; a device chooses its own (or one choice for all of them) */
@@ -274,7 +229,7 @@ export const PUSH_TOPICS = [
   { id: 'needs', label: 'Needs you', about: 'Questions, permission prompts, an agent stuck or asking for help' },
   { id: 'ready', label: 'Ready for review', about: 'A task finished and waits for you to look at it' },
   { id: 'done', label: 'Done', about: 'A task merged or closed' },
-  { id: 'assistant', label: 'Messages in a chat', about: 'Ouroboros wrote in a chat' },
+  { id: 'assistant', label: 'Messages in a chat', about: 'A Guide wrote in a chat' },
 ] as const
 export type PushTopic = (typeof PUSH_TOPICS)[number]['id']
 /** a device turned on now: what needs you (its questions among them) and a task ready for its Accept; never routine

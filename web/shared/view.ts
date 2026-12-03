@@ -3,6 +3,7 @@
 // row's words and time, a space's "needs you" count. The app, the alerts and the voice all read it from here.
 import type { Artifact, Automation, Machine, Place, Section, Snapshot, Task } from './types.ts'
 import { taskAlerts } from './needs-you.ts'
+import { ROOT } from '../../core/spaces.js'
 
 export type Space = Place
 
@@ -36,7 +37,7 @@ export const spaceName = (snap: Snapshot, p: Pick<Place, 'id' | 'home' | 'machin
 
 /** "#shop", "~ on vm" (another machine's home space, unnamed), or "Yggdrasil" */
 export function spaceLabel(snap: Snapshot, id: string): string {
-  if (isEverything(snap, id)) return 'Yggdrasil'
+  if (isEverything(snap, id)) return ROOT
   const p = snap.places.find((x) => x.id === id)
   if (p && isTilde(snap, p)) return `~ on ${machineLabel(snap, p.machine)}`
   return p ? `#${p.name}` : ''

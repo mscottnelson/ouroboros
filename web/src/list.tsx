@@ -11,6 +11,7 @@ import { confirm, openDialog, openForm, openMenu } from './overlay.tsx'
 import { AgentField, MachineField, pickFor, type Pick } from './picker.tsx'
 import { Btn, Cnt, I, IB, MenuGroup, Row, Tgl } from './ui.tsx'
 import { offersRepo, suggestions, tilde, untilde } from '@core/newspace.js'
+import { ROOT } from '@core/spaces.js'
 import { attr } from './attr.ts'
 import { copyText } from './copy.ts'
 import { DictateButton } from './dictate.tsx'
@@ -357,7 +358,7 @@ export function spaceMenu(anchor: Element, placeId: string, head = false) {
   const rows = spaceRows(placeId, head)
   if (!snap || !p || !rows) return
   const tilde = isTilde(snap, p)
-  if (isEverything(snap, p.id)) return openMenu(anchor, rows, { label: 'Yggdrasil' })
+  if (isEverything(snap, p.id)) return openMenu(anchor, rows, { label: ROOT })
   openMenu(anchor, rows, { label: spaceLabel(snap, p.id), ...(nameCut(anchor) && !tilde ? { top: () => <WholeName name={p.name} id={p.id} /> } : {}) })
 }
 
@@ -694,7 +695,7 @@ export function List({ snap }: { snap: Snapshot }) {
       </div>
       {ev && (
         <div className="rowx">
-          <Row lead={<SpaceIcon snap={snap} id={ev.id} />} label="Yggdrasil" current={ui.at === ev.id} onClick={() => go(ev.id)} />
+          <Row lead={<SpaceIcon snap={snap} id={ev.id} />} label={ROOT} current={ui.at === ev.id} onClick={() => go(ev.id)} />
         </div>
       )}
       {machines.flatMap((m) => {

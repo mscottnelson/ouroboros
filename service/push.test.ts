@@ -156,3 +156,28 @@ test("every title and body fits a watch", () => {
   expect(all[0].title).toBe("#a-very-long-spac… · Needs you");
   expect(all[0].actions?.[0].title.length).toBeLessThanOrEqual(24);
 });
+
+// the root and every unnamed home space are named "home" in the snapshot (service/next.ts): a Guide is named by its
+// place's id, as the header and the composer name it, never by that name
+test("a Guide's new-message title names its place: Yggdrasil only for the root", () => {
+  const snap: any = {
+    host: "mac", everything: "home",
+    machines: [{ id: "m:mac", machine: "mac", name: "mini", here: true }, { id: "m:vm", machine: "vm", name: "vm" }],
+    places: [
+      { id: "home", name: "home", home: true, unnamed: false, chat: "p:home", machine: "mac" },
+      { id: "tilde", name: "home", home: true, unnamed: true, chat: "p:tilde", machine: "mac" },
+      { id: "vm/sp1", name: "home", home: true, unnamed: true, chat: "p:vm/sp1", machine: "vm" },
+      { id: "sp9", name: "Home", chat: "p:sp9", machine: "mac" },
+      { id: "sp8", name: "Yggdrasil", chat: "p:sp8", machine: "mac" },
+    ],
+    tasks: [], needs: [], last: {}, read: {}, settings: [],
+  };
+  for (const p of snap.places) snap.last[p.chat] = 10;
+  const out = alertsOf(snap);
+  const title = (id: string) => out.get(`msg:p:${id}:10`)?.title;
+  expect([title("home"), title("tilde"), title("vm/sp1"), title("sp9"), title("sp8")]).toEqual([
+    "Yggdrasil · New message", "~ on mini · New message", "~ on vm · New message", "#Home · New message", "#Yggdrasil · New message"]);
+  // a need or an alert from a place the snapshot doesn't list is a Guide's, never Yggdrasil's
+  const [lost] = [...alertsOf({ ...snap, needs: [{ id: "r1", chat: "x", place: "nowhere", question: { id: "q", kind: "choice", options: [{ id: "a", label: "A" }] } }] }).values()].filter((a: any) => /Guide/.test(a.title));
+  expect(lost?.title).toStartWith("Guide ·");
+});
