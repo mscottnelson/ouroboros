@@ -55,8 +55,11 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
 
 - A chain composes from the most generic up: `reviewer` → `schema-reviewer` → `ledger-schema-reviewer`. The body is
   the parents' bodies then its own; settings merge, the child's win.
-- Shipped archetypes (`archetypes/` here: `yggdrasil`, `guide`, `dreamer`, `worker`, `reviewer`, `helper`) are
-  overridden by name from `~/.config/ouroboros/archetypes/`.
+- The bases are the role instructions, so Settings still edits them: `guide` (`assistant.md`), `worker` and
+  `reviewer`. Shipped archetypes (`archetypes/` here: `lead`, `yggdrasil`, `dreamer`, `helper`) build on them and are
+  overridden by name from `~/.config/ouroboros/archetypes/`. shepherdr-task carries the shipped ones inside its one
+  file, so every machine that runs tasks has them; nothing is copied into the person's folder, so an update never
+  meets an edit there.
 - A version is the composed chain's content hash; every task records `name@hash`.
 - **On the fly:** a Guide that finds no archetype fitting a task writes one, extending the closest, as `draft`.
 - **Winners are left alone.** An archetype that scores well is never rewritten. One not picked within its scope for a

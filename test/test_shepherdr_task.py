@@ -11980,3 +11980,20 @@ class Archetypes(unittest.TestCase):
         bad = self.cli("show", "broken")
         self.assertEqual(bad.returncode, 1)
         self.assertIn("broken extends nowhere", bad.stderr)
+
+    def test_the_one_file_copy_for_other_machines_carries_the_shipped_ones(self):
+        """`--on <machine>`, machines sync and a hub copy shepherdr-task as one zipapp (base.bundle): the shipped
+        archetypes go inside it, and it lists them with nothing beside it."""
+        from shepherdr_task.base import bundle
+        app = os.path.join(self.tmp, "lone", "shepherdr-task")
+        os.makedirs(os.path.dirname(app))
+        with open(app, "wb") as f:
+            f.write(bundle())
+        env = {**os.environ, "SHEPHERDR_TASK_TEMPLATES": self.tpl, "SHEPHERDR_TASK_ARCHETYPES": self.own,
+               "SHEPHERDR_SHARE": os.path.join(self.tmp, "no-share")}
+        r = subprocess.run([sys.executable, app, "archetypes", "--json"], capture_output=True, text=True, env=env, cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = {x["name"]: x for x in json.loads(r.stdout)}
+        from shepherdr_task.shipped_archetypes import ARCHETYPES
+        for name in ARCHETYPES:
+            self.assertEqual((rows[name]["origin"], rows[name]["version"]), ("shipped", self.arch.compose(name)["version"]))

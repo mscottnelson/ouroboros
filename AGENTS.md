@@ -141,8 +141,9 @@ it, and say so in your summary.
 - Every feature is a plugin: `web/plugins.json` lists them, each a `client.tsx` under `web/plugins/<name>/`, filling
   the places in `web/src/kernel.ts` (`Registry`). How to add one, and the switches: [docs/plugins.md](docs/plugins.md).
   `lib/addons.json` is only a marker 3.1's `shepherdr update` looks for.
-- `bin/sync-shared` now only writes layout.py's paths into the one-file helpers (shepherdr-secret, shepherdr-artifact): edit
-  `layout.py`, never a block.
+- `bin/sync-shared` writes layout.py's paths into the one-file helpers (shepherdr-secret, shepherdr-artifact), and
+  `archetypes/` into `shepherdr_task/shipped_archetypes.py`: edit `layout.py` and `archetypes/`, never a copy. It takes
+  no `--help`: anything but `--check` writes.
 - Plugin ids (`plugins_off` in the settings file), the settings file's keys, the Herdr mod's name `open-shepherdr`
   and its key are what people's state hangs on: change them with care and say so in your done summary.
 

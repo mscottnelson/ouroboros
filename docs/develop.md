@@ -15,6 +15,7 @@ bin/                     shepherdr-secret, shepherdr-browser, shepherdr-desktop,
 herdr/open-shepherdr/    the one Herdr mod: an "Open Shepherdr" button
 hooks/                   the agents' question and permission hooks
 templates/               assistant.md, worker.md, reviewer.md: the agents' instructions (herdr-core templates)
+archetypes/              the shipped archetypes (docs/ouroboros.md); bin/sync-shared copies them into shepherdr_task
 lib/addons.json          a marker 3.1's `shepherdr update` looks for; nothing reads it
 test/                    python tests: repo rules, the installer in throwaway roots, shepherdr-task
 ```
