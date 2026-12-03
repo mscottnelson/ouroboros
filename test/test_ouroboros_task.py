@@ -12158,10 +12158,11 @@ class Archetypes(unittest.TestCase):
         self.write("badname", "extends: worker\nkind: worker\nmcp: [\"bad name\"]", "x")
         self.write("dotted", "extends: worker\nkind: worker\nmcp: [\"a.b\"]", "x")   # a dot splits Codex's -c key
         self.write("empty", "extends: worker\nkind: worker\nmcp: []", "x")
+        self.write("accented", "extends: worker\nkind: worker\nmcp: [\"café\"]", "x")   # wrap.ts MNAME is ASCII only
         pol = self.arch.mcp_policy
         self.assertEqual([pol(n) for n in ("worker", "plain", "every", "some", "one")], ["guides", "guides", "all", "notes,docs", "none"])
         self.assertEqual(pol("empty"), "none")
-        for bad in ("nameless", "odd", "badname", "dotted"):
+        for bad in ("nameless", "odd", "badname", "dotted", "accented"):
             with self.assertRaisesRegex(self.Fail, r"mcp"):
                 pol(bad)
         # a start never stops on it: an archetype that can't be read says nothing, so the guides' default
