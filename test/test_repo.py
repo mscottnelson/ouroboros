@@ -448,8 +448,9 @@ class ShippedArchetypes(unittest.TestCase):
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("ouroboros_bin", loader))
         loader.exec_module(mod)
         rels = {rel for _g, rel, _p in mod.share_items(ROOT)}
-        for f in os.listdir(J("archetypes")):
-            self.assertIn(f"{mod.SHARE}/archetypes/{f}", rels)
+        for d, _, fs in os.walk(J("archetypes")):   # the shipped context rules in archetypes/rules/ too
+            for f in fs:
+                self.assertIn(f"{mod.SHARE}/{os.path.relpath(os.path.join(d, f), ROOT)}", rels)
         self.assertIn("archetypes", SHIPPED)
 
 

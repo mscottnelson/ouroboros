@@ -78,21 +78,39 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
 A launch brief carries only the task, the archetype's identity paragraph and the report contract. Everything else
 arrives through hooks at the moment it becomes relevant.
 
-- One dispatcher, `ouro-hook <event>`, passed on each launch (Claude Code `--settings`, Codex `-c` hook overrides).
-  Nothing is written into `~/.claude` or `~/.codex`.
+- One dispatcher, `ouro-hook <event>`, passed on each launch (Claude Code `--settings`, Codex `-c` hook overrides),
+  never written into `~/.claude` or `~/.codex`. The installer writes two hooks of its own there, unless `--no-hooks`:
+  the question card's PermissionRequest hook (`ask-hook.sh`) and a SessionStart note (`session-note.sh`), in
+  `~/.claude/settings.json` and `~/.codex/hooks.json`.
 
 | Hook | Injects |
 |---|---|
-| SessionStart (`startup`, `resume`, `clear`, `compact`) | Bearings: space, stream, Guide, sidecar, archetype; after `compact`, the identity paragraph again |
-| UserPromptSubmit | Stream and sidecar memory that matches the message |
+| SessionStart (`startup`, `resume`, `clear`, `compact`) | Bearings: space, stream, Guide, sidecar, archetype; a worker's or helper's report contract and stall rule; a helper's word on the agent-workflow files its task's work changed; after `compact`, the identity paragraph again |
+| UserPromptSubmit | What Stop found; stream and sidecar memory that matches the message |
 | PreToolUse on a path (read, edit, patch) | Context rules whose `paths:` match, once per session |
 | PreToolUse on a command | Rules keyed to it (`gh pr create`, `hc`, a repo's tool) |
+| PostToolUse after an edit | An agent-workflow file flagged for review |
 | PostToolUse after a failure | The known remedy for a matching error |
-| Stop | The report-contract check, and the task's outcome for the ledger |
+| Stop | The report-contract check and a sweep for agent-workflow changes; the task's outcome for the ledger. It adds nothing to the context, so it never blocks |
 
-- **Context rules** are small files with `paths:`, `commands:` or `when:`, from the archetype, the sidecar and the repo
-  (its `AGENTS.md` sections and `.claude/rules`). Every injection is logged by rule and session, so the Dreamers see
-  which rules fire and whether firing goes with good outcomes. One that never fires, or never helps, is pruned.
+- **Context rules** are small files: frontmatter `id`, `paths:` (globs from the repo root), `commands:` (a command's
+  first words) or `when:` (words in a message), then a few lines. **Precedence:** `user`, `sidecar`, `repo`, `stream`,
+  `space`, `archetype`, then `shipped`. When two layers give a rule of one id, the first one's words go in and the
+  text names the other: never one picked silently. Under the cap the last are left out first, and how many is said.
+  The person's are in `~/.config/ouroboros/rules/` (a space's in `rules/spaces/<id>/`), a sidecar's in its `rules/`, a
+  repo's are its `.claude/rules` with `paths:` (given to Codex; Claude Code reads them itself), an archetype's are the
+  ones its `rules:` names (from `archetypes/rules/` beside the person's archetypes, then the shipped ones), and the
+  shipped ones travel inside ouroboros-task. A stream's wait for streams. A rule fires once a session, and again
+  after compaction.
+- Every injection is logged by rule, layer and session in the context log (`context-log/` in the data folder: ids and
+  numbers only, kept whether or not personal analytics is on), so the Dreamers see which rules fire and whether firing
+  goes with good outcomes. One that never fires, or never helps, is pruned.
+- A worker's and a helper's start pins the report contract and the stall rule (Harnesses, below). Stop reads the
+  Status line into the context log; a message without one counts as partial, and the agent hears so with its next
+  prompt. Stop never makes the agent go on: holding a finish is a policy a dream may tune (Dreamers, below).
+- An agent-workflow file (`.claude/`, `CLAUDE.md`, `AGENTS.md`, `.codex/`, git hooks) that an agent changes is flagged,
+  never reverted: at once after an edit tool, and at Stop for what the turn's commands, commits and git's hooks
+  changed. The agent is told, and its task's helpers hear of it at their start.
 - Each hook's output stays well under the caps in [agents-and-terms](agents-and-terms.md): Claude Code 10,000
   characters, Codex about 2,500 tokens.
 - A harness without the hook gets that context at launch instead; the harness table records which.
@@ -115,9 +133,11 @@ From [agentic-dev-configs](https://github.com/ericlakich/agentic-dev-configs):
 - One canonical archetype; each harness's adapter changes only what its mechanics force.
 - A capability table per harness: hooks by event, tool restriction for read-only kinds, per-agent worktree, nested
   spawn, resume, model per spawn. A missing capability has a stated fallback.
-- **Report contract:** a worker's last message starts `Status: done|partial|blocked|needs-input after <n> passes:
-  <reason>`. A worker takes `needs-input` to its Guide, which decides or makes it a Needs you card.
-- Every loop has a budget and a stall rule: stop when the same check fails the same way after two different fixes.
+- **Report contract:** a worker's last message ends with the line `Status: done|partial|blocked|needs-input after <n>
+  passes: <reason>`, before any suggested-reply lines. A worker takes `needs-input` to its Guide, which decides or
+  makes it a Needs you card.
+- Every loop has a budget and a stall rule: stop when the same check fails the same way after two different fixes, or
+  still fails after 3 fix rounds.
 - A change to an agent-facing file (instructions, hooks, archetypes, settings) is flagged at review and never rides
   along with other work.
 
@@ -135,7 +155,8 @@ launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for
 | SessionStart: `startup`, `resume`, `clear`, `compact` | yes | yes (and `fork`) | the launch brief |
 | UserPromptSubmit | yes | yes | none: memory waits for the next prompt |
 | PreToolUse | yes: Read, Edit, Write, MultiEdit, NotebookEdit (`file_path`), Bash (`command`) | yes: Bash, `apply_patch` (`command`); files are read with shell commands | PostToolUse |
-| PostToolUse | yes | yes | — |
+| PostToolUse | yes: Edit, Write, MultiEdit, NotebookEdit | yes: `apply_patch` | Stop's sweep of the turn |
+| Stop | yes: `last_assistant_message`; `additionalContext` there continues the turn, so ours gives none | yes: `last_assistant_message`; no `additionalContext` | — |
 | A worker's read-only reviewer | hooks on: `--settings` JSON inline in its start line, allowed word for word for an install's own entry, never one found on PATH; never a file, which the worker under review could swap | hooks off (`--disable hooks`, so the person's hooks and trust screen stay away from a reviewer nobody watches) | its worker's prompt |
 
 ## Measuring
