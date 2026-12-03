@@ -15,6 +15,7 @@ import { CoreClient } from "./hc/client.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as HC from "../core/host.js";
+import * as MA from "../core/machine-add.js";
 import { buildId } from "./build.ts";
 import { underTest } from "./paths.ts";
 import { ARCHETYPES_LIST, ARCHETYPES_SH, archetypeList, SH, TEMPLATES_SH } from "../core/paths.js";
@@ -84,6 +85,10 @@ if (cmd !== "serve-from" || !target) fail("usage: ouroboros web serve-from <mach
 const to: string | null = target === "here" || target === me.name ? null : target;
 if (to !== null && !links[to]) fail(`${to} isn't a machine linked from here (hc machine ls).`);
 if (to !== null && !connected.includes(to)) fail(`${to} is offline: it needs to be on to serve the web app.`);
+// a link to the far machine's default core never sees Ouroboros's service there: an install would wait for it in vain
+const toLink = to === null ? null : list.find((m) => m.name === to);
+if (toLink && MA.otherSession(toLink, SESSION))
+  fail(`the link to ${to} reaches another herdr-core there than Ouroboros's (${SESSION}): link it again with ${MA.relink(toLink, SESSION)}, then run this again.`);
 const toId = to === null ? me.id : links[to];
 if (from === undefined) fail("The machine serving the web app now isn't linked from here: move it from there.");
 const was = from as string | null;
