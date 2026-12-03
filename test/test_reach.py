@@ -260,6 +260,16 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
         # (core.json) can't tell it is this machine, so it never guesses Yggdrasil.
         (_, p_every), _, root, *_ = self.run_both({**self.listed(), "shepherdr.host": {"value": {"id": "c-here", "at": 1}}}, core=None)
         self.assertEqual((p_every, root), ("home", None))
+        # The node record's links go stale while the service is down (until its next poll); the probe asks hc now.
+        t = int(time.time() * 1000)
+        node = lambda links: {"shepherdr.node": {"value": {"id": "c-here", "links": links, "at": t}}}
+        host = lambda i: {"shepherdr.host": {"value": {"id": i, "at": t}}}
+        #   the old host was removed meanwhile: the probe ignores its record (serves), launch still believes it
+        (_, p_every), _, root, *_ = self.run_both({**self.listed(), **node({"gone": "c-gone"}), **host("c-gone")})
+        self.assertEqual((p_every, root), ("home", None))
+        #   a machine linked meanwhile is the host: the probe believes it (not serving), launch doesn't know it yet
+        (_, p_every), _, root, *_ = self.run_both({**self.listed(), **node({}), **host("c-vm1")})
+        self.assertEqual((p_every, root), (None, "home"))
 
 
 # #1104: vm1's link sits unreachable on a stale DNS failure; `hc machine login` brings it back, but only with a

@@ -12153,7 +12153,7 @@ class Archetypes(unittest.TestCase):
 
     def test_core_spaces_follows_the_host_record_not_the_service(self):
         """core_spaces: this machine's own list, 3.2's ("shepherdr" -> "spaces"), never the window's old document beside
-        it. Serving is the host record (none, or naming this machine), as machines.py's probe reads it: a service down
+        it. Serving is the host record the service believes (none, with a node record, or naming this machine), as machines.py's probe reads it: a service down
         for an update or a crash changes nothing. A linked machine keeps its own entries (its local copy, else the old
         window's list); only Yggdrasil and the ~ space beside it (home_spaces, root_here) are the serving machine's."""
         import shepherdr_task.launch as launch

@@ -55,9 +55,9 @@ def main_here():
     """Whether this machine serves the web app: then the home round (home_pass) is its scheduler's, and Yggdrasil
     (the Guide in its home folder) is the one told every machine's task news and health. So: Shepherdr's service
     runs here (the service.json it keeps while it runs, its process alive), and Serve from's record (herdr-core
-    document "shepherdr.host" in Shepherdr's session) names this machine, or there is none (each machine with a
-    service serves itself; two that link each other settle who leads, lead_of). A machine that only runs tasks has
-    no service: never."""
+    document "shepherdr.host" in Shepherdr's session), a record the service believes (machines.host_of), names this
+    machine, or there is none (each machine with a service serves itself; two that link each other settle who leads,
+    lead_of). A machine that only runs tasks has no service: never."""
     try:
         with open(os.path.join(WHERE.path("service"), "service.json")) as f:
             pid = int(json.load(f).get("pid") or 0)

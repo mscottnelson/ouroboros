@@ -72,6 +72,13 @@ puts it back. The machine needs Python 3.8+, herdr-core and Tailscale.
 - Secrets live in one vault, on the serving machine unless you moved them (`shepherdr secrets move-to <machine>`,
   `shepherdr secrets where`).
 - Phones subscribed to the old link's alerts subscribe again on the new one.
+- shepherdr-task decides which machine serves from the same record the service believes: one naming a machine this one
+  no longer links (`hc machine rm`) is ignored, and so is one with no usable time. A machine with a service whose
+  record names a machine it doesn't link serves itself, and runs its own home round; two such machines that link each
+  other settle who keeps the overview by how many link to each, and ones that don't link each each keep their own. A
+  machine that never ran the service and has no record only runs tasks. Both sides read the default session as
+  `shepherdr` unless `SHEPHERDR_SESSION` names another: a service installed with it empty runs in the default
+  session, so shepherdr-task sees it as running tasks only (`shepherdr doctor` flags a unit that doesn't set the session).
 
 ## The demo
 

@@ -585,7 +585,8 @@ def spaces_state():
     current: the "shepherdr" document has a list. serving: machines.serving_here, which is service/host.ts serving() over the
     records it believes (sane()); the service being up or down never counts. The probe in machines.py (the "3.2 keeps
     spaces" block) reads the same facts; test_reach pins where the two differ on purpose (the probe lists folderless
-    entries; it takes this machine's core id from hc, this from core.json)."""
+    entries; it takes this machine's core id from hc, this from core.json, and the machines a record may name from hc
+    now, this from the node record's links: stale while the service is down, until its next poll)."""
     return _read_spaces()[:3]
 
 

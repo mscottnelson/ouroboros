@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -114,6 +115,34 @@ class Record(Machine):
             with open(os.path.join(self.core, "docs.json"), "w") as f:
                 json.dump({"shepherdr.host": {"value": rec}, "shepherdr.node": {"value": {"id": M3, "links": {"vm": VM}}}}, f)
             self.assertEqual(secret.host_id(), want, rec)
+
+    def test_host_id_is_machines_host_of_clause_by_clause(self):
+        """bin/shepherdr-secret's host_id is written out beside shepherdr_task's machines.host_of (it can't import it):
+        one table of cases over every clause, and the two must answer alike, so a change to either copy fails here."""
+        t = time.time() * 1000
+        node = lambda links: {"shepherdr.node": {"value": {"id": M3, "links": links}}}
+        rec = lambda **kw: {"shepherdr.host": {"value": {"id": VM, "at": 1, **kw}}}
+        for name, docs in (
+            ("valid, linked", {**rec(), **node({"vm": VM})}), ("no node record", rec()), ("own id", {**rec(id=M3), **node({})}),
+            ("removed host", {**rec(), **node({"other": MINI})}), ("string at", {**rec(at="1"), **node({"vm": VM})}),
+            ("bool at", {**rec(at=True), **node({"vm": VM})}), ("infinite at", {**rec(at=float("inf")), **node({"vm": VM})}),
+            ("negative infinite at", {**rec(at=float("-inf")), **node({"vm": VM})}), ("NaN at", {**rec(at=float("nan")), **node({"vm": VM})}),
+            ("no at", {"shepherdr.host": {"value": {"id": VM}}, **node({"vm": VM})}), ("empty id", {**rec(id=""), **node({"vm": VM})}),
+            ("id not a string", {**rec(id=5), **node({"vm": VM})}), ("links not a dict", {**rec(), **node("x")}),
+            ("links of non-strings", {**rec(), **node({"vm": 5})}), ("over 60 s ahead", {**rec(at=t + 120000), **node({"vm": VM})}),
+            ("a month old", {**rec(at=t - 30 * 86400000), **node({"vm": VM})}), ("record not a dict", {"shepherdr.host": {"value": "x"}}),
+            ("no docs", {}),
+        ):
+            with self.subTest(name):
+                self.be(M3)
+                with open(os.path.join(self.core, "docs.json"), "w") as f:
+                    json.dump(docs, f)
+                self.assertEqual(secret.host_id(), machines.host_of(docs, M3))
+        # and the table says something: the valid ones name a host, the rest none
+        self.be(M3)
+        with open(os.path.join(self.core, "docs.json"), "w") as f:
+            json.dump({**rec(), **node({"vm": VM})}, f)
+        self.assertEqual(secret.host_id(), VM)
 
     def test_where(self):
         self.be(M3, {"id": MINI, "at": 2})
