@@ -583,7 +583,8 @@ def spaces_state():
     """(spaces, current, serving). spaces: this computer's own ([{id, folder, ...}], none with a `machine`): its
     "shepherdr" document's list, else (a machine before 3.2) the window's old "herdr-app" one, which nothing writes now.
     current: the "shepherdr" document has a list. serving: machines.serving_here, which is service/host.ts serving() over the
-    records it believes (sane()); the service being up or down never counts. The probe in machines.py (the "3.2 keeps
+    records it believes (sane()), except that with none it also needs this machine's node record (a machine that only
+    runs tasks never serves); the service being up or down never counts. The probe in machines.py (the "3.2 keeps
     spaces" block) reads the same facts; test_reach pins where the two differ on purpose (the probe lists folderless
     entries; it takes this machine's core id from hc, this from core.json, and the machines a record may name from hc
     now, this from the node record's links: stale while the service is down, until its next poll)."""

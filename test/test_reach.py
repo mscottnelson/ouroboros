@@ -240,6 +240,9 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
             ("host record with no at", {**self.listed(), **node, "shepherdr.host": {"value": {"id": "c-vm1"}}}, own, "home", own, wide),
             ("host record over 60 s ahead", {**self.listed(), **node, **host("c-vm1", at=t + 120000)}, own, "home", own, wide),
             ("host record with a string at", {**self.listed(), **node, **host("c-vm1", at="1")}, own, "home", own, wide),
+            ("host record with a bool at", {**self.listed(), **node, **host("c-vm1", at=True)}, own, "home", own, wide),
+            ("host record with at -inf", {**self.listed(), **node, **host("c-vm1", at=float("-inf"))}, own, "home", own, wide),
+            ("host record with a string at, no node record", {**self.listed(), **host("c-vm1", at="1")}, own, None, none, none),
             # and months old counts: it is written only on a move
             ("host record months old, another machine", {**self.listed(), **node, **host("c-vm1", at=t - 90 * 86400000)}, own, None, none, none),
             ("host record months old, this machine", {**self.listed(), **node, **host("c-here", at=t - 90 * 86400000)}, own, "home", own, wide),

@@ -122,27 +122,25 @@ class Record(Machine):
         t = time.time() * 1000
         node = lambda links: {"shepherdr.node": {"value": {"id": M3, "links": links}}}
         rec = lambda **kw: {"shepherdr.host": {"value": {"id": VM, "at": 1, **kw}}}
-        for name, docs in (
-            ("valid, linked", {**rec(), **node({"vm": VM})}), ("no node record", rec()), ("own id", {**rec(id=M3), **node({})}),
-            ("removed host", {**rec(), **node({"other": MINI})}), ("string at", {**rec(at="1"), **node({"vm": VM})}),
-            ("bool at", {**rec(at=True), **node({"vm": VM})}), ("infinite at", {**rec(at=float("inf")), **node({"vm": VM})}),
-            ("negative infinite at", {**rec(at=float("-inf")), **node({"vm": VM})}), ("NaN at", {**rec(at=float("nan")), **node({"vm": VM})}),
-            ("no at", {"shepherdr.host": {"value": {"id": VM}}, **node({"vm": VM})}), ("empty id", {**rec(id=""), **node({"vm": VM})}),
-            ("id not a string", {**rec(id=5), **node({"vm": VM})}), ("links not a dict", {**rec(), **node("x")}),
-            ("links of non-strings", {**rec(), **node({"vm": 5})}), ("over 60 s ahead", {**rec(at=t + 120000), **node({"vm": VM})}),
-            ("a month old", {**rec(at=t - 30 * 86400000), **node({"vm": VM})}), ("record not a dict", {"shepherdr.host": {"value": "x"}}),
-            ("no docs", {}),
+        ln = node({"vm": VM})
+        for name, docs, want in (
+            ("valid, linked", {**rec(), **ln}, VM), ("no node record", rec(), VM), ("own id", {**rec(id=M3), **node({})}, M3),
+            ("removed host", {**rec(), **node({"other": MINI})}, None), ("string at", {**rec(at="1"), **ln}, None),
+            ("bool at", {**rec(at=True), **ln}, None), ("infinite at", {**rec(at=float("inf")), **ln}, None),
+            ("negative infinite at", {**rec(at=float("-inf")), **ln}, None), ("NaN at", {**rec(at=float("nan")), **ln}, None),
+            ("no at", {"shepherdr.host": {"value": {"id": VM}}, **ln}, None),
+            # no node record in these two, so only the id clauses can refuse them
+            ("empty id", rec(id=""), None), ("id not a string", rec(id=5), None),
+            ("links not a dict", {**rec(), **node("x")}, VM), ("links of non-strings", {**rec(), **node({"vm": 5})}, None),
+            ("30 s ahead", {**rec(at=t + 30000), **ln}, VM), ("90 s ahead", {**rec(at=t + 90000), **ln}, None),
+            ("a month old", {**rec(at=t - 30 * 86400000), **ln}, VM), ("record not a dict", {"shepherdr.host": {"value": "x"}}, None),
+            ("no docs", {}, None),
         ):
             with self.subTest(name):
                 self.be(M3)
                 with open(os.path.join(self.core, "docs.json"), "w") as f:
                     json.dump(docs, f)
-                self.assertEqual(secret.host_id(), machines.host_of(docs, M3))
-        # and the table says something: the valid ones name a host, the rest none
-        self.be(M3)
-        with open(os.path.join(self.core, "docs.json"), "w") as f:
-            json.dump({**rec(), **node({"vm": VM})}, f)
-        self.assertEqual(secret.host_id(), VM)
+                self.assertEqual((secret.host_id(), machines.host_of(docs, M3)), (want, want))
 
     def test_where(self):
         self.be(M3, {"id": MINI, "at": 2})
