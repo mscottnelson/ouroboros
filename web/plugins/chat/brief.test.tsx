@@ -12,14 +12,14 @@ const { BriefMessage } = await import('./client.tsx')
 
 const task = (x: Partial<Task>): Task => ({ id: 'SHOP-3', name: 'Bigger card', place: 'p:local:shop', status: 'work', state: 'working', on: 'mac', created: '', age: '', ...x }) as Task
 const agent = { chat: 'SHOP-3/worker', role: 'worker', cli: 'claude', status: 'work' as const, running: true, age: '', note: '' }
-const brief = (b: Partial<TaskBrief> = {}): TaskBrief => ({ title: 'Bigger card', text: 'Make the card bigger.', from: 'Assistant', state: 'sent', ...b })
+const brief = (b: Partial<TaskBrief> = {}): TaskBrief => ({ title: 'Bigger card', text: 'Make the card bigger.', from: 'Guide', state: 'sent', ...b })
 const chat = (messages: Partial<Message>[], x: Partial<Chat> = {}): Chat => ({ key: 'SHOP-3/worker', cli: 'claude', messages: messages.map((m, i) => ({ id: `m${i}`, who: 'agent', ...m })) as Message[], ...x })
 const briefMsg = (state: TaskBrief['state']) => ({ id: 'b', who: 'you' as const, taskBrief: brief({ state }) })
 const draw = (b: TaskBrief) => renderToStaticMarkup(<BriefMessage msg={{ id: 'b', who: 'you', taskBrief: b }} b={b} />)
 
-test('the brief before its agent starts: from the Assistant, its title and words, not sent yet', () => {
+test('the brief before its agent starts: from the Guide, its title and words, not sent yet', () => {
   const html = draw(brief({ state: 'waiting' }))
-  expect(html).toContain('From the Assistant')
+  expect(html).toContain('From the Guide')
   expect(html).toContain('Bigger card')
   expect(html).toContain('Make the card bigger.')
   expect(html).toContain('Not sent yet')
@@ -29,7 +29,7 @@ test('the brief once its agent started: sent, then read', () => {
   expect(draw(brief({ state: 'sent' }))).toContain('Sent')
   expect(draw(brief({ state: 'read' }))).toContain('Read')
   expect([deliveryWord('waiting'), deliveryWord('sent'), deliveryWord('read')]).toEqual(['Not sent yet', 'Sent', 'Read'])
-  expect(briefFrom('shop')).toBe('From the Assistant in #shop')
+  expect(briefFrom('shop')).toBe('From the Guide in #shop')
 })
 
 test('a long brief starts folded with Show all; a short one shows whole', () => {

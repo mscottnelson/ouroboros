@@ -174,7 +174,7 @@ test("shepherdr-mcp --wrap obeys the switch: the settings' plugins_off and the s
   expect(await cli(["--switch", "maybe"], data, quiet)).toBe(2);
 });
 
-test("an Assistant's template command: the agent's words through shepherdr-mcp --wrap, then exec'd", async () => {
+test("a Guide's template command: the agent's words through shepherdr-mcp --wrap, then exec'd", async () => {
   const { wrappedCommand } = await import("../../core/clean-env.js");
   const { startCommand } = await import("../spaces.ts");
   const home = mkdtempSync(join(tmpdir(), "wrap-home-"));

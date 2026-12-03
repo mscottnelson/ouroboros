@@ -24,7 +24,7 @@ folders, artifacts, schedules, Settings pages) and runs any command. On a phone,
 | Go to | Open Tasks | G then T |
 | | Open Artifacts | G then A |
 | | Open Scheduled | G then S |
-| | Go to Everything | G then E |
+| | Go to Yggdrasil | G then E |
 | | Go to the chat | G then C |
 | Spaces | New space | ⌘⇧O |
 | | Next / previous space | ⌥↓ / ⌥↑ |
@@ -33,7 +33,7 @@ folders, artifacts, schedules, Settings pages) and runs any command. On a phone,
 | | Change model or effort | ⌘⇧M |
 | | Send, new line | Enter, ⇧Enter |
 | Tasks | Next / previous task | J / K (Tasks open) |
-| | New task (asks the space's Assistant) | C |
+| | New task (asks the space's Guide) | C |
 | | Mark as done and merge (a task waiting for you) | E |
 | | Not now | H |
 | | Stop the agent | ⌘. |

@@ -46,7 +46,7 @@ test("its agent took the brief in: the first message is the brief, read, with th
   const c = await conv([user("b1", LAUNCH, 0), said("a1", "Starting on the card.", 1)]);
   const chat = compat().chat("SHOP-3/worker", { conv: c, start: 0, machine: null, addr: "t9", kind: "claude" }, term);
   const first = chat.messages[0];
-  expect(first.taskBrief).toEqual({ title: "Bigger card", text: LONG, settings: ["Review: off", "Merge: after checks: Shepherdr merges it when its checks pass"], from: "Assistant", state: "read" });
+  expect(first.taskBrief).toEqual({ title: "Bigger card", text: LONG, settings: ["Review: off", "Merge: after checks: Shepherdr merges it when its checks pass"], from: "Guide", state: "read" });
   // no quiet "Task brief" row as well, and the agent's words after it
   expect(chat.messages.filter((m: any) => m.brief)).toEqual([]);
   expect(chat.messages[1]).toMatchObject({ who: "agent", text: "Starting on the card." });
@@ -80,7 +80,7 @@ test("no agent yet (queued, to do, starting): its chat is the brief, waiting", (
   for (const section of ["queued", "todo", "scheduled"]) {
     const chat = compat(section, null).freshChat("SHOP-3/worker");
     expect(chat.messages).toHaveLength(1);
-    expect(chat.messages[0].taskBrief).toEqual({ title: "Bigger card", text: LONG, from: "Assistant", state: "waiting" });
+    expect(chat.messages[0].taskBrief).toEqual({ title: "Bigger card", text: LONG, from: "Guide", state: "waiting" });
   }
   // a space's chat is not a task's
   expect(compat().freshChat("p:local:nope")).toBeNull();

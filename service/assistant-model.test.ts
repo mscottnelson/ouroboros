@@ -26,7 +26,7 @@ function world(terms: Record<string, any>, picks: Record<string, any> = {}) {
 }
 const snap = (c: any, spaces: any[]) => c.snapshot({ host: "mini", user: "me", machines: [], spaces, sections: [], rows: [] });
 
-test("a space's place names the model its running Assistant runs, not Settings'", () => {
+test("a space's place names the model its running Guide runs, not Settings'", () => {
   const c = world({ t1: { address: "t1", state: "live", argv: SH, foreground: { argv: FABLE, name: "claude" }, labels: label("sp1"), created_ms: 1 } });
   const p = snap(c, [{ id: "sp1", name: "demo", folder: "/srv/demo", machine: null, assistant: "t1" }]).places[0];
   expect(p.agent).toMatchObject({ kind: "claude", model: "claude-fable-5-2", modelLabel: "Fable 5.2", effort: "low", speed: "normal" });
@@ -41,13 +41,13 @@ test("a task row has the worker's model, effort and speed before anyone opens it
   expect(snapshot.tasks[0].agent.settings).toMatchObject({ kind: "codex", model: "gpt-6.2-sol", effort: "xhigh", speed: "ultrafast" });
 });
 
-test("an Assistant that ended still names what it ran, from its resume label", () => {
+test("a Guide that ended still names what it ran, from its resume label", () => {
   const ended = { address: "t1", state: "finished", argv: SH, labels: { ...label("sp1"), "shepherdr.resume": JSON.stringify({ kind: "claude", argv: FABLE }) }, created_ms: 1 };
   const p = snap(world({ t1: ended }), [{ id: "sp1", name: "demo", folder: "/srv/demo", machine: null, assistant: "t1" }]).places[0];
   expect(p.agent).toMatchObject({ kind: "claude", model: "claude-fable-5-2", modelLabel: "Fable 5.2" });
 });
 
-test("no Assistant yet: what its first message starts it on, the space's own pick before Settings'", () => {
+test("no Guide yet: what its first message starts it on, the space's own pick before Settings'", () => {
   const fable = { agent: "claude", model: "claude-fable-5-2", effort: "low", fast: false, perm: null };
   const c = world({}, { sp1: fable });
   const [own, other] = snap(c, [{ id: "sp1", name: "demo", folder: "/srv/demo", machine: null, assistant: null }, { id: "sp2", name: "two", folder: "/srv/two", machine: null, assistant: null }]).places;

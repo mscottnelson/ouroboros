@@ -24,7 +24,7 @@ What it changes, each step safe to run again, backed up first (state/rename-back
                                    folder gets the one word changed (left for the person to commit)
 
 agents_pass() (the scheduler, every round while any is left): an agent started before the update is restarted on its
-own conversation once it is idle (a task: `shepherdr-task switch --when-idle`; an Assistant: revive's restart), with a
+own conversation once it is idle (a task: `shepherdr-task switch --when-idle`; a Guide: revive's restart), with a
 note naming the new commands. leftovers() lists whatever old name of ours is still on this machine: `shepherdr doctor`,
 the service's start and test/test_repo.py's check use it.
 
@@ -738,7 +738,7 @@ def agents_pass(home=None):
             # an Assistant: started again beside itself on its own conversation, NOTE its first message, as the app's
             # own restart does (service/restart.sh: same tab and chat, the old one ends)
             ok = restart_assistant_resumed(c, k)
-            out.append(f"Assistant {k['address']}: {'restarted on its conversation' if ok else 'not restarted (not tried again)'}")
+            out.append(f"Guide {k['address']}: {'restarted on its conversation' if ok else 'not restarted (not tried again)'}")
     if out:
         with open(os.path.join(c.state, "rename.log"), "a") as f:
             for line in out:
@@ -747,7 +747,7 @@ def agents_pass(home=None):
 
 
 def _tried(c):
-    """The task keys and Assistant addresses agents_pass already restarted (or tried to), from state/rename.json."""
+    """The task keys and Guide addresses agents_pass already restarted (or tried to), from state/rename.json."""
     try:
         with open(os.path.join(c.state, "rename.json")) as f:
             return set((json.load(f) or {}).get("tried") or [])
@@ -771,7 +771,7 @@ def _try(c, tried, who):
 
 
 def restart_assistant_resumed(c, k):
-    """An idle Assistant restarted on its own conversation (its shepherdr.resume record) with NOTE first, through
+    """An idle Guide restarted on its own conversation (its shepherdr.resume record) with NOTE first, through
     service/restart.sh beside the installed service. -> whether it did."""
     from .revive import read_record, resume_argv
     rec = read_record(k) or {}
@@ -812,7 +812,7 @@ def _task_ref(c, key):
 
 
 def restartable(c, terminals=None):
-    """How many old agents agents_pass may still restart: a task's at work, or an Assistant, not tried yet."""
+    """How many old agents agents_pass may still restart: a task's at work, or a Guide, not tried yet."""
     from .revive import is_assistant
     tried = _tried(c)
     n = 0

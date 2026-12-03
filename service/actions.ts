@@ -258,7 +258,7 @@ async function startFresh(hub: Hub, b: any, compat: Compat): Promise<any> {
   tpl.done();
   let out: any = {};
   try { out = JSON.parse(r.stdout || "{}"); } catch {}
-  if (r.code !== 0 || !out.address) throw new Error((r.stderr || r.stdout).trim().split("\n").pop() || "The Assistant didn't start.");
+  if (r.code !== 0 || !out.address) throw new Error((r.stderr || r.stdout).trim().split("\n").pop() || "The Guide didn't start.");
   // what the person asked, for its chat to show apart from the template (data/chat-first)
   const first = join(appHome(), "data", "chat-first");
   const addr = sp.machine && !String(out.address).includes("/") ? `${sp.machine}/${out.address}` : String(out.address);
@@ -342,11 +342,11 @@ async function sendToEnded(hub: Hub, b: any, compat: Compat, old: string): Promi
   }
   const got = await p;
   if (got.mine === me) return got.result;
-  if (!got.addr) throw new Error("The Assistant didn't start.");
+  if (!got.addr) throw new Error("The Guide didn't start.");
   // up once it reports a status (Claude Code's or Codex's screen is drawn); a busy one gets it at its turn
   const until = Date.now() + REVIVE_WAIT.ms;
   while (!((hub.terminals.get(got.addr) as any)?.state === "live" && (hub.terminals.get(got.addr) as any)?.status?.state)) {
-    if (Date.now() > until) throw new Error("The Assistant started again but isn't ready yet. Send it again in a moment.");
+    if (Date.now() > until) throw new Error("The Guide started again but isn't ready yet. Send it again in a moment.");
     await Bun.sleep(REVIVE_WAIT.every);
   }
   return sendNow(hub, { ...b, addr: got.addr, quote, tags, quoteTask, hold: true }, compat);
@@ -560,7 +560,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     // "keep" lets them finish, "count" only says how many there are
     const key = `p:${b.place.replace("/", ":")}`, a = compat.addrOf(key);
     const t: any = a ? hub.terminals.get(a) : null;
-    if (!a || !t) throw new Error("This space has no Assistant running.");
+    if (!a || !t) throw new Error("This space has no Guide running.");
     const workers = [...hub.terminals.values()].filter((x: any) => x.state === "live" && x.parent === a);
     if (b.mode === "count") return { ok: true, workers: workers.length };
     if (b.mode === "stop") for (const w of workers) await hc(["kill", w.address]);
@@ -572,7 +572,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     // Reset in a space's menu: its Assistant, running, stuck or ended, starts again fresh (Agents.reset): a new
     // conversation with its starting instructions, on the same agent and model. Its tasks keep running.
     const key = `p:${b.place.replace("/", ":")}`, a = compat.addrOf(key);
-    if (!a || !hub.terminals.get(a)) throw new Error("This space has no Assistant yet: your next message starts one.");
+    if (!a || !hub.terminals.get(a)) throw new Error("This space has no Guide yet: your next message starts one.");
     return { ok: true, terminal: await (compat.agents as any).reset(a, compat.reader?.(a) ?? null) };
   }
   if (b?.type === "restart-all" && typeof b.alert === "string") return restartAll(hub, b.alert, compat);

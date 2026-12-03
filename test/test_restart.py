@@ -114,7 +114,7 @@ class ChatLabel(unittest.TestCase):
 
 
 class NoTab(unittest.TestCase):
-    """GitHub #980: an Assistant the service started without the window (a web-only install, service/spaces.ts) has
+    """GitHub #980: a Guide the service started without the window (a web-only install, service/spaces.ts) has
     a space but no tab or chat. restart.sh quit at its first guard without a word, and the remote side dropped its
     stderr: all anyone saw was "It didn't restart". It restarts in the background under its space now, and a
     restart that can't says why, across machines too."""
@@ -280,7 +280,7 @@ class BarePath(unittest.TestCase):
 
 
 class Reset(unittest.TestCase):
-    """Reset (a space's menu, Agents.reset): the Assistant starts again with a new conversation and only its starting
+    """Reset (a space's menu, Agents.reset): the Guide starts again with a new conversation and only its starting
     instructions, the template's words, never a handoff from the old one (its screen or log); a plain restart that
     can't resume still gets the handoff."""
 

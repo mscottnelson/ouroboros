@@ -14,7 +14,7 @@ and the machines it links to. `shepherdr-task carry-over` copies them, once each
     new id isn't known yet (its link isn't up) waits: a later run copies it, and the services hand theirs on anyway;
   - each linked machine's own herdr-app document, on that machine (one that only runs tasks never runs an installer);
   - the scheduler 3.1 left in the default session (the terminal named shepherdr-automations, and only that) is removed;
-  - Shepherdr's agents still live there (an Assistant, a task's agent: the labels shepherdr.role=coordinator or shepherdr.task,
+  - Shepherdr's agents still live there (a Guide, a task's agent: the labels shepherdr.role=coordinator or shepherdr.task,
     here and on the machines the default session links to) move: herdr-core can't move a live program between sessions,
     so an idle one is ended there and started again in Shepherdr's session on its own conversation (its shepherdr.resume
     record), with the same labels, folder and command. One at work, or waiting on the person, waits for a later run;
@@ -248,7 +248,7 @@ def machine_of(k):
 
 
 def identity(k):
-    """What makes two agents the same one in two sessions: a task's agent by its task and role, an Assistant by its
+    """What makes two agents the same one in two sessions: a task's agent by its task and role, a Guide by its
     machine and space."""
     lb = k.get("labels") or {}
     if lb.get("shepherdr.task"):
@@ -265,7 +265,7 @@ def who_is(k):
         role = lb.get("shepherdr.role")
         return f"{'the reviewer of ' if role == 'reviewer' else 'a helper of ' if role == 'helper' else ''}task #{n or lb['shepherdr.task']}" \
                f"{' (' + slug + ')' if slug else ''}{on}"
-    return f"the Assistant of space {lb.get('shepherdr.coordinator.space') or lb.get('shepherdr.space') or k.get('name') or '?'}{on}"
+    return f"the Guide of space {lb.get('shepherdr.coordinator.space') or lb.get('shepherdr.space') or k.get('name') or '?'}{on}"
 
 
 def resume_command(k, rec):

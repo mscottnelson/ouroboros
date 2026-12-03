@@ -27,7 +27,7 @@ test("a schedule's id carries its machine, folder and own id, and nothing else p
   expect(scheduleOf("vm|/a|1; rm -rf")).toBeNull();
 });
 
-test("schedules sit under the space they were made for, else the one in their folder, else Everything", () => {
+test("schedules sit under the space they were made for, else the one in their folder, else Yggdrasil", () => {
   const spaces = [{ id: "home", folder: "/home/x", machine: null }, { id: "sp1", folder: "/home/x/shop", machine: null }, { id: "vm/sp2", folder: "/srv/garden", machine: "vm" }];
   const out = schedulesOf([
     { id: 1, title: "Dependency check", prompt: "Check", folder: "/home/x/shop", machine: null, every: { text: "mondays 9:00" }, paused: false },
@@ -65,7 +65,7 @@ test("the picker's lists come from each agent's own menus; an agent Shepherdr ca
   expect(c.agents[1]).toMatchObject({ id: "pi", installed: false, why: "No chat yet" });
 });
 
-test("two home spaces on this computer: Everything is always the same one, and neither is listed (SHEP-296)", async () => {
+test("two home spaces on this computer: Yggdrasil is always the same one, and neither is listed (SHEP-296)", async () => {
   const { enrich } = await import("./next.ts");
   const { HOME } = await import("./paths.ts");
   const spaces = [{ id: "spH", folder: HOME, machine: null }, { id: "home", folder: `${HOME}/`, machine: null }, { id: "sp1", folder: "/srv/app", machine: null }];
@@ -78,7 +78,7 @@ test("two home spaces on this computer: Everything is always the same one, and n
   }
 });
 
-test("another machine's home space keeps the name given it; unnamed it is home, and Everything always is", async () => {
+test("another machine's home space keeps the name given it; unnamed it is home, and Yggdrasil always is", async () => {
   const { enrich } = await import("./next.ts");
   const { HOME } = await import("./paths.ts");
   const spaces = [{ id: "home", folder: HOME, machine: null }, { id: "vm/a", folder: "/home/x", machine: "vm" }, { id: "pi/b", folder: "/home/y", machine: "pi" }];

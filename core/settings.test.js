@@ -13,7 +13,7 @@ const WORDS = [
   ...Object.values(S.ABOUT), S.BACKUP.about, S.BASE.about, S.SECRETS.about, S.SECRETS.hint, S.SECRETS.none,
   S.SECRETS.badName, S.MACHINES.heading, S.MACHINES.low.about, S.MACHINES.cap.about, ...S.MACHINES.limits.map((l) => l.about),
   ...S.ROLES.map((r) => r.about), ...S.ROLES.map((r) => r.told), ...S.NOTES.map((n) => n.example),
-  ...Object.values(S.INSTRUCTIONS.notes), "Only for ", "use their own", "On, private to your tailnet.", "Its home space's Assistant watches",
+  ...Object.values(S.INSTRUCTIONS.notes), "Only for ", "use their own", "On, private to your tailnet.", "Its home space's Guide watches",
 ];
 
 test("the service reads Settings' words from core/settings.js, never its own copy", () => {
@@ -76,7 +76,7 @@ test("Reactions are on by default, in the core and shepherdr-task", () => {
 });
 
 // SHEP-48: SHEP-42's assistant.reactions moves to agents.reactions in every layer; agents' own wins; the rest stays.
-test("upgradeReactions moves the Assistant's Reactions to every agent's", () => {
+test("upgradeReactions moves the Guide's Reactions to every agent's", () => {
   const cfg = { version: 1, everywhere: { assistant: { reactions: false }, tasks: { merge: "auto" } },
     machines: { vm: { assistant: { reactions: true, other: 1 } } },
     spaces: { sp1: { folder: "/a", assistant: { reactions: true }, agents: { reactions: false } }, sp2: { folder: "/b" } } };

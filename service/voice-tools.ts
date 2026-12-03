@@ -3,7 +3,7 @@
 // the chats as the service reads them, and change things through the same actions the app's buttons send
 // (service/main.ts doAction), so a call reaches what the person's app reaches, no more. Every answer is a few short
 // sentences to be spoken, never raw data; long ones are cut here. A task is named by its title, a space as the list
-// names it ("#shop", "Everything"). An act that deletes, merges or stops changes nothing until the voice agent says
+// names it ("#shop", "Yggdrasil"). An act that deletes, merges or stops changes nothing until the voice agent says
 // the person confirmed it out loud (confirmed: true).
 import type { AgentPick, Need, Snapshot, Task, Place } from "../web/shared/types.ts";
 import { ACTS, ASK_FIRST, navWords, REPLY_MAX, SETTINGS } from "../core/voice.js";
@@ -131,7 +131,7 @@ function ago(ms: number | undefined) {
 
 // ---- finding what the person means --------------------------------------------------------
 
-/** a space as the list names it: "Everything", "#shop" */
+/** a space as the list names it: "Yggdrasil", "#shop" */
 const label = (snap: Snapshot, id: string | null | undefined) => (id ? spaceLabel(snap, id) || snap.places.find((p) => p.id === id)?.name || "" : "");
 /** a task as it is said: by its title, never its id */
 const titled = (t: Task, n = 80) => `"${cut(t.name, n)}"`;
@@ -202,7 +202,7 @@ function machinesSaid(snap: Snapshot, id: unknown) {
   return { machines: hits, rest: ws.filter((w) => !used.has(w)) };
 }
 
-/** every space the person may mean: "here", "Everything", its name ("shop", "#shop"), "shop on the Mac mini", words of it */
+/** every space the person may mean: "here", "Yggdrasil", its name ("shop", "#shop"), "shop on the Mac mini", words of it */
 export function spacesSaid(snap: Snapshot, id: unknown, where: Where): Place[] {
   if (isHere(id)) {
     const hit = snap.places.find((x) => x.id === placeHere(snap, where));
@@ -210,7 +210,7 @@ export function spacesSaid(snap: Snapshot, id: unknown, where: Where): Place[] {
   }
   const want = norm(id);
   const ev = everything(snap);
-  if (ev && /^(everything|everythingchat|theeverythingchat|home|root|mainchat|shepherdr)$/.test(want.replace(/^the/, ""))) return [ev];
+  if (ev && /^(everything|yggdrasil|everythingchat|yggdrasilchat|theeverythingchat|theyggdrasilchat|home|root|mainchat|shepherdr)$/.test(want.replace(/^the/, ""))) return [ev];
   const all = spacesOf(snap);
   const exact = all.filter((p) => norm(p.id) === want || norm(p.id.split("/").pop()) === want);
   if (exact.length === 1) return exact;
@@ -249,7 +249,7 @@ export function findSpace(snap: Snapshot, id: unknown, where: Where): Place | nu
 }
 
 /** "#shop on mac-mini": a space with its machine, as the list's small print has it (whereWords) */
-const spaceSaid = (snap: Snapshot, p: Place) => (isEverything(snap, p.id) ? "Everything" : plain(whereWords(snap, p.id)).replace(", ", " on "));
+const spaceSaid = (snap: Snapshot, p: Place) => (isEverything(snap, p.id) ? "Yggdrasil" : plain(whereWords(snap, p.id)).replace(", ", " on "));
 
 /** the artifact meant: "this" (open now), its id, or words of its title (most words first, newest first) */
 export function findArtifact(snap: Snapshot, id: unknown, where: Where) {
@@ -267,7 +267,7 @@ export function findArtifact(snap: Snapshot, id: unknown, where: Where) {
   return hit && best * 2 >= ws.length ? hit : null;
 }
 
-/** what a chat is called: "Everything", "#shop", the task "Fix the login" */
+/** what a chat is called: "Yggdrasil", "#shop", the task "Fix the login" */
 export function chatName(snap: Snapshot, key: string) {
   const p = placeOfChat(snap, key);
   if (p) return label(snap, p.id) || "this chat";
@@ -277,7 +277,7 @@ export function chatName(snap: Snapshot, key: string) {
 /** a chat as it is said after a send ("Passed it to shop."): a space's name without its "#", a task's title */
 function chatSaid(snap: Snapshot, key: string) {
   const p = placeOfChat(snap, key);
-  if (p) return isEverything(snap, p.id) ? "Everything" : p.name;
+  if (p) return isEverything(snap, p.id) ? "Yggdrasil" : p.name;
   const t = taskOfChat(snap, key);
   return t ? titled(t) : "this chat";
 }
@@ -340,7 +340,7 @@ export function lookHere(snap: Snapshot, where: Where) {
   const t = where.task ? snap.tasks.find((x) => x.id === where.task) : null;
   if (t) shows.push(`the task ${titled(t)} (${plain(statusWord(t).word)})${where.tab === "screen" ? " and its Screen" : ""}`);
   const p = where.place ? snap.places.find((x) => x.id === where.place) : null;
-  if (p) shows.push(`${t ? "in " : ""}${isEverything(snap, p.id) ? "Everything" : `the space ${spaceSaid(snap, p)}`}`);
+  if (p) shows.push(`${t ? "in " : ""}${isEverything(snap, p.id) ? "Yggdrasil" : `the space ${spaceSaid(snap, p)}`}`);
   const a = where.artifact ? snap.artifacts.find((x) => x.id === where.artifact) : null;
   if (a) shows.push(`the artifact "${cut(a.title, 80)}" (look page reads its words)`);
   if (where.tab && !t && !a && PANES[where.tab]) shows.push(where.tab === "screen" ? "its agent's Screen" : PANES[where.tab]);
@@ -384,7 +384,7 @@ function lookSpaces(snap: Snapshot) {
     return [n ? `${n} ${n === 1 ? "needs" : "need"} you` : "", w ? `${w} working` : ""].filter(Boolean).join(", ");
   };
   const ev = everything(snap);
-  if (ev) { const n = needsCount(snap); out.push(`Everything, the root chat${n ? `: ${n} ${n === 1 ? "needs" : "need"} you in all` : ""}.`); }
+  if (ev) { const n = needsCount(snap); out.push(`Yggdrasil, the root chat${n ? `: ${n} ${n === 1 ? "needs" : "need"} you in all` : ""}.`); }
   for (const m of listOf(snap, "Active")) {
     const rows = [...m.groups.flatMap((g) => g.spaces), ...m.spaces].map((p) => `${isTilde(snap, p) ? "its home space (~)" : `#${p.name}`}${counts(p.id) ? `: ${counts(p.id)}` : ""}`);
     if (rows.length) out.push(`On ${m.machine.name}${unreachable(m.machine) ? " (can't reach it)" : ""}: ${rows.join("; ")}.`);
@@ -529,7 +529,7 @@ function lookSchedules(snap: Snapshot, where: Where, id: unknown) {
   const p = id ? findSpace(snap, id, where) : null;
   if (id && !p) return fail(`I can't find a space called "${cut(id, 60)}".`);
   const all = !p || isEverything(snap, p.id);
-  const rows = schedulesOf(snap, p?.id).map((a) => `"${cut(a.name, 80)}"${all ? ` in ${label(snap, a.place) || "Everything"}` : ""}: ${plain(scheduleLine(a))}${a.last ? `; last run ${plain(a.last)}` : ""}${a.error ? `. It didn't run as planned: ${cut(a.error, 100)}` : ""}.`);
+  const rows = schedulesOf(snap, p?.id).map((a) => `"${cut(a.name, 80)}"${all ? ` in ${label(snap, a.place) || "Yggdrasil"}` : ""}: ${plain(scheduleLine(a))}${a.last ? `; last run ${plain(a.last)}` : ""}${a.error ? `. It didn't run as planned: ${cut(a.error, 100)}` : ""}.`);
   return done(rows.length ? list(rows, 12, "schedules") : `No schedules${all ? "" : ` in ${label(snap, p!.id)}`}.`);
 }
 
@@ -729,7 +729,7 @@ function open(snap: Snapshot, where: Where, what: string, id: string, view: stri
       const hits = spacesSaid(snap, id, where);
       if (hits.length !== 1) return which(snap, hits, id);
       const p = hits[0];
-      return showing(isEverything(snap, p.id) ? "Everything" : `the space ${spaceSaid(snap, p)}`, { kind: "space", place: p.id });
+      return showing(isEverything(snap, p.id) ? "Yggdrasil" : `the space ${spaceSaid(snap, p)}`, { kind: "space", place: p.id });
     }
     case "chat": {
       const c = !id || isHere(id) ? null : findChat(snap, id, where);
@@ -920,7 +920,7 @@ async function act(snap: Snapshot, where: Where, io: VoiceIO, p: any, id: string
     const ws = words(id).filter((w) => !["the", "schedule", "a", "my"].includes(w));
     const hits = isHere(id) ? [] : all.filter((a) => norm(a.name) === norm(id));
     const some = hits.length ? hits : ws.length ? all.filter((a) => ws.every((w) => a.name.toLowerCase().includes(w))) : [];
-    if (some.length !== 1) return fail(some.length ? `Which one: ${some.slice(0, 6).map((a) => `"${cut(a.name, 50)}" in ${label(snap, a.place) || "Everything"}`).join("; ")}?` : `I can't find a schedule called "${cut(id, 60)}". Look at schedules for their names.`);
+    if (some.length !== 1) return fail(some.length ? `Which one: ${some.slice(0, 6).map((a) => `"${cut(a.name, 50)}" in ${label(snap, a.place) || "Yggdrasil"}`).join("; ")}?` : `I can't find a schedule called "${cut(id, 60)}". Look at schedules for their names.`);
     const a = some[0], op = SCHEDULE_ACTS[action];
     if (op === "pause" && !a.on) return fail(`"${cut(a.name, 60)}" is paused already.`);
     if (op === "resume" && a.on) return fail(`"${cut(a.name, 60)}" isn't paused.`);
@@ -930,7 +930,7 @@ async function act(snap: Snapshot, where: Where, io: VoiceIO, p: any, id: string
     const hits = spacesSaid(snap, id, where);
     if (hits.length !== 1) return isHere(id) && !hits.length ? fail("Which space?") : which(snap, hits, id);
     const sp = hits[0], n = label(snap, sp.id);
-    if (isEverything(snap, sp.id)) return fail("Everything is the root chat: it can't be renamed, archived or removed.");
+    if (isEverything(snap, sp.id)) return fail("Yggdrasil is the root chat: it can't be renamed, archived or removed.");
     const working = snap.tasks.filter((t) => taskInSpace(t, sp.id) && tstate(t) === "working").length;
     const stops = `${working ? `Its ${working} working task${working === 1 ? " stops" : "s stop"}, and its` : "Its"} schedules stop.`;
     switch (action) {
@@ -976,7 +976,7 @@ async function act(snap: Snapshot, where: Where, io: VoiceIO, p: any, id: string
       // switching Voice off takes this call's button away: asked first
       if (plugin.id === "voice" && !on) { asks = true; ask = "Switch Voice off? Its button goes, and so does this way of talking to me."; }
       body = { type: "config", place: "all", key: `plugin.${plugin.id}`, value: on }; did = `${plugin.name} is ${onOff(on)}.`;
-    } else return fail(`By voice I can set Merge, Review by a second agent, Proof and the plugins (${c.plugins.filter((x) => !x.always).map((x) => x.name).join(", ")}). For the rest, open Settings and use screen, or ask in Everything.`);
+    } else return fail(`By voice I can set Merge, Review by a second agent, Proof and the plugins (${c.plugins.filter((x) => !x.always).map((x) => x.name).join(", ")}). For the rest, open Settings and use screen, or ask in Yggdrasil.`);
   } else if (action === "pin_artifact" || action === "unpin_artifact" || action === "delete_artifact") {
     const a = findArtifact(snap, id, where);
     if (!a) return fail(`I can't find an artifact like "${cut(id, 60)}".`);

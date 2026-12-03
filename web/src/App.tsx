@@ -49,7 +49,7 @@ function ChatHeader({ snap, thread, place, scrolled }: { snap: Snapshot; thread:
         <div className="ttl">
           <button type="button" className="tbtn" aria-haspopup="menu" onClick={(e) => spaceMenu(e.currentTarget, place.id, true)}>
             {(!every || place.emoji) && <SpaceIcon snap={snap} id={place.id} c="s16" />}
-            <span>{every ? 'Everything' : spaceName(snap, place)}</span>
+            <span>{every ? 'Yggdrasil' : spaceName(snap, place)}</span>
             <I n="down" c="s16 c-mute" />
           </button>
           <HeaderPath snap={snap} place={place} />

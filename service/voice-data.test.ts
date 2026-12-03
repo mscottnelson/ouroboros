@@ -175,5 +175,5 @@ test("the call's agent knows: data is a look, with a path, and the prompt says i
   expect(look.parameters.properties.path).toBeTruthy();
   expect(prompt()).toContain("look data sees everything the app shows");
   // no source is told to the voice in words the app dropped
-  expect(Object.values(SOURCES).map((s) => s.about).join(" ")).not.toMatch(/\b(Assistant|coordinator|worker|Accept|Autopilot|automation|add-on|window|tab|layout|panel)\b/i);
+  expect(Object.values(SOURCES).map((s) => s.about).join(" ")).not.toMatch(/\b(Guide|coordinator|worker|Accept|Autopilot|automation|add-on|window|tab|layout|panel)\b/i);
 });

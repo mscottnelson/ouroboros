@@ -102,7 +102,7 @@ test("SHEP-463: the feed's suggest keeps the web app's limit: one far over 30 ch
   expect(g.items[0].suggest).toEqual(["status?", near]);
 });
 
-test("the feed's last words skip messages between agents: a no-reply after another Assistant's message keeps the bubbles", () => {
+test("the feed's last words skip messages between agents: a no-reply after another Guide's message keeps the bubbles", () => {
   // a chat log's items (core/chat-log.js) as the service picks the feed's last words from them
   const ask = { kind: "agent", text: "Merge it?", suggests: ["yes", "not yet"] };
   const peer = { kind: "user", text: "Fixed it there", from: "vmk/t2" };
@@ -172,12 +172,12 @@ test("only what the app shows: no alert from a finished terminal, a done task, d
   expect(shown([al({ chat: "shep-3-review", task: "HERD-3" })])).toBe(1);
 });
 
-test("only tasks need you: a task's card lists, with a task's alert; an Assistant's card, alert and message are Chat's", () => {
+test("only tasks need you: a task's card lists, with a task's alert; a Guide's card, alert and message are Chat's", () => {
   const notifyOff = [{ name: "Notify", level: "sp1", rows: [{ key: "notify", value: "Off" }] }];
   const snap = snapOf({ settings: notifyOff, tasks: [{ id: "HERD-3", name: "Tidy the docs", status: "work", place: "sp1", at: NOW - 7000 }, { id: "HERD-6", name: "Logo", status: "work", place: "sp1", at: NOW - 7000 }],
     needs: [{ id: "q8", chat: "HERD-6/worker", place: "sp1", task: "HERD-6", at: NOW - 100, question: q({ id: "q8" }) }, { id: "q9", chat: "sp1", place: "sp1", at: NOW - 100, question: q({ id: "q9" }) }],
     places: [{ id: "sp1", name: "Home", chat: "sp1" }, { id: "sp2", name: "Shop", chat: "sp2" }], last: { sp2: NOW - 50 }, read: {},
-    alerts: [{ id: "a1", at: NOW - 100, title: "HERD-3 · Look", body: "now", chat: "HERD-3/worker", notify: true }, { id: "a2", at: NOW - 100, title: "Home Assistant · Look", body: "now", chat: "sp1", notify: true }] });
+    alerts: [{ id: "a1", at: NOW - 100, title: "HERD-3 · Look", body: "now", chat: "HERD-3/worker", notify: true }, { id: "a2", at: NOW - 100, title: "Home Guide · Look", body: "now", chat: "sp1", notify: true }] });
   const g = doc(snap);
   const need = g.items.find((i) => i.key === "need:HERD-6/worker:q8");
   expect(need).toMatchObject({ kind: "needs", type: "need", task: "HERD-6" });
@@ -190,7 +190,7 @@ test("only tasks need you: a task's card lists, with a task's alert; an Assistan
 
 const listed = (g: any) => Object.fromEntries(["needs", "working", "ready", "done"].map((k) => [k, g.items.filter((i) => i.kind === k).length]));
 
-test("SHEP-248: Needs you's count is what it lists; SHEP-253: an Assistant's unread message is no task, so only the task's question counts", () => {
+test("SHEP-248: Needs you's count is what it lists; SHEP-253: a Guide's unread message is no task, so only the task's question counts", () => {
   // as on the phone: the Assistant of vm-demo's space has a new message, HERD-53 asks a question
   const snap = snapOf({
     places: [{ id: "vm-demo:sp1", name: "Home", chat: "p:vm-demo:sp1", machine: "vm-demo" }],

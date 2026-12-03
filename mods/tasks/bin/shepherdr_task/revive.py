@@ -1,11 +1,11 @@
 """What each running agent's terminal says of its session (the label shepherdr.resume).
 
-While an Assistant or a task's agent runs, each tick records on its terminal how it runs: the agent's
+While a Guide or a task's agent runs, each tick records on its terminal how it runs: the agent's
 flags, the exact session id and log (session_of(), as the chat finds them), its folder, and the
 terminal's own process. The chat reads its log from there, and so does news (what the person types).
 
 From 3.2 an agent that crashes or exits stays stopped until the person restarts it (step 38: `shepherdr-task
-resume`). One exception (#1545): an Assistant that was running when the machine went down (a reboot, a power
+resume`). One exception (#1545): a Guide that was running when the machine went down (a reboot, a power
 cut) starts again on its own conversation once it is back up (back_after_boot). Until 3.1 the tick typed the
 agent back into that shell by itself (SHEP-30)."""
 
@@ -99,7 +99,7 @@ def write_record(k, rec):
 
 
 def watched(k):
-    """An Assistant or a task's agent (its worker or reviewer): what comes back."""
+    """A Guide or a task's agent (its worker or reviewer): what comes back."""
     labels = k.get("labels") or {}
     return labels.get("shepherdr.role") == "coordinator" or k.get("template") in ASSISTANT_TEMPLATES or bool(labels.get("shepherdr.task"))
 
@@ -158,8 +158,8 @@ def is_assistant(k):
 
 
 def record_pass(report):
-    """Records each running Assistant's and task agent's session here on its terminal. An agent that ended in this
-    boot (the person's /exit or Ctrl+C, a crash) has its record marked stopped: it stays stopped. An Assistant whose
+    """Records each running Guide's and task agent's session here on its terminal. An agent that ended in this
+    boot (the person's /exit or Ctrl+C, a crash) has its record marked stopped: it stays stopped. A Guide whose
     record is from an earlier boot and not stopped was running when the machine went down: it starts again
     (back_after_boot)."""
     d = hc_json("ls") or {}
@@ -243,7 +243,7 @@ def write_cut(d):
 
 
 def cut_alert_pass(report):
-    """Keeps the alert in step with the Assistants a restart left stopped: set (or set again, after the scheduler's
+    """Keeps the alert in step with the Guides a restart left stopped: set (or set again, after the scheduler's
     terminal was replaced) while any is still a plain shell, taken off once none is."""
     d = read_cut()
     if not d:
@@ -299,7 +299,7 @@ PLACE_LABELS = ("shepherdr.space", "shepherdr.tab", "shepherdr.coordinator.space
 
 
 def restart_assistant(k, message):
-    """Starts the Assistant in terminal k (its hc get), its agent gone (a plain shell in front), again with `message` as
+    """Starts the Guide in terminal k (its hc get), its agent gone (a plain shell in front), again with `message` as
     its first message (None: none, its conversation only resumed: back_after_boot); the old terminal ends. A new one from the assistant template, the message its task, when its
     conversation isn't known. This machine's terminals only. -> the new address, or None."""
     from .launch import clean_env, mcp_wrap

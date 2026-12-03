@@ -125,13 +125,13 @@ test("#1050: forking a task's chat while its agent runs asks first; a plain chat
 });
 
 // Restart Assistant after an /exit (GitHub #1039): the same conversation, with the flags it ran with.
-test("an ended Claude Assistant resumes its own session with its own flags", () => {
+test("an ended Claude Guide resumes its own session with its own flags", () => {
   const argv = ["claude", "--model", "opus", "--effort", "high", "--dangerously-skip-permissions"];
   expect(resumeArgv("claude", argv, "11111111-2222-3333-4444-555555555555"))
     .toEqual(["claude", "--model", "opus", "--effort", "high", "--dangerously-skip-permissions", "--resume", "11111111-2222-3333-4444-555555555555"]);
 });
 
-test("an ended Codex Assistant resumes with codex resume <session>", () => {
+test("an ended Codex Guide resumes with codex resume <session>", () => {
   const out = resumeArgv("codex", ["codex", "--no-daemon", "-m", "gpt-5"], "abc");
   expect(out[0]).toBe("codex");
   expect(out[1]).toBe("resume");
@@ -140,7 +140,7 @@ test("an ended Codex Assistant resumes with codex resume <session>", () => {
   expect(out).not.toContain("fork");
 });
 
-test("an Assistant that was itself resumed resumes the session it ran last, once", () => {
+test("a Guide that was itself resumed resumes the session it ran last, once", () => {
   expect(resumeArgv("claude", ["claude", "--resume", "old-id", "--model", "opus"], "new-id")).toEqual(["claude", "--model", "opus", "--resume", "new-id"]);
 });
 

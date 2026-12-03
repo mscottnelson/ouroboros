@@ -25,7 +25,7 @@ test("viewing a space's chat to its end clears it, every reply, on the same page
   expect(view(3)).toBe(false);
 });
 
-test("read stays read, and a space with no Assistant turn yet is never bold", () => {
+test("read stays read, and a space with no Guide turn yet is never bold", () => {
   expect(unread(snapOf(4, 4), key)).toBe(false);
   expect(unread(snapOf(0, 0), key)).toBe(false);
 });

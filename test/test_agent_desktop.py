@@ -1,7 +1,7 @@
 """SHEP-346: shepherdr-desktop finds a usable agent-desktop (1.3.1 up to 1.3.x) or installs Shepherdr's own: the release's
 archive for this machine, checked against the pin's checksum, from a local folder standing in for GitHub. Its --status
 says what is missing and the one fix; on a Mac also agent-desktop's permissions and Screen Sharing; doctor says it,
-install and update put it in place, machines sync carries it, the Assistant's template offers a desktop only when ok.
+install and update put it in place, machines sync carries it, the Guide's template offers a desktop only when ok.
 No Mac here: the Mac checks run with the shared driver and a fake agent-desktop answering as its docs say."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import base64

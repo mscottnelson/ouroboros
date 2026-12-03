@@ -27,7 +27,7 @@ test('a finished task says how it ended', () => {
   expect(doneWords(task({ status: 'done', branch: 'task/x' }))).toBe('Done · not merged')
   expect(doneWords(task({ status: 'done', repo: 'folder' }))).toBe('Done')
   expect(doneWords(task({ status: 'done', quiet: 'nothing' }))).toBe('Done · nothing to do')
-  expect(doneWords(task({ status: 'done', quiet: 'told', doneNote: 'told you in Everything' }))).toBe('Done · told you in Everything')
+  expect(doneWords(task({ status: 'done', quiet: 'told', doneNote: 'told you in Yggdrasil' }))).toBe('Done · told you in Yggdrasil')
   // the status line's word alone
   expect(statusWord(task({ status: 'done', merged: true, doneNote: '1 link fixed' })).word).toBe('Done and merged')
   expect(statusWord(task({ status: 'done', branch: 'b' })).word).toBe('Done · not merged')
@@ -109,7 +109,7 @@ test("the list: machines as headings, another machine's home space a space like 
   expect(listOf(named, 'Active')[1]!.spaces.map((p) => p.id)).toEqual(['garden'])
   expect(listOf(named, 'Archived')[1]!.spaces.map((p) => p.id)).toEqual(['vmhome'])
   expect(listOf(named, 'Archived')[1]!.archived).toBe(1)
-  expect(spaceLabel(s, 'home')).toBe('Everything')
+  expect(spaceLabel(s, 'home')).toBe('Yggdrasil')
   expect(spaceName(s, s.places[3]!)).toBe('~')
   expect(placeOf(s, 'vmhome')?.id).toBe('vmhome')
   expect(spacesOf(s).map((p) => p.id)).toEqual(['shop', 'blog', 'vmhome', 'garden'])
@@ -148,7 +148,7 @@ test('a folder shows as its path, never a made-up name', () => {
   expect(folderName('/srv/app')).toBe('/srv/app')
 })
 
-test("a chat header's where: the folder, the machine only when it adds something, Everything too (SHEP-360)", () => {
+test("a chat header's where: the folder, the machine only when it adds something, Yggdrasil too (SHEP-360)", () => {
   const snap = { host: 'mini', everything: 'ev', places: [{ id: 'ev', machine: 'mini', home: true }], machines: [{ id: 'm:mini', machine: 'mini', name: 'Mac mini', status: 'idle' }, { id: 'm:vm-b', machine: 'vm-b', name: 'Build box', status: 'idle' }] } as unknown as Snapshot
   // a named space here: its path alone, cut from its start when long
   expect(headerWhere(snap, { id: 'shop', machine: 'mini', where: '~/dev/shop', folder: '/Users/sam/dev/shop' })).toEqual({ path: '~/dev/shop', cut: true, full: '/Users/sam/dev/shop', machine: null })
@@ -164,7 +164,7 @@ test("a chat header's where: the folder, the machine only when it adds something
   expect(headerWhere(snap, { id: 'y', machine: 'mini' })).toBeNull()
 })
 
-test("the main machine's own ~ space: a space of its own beside Everything; its Tasks and Artifacts its home folder's (3.2.8)", () => {
+test("the main machine's own ~ space: a space of its own beside Yggdrasil; its Tasks and Artifacts its home folder's (3.2.8)", () => {
   const s = snap({
     everything: 'home',
     places: [place('home', 'mini', { home: true }), place('shop', 'mini'), place('tilde', 'mini', { home: true, unnamed: true }), place('vmhome', 'vm', { home: true, unnamed: true })],
@@ -177,7 +177,7 @@ test("the main machine's own ~ space: a space of its own beside Everything; its 
   expect(isHomeSpace(s, s.places[0]!)).toBe(false)
   expect(listOf(s, 'Active')[0]!.spaces.map((p) => p.id)).toEqual(['shop', 'tilde'])
   expect(spaceLabel(s, 'tilde')).toBe('~ on mini')
-  expect(spaceLabel(s, 'home')).toBe('Everything')
+  expect(spaceLabel(s, 'home')).toBe('Yggdrasil')
   // Everything keeps every machine's; the ~ space its own folder's
   expect(tasksIn(s, 'home').map((t) => t.id)).toEqual(['A-1', 'A-2', 'A-3'])
   expect(tasksIn(s, 'tilde').map((t) => t.id)).toEqual(['A-1', 'A-2'])

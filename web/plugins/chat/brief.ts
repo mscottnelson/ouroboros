@@ -17,7 +17,7 @@ export function looksLong(text: string): boolean {
 
 /** who wrote the brief, over it: the space's Assistant */
 export function briefFrom(space: string | undefined): string {
-  return space ? `From the Assistant in #${space}` : 'From the Assistant'
+  return space ? `From the Guide in #${space}` : 'From the Guide'
 }
 
 /** what the agent has done in its chat so far: its words, steps or a question */

@@ -37,7 +37,7 @@ const snapOf = (over: any = {}) => ({
 });
 const doc = (snap: any, last = () => null, now = NOW) => glanceOf(snap, alertsOf(snap), now, last);
 
-test("spaces: last used first (its Assistant or its newest task), to the minute; archived ones left out; each with its chat", () => {
+test("spaces: last used first (its Guide or its newest task), to the minute; archived ones left out; each with its chat", () => {
   const g = doc(snapOf());
   expect(g.spaces).toEqual([
     { id: "sp4", name: "blog", machine: "vm", chat: "p:sp4", used: NOW - 2 * MIN },
@@ -55,7 +55,7 @@ test("a Ready item says its review, checks and proof count; nothing red only whe
   expect(doc(snapOf()).items.find((i) => i.kind === "working").review).toBeUndefined();
 });
 
-test("unread chats: the Assistant's newest words, first lines only, with the chat to open; none from the person's own", () => {
+test("unread chats: the Guide's newest words, first lines only, with the chat to open; none from the person's own", () => {
   const long = "Done: **the shop** builds again.\n\n" + "More words here. ".repeat(40);
   const s = snapOf({ last: { "p:sp2": 7, "p:sp4": 3 }, read: { "p:sp2": 6, "p:sp4": 2 } });
   const said = { "p:sp2": { who: "agent", text: long }, "p:sp4": { who: "you", text: "hi" } };

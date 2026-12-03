@@ -239,7 +239,7 @@ async function runChecks() {
         open({ place: EV })
         await sc.locator(newest).waitFor()
         await bottom(page, 'switch back to first chat')
-        await page.getByRole('region', { name: 'Chat' }).getByRole('button', { name: 'Everything', exact: true }).click()
+        await page.getByRole('region', { name: 'Chat' }).getByRole('button', { name: 'Yggdrasil', exact: true }).click()
         await page.getByRole('menuitemcheckbox', { name: /^Terminal\b/ }).click()
         await checkTerminal(`sh:${EV}`)
         await page.getByRole('button', { name: 'Close the terminal' }).click()

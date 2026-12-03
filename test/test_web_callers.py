@@ -21,7 +21,7 @@ NO_WEB_CALLER = {
     "stop-job": "back: helper and job rows, with Stop",
     "/api/activity": "back: helper and job rows, with their output",
     "/api/commands": "back: the / command list",
-    "assistant-close": "back if End comes with Restart a running Assistant",
+    "assistant-close": "back if End comes with Restart a running Guide",
     # later (#1560's accepted plan)
     # dropped on purpose: a line each in docs/upgrading.md, What does not
     "schedule": "dropped: Start later and Reschedule",

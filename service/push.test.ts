@@ -135,7 +135,7 @@ test("a question's first sendable choice is its button: never a grant for good",
   }
 });
 
-test("an agent waiting for words, and an Assistant's message, take a reply", () => {
+test("an agent waiting for words, and a Guide's message, take a reply", () => {
   const snap = { places: [{ id: "sp1", name: "tt-repo", chat: "sp1" }], tasks: [], settings: [{ name: "Notify", level: "sp1", rows: [{ key: "notify", value: "All" }] }],
     needs: [{ id: "attention", chat: "HERD-5/worker", place: "sp1", task: "HERD-5", text: "Which branch should I use?", reply: "m9" }], last: { sp1: 9 }, read: { sp1: 1 } };
   const [need, msg] = watch(snap);

@@ -1,4 +1,4 @@
-"""What a space's Assistant knows of the person's settings (SHEP-49): the ones that shape how it
+"""What a space's Guide knows of the person's settings (SHEP-49): the ones that shape how it
 makes and runs tasks, resolved for its space (Everywhere's, then this machine's from before, then
 the space's own), as a short "Your settings" block, like the Settings block a worker's brief ends
 with. Its session gets the block at every start, resume, compaction and handoff (the chat's
@@ -89,7 +89,7 @@ def repo_lines(d):
     out = []
     for folder, layer in sorted(repos.items()):
         if ":" in folder or not isinstance(layer, dict):
-            continue  # another machine's: its own Assistants are told there
+            continue  # another machine's: its own Guides are told there
         t = layer.get("tasks") if isinstance(layer.get("tasks"), dict) else {}
         said = []
         if t.get("merge") in MERGE_SHORT:
@@ -221,7 +221,7 @@ def attr(v):
 
 
 def notice(changed):
-    """The message a running Assistant gets when some of its settings changed: one hidden
+    """The message a running Guide gets when some of its settings changed: one hidden
     <shepherdr-setting> line each (the chat strips Herdr's tags), the last saying nothing needs an answer."""
     out = []
     for i, r in enumerate(changed):
@@ -250,7 +250,7 @@ BACK_READ = ("Before anything else, read them again in full from {path} (everyth
 
 
 def instructions_file():
-    """The Assistant's instructions as a new one starts from them: the assistant template here (the older
+    """The Guide's instructions as a new one starts from them: the assistant template here (the older
     coordinator one before the rename)."""
     for name in ("assistant", "coordinator"):
         p = os.path.join(TEMPLATES, f"{name}.md")
@@ -260,12 +260,12 @@ def instructions_file():
 
 
 def back_words(source):
-    """What an Assistant hears after /clear or /compact (source: the hook's), else ""."""
+    """What a Guide hears after /clear or /compact (source: the hook's), else ""."""
     return f"{BACK[source]} {BACK_READ.format(path=instructions_file())}" if source in BACK else ""
 
 
 def session_note(terminal, source=None):
-    """What an Assistant's new session is told: after /clear or /compact first where its instructions are
+    """What a Guide's new session is told: after /clear or /compact first where its instructions are
     (back_words), then its settings block, then the Reactions guide (when and how with them on, never with
     them off); any other agent only the Reactions words (reactions.agent_note); "" outside Herdr. Notes on its
     terminal what it was told. source: the hook's (startup, resume, clear, compact, fork), None when unknown."""
@@ -294,7 +294,7 @@ def cmd_session_note(args):
 
 
 def settings_pass(report, quiet):
-    """Tells each live Assistant here what changed in its settings since it was last told (its
+    """Tells each live Guide here what changed in its settings since it was last told (its
     LABEL), in one message. One without the label (started before this) gets the whole block once
     it has had a turn. quiet: news_pass's {address: {turn, at}}, so a no-reply to this leaves a read
     chat read."""

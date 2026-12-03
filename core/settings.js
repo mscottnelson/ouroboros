@@ -56,8 +56,8 @@ export const SAME_AS_ALL_MACHINES = "Inherited from all machines";
 
 // ---- Agents ----------------------------------------------------------------------------------------------------
 export const ROLES = [
-  { id: "coordinator", title: "Assistant", about: "Plans the work and starts a task for each part.", file: "assistant.md",
-    told: "What every Assistant is told first" },
+  { id: "coordinator", title: "Guide", about: "Plans the work and starts a task for each part.", file: "assistant.md",
+    told: "What every Guide is told first" },
   { id: "worker", title: "Workers", about: "Do one task each.", file: "worker.md", told: "What every worker is told first" },
   { id: "reviewer", title: "Reviewer", about: "Checks each task's work before it's ready.", file: "reviewer.md",
     told: "What every reviewer is told first" },
@@ -68,7 +68,7 @@ export const EDIT_INSTRUCTIONS = "Edit instructions";
 export const INSTRUCTIONS = {
   title: "Instructions", done: "Done", saved: "Saved.", notSaved: (why) => `Not saved: ${why}`,
   notes: {
-    coordinator: "Every Assistant uses this. Repo-specific rules go in the repo's AGENTS.md or CLAUDE.md. Changes apply when an Assistant restarts.",
+    coordinator: "Every Guide uses this. Repo-specific rules go in the repo's AGENTS.md or CLAUDE.md. Changes apply when a Guide restarts.",
     worker: "Every worker gets this first. Repo-specific rules go in the repo's AGENTS.md or CLAUDE.md. Changes apply to the next task that starts.",
     reviewer: "Every reviewer gets this first. Repo-specific rules go in the repo's AGENTS.md or CLAUDE.md. Changes apply to the next review.",
   },
@@ -89,7 +89,7 @@ export const SUGGESTIONS = { title: "Suggested replies", about: "Your agents sug
 // one (a task's, a role's, a chat's own pick wins). Unset: Shepherdr's default, Auto. Kept as agents.codex_perm,
 // Everywhere's only; shepherdr-task's settings.py codex_perm reads the same key.
 export const CODEX_PERMS = [["auto", "Auto"], ["read-only", "Read only"], ["approve", "Approve for me"], ["full", "Full access"]];
-export const CODEX_PERM = { title: "Codex permission", about: "What Codex starts in when you haven't picked a mode for that task, Assistant or chat. Full access runs without asking or a sandbox." };
+export const CODEX_PERM = { title: "Codex permission", about: "What Codex starts in when you haven't picked a mode for that task, Guide or chat. Full access runs without asking or a sandbox." };
 export function codexPermOf(file) {
   const v = file?.everywhere?.agents?.codex_perm;
   return CODEX_PERMS.some(([id]) => id === v) ? v : "auto";
@@ -301,22 +301,22 @@ export const MACHINES = {
     { field: "start_load", title: "CPU busy above", about: "The 1-minute load, as a share of all its cores." },
     { field: "start_disk", title: "Disk busy above", about: "Its home or /tmp, whichever is fuller." },
   ],
-  low: { title: "Workers run at low priority", about: "Task agents start below the Assistant and your apps, and are ended first when memory runs out." },
+  low: { title: "Workers run at low priority", about: "Task agents start below the Guide and your apps, and are ended first when memory runs out." },
   cap: { title: "Memory cap per worker", about: "A worker over it is slowed down, not ended. Applies to tasks started after a change." },
   own: { title: "Limits", about: "Same as all machines.", button: "Set its own" },
   old: { title: "Set before for its spaces", about: (names) => `${names.join(", ")}. These still apply to its spaces unless a space sets its own.` },
-  home: { title: "Home Assistant", make: "Make home space" },
+  home: { title: "Home Guide", make: "Make home space" },
 };
 // What the old machine scope could hold, as the person knows it.
-export const OLD_NAMES = { coordinator: "Assistant", worker: "Workers", reviewer: "Reviewer", backup: "Backup agent",
+export const OLD_NAMES = { coordinator: "Guide", worker: "Workers", reviewer: "Reviewer", backup: "Backup agent",
   automations: "Run automations", merge: "Merge", review_rounds: "Review", must_fix: "Must fix", proof: "Proof",
   archive_after: "Archive Done after", worktrees: "Worktrees",
   setup: "Before the agent starts", start_notes: "When a task starts", finish_notes: "When a task finishes", accept_command: "When a task is accepted", base: "Base branch", branch: "Branch names", agents: "Reactions" };
 // Home Assistant's line: on or off, and what shepherdr-task's home round last found there (~/.local/share/shepherdr/tasks/.home.json).
 export function homeAbout(on, st) {
   return !on ? "Off: nobody watches its disk, load and processes."
-    : st?.assistant ? "Its home space's Assistant watches its disk, load and processes."
-    : st?.space ? "Its home Assistant starts when you first write to it."
+    : st?.assistant ? "Its home space's Guide watches its disk, load and processes."
+    : st?.space ? "Its home Guide starts when you first write to it."
     : st?.error ? "Couldn't read it now. Trying again every minute."
     : "No home space there.";
 }

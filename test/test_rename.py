@@ -261,7 +261,7 @@ class Move(unittest.TestCase):
 class NeverRevived(unittest.TestCase):
     """After 3.2.27 the scheduler restarted the agents of done, stopped and archived tasks with the rename note, and
     switch brought those tasks back to work. Only a task at work (Working, or Ready not yet accepted), or an
-    Assistant, is restarted; the others' agents keep the stand-ins until they end."""
+    Guide, is restarted; the others' agents keep the stand-ins until they end."""
 
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="rename-revive-")
@@ -322,7 +322,7 @@ class NeverRevived(unittest.TestCase):
             t.update(state="done")
         with open(os.path.join(self.store, "dev-x.json"), "w") as f:
             json.dump({"prefix": "X", "folder": self.folder, "tasks": self.tasks}, f)
-        self.terminals.pop()   # the Assistant restarted
+        self.terminals.pop()   # the Guide restarted
         self.assertEqual(rename.migrate(home=self.home, state=self.state, store=self.store, hc=fake_hc(self.terminals, []),
                                         cli=lambda *a, **k: (1, ""))["restart"], 0)
 

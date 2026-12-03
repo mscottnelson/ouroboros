@@ -28,7 +28,7 @@ TEMPLATES = os.environ.get("SHEPHERDR_TASK_TEMPLATES") or os.path.join(
     os.environ["XDG_CONFIG_HOME"] if os.environ.get("XDG_CONFIG_HOME", "").startswith("/") else os.path.join(HOME, ".config"),
     "herdr-core", "templates")
 OLD_INSTRUCTIONS = os.path.join(HOME, ".herdr", "instructions")
-ASSISTANT_TEMPLATES = ("assistant", "coordinator")  # "coordinator": Assistants started before the rename
+ASSISTANT_TEMPLATES = ("assistant", "coordinator")  # "coordinator": Guides started before the rename
 DEFAULTS = {"tasks": {"merge": "ask", "review_rounds": 0, "must_fix": "major", "worktrees": True,
                       "start_notes": "", "finish_notes": "", "archive_after": 7, "proof": True, "base": "", "branch": "",
                       "worktree_root": "", "setup": "", "accept_command": "", "claude_flags": [], "codex_flags": []},
@@ -56,7 +56,7 @@ def read_settings():
 def reactions_on(space=None, d=None):
     """Settings › Agents › Reactions in a space, for every agent there (reactions.py): the space's
     own, else Everywhere's, else on. A layer's agents.reactions, else what SHEP-42 kept as
-    assistant.reactions (when only the Assistant reacted): the window and the web app move it.
+    assistant.reactions (when only the Guide reacted): the window and the web app move it.
     Off everywhere while the Reactions plugin is off (Settings › Plugins: Everywhere's plugins_off)."""
     d = read_settings() if d is None else d
     off = (d.get("everywhere") or {}).get("plugins_off") if isinstance(d.get("everywhere"), dict) else None
@@ -258,7 +258,7 @@ def perm_across(perm, agent, dflt=None):
 
 
 def codex_perm(s, space=None):
-    """Settings › Agents › Codex permission (agents.codex_perm, SHEP-565): the mode a Codex task, Assistant or helper
+    """Settings › Agents › Codex permission (agents.codex_perm, SHEP-565): the mode a Codex task, Guide or helper
     starts in when nothing more specific picks one; "" (the default): Shepherdr's own (PERM_DEFAULT)."""
     v = (settings_for(s, space)["agents"] or {}).get("codex_perm")
     return v if v in PERMS["codex"] else ""

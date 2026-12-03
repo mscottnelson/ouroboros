@@ -23,7 +23,7 @@ describe("rows", () => {
     const terms = { t1: { labels: { "shepherdr.role": "reviewer" } }, t2: { labels: { "shepherdr.role": "coordinator" } }, "vm/t3": { name: "herd-12-fix" } };
     const find = (a) => terms[a] ?? null;
     expect(senderName("t1", "", { find })).toBe("Reviewer");
-    expect(senderName("t2", "", { find })).toBe("Assistant");
+    expect(senderName("t2", "", { find })).toBe("Guide");
     // SHEP-322: a task's agent by its task's title (taskOf), never its key; one not in the lists is "Task"
     expect(senderName("vm/t3", "", { find })).toBe("Task on vm");
     expect(senderName("t9 shep-7-web", "", { find, taskOf: () => null })).toBe("Task");
@@ -36,17 +36,17 @@ describe("rows", () => {
     // the web service on m3 shows a chat on vm whose agent got a message from m3's Assistant
     const terms = { t75: { template: "shepherdr-assistant-mw3acvzz", labels: { "shepherdr.role": "coordinator" } }, t80: { name: "shep-4-fix" }, t81: {} };
     const find = (a) => terms[a] ?? null;
-    expect(senderName("m3/t75", "", { find, machine: "vm", here: "m3" })).toBe("Assistant on m3");
+    expect(senderName("m3/t75", "", { find, machine: "vm", here: "m3" })).toBe("Guide on m3");
     expect(senderName("m3/t80", "", { find, machine: "vm", here: "m3" })).toBe("Task on m3");
     expect(senderName("m3/t81", "", { find, machine: "vm", here: "m3", taskOf: (a) => (a === "t81" ? "Fix login" : null) })).toBe("Fix login on m3");
     // its own chat: no "on"
-    expect(senderName("m3/t75", "", { find, machine: null, here: "m3" })).toBe("Assistant");
+    expect(senderName("m3/t75", "", { find, machine: null, here: "m3" })).toBe("Guide");
     // an Assistant known only by its template
-    expect(senderName("t75", "", { find: () => ({ template: "shepherdr-assistant-x" }) })).toBe("Assistant");
+    expect(senderName("t75", "", { find: () => ({ template: "shepherdr-assistant-x" }) })).toBe("Guide");
     // unknown here: "Another agent", unless it signed
     expect(senderName("box/t99", "", { find, machine: "vm", here: "m3" })).toBe("Another agent on box");
-    expect(senderName("box/t99", "From the person's Assistant on m3 (t10v): the key", { find, machine: "vm", here: "m3" })).toBe("Assistant on m3");
-    expect(unsigned("From the person's Assistant on m3 (t10v): the key")).toBe("the key");
+    expect(senderName("box/t99", "From the person's Guide on m3 (t10v): the key", { find, machine: "vm", here: "m3" })).toBe("Guide on m3");
+    expect(unsigned("From the person's Guide on m3 (t10v): the key")).toBe("the key");
   });
   test("the band: each side the other's mirror, pills at the bubble's outer edge", () => {
     expect(bandOrder("user", ["reply", "copy", "rewind"])).toEqual(["time", "reply", "copy", "rewind", "react", "pills"]);
@@ -162,19 +162,19 @@ describe("ownWords", () => {
 });
 
 describe("agent to agent as a group chat (SHEP-27)", () => {
-  test("another Assistant is named by its space and machine; this machine's unsaid", () => {
+  test("another Guide is named by its space and machine; this machine's unsaid", () => {
     const x = { from: "mac/t13", assistant: { machine: "mac", space: "Home" }, text: "hi" };
     expect(fromName(x, () => "nope", { machineName: (m) => (m === "mac" ? "Mac mini" : null) })).toBe("#Home on Mac mini");
     expect(fromName(x, () => "nope", { here: "mac" })).toBe("#Home");
     // the Assistant of every space is Everything, no #
-    expect(fromName({ ...x, assistant: { machine: "mac", space: "Everything" } }, () => "nope", { machineName: () => "Mac" })).toBe("Everything on Mac");
+    expect(fromName({ ...x, assistant: { machine: "mac", space: "Yggdrasil" } }, () => "nope", { machineName: () => "Mac" })).toBe("Yggdrasil on Mac");
     expect(fromName({ from: "t3", text: "x" }, (f) => `name of ${f}`)).toBe("name of t3");
     expect(briefLabel(x, 5, { machineName: () => "Mac mini" })).toBe("Message from #Home on Mac mini");
   });
   test("whom a sent message went to", () => {
     const sender = (a) => ({ t10s: "SHEP-4", "mac/t13": "Another agent on mac" }[a] ?? "Another agent");
     expect(sentTo({ to: "t10s", how: "hc" }, sender)).toBe("SHEP-4");
-    expect(sentTo({ to: "mac/t13", how: "assistant" }, sender)).toBe("Assistant on mac");
+    expect(sentTo({ to: "mac/t13", how: "assistant" }, sender)).toBe("Guide on mac");
     expect(sentTo({ to: "Home", how: "assistant" }, sender)).toBe("#Home");
     expect(sentTo({ to: "vm-demo/root", how: "assistant" }, sender)).toBe("#root on vm-demo");
     // a reply or a fix goes to a task: by its title
@@ -183,11 +183,11 @@ describe("agent to agent as a group chat (SHEP-27)", () => {
     expect(sentTo({ to: "SHOP-9", how: "fix" }, sender, task)).toBe("SHOP-9");
   });
   test("who the chat's own agent is, and initials", () => {
-    expect(selfName({ assistant: true })).toBe("Assistant");
+    expect(selfName({ assistant: true })).toBe("Guide");
     expect(selfName({ task: "SHEP-4" })).toBe("SHEP-4");
     expect(selfName({ kind: "codex" })).toBe("Codex");
     expect(initialOf("SHEP-4")).toBe("S");
-    expect(initialOf("Assistant on Mac mini · Home")).toBe("A");
+    expect(initialOf("Guide on Mac mini · Home")).toBe("G");
   });
 });
 

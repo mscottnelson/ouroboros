@@ -56,9 +56,9 @@ const draw = () => renderToStaticMarkup(<List snap={snap} />)
 /** the markup from a machine's heading to the next one */
 const part = (html: string, machine: string) => html.slice(html.indexOf(`data-heading="m:${machine}"`)).split('data-heading="m:')[1]!
 
-test('Everything has no filter and no plus; every machine heading has both, the one with a warning mark too', () => {
+test('Yggdrasil has no filter and no plus; every machine heading has both, the one with a warning mark too', () => {
   const html = draw()
-  const everything = html.slice(html.indexOf('Everything'), html.indexOf('data-heading="m:'))
+  const everything = html.slice(html.indexOf('Yggdrasil'), html.indexOf('data-heading="m:'))
   expect(everything).not.toContain('Show which spaces')
   expect(everything).not.toContain('aria-label="New"')
   for (const m of ['mini', 'vm', 'pi']) {
@@ -87,7 +87,7 @@ test("a machine's filter shows only that machine's spaces as it says, and marks 
   expect(part(html, 'pi')).not.toContain('data-project="pih"')
 })
 
-test("every other machine's home space is its first row, as ~; this computer's is Everything, never a row (SHEP-429)", () => {
+test("every other machine's home space is its first row, as ~; this computer's is Yggdrasil, never a row (SHEP-429)", () => {
   setUI({ shown: {} })
   const html = draw()
   for (const [m, id] of [['vm', 'vmh'], ['pi', 'pih']] as const) {
@@ -102,7 +102,7 @@ test("every other machine's home space is its first row, as ~; this computer's i
   expect(part(html, 'mini')).not.toContain('data-project="home"')
 })
 
-test("a machine's home space carries the # icon like any space, its name still ~; Everything keeps layers", async () => {
+test("a machine's home space carries the # icon like any space, its name still ~; Yggdrasil keeps layers", async () => {
   const { IC } = await import('./icons.ts')
   const html = draw()
   const row = (id: string) => html.slice(html.indexOf(`data-project="${id}"`)).split('data-project=')[1]!
@@ -124,7 +124,7 @@ test("a machine's home space is a space like any other: named, it shows its name
   expect(part(renderToStaticMarkup(<List snap={named} />), 'pi')).toContain('data-project="pih"')
 })
 
-test("the main machine has its own ~ row too, first, with the full menu; Everything stays the top row (3.2.8)", () => {
+test("the main machine has its own ~ row too, first, with the full menu; Yggdrasil stays the top row (3.2.8)", () => {
   setUI({ shown: {} })
   // the service lists it right after Everything
   const withTilde = { ...snap, places: [snap.places[0]!, place('tilde', 'mini', { home: true, name: 'home', unnamed: true }), ...snap.places.slice(1)] }
@@ -135,7 +135,7 @@ test("the main machine has its own ~ row too, first, with the full menu; Everyth
   expect(mini).toContain('aria-label="More for ~ on mini"')
   expect(mini.indexOf('data-project="tilde"')).toBeLessThan(mini.indexOf('data-project="shop"'))
   expect(mini).not.toContain('data-project="home"')
-  expect(html.slice(0, html.indexOf('data-machine='))).toContain('Everything')
+  expect(html.slice(0, html.indexOf('data-machine='))).toContain('Yggdrasil')
 })
 
 test("a machine's plus opens New space with that machine picked", () => {

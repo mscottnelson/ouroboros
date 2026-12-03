@@ -64,7 +64,7 @@ test("SHEP-348: its pull request's checks word and closed, and whether it has it
   expect([c.pr, c.worktree]).toEqual([undefined, undefined]);
 });
 
-test("3.2.8: a home-folder task is Everything's, never this computer's own ~ space's, unless that one asked; both hold it", () => {
+test("3.2.8: a home-folder task is Yggdrasil's, never this computer's own ~ space's, unless that one asked; both hold it", () => {
   // the ~ space listed first, to prove the order doesn't decide
   const both = [{ id: "tilde", name: "", folder: HOME, machine: null, assistant: null }, ...spaces];
   const [a, b] = tasksOf(both, [

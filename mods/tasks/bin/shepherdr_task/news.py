@@ -1,4 +1,4 @@
-"""News: what changed in a space's tasks, told to its Assistant."""
+"""News: what changed in a space's tasks, told to its Guide."""
 
 import fcntl
 import html
@@ -32,7 +32,7 @@ from .output import line, minutes, view
 
 NEWS = os.path.join(STORE, ".news.json")
 NEWS_SETTLE_MS = 5000          # a line waits this long for others of the same moment
-NEWS_KEEP_MS = 6 * 3600000     # undelivered (no Assistant to tell) this long: dropped
+NEWS_KEEP_MS = 6 * 3600000     # undelivered (no Guide to tell) this long: dropped
 QUIET_MS = 20 * 60000          # Working with nothing happening this long: stalled
 
 
@@ -97,7 +97,7 @@ APART = {"accept-failed", "told"}
 
 
 def accept_failed(t):
-    """Its "When a task is accepted" command failed and its Assistant wasn't told yet."""
+    """Its "When a task is accepted" command failed and its Guide wasn't told yet."""
     aa = t.get("after_accept") or {}
     return aa.get("state") == "failed" and not aa.get("told")
 
@@ -124,7 +124,7 @@ def news_state(s, t, live):
 
 def news_pass(report, folder=None):
     """Notes each task's status; queues a line for each change worth telling, and sends the lines
-    that settled, one message per Assistant. Runs inside the tick lock (scheduler, tick)."""
+    that settled, one message per Guide. Runs inside the tick lock (scheduler, tick)."""
     try:
         with open(NEWS) as f:
             state = json.load(f)
@@ -284,13 +284,13 @@ def news_pass(report, folder=None):
     os.replace(tmp, NEWS)
 
 
-READ = "shepherdr.chat.read"  # the Assistant's turn last read (mods/chat/unread.js)
+READ = "shepherdr.chat.read"  # the Guide's turn last read (mods/chat/unread.js)
 NO_REPLY = re.compile(r"^\s*(?:<hc\s+no-reply\b[^>]*/>|</?no-reply\b[^\n]*)\s*$")
 
 
 def news_read(quiet):
-    """Unread is a new turn of the Assistant's (mods/chat/unread.js). News it answered only with
-    <no-reply> shows nothing, so it isn't new: an Assistant read before the news is read after
+    """Unread is a new turn of the Guide's (mods/chat/unread.js). News it answered only with
+    <no-reply> shows nothing, so it isn't new: a Guide read before the news is read after
     it too. quiet = {address: {turn, at}}, the ones told while read; done ones leave it."""
     for addr, q in list(quiet.items()):
         k = hc_json("get", addr) or {}
@@ -609,7 +609,7 @@ def is_assistant(k):
 
 
 def not_typed(address, text, how, k):
-    """A message for `address`, whose agent isn't in front (front(k) == "shell"): nothing is typed. An Assistant starts
+    """A message for `address`, whose agent isn't in front (front(k) == "shell"): nothing is typed. A Guide starts
     again on its own conversation with the message as its first (revive.restart_assistant); a task's agent's message
     is kept for the agent that restarts the task (take_kept). -> "restarted:<new address>", "kept", or None (neither:
     not sent)."""
@@ -665,7 +665,7 @@ def send_or_hold(address, text, how="send"):
 def held_pass(report):
     """Sends what was held for agents the person no longer writes to, one message per agent and
     kind. Dropped once its agent has ended, or after NEWS_KEEP_MS; one kept for a stopped task's agent stays for the
-    agent that restarts it (take_kept). An Assistant whose agent exited starts again with them (SHEP-324)."""
+    agent that restarts it (take_kept). A Guide whose agent exited starts again with them (SHEP-324)."""
     if not os.path.exists(HELD):
         return
     restart = []

@@ -153,7 +153,7 @@ export function watchTitle(title: string): string {
   const at = title.lastIndexOf(' · ')
   const what = at < 0 ? '' : title.slice(at + 3)
   if (!what || what.length > 18) return clip(title, WATCH_TITLE)
-  const who = title.slice(0, at).replace(/ Assistant$/, '')
+  const who = title.slice(0, at).replace(/ (Guide|Assistant)$/, '')
   return `${who.length + what.length + 3 <= WATCH_TITLE ? who : clip(who, WATCH_TITLE - what.length - 3)} · ${what}`
 }
 

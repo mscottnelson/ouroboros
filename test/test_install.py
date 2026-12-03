@@ -1442,7 +1442,7 @@ PLATFORMS = ("darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "linux-mu
 
 class WindowNotices(unittest.TestCase):
     """SHEP-355: a Herdr window that ran 3.1's Shepherdr views and was updated by 3.2.0-3.2.2 (which took the views out
-    under it) showed red "could not be re-rendered" banners, and each space's Assistant tab "chat did not load", also
+    under it) showed red "could not be re-rendered" banners, and each space's Guide tab "chat did not load", also
     after a restart. The next update puts a notice in each view's place: no throw, no endless "Opening the
     conversation", one calm notice with the web app's link. Offered to remove, never forced; nothing of the person's
     is touched."""
@@ -1505,7 +1505,7 @@ class WindowNotices(unittest.TestCase):
         self.assertIn("30 of Shepherdr 3.1's old views", run("window", "--root", self.root).stdout)
         out = run("window", "--remove", "--root", self.root).stdout
         self.assertIn("took out 30 notices from the Herdr window; updates won't put them back", out)
-        self.assertIn("An old Assistant tab still open in Herdr now says it can't load: close it", out)
+        self.assertIn("An old Guide tab still open in Herdr now says it can't load: close it", out)
         self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), ["changes", "open-shepherdr"])
         run("update", "--root", self.root, "--yes", "--source", ROOT)
         self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), ["changes", "open-shepherdr"])

@@ -23,17 +23,17 @@ before it:
   carry_over   The 3.1 to 3.2 switch: the default herdr-core session's documents and machines into Shepherdr's own.
   scheduler    Keeps the scheduler (shepherdr-automations) running on this machine.
   commands     The task commands: add, start, status, ready, accept, merge and the rest.
-  news         News: what changed in a space's tasks, told to its Assistant.
+  news         News: what changed in a space's tasks, told to its Guide.
   ghnews       GitHub news: a Ready task's pull request news to its agent, and its base branch
-               going red after merges, to the Assistant.
+               going red after merges, to the Guide.
   systemic     One failure behind many tasks (a red base, one check failing many merge-queue
-               groups): the Assistant told once, fix requests held till it is green again.
+               groups): the Guide told once, fix requests held till it is green again.
   tick         Tick: one pass over the tasks (start queued ones, finish merged ones, note the
                ones whose agent stopped).
   reviewers    A worker's reviewer that never started, froze or failed: ended, and its worker
                told why and what next.
   machines     Other machines: the task tools kept in step there (sync), the reach map hop by
-               hop, the Assistants on every reachable machine and messages between them.
+               hop, the Guides on every reachable machine and messages between them.
   automations  Schedules, stored as automations (a saved task added again by a time or an
                event; every run is a task), and the scheduler's loop.
   cli          The command line, and running shepherdr-task on another machine (--on).

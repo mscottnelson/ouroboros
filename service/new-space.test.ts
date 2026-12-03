@@ -38,7 +38,7 @@ const hub: any = {
 };
 const store = () => { const d: Record<string, any> = {}; return { d, value: (k: string) => d[k], set: async (k: string, v: unknown) => { d[k] = v; } }; };
 
-test("a space made on another machine joins the list of spaces, named after its folder, with its icon and its Assistant", async () => {
+test("a space made on another machine joins the list of spaces, named after its folder, with its icon and its Guide", async () => {
   const s = store();
   const { place, error } = await SP.newSpace(hub, { machine: "vmb", path: "~/crescendo", icon: "🎵", store: s });
   expect(error).toBeUndefined();
@@ -56,7 +56,7 @@ test("a space made on another machine joins the list of spaces, named after its 
   expect(call).toContain(`session=${SESSION}\n`);
 });
 
-test("its Assistant not starting is said in plain words, and the space stays for its first message to start one", async () => {
+test("its Guide not starting is said in plain words, and the space stays for its first message to start one", async () => {
   const s = store();
   writeFileSync(FAIL, "");
   try {
@@ -104,7 +104,7 @@ test("New space in a folder that has its space (a home folder too) opens that on
   const made = await SP.newSpace(hub, { machine: "vmb", path: "~", store: s });
   expect(made).toEqual({ place: "vmb/spv", existed: true, home: true, name: "Home" });
   expect(SP.existedWords(made, "vmb")).toBe("vmb's home space (~) already works in that folder, so it's open now.");
-  expect(SP.existedWords({ home: true }, null)).toBe("Everything already works in your home folder, so it's open now.");
+  expect(SP.existedWords({ home: true }, null)).toBe("Yggdrasil already works in your home folder, so it's open now.");
   expect(s.d.spaces.length).toBe(3);
   // any folder with its space already opens that one, never a second (sp1 on this computer, not vmb's folder)
   expect(await SP.newSpace(hub, { machine: null, path: "/srv/demo/", store: s })).toEqual({ place: "sp1", existed: true, home: false, name: "demo" });
@@ -118,7 +118,7 @@ test("New space in a folder that has its space (a home folder too) opens that on
 
 // SHEP-298: the agent picked in the New space dialog, its Assistant not started, stays the space's choice, so its chat
 // says it and its first message starts on it; one that started (or none picked there) keeps nothing.
-test("an agent picked for a new space whose Assistant didn't start is kept as the space's choice", async () => {
+test("an agent picked for a new space whose Guide didn't start is kept as the space's choice", async () => {
   const { CHOICE_KEY, choiceOf } = await import("../core/agents.js") as any;
   const fable = { agent: "claude", model: "claude-fable-5-2", effort: "low", fast: false, perm: null };
   writeFileSync(FAIL, "");
@@ -138,7 +138,7 @@ test("an agent picked for a new space whose Assistant didn't start is kept as th
   expect(s3.d[CHOICE_KEY]).toBeUndefined();
 });
 
-test("with other machines, New space at ~ here opens this computer's own ~ space, never Everything, never a second (3.2.8)", async () => {
+test("with other machines, New space at ~ here opens this computer's own ~ space, never Yggdrasil, never a second (3.2.8)", async () => {
   writeFileSync(CALLS, "");
   const s = store();
   const every = { id: "home", name: "Home", folder: process.env.HOME!, machine: null };
