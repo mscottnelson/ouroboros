@@ -5687,14 +5687,14 @@ class AssistantSettings(unittest.TestCase):
         note = self.aset.session_note("t5")
         self.assertTrue(note.startswith("Your settings: "))
         for label, words in [("Review", "off"), ("Merge", "ask the person first"), ("Proof", "on"), ("Task agent", "claude"),
-                             ("Base branch", "the folder's checked-out branch"), ("Worktrees", "on"),
+                             ("Base branch", "the folder's checked-out branch"), ("Worktrees", "on"), ("Publish to GitHub", "on"),
                              ("Task notes", "none"), ("Before the agent starts", "none"), ("Reactions", "on"),
                              ("Feedback offers", "on (offer once to file a Ouroboros problem as an issue on mscottnelson/ouroboros")]:
             self.assertTrue(self.line(note, label).startswith(f"- {label}: {words}"), self.line(note, label))
         # nothing differs from Herdr's default: no line says who set it
         self.assertNotIn("; set for", note)
         self.assertNotIn("; your setting", note)
-        self.assertEqual(len(note.split("\n")), 14)  # head, 12 lines (Suggested replies, Repo settings), the Reactions guide
+        self.assertEqual(len(note.split("\n")), 15)  # head, 13 lines (Suggested replies, Repo settings), the Reactions guide
         self.assertIn("- Repo settings: none (every repo has the task lines above)", note)
         self.assertIn("the task lines below are Everywhere's", note)
         self.assertIn("- Suggested replies: on (end each reply with one to three replies", note)
@@ -5750,7 +5750,7 @@ class AssistantSettings(unittest.TestCase):
         labels = self.terminals["t5"]["labels"]
         self.assertEqual(labels["ouroboros.reactions"], "off")
         self.assertEqual(sorted(self.aset.parse(labels["ouroboros.settings"])),
-                         sorted(["review", "merge", "proof", "agent", "base", "worktrees", "notes", "setup", "reactions", "suggestions", "feedback", "repos"]))
+                         sorted(["review", "merge", "proof", "agent", "base", "worktrees", "github", "notes", "setup", "reactions", "suggestions", "feedback", "repos"]))
         # a space on / (root), its file not moved yet: its task values are the / folder's, not the shop repo's
         self.assistant("t6", "sp2")
         other = self.aset.session_note("t6")
@@ -7862,6 +7862,68 @@ class ReadyMergeGit(unittest.TestCase):
         self.task.update(state="ready", head=tip)
         github.own_work(self.store, self.task)  # as ready records it
         return tip
+
+    def test_publish_to_github_off_keeps_ready_and_accept_here(self):
+        """Settings › Tasks › Publish to GitHub off for a repo on GitHub: gh is never asked, ready pushes nothing and
+        opens no pull request, and Accept merges into the base here."""
+        import ouroboros_task.github as github
+        import ouroboros_task.settings as settings
+        self.git(self.main, "remote", "add", "origin", "git@github.com:o/r.git")
+        self.store.loc["kind"] = "repo"
+        path = os.path.join(self.root, "settings.json")
+        with open(path, "w") as f:
+            json.dump({"repos": {self.main: {"tasks": {"github": False}}}}, f)
+        self.patch(settings, "SETTINGS", path)
+        asked = []
+        self.patch(github.shutil, "which", lambda x: "/usr/bin/gh")
+        self.patch(github, "gh", lambda *a, **k: (asked.append(a), (True, "o/r", ""))[1])
+        self.assertIsNone(github.github(self.store))
+        self.assertIsNone(github.github_unreachable(self.store))
+        tip = self.own_commit()
+        self.patch(self.commands, "merge_policy", lambda s, t: "ask")
+        msg = self.commands.finalize(self.store, self.task)
+        self.assertNotIn("Couldn't reach GitHub", msg)
+        self.assertNotIn("pr", self.task)
+        self.commands.cmd_accept(self.args())
+        self.assertEqual(subprocess.run(["git", "-C", self.main, "merge-base", "--is-ancestor", tip, "main"]).returncode, 0)
+        self.assertEqual(asked, [])
+
+    def test_publish_to_github_off_sets_aside_a_pull_request_recorded_before(self):
+        """A task whose pull request opened while publishing was on, then more work after it went off: Accept merges
+        the branch's own tip here (never GitHub's older head, then deletes the branch), and a tick asks GitHub nothing."""
+        import ouroboros_task.github as github
+        import ouroboros_task.settings as settings
+        from ouroboros_task import tick
+        self.git(self.main, "remote", "add", "origin", "git@github.com:o/r.git")
+        self.store.loc["kind"] = "repo"
+        pushed = self.own_commit()
+        self.task["pr"] = {"number": 5, "url": "https://github.com/o/r/pull/5", "repo": "o/r"}
+        self.store.data["main_watch"] = {"main": {"repo": "o/r", "until": 1e15}}
+        path = os.path.join(self.root, "settings.json")
+        with open(path, "w") as f:
+            json.dump({"repos": {self.main: {"tasks": {"github": False}}}}, f)
+        self.patch(settings, "SETTINGS", path)
+        asked = []
+        self.patch(github.shutil, "which", lambda x: "/usr/bin/gh")
+        self.patch(github, "gh", lambda *a, **k: (asked.append(a), (False, "", "no"))[1])
+        self.patch(self.commands, "pr_view", lambda t: {"state": "MERGED", "headRefOid": pushed, "mergeCommit": {"oid": pushed}})
+        later = self.commit(self.task["worktree"], "more work after Publish off", "b.txt")
+        self.task.update(head=later)
+        github.own_work(self.store, self.task)
+        self.patch(self.commands, "merge_policy", lambda s, t: "ask")
+        self.commands.finalize(self.store, self.task)
+        self.assertNotIn("pr", self.task)
+        self.assertEqual(self.task["pr_left"]["number"], 5)
+        self.assertNotIn("main_watch", self.store.data)
+        self.commands.cmd_accept(self.args())
+        self.assertEqual(subprocess.run(["git", "-C", self.main, "merge-base", "--is-ancestor", later, "main"]).returncode, 0)
+        # a tick on a list that still holds a pull request: set aside before anything asks GitHub
+        self.task.update(state="ready", pr={"number": 6, "url": "u", "repo": "o/r"})
+        self.patch(tick, "live_agents", lambda key: [])
+        self.patch(tick, "tick_turn", lambda s, report: None)
+        tick.tick_store(self.store, {"done": []})
+        self.assertNotIn("pr", self.task)
+        self.assertEqual(asked, [])
 
     def test_accept_merges_the_open_pull_request_not_here(self):
         """#988: no pull request on record, its agent opened one: Accept merges that one on GitHub, the base here untouched."""

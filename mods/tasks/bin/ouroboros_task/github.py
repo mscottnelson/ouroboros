@@ -9,6 +9,7 @@ import shutil
 from .base import Fail, GH, git, hc_json, now, run, STORE
 from .agents import agent_running, detail, live_agents, live_helpers, mid_turn_agents
 from .after_accept import start as after_accept
+from .settings import settings_for
 
 
 # ---- GitHub ---------------------------------------------------------------------------------
@@ -48,8 +49,8 @@ def github(s):
     again after an hour. None: tasks merge locally. gh failing on a repo whose remote is on GitHub
     (a network blip, its sign-in lapsed) is never remembered as "not on GitHub" (#988: that hour of
     None merged a task locally while its pull request stayed open): None, with why in
-    github_unreachable(s)."""
-    if s.loc["kind"] != "repo" or not shutil.which(GH):
+    github_unreachable(s). Settings › Tasks › Publish to GitHub off for the repo: None, without asking gh."""
+    if s.loc["kind"] != "repo" or not shutil.which(GH) or not publishes(s):
         return None
     g = s.data.get("github") or {}
     if g and now() - g.get("at", 0) < 3600000:
@@ -81,7 +82,29 @@ def on_github(folder):
 
 def github_unreachable(s):
     """Why GitHub couldn't be asked about a repo whose remote is there (github() said None), else None."""
-    return getattr(s, "github_error", None) if s.loc["kind"] == "repo" and shutil.which(GH) else None
+    return getattr(s, "github_error", None) if s.loc["kind"] == "repo" and shutil.which(GH) and publishes(s) else None
+
+
+def publishes(s):
+    """Settings › Tasks › Publish to GitHub (tasks.github): off keeps a repo's tasks here, as one with no GitHub."""
+    return settings_for(s)["tasks"].get("github") is not False
+
+
+def unpublished(s):
+    """Publish to GitHub off: True, with what GitHub state the list kept from before set aside, so nothing asks GitHub
+    again and every task merges here at its own tip: a task's pull request (pr, pr_seen: kept as pr_left; merging it
+    would take GitHub's older head, then delete the branch) and the base branch's watches."""
+    if publishes(s):
+        return False
+    for t in s.data.get("tasks") or []:
+        for k in ("pr", "pr_seen"):
+            if t.get(k):
+                t.setdefault("pr_left", t.pop(k))
+                s.dirty = True
+    for k in ("main_watch", "systemic"):
+        if s.data.pop(k, None) is not None:
+            s.dirty = True
+    return True
 
 
 def released(s):
