@@ -1505,9 +1505,9 @@ def cmd_edit(args):
         if args.prompt_file:
             with open(args.prompt_file) as f:
                 t["prompt"] = f.read()
-        pick = [t.get(k) for k in ("agent", "model", "effort", "flags", "speed", "perm")]
+        pick = [t.get(k) for k in ("agent", "model", "effort", "flags", "speed", "perm", "archetype")]
         set_opts(t, args, s)
-        if [t.get(k) for k in ("agent", "model", "effort", "flags", "speed", "perm")] != pick:
+        if [t.get(k) for k in ("agent", "model", "effort", "flags", "speed", "perm", "archetype")] != pick:
             # The next agent started for it runs on the new choice (start_again), a queued one too.
             t["pick_at"] = now()
             q = t.get("queue") or {}

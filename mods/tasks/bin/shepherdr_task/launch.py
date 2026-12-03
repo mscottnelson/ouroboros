@@ -17,6 +17,7 @@ import time
 from .base import ASK_HOME, ENTRY, Fail, git, hc_json, HOME, now, run, SHARE, WORKTREES
 from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for, TEMPLATES
 from .templates import instructions
+from . import archetypes
 from .agents import detail, LINE_MAX, live_agents, ROW_MAX, SUMMARY_MAX
 from .github import finish, remote_of
 from .guard import guard_argv
@@ -707,6 +708,15 @@ def where_line(task):
     return line
 
 
+def persona(s, task):
+    """What the task's agent starts as: its archetype composed (archetypes.py; worker's alone by default, today's
+    words), and, when it pairs with a reviewer archetype and review is on, where its reviewer's words are."""
+    a = archetypes.for_task(s, task)
+    path = archetypes.reviewer_file(a) if a["settings"].get("pairs") and review_limits(s, task)[0] else None
+    return a["text"] + (f"\n\nYour review's reviewer is the {a['settings']['pairs']} archetype: give it {path} in place of "
+                        "~/.config/herdr-core/templates/reviewer.md." if path else "")
+
+
 def brief(s, task, parent=None, space=None, argv=None):
     instructions("reviewer")  # the file its review's reviewer gets (WORKER_MD)
     keep_review(s, task, space)
@@ -715,12 +725,12 @@ def brief(s, task, parent=None, space=None, argv=None):
         start += f"\n(The main folder is {s.loc['folder']}.)"
     body = "Your task, " + s.name(task) + ":\n" + ((task.get("prompt") or "").strip() or task["title"])
     finish = notes_part("Before you say ready", notes(s, task, "finish", space))
-    return "\n\n".join(x for x in [instructions("worker"), start, body, where_line(task), finish, closing_line(s, task, parent, argv),
+    return "\n\n".join(x for x in [persona(s, task), start, body, where_line(task), finish, closing_line(s, task, parent, argv),
                                     settings_block(s, task, space, argv, live=True)] if x)
 
 
 def handoff(s, task, prev, parent=None, argv=None):
-    lines = [f"You are taking over the task {s.name(task)} from another agent.", instructions("worker")]
+    lines = [f"You are taking over the task {s.name(task)} from another agent.", persona(s, task)]
     lines.append(where_line(task))
     lines.append("The task:\n" + ((task.get("prompt") or "").strip() or task["title"]))
     if prev and prev.get("log"):

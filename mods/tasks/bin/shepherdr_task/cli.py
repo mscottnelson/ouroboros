@@ -26,6 +26,7 @@ from .home import cmd_home
 from .assistant_settings import cmd_session_note
 from .feedback import cmd_feedback
 from .sandbox import cmd_sandbox
+from .archetypes import cmd_archetypes
 
 # SHEP-370: a title a phone's task row shows uncut (only asked, never refused)
 TITLE_HELP = (f"at most {ROW_MAX} characters, so a phone's task row shows it uncut: the thing and the change in a few plain "
@@ -225,6 +226,8 @@ def main():
         c.add_argument("--finish-notes", help="this task's own \"When a task finishes\" notes, replacing the folder's (\"\": the folder's)")
 
     def task_opts(c):
+        c.add_argument("--archetype", help="the archetype its agent starts as, a worker or helper one (default: worker; "
+                                           "`shepherdr-task archetypes` lists them; \"\": worker again)")
         c.add_argument("--agent", help="the CLI its agent runs (claude, codex, ...; default: Settings' Workers)")
         c.add_argument("--model", help="its agent's model, an id or alias (default: Settings'; \"default\": the CLI's own)")
         c.add_argument("--effort", help="its agent's effort: low, medium, high, xhigh, max... (default: Settings')")
@@ -597,6 +600,14 @@ def main():
     c = sub.add_parser("_disk-top")  # what fills a disk that holds new tasks, found in the background (queues.disk_top)
     c.add_argument("path")
     c.set_defaults(fn=lambda a: __import__("shepherdr_task.queues", fromlist=["cmd_disk_top"]).cmd_disk_top(a), json=False)
+    c = sub.add_parser("archetypes", help="the archetypes a task's agent or a Guide can start as: name, kind, chain, status, "
+                                          "version and whether it is shipped or yours (~/.config/ouroboros/archetypes)")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=cmd_archetypes, what=None)
+    c = c.add_subparsers(dest="what").add_parser("show", help="one archetype's composed words, as its agent starts from them")
+    c.add_argument("name")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=cmd_archetypes)
     c = sub.add_parser("analytics", help="personal analytics, kept only on your own machines: how you use Shepherdr, as numbers "
                        "(show: a summary; raw: every event; export: all of it as one JSON; delete: everything, on every machine; on/off)")
     c.add_argument("what", nargs="?", choices=["show", "raw", "export", "delete", "on", "off"], default="show")

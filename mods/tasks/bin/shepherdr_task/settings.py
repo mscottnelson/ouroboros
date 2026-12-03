@@ -283,12 +283,14 @@ def argv_perm(argv):
 
 
 def worker_pick(s, task, space=None, agent=None):
-    """What a task's agent runs on, {agent, model, effort, fast, perm}: Settings' worker, then the
-    task's own --agent / --model / --effort, then `agent` (start --agent). Another CLI than
+    """What a task's agent runs on, {agent, model, effort, fast, perm}: Settings' worker, then its archetype's
+    defaults, then the task's own --agent / --model / --effort, then `agent` (start --agent). Another CLI than
     Settings' starts from its own defaults (models and permissions differ per CLI)."""
+    from .archetypes import defaults
     pick = dict(settings_for(s, space)["worker"] or {})
     own = {"codex": codex_perm(s, space)} if codex_perm(s, space) else {}
-    for key in (task.get("agent"), agent):
+    arch = defaults(task["archetype"]) if task.get("archetype") else {}
+    for key in (arch.get("agent"), task.get("agent"), agent):
         if key and key != pick.get("agent"):
             # #1219: the space's permission goes along, in the new CLI's words (full access stays full)
             perm = perm_across(pick.get("perm") or argv_perm(pick.get("argv")), key, own)
@@ -301,6 +303,8 @@ def worker_pick(s, task, space=None, agent=None):
     for k in ("model", "effort"):
         if task.get(k):
             pick[k] = task[k]
+        elif arch.get(k) and arch.get("agent", pick.get("agent")) == pick.get("agent"):
+            pick[k] = arch[k]   # an archetype's model is for its own CLI
     # 3.2: its own speed and permission mode (start or edit --speed / --permission), in its CLI's words
     if task.get("speed") in SPEEDS:
         pick["fast"] = SPEEDS[task["speed"]]
@@ -552,11 +556,19 @@ def set_flags(t, agent, value):
 
 
 def set_opts(t, args, s=None, space=None):
-    """add/edit's --set pairs and --agent, --model, --effort, --flags, --reviewer, --reviewer-model,
-    --reviewer-effort, in that order (a --set pair wins over its flag). s: the task's store, so its flags are
+    """add/edit's --archetype ("": worker again), then --set pairs and --agent, --model, --effort, --flags, --reviewer,
+    --reviewer-model, --reviewer-effort, in that order (a --set pair wins over its flag). s: the task's store, so its flags are
     checked against the CLI it will run (its own --agent, else its space's Task agent)."""
     def cli():
         return (worker_pick(s, t, space or t.get("space")).get("agent") if s else None) or t.get("agent") or "claude"
+    arch = (getattr(args, "archetype", None) or "").strip() if getattr(args, "archetype", None) is not None else None
+    if arch:
+        from .archetypes import check_for_task
+        check_for_task(arch)
+        t["archetype"] = arch
+    elif arch is not None:
+        t.pop("archetype", None)
+        t.pop("archetype_version", None)
     for flag in ("agent", "model", "effort", "speed", "permission", "flags", "reviewer", "reviewer_model", "reviewer_effort", "reviewer_speed"):
         v = getattr(args, flag, None)
         if v is not None:

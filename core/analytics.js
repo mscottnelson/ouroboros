@@ -13,7 +13,7 @@ export const EVENTS = {
   "message.failed": "a message that didn't go through",
   "question.answered": "an agent's question answered (how: pick, typed or talk)",
   "task.added": "a task added",
-  "task.started": "a task's agent started (waited_ms: from added to started)",
+  "task.started": "a task's agent started (waited_ms: from added to started; archetype: which one it started as, and its version)",
   "task.ready": "a task said it is ready for review (worked_ms: from started)",
   "task.sent_back": "a ready task sent back to work with feedback (wait_ms: how long it sat in Ready)",
   "task.done": "a task marked as done (wait_ms: how long it sat in Ready; merged)",
@@ -34,7 +34,8 @@ export const EVENTS = {
 
 export const FIELDS = [
   "task", "space", "machine", "chat", "agent", "model", "effort", "how", "device", "by", "mode", "key", "kind",
-  "merged", "auto", "n", "ms", "wait_ms", "worked_ms", "waited_ms", "blocked_ms", "round", "version",
+  "merged", "auto", "n", "ms", "wait_ms", "worked_ms", "waited_ms", "blocked_ms", "round", "version", "archetype",
+  "archetype_version",
 ];
 
 export const CHOICES = {

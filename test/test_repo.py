@@ -12,7 +12,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 J = lambda *p: os.path.join(ROOT, *p)
 # What ships (bin/shepherdr share_items) and what it's built from
-SHIPPED = ("mods", "bin", "hooks", "herdr", "templates", "service", "core", "web/src", "web/plugins", "web/shared")
+SHIPPED = ("mods", "bin", "hooks", "herdr", "templates", "archetypes", "service", "core", "web/src", "web/plugins", "web/shared")
 
 
 def text_files():
@@ -416,6 +416,38 @@ def shell_scripts():
         if re.match(r"#!\s*(/usr/bin/env\s+)?(/bin/)?(ba)?sh\b", first):
             yield f
 
+
+
+class ShippedArchetypes(unittest.TestCase):
+    """archetypes/ is the one source of the shipped archetypes. shepherdr-task carries them inside its own code
+    (shipped_archetypes.py, written by bin/sync-shared) so they reach every machine its one file goes to, and the
+    installed folder carries the files as they are."""
+
+    def test_the_copy_in_shepherdr_task_is_the_folder(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("shipped", J("mods", "tasks", "bin", "shepherdr_task", "shipped_archetypes.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        files = {}
+        for f in sorted(os.listdir(J("archetypes"))):
+            if f.endswith(".md"):
+                with open(J("archetypes", f), encoding="utf-8") as fh:
+                    files[f[:-3]] = fh.read()
+        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "yggdrasil"])
+        self.assertEqual(mod.ARCHETYPES, files, "archetypes/ changed: run bin/sync-shared")
+        r = subprocess.run([J("bin", "sync-shared"), "--check"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_the_installed_folder_carries_them(self):
+        from importlib.machinery import SourceFileLoader
+        import importlib.util
+        loader = SourceFileLoader("shepherdr_bin", J("bin", "shepherdr"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("shepherdr_bin", loader))
+        loader.exec_module(mod)
+        rels = {rel for _g, rel, _p in mod.share_items(ROOT)}
+        for f in os.listdir(J("archetypes")):
+            self.assertIn(f"{mod.SHARE}/archetypes/{f}", rels)
+        self.assertIn("archetypes", SHIPPED)
 
 
 class DisplayNames(unittest.TestCase):

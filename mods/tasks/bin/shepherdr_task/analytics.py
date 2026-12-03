@@ -32,7 +32,7 @@ EVENTS = {
     "message.failed": "a message that didn't go through",
     "question.answered": "an agent's question answered (how: pick, typed or talk)",
     "task.added": "a task added",
-    "task.started": "a task's agent started (waited_ms: from added to started)",
+    "task.started": "a task's agent started (waited_ms: from added to started; archetype: which one it started as, and its version)",
     "task.ready": "a task said it is ready for review (worked_ms: from started)",
     "task.sent_back": "a ready task sent back to work with feedback (wait_ms: how long it sat in Ready)",
     "task.done": "a task marked as done (wait_ms: how long it sat in Ready; merged)",
@@ -54,7 +54,8 @@ EVENTS = {
 # The only fields an event may carry: numbers, true/false and short id-like words. Same as FIELDS in core/analytics.js.
 FIELDS = {
     "task", "space", "machine", "chat", "agent", "model", "effort", "how", "device", "by", "mode", "key", "kind",
-    "merged", "auto", "n", "ms", "wait_ms", "worked_ms", "waited_ms", "blocked_ms", "round", "version",
+    "merged", "auto", "n", "ms", "wait_ms", "worked_ms", "waited_ms", "blocked_ms", "round", "version", "archetype",
+    "archetype_version",
 }
 # fields whose words are one of a few, so nothing else fits there
 CHOICES = {
@@ -345,7 +346,8 @@ def changes(before, tasks, space_of=None, now_ms=None):
     for i, t in after.items():
         was, now = before.get(i), _snap(t)
         base = {"task": t.get("ref") or (str(i) if i is not None else None), "space": t.get("space"), "mode": t.get("mode")}
-        who = {"agent": t.get("agent"), "model": t.get("model"), "effort": t.get("effort")}
+        who = {"agent": t.get("agent"), "model": t.get("model"), "effort": t.get("effort"), "archetype": t.get("archetype"),
+               "archetype_version": t.get("archetype_version")}
         if was is None:
             out.append(("task.added", {**base, "auto": bool(t.get("automation"))}))
             was = {"state": None, "stopped_by": None, "stopped_at": None, "attention": False, "reviews": 0, "merge_failed": False}

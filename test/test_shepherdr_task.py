@@ -11783,3 +11783,200 @@ class StackedTasks(unittest.TestCase):
         self.assertIn("git rebase --onto origin/main", str(e.exception))
         self.assertEqual(b["base"], "main")
         self.assertEqual(b["state"], "running")
+
+
+class Archetypes(unittest.TestCase):
+    """snakeherdr step 2: a task's agent starts as an archetype, composed from the most generic up. The bases are the
+    role files (worker.md, reviewer.md, assistant.md as `guide`); shipped archetypes come from the repo's archetypes/,
+    the person's own from ~/.config/ouroboros/archetypes/ (SHEPHERDR_TASK_ARCHETYPES here). A real task list on disk
+    and a throwaway git repo (Scheduled's)."""
+    run_cmd, add, task = Scheduled.run_cmd, Scheduled.add, Scheduled.task
+
+    def setUp(self):
+        from unittest import mock
+        Scheduled.setUp(self)
+        from shepherdr_task import archetypes, templates
+        self.arch, self.templates, self.mock = archetypes, templates, mock
+        self.tpl = os.path.join(self.tmp, "templates")
+        self.own = os.path.join(self.tmp, "archetypes")
+        os.makedirs(self.tpl)
+        os.makedirs(self.own)
+        for role, body in (("worker", "WORKER BODY"), ("reviewer", "REVIEWER BODY")):
+            with open(os.path.join(self.tpl, f"{role}.md"), "w") as f:
+                f.write(templates.TEMPLATE_HEADS[role] + body + "\n")
+        with open(os.path.join(self.tpl, "assistant.md"), "w") as f:
+            f.write("---\nname: assistant\ncommand: claude\n---\nGUIDE BODY\n")
+        for p in (mock.patch.object(templates, "TEMPLATES", self.tpl),
+                  mock.patch.dict(os.environ, {"SHEPHERDR_TASK_ARCHETYPES": self.own})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def write(self, name, head, body):
+        with open(os.path.join(self.own, f"{name}.md"), "w") as f:
+            f.write(f"---\nname: {name}\n{head}\n---\n{body}\n")
+
+    def test_a_chain_composes_from_the_base_up_and_the_child_wins(self):
+        import hashlib
+        self.write("schema", "extends: worker   # its parent\nkind: worker\nmodel: opus\neffort: high\n"
+                             "scope: { paths: [\"db/**\", \"migrations/**\"] }\npick-when: a change touches the schema\nstatus: active",
+                   "SCHEMA WORDS")
+        self.write("ledger", "extends: schema\nmodel: sonnet\nstatus: draft", "LEDGER WORDS")
+        c = self.arch.compose("ledger")
+        self.assertEqual(c["chain"], ["worker", "schema", "ledger"])
+        self.assertEqual(c["text"], "WORKER BODY\n\nSCHEMA WORDS\n\nLEDGER WORDS")
+        self.assertEqual((c["kind"], c["status"], c["origin"]), ("worker", "draft", "yours"))
+        self.assertEqual((c["settings"]["model"], c["settings"]["effort"]), ("sonnet", "high"))
+        self.assertEqual(c["settings"]["scope"], {"paths": ["db/**", "migrations/**"]})
+        self.assertEqual(c["settings"]["pick-when"], "a change touches the schema")
+        self.assertEqual(c["version"], hashlib.sha256(c["text"].encode()).hexdigest()[:8])
+        # the version follows the composed words: a parent's edit is a new version of its children
+        self.write("schema", "extends: worker\nkind: worker", "SCHEMA WORDS, CHANGED")
+        self.assertNotEqual(self.arch.compose("ledger")["version"], c["version"])
+
+    def test_a_cycle_a_missing_parent_and_a_kind_change_are_clear_errors(self):
+        self.write("a", "extends: b", "A")
+        self.write("b", "extends: a", "B")
+        with self.assertRaisesRegex(self.Fail, r"a extends itself: a > b > a"):
+            self.arch.compose("a")
+        self.write("c", "extends: nowhere", "C")
+        with self.assertRaisesRegex(self.Fail, r"c extends nowhere, which isn't an archetype"):
+            self.arch.compose("c")
+        with self.assertRaisesRegex(self.Fail, r"No archetype \"nope\""):
+            self.arch.compose("nope")
+        self.write("d", "extends: guide\nkind: worker", "D")
+        with self.assertRaisesRegex(self.Fail, r"d is kind worker, but guide is kind guide"):
+            self.arch.compose("d")
+        self.write("e", "status: draft", "E")   # no parent and no kind
+        with self.assertRaisesRegex(self.Fail, r"e has no parent, so it needs a kind"):
+            self.arch.compose("e")
+
+    def test_the_bases_are_the_role_files(self):
+        worker, reviewer, guide = (self.arch.compose(n) for n in ("worker", "reviewer", "guide"))
+        self.assertEqual(worker["text"], self.templates.instructions("worker"))
+        self.assertEqual(worker["text"], "WORKER BODY")
+        self.assertEqual(reviewer["text"], "REVIEWER BODY")
+        self.assertEqual(guide["text"], "GUIDE BODY")
+        self.assertEqual([x["kind"] for x in (worker, reviewer, guide)], ["worker", "helper", "guide"])
+        self.assertEqual(guide["origin"], "base")
+        # a file named after a base is no archetype: the role file is the base (Settings edits it)
+        self.write("worker", "kind: worker", "MINE")
+        self.assertEqual(self.arch.compose("worker")["text"], "WORKER BODY")
+
+    def test_shipped_ones_and_yours_override_them_by_name(self):
+        lead, ygg, dreamer, helper = (self.arch.compose(n) for n in ("lead", "yggdrasil", "dreamer", "helper"))
+        self.assertEqual(ygg["chain"], ["guide", "lead", "yggdrasil"])
+        self.assertTrue(ygg["text"].startswith("GUIDE BODY\n\n"), ygg["text"][:40])
+        self.assertEqual(dreamer["chain"], ["guide", "dreamer"])
+        self.assertEqual(helper["chain"], ["helper"])
+        self.assertEqual([x["kind"] for x in (lead, ygg, dreamer, helper)], ["guide", "guide", "guide", "helper"])
+        self.assertEqual({x["origin"] for x in (lead, ygg, dreamer, helper)}, {"shipped"})
+        self.write("lead", "extends: guide\nkind: guide\nstatus: active", "MY LEAD")
+        mine = self.arch.compose("yggdrasil")
+        self.assertEqual(self.arch.compose("lead")["origin"], "yours")
+        self.assertIn("\n\nMY LEAD\n\n", mine["text"])
+        self.assertNotEqual(mine["version"], ygg["version"])
+
+    def test_add_and_edit_take_an_archetype_and_refuse_a_guide(self):
+        self.write("fixer", "extends: worker", "FIX THINGS")
+        v = self.add("Fix login", archetype="fixer")
+        self.assertEqual(self.task(v["ref"])["archetype"], "fixer")
+        self.assertNotIn("archetype", self.task(self.add("Plain one")["ref"]))
+        with self.assertRaisesRegex(self.Fail, r"lead is a Guide's archetype"):
+            self.add("Lead it", archetype="lead")
+        with self.assertRaisesRegex(self.Fail, r"No archetype \"nope\""):
+            self.run_cmd(self.commands.cmd_edit, id=v["ref"], archetype="nope")
+        self.run_cmd(self.commands.cmd_edit, id=v["ref"], archetype="helper")
+        self.assertEqual(self.task(v["ref"])["archetype"], "helper")
+        self.run_cmd(self.commands.cmd_edit, id=v["ref"], archetype="")
+        self.assertNotIn("archetype", self.task(v["ref"]))
+        r = subprocess.run([sys.executable, os.path.join(BIN, "shepherdr-task"), "add", "--help"], capture_output=True, text=True)
+        self.assertIn("--archetype", r.stdout)
+
+    def brief(self, ref, worker=None):
+        from shepherdr_task import launch
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            t = s.find(ref)
+            b = launch.brief(s, t, space="sp1", argv=["claude"])
+            h = launch.handoff(s, t, None, argv=["claude"])
+            return b, h, dict(t)
+
+    def test_the_brief_starts_as_its_archetype_and_the_task_records_it(self):
+        plain = self.add("Plain one")
+        b, h, t = self.brief(plain["ref"])
+        self.assertTrue(b.startswith("WORKER BODY\n\n"), b[:60])
+        self.assertIn("\n\nWORKER BODY\n\n", h)
+        self.assertEqual((t["archetype"], t["archetype_version"]), ("worker", self.arch.compose("worker")["version"]))
+        self.write("fixer", "extends: worker", "FIX THINGS")
+        v = self.add("Fix login", archetype="fixer")
+        b, h, t = self.brief(v["ref"])
+        self.assertTrue(b.startswith("WORKER BODY\n\nFIX THINGS\n\n"), b[:60])
+        self.assertIn("WORKER BODY\n\nFIX THINGS\n\n", h)
+        self.assertEqual((t["archetype"], t["archetype_version"]), ("fixer", self.arch.compose("fixer")["version"]))
+        # one deleted since it was added: its start is refused, saying which
+        os.unlink(os.path.join(self.own, "fixer.md"))
+        with self.assertRaisesRegex(self.Fail, r"No archetype \"fixer\""):
+            self.brief(v["ref"])
+
+    def test_a_worker_that_pairs_points_its_review_at_that_reviewer(self):
+        self.write("sql-reviewer", "extends: reviewer\nkind: helper", "CHECK THE QUERY PLANS")
+        self.write("db-worker", "extends: worker\npairs: sql-reviewer", "MIGRATIONS GO FORWARD ONLY")
+        v = self.add("Add an index", archetype="db-worker", set=["review=on", "reviewer=claude"])
+        b, _, _ = self.brief(v["ref"])
+        path = os.path.join(self.tpl, ".archetypes", "sql-reviewer.md")
+        self.assertIn(f"give it {path} in place of ~/.config/herdr-core/templates/reviewer.md", b)
+        with open(path) as f:
+            self.assertEqual(f.read(), "REVIEWER BODY\n\nCHECK THE QUERY PLANS\n")
+        # review off, or no pairs: nothing about it
+        off = self.add("No review", archetype="db-worker", set=["review=off", "reviewer=claude"])
+        self.assertNotIn(".archetypes", self.brief(off["ref"])[0])
+        self.write("plain", "extends: worker", "PLAIN")
+        on = self.add("Plain review", archetype="plain", set=["review=on", "reviewer=claude"])
+        self.assertNotIn(".archetypes", self.brief(on["ref"])[0])
+        # pairs with something that isn't a reviewer: refused at its start
+        self.write("odd", "extends: worker\npairs: plain", "ODD")
+        odd = self.add("Odd one", archetype="odd", set=["review=on", "reviewer=claude"])
+        with self.assertRaisesRegex(self.Fail, r"odd pairs with plain, which is kind worker, not a helper"):
+            self.brief(odd["ref"])
+
+    def test_its_agent_model_and_effort_are_defaults_the_task_overrides(self):
+        from shepherdr_task import settings
+        self.write("deep", "extends: worker\nmodel: opus\neffort: max", "THINK HARD")
+        with self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
+            pick = lambda **t: settings.worker_pick(s, {"id": 1, **t}, "sp1")
+            self.assertEqual((pick(archetype="deep")["model"], pick(archetype="deep")["effort"]), ("opus", "max"))
+            self.assertEqual(pick(archetype="deep", model="sonnet")["model"], "sonnet")
+            self.assertNotIn("model", pick())
+            self.assertNotIn("model", pick(archetype="nope"))   # a missing one never breaks a pick; its start says why
+
+    def cli(self, *argv):
+        env = {**os.environ, "SHEPHERDR_TASK_TEMPLATES": self.tpl, "SHEPHERDR_TASK_ARCHETYPES": self.own}
+        return subprocess.run([sys.executable, os.path.join(BIN, "shepherdr-task"), "archetypes", *argv],
+                              capture_output=True, text=True, env=env)
+
+    def test_the_list_and_one_composed(self):
+        self.write("fixer", "extends: worker\npick-when: a small fix\nstatus: draft", "FIX THINGS")
+        self.write("broken", "extends: nowhere", "B")
+        r = self.cli("--json")
+        rows = {x["name"]: x for x in json.loads(r.stdout)}
+        self.assertLessEqual({"guide", "worker", "reviewer", "lead", "yggdrasil", "dreamer", "helper", "fixer", "broken"}, set(rows))
+        self.assertEqual({k: rows["fixer"][k] for k in ("kind", "chain", "status", "origin", "version", "pick-when")},
+                         {"kind": "worker", "chain": ["worker", "fixer"], "status": "draft", "origin": "yours",
+                          "version": self.arch.compose("fixer")["version"], "pick-when": "a small fix"})
+        self.assertEqual(rows["lead"]["origin"], "shipped")
+        self.assertEqual(rows["worker"]["origin"], "base")
+        self.assertIn("nowhere", rows["broken"]["error"])
+        self.assertNotIn("text", rows["fixer"])   # the list is short: show prints the words
+        text = self.cli().stdout
+        line = next(x for x in text.splitlines() if x.startswith("fixer "))
+        for word in ("worker", "worker > fixer", "draft", rows["fixer"]["version"], "yours"):
+            self.assertIn(word, line)
+        self.assertIn("a small fix", text)
+        shown = self.cli("show", "yggdrasil")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertTrue(shown.stdout.startswith("GUIDE BODY\n\n"), shown.stdout[:40])
+        self.assertEqual(shown.stdout.rstrip("\n"), self.arch.compose("yggdrasil")["text"])
+        one = json.loads(self.cli("show", "fixer", "--json").stdout)
+        self.assertEqual((one["text"], one["version"]), ("WORKER BODY\n\nFIX THINGS", rows["fixer"]["version"]))
+        bad = self.cli("show", "broken")
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn("broken extends nowhere", bad.stderr)

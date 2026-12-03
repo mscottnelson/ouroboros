@@ -3,6 +3,7 @@
 import os
 import re
 
+from .base import SHARE
 from .settings import OLD_INSTRUCTIONS, TEMPLATES
 
 
@@ -296,11 +297,27 @@ TEMPLATE_HEADS = {
 FRONT = re.compile(r"\A---[ \t]*\n.*?\n---[ \t]*(?:\n|\Z)", re.S)
 
 
+def guide_instructions():
+    """The Guide's words as a new one starts from them: the assistant template (the coordinator one from before the
+    rename), else the installed copy; the installer keeps it, so nothing is written here."""
+    for p in [os.path.join(TEMPLATES, f"{n}.md") for n in ("assistant", "coordinator")] + [os.path.join(SHARE, "templates", "assistant.md")]:
+        try:
+            with open(p) as f:
+                text = f.read()
+        except OSError:
+            continue
+        m = FRONT.match(text)
+        return (text[m.end():] if m else text).strip()
+    return ""
+
+
 def instructions(role):
     """The role's instructions: the words of its herdr-core template (TEMPLATES/<role>.md, which
     `hc templates` lists and the settings window opens for the person to edit), without the
     frontmatter. A missing one is made from the person's old ~/.herdr/instructions file, else the
-    defaults; an unedited earlier worker default gets today's."""
+    defaults; an unedited earlier worker default gets today's. "assistant": the Guide's (guide_instructions)."""
+    if role == "assistant":
+        return guide_instructions()
     path = os.path.join(TEMPLATES, f"{role}.md")
     head = TEMPLATE_HEADS[role]
     try:
