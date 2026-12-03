@@ -362,7 +362,7 @@ test("the installer's record is read from beside the service, wherever the data 
   } finally { Object.assign(process.env, saved); }
 });
 
-test("a hold that comes on during a round is seen before the role files go", async () => {
+test("the hold is read after the settings step: one that began during it holds the role files back", async () => {
   Sync.forget();
   const r = rig({ [tplKey("worker.md")]: "H" });
   writeFileSync(join(r.dirs.templates, "worker.md"), "L");
@@ -371,6 +371,24 @@ test("a hold that comes on during a round is seen before the role files go", asy
   await r.sync.round();
   expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("L");
   expect(r.host[tplKey("worker.md")]).toBe("H");
+});
+
+test("a change in what a round did is logged once, and the way back too", async () => {
+  Sync.forget();
+  const r = rig({ [tplKey("worker.md")]: "H" });
+  const saved = console.error, lines: string[] = [];
+  console.error = (m: string) => { lines.push(m); };
+  try {
+    hold(r, "S1");
+    await r.sync.round();
+    await r.sync.round();
+    expect(lines.length).toBe(1);
+    expect(lines[0]).toContain("ouroboros doctor");
+    unlinkSync(r.dirs.holds[0]);
+    await r.sync.round();
+    expect(lines.length).toBe(2);
+    expect(lines[1]).toBe("sync: in step again");
+  } finally { console.error = saved; }
 });
 
 test("the hold is looked for where ouroboros-task looks, in the same order", () => {

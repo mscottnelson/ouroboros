@@ -60,8 +60,14 @@ const own = (f: any) => { const { pushed_from: _p, here: _h, ...rest } = f ?? {}
 
 export class Sync {
   private busy = false;
-  /** what the last round did, for doctor and the log */
+  /** what the last round did (the log has each change of it) */
   last: { at: number; error: string | null } = { at: 0, error: null };
+
+  /** Records what the round did, and says so in the service's log when it differs from the last. */
+  private note(error: string | null) {
+    if (error !== this.last.error) console.error(error ? `sync: ${error}` : "sync: in step again");
+    this.last = { at: Date.now(), error };
+  }
 
   /** dirs: this machine's folders (a test's own; else where herdr-core reads the templates, and the archetypes') */
   constructor(private hub: Hub, private host: Host, private dirs: { templates?: string; archetypes?: string; record?: string; holds?: string[] } = {}) {}
@@ -234,15 +240,15 @@ export class Sync {
       // the role instructions and the person's archetypes: each folder its own step, so one that fails never holds up the rest
       const errs: string[] = [];
       for (const spec of this.folders()) {
-        // looked at again before each folder: an install can begin while an earlier step runs
+        // read after the settings step, so a hold that began during it counts
         if (spec.whileHeld && this.held()) { errs.push(`the ${spec.noun} wait for the installer's hold to end: run \`ouroboros doctor\``); continue; }
         try { const e = await this.folder(on, base, spec); if (e) errs.push(e); } catch (e) { errs.push((e as Error).message); }
       }
       const archErr = errs.length ? errs.join("; ") : null;
       if (JSON.stringify(base) !== was) writeAtomic(BASE, JSON.stringify(base) + "\n");
-      this.last = { at: Date.now(), error: archErr };
+      this.note(archErr);
     } catch (err) {
-      this.last = { at: Date.now(), error: (err as Error).message };
+      this.note((err as Error).message);
     } finally {
       this.busy = false;
     }

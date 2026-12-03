@@ -517,10 +517,50 @@ class ReleasedTemplates(unittest.TestCase):
                     t.instructions(role)
                     with open(path) as f:
                         self.assertIn("command: codex --model gpt-6\n", f.read(), f"{role}: a person's command: line was replaced")
+                # and over every old default body, which is what makes instructions() swap a head at all (an old worker
+                # default exists in no committed file: only here)
+                olds = t.OLD_WORKERS if role == "worker" else [getattr(t, n) for n in dir(t) if n.startswith("REVIEWER_MD_BEFORE_")]
+                self.assertGreater(len(olds), 1)
+                heads = {t.FRONT.match(s).group(0) for s in starts[1:] if t.FRONT.match(s)} | {t.TEMPLATE_HEADS[role]}
+                for head in heads:
+                    for body in olds:
+                        t.TEMPLATES, t.OLD_INSTRUCTIONS = tempfile.mkdtemp(prefix="ouroboros-instr-"), tempfile.mkdtemp(prefix="ouroboros-instr-old-")
+                        path = os.path.join(t.TEMPLATES, f"{role}.md")
+                        with open(path, "w") as f:
+                            f.write(head.replace("command: claude", "command: codex --model gpt-6") + body)
+                        t.instructions(role)
+                        with open(path) as f:
+                            self.assertIn("command: codex --model gpt-6\n", f.read(), f"{role}: an old default body cost the person's command: line")
                 # and every frontmatter Ouroboros shipped is one instructions() may bring up to date
                 for start in starts[1:]:
                     m = t.FRONT.match(start)
                     self.assertTrue(m is None or hashlib.sha256(m.group(0).encode()).hexdigest() in t.SHIPPED_HEADS[role], f"{role}: a shipped frontmatter is not in templates.SHIPPED_HEADS: {m.group(0)!r}")
+                # what is not committed yet: today's head, and the template as it stands in the working tree
+                now = [t.TEMPLATE_HEADS[role], t.FRONT.match(open(J("templates", f"{role}.md")).read()).group(0)]
+                for h in now:
+                    self.assertIn(hashlib.sha256(h.encode()).hexdigest(), t.SHIPPED_HEADS[role], f"{role}: today's frontmatter is not in templates.SHIPPED_HEADS: add its sha256")
+        finally:
+            t.TEMPLATES, t.OLD_INSTRUCTIONS = saved
+
+    def test_a_role_file_with_a_byte_order_mark_keeps_the_persons_frontmatter(self):
+        import tempfile
+        sys.path.insert(0, J("mods", "tasks", "bin"))
+        sys.dont_write_bytecode = True
+        try:
+            from ouroboros_task import templates as t
+        finally:
+            sys.path.pop(0)
+        saved = t.TEMPLATES, t.OLD_INSTRUCTIONS
+        try:
+            t.TEMPLATES, t.OLD_INSTRUCTIONS = tempfile.mkdtemp(prefix="ouroboros-instr-"), tempfile.mkdtemp(prefix="ouroboros-instr-old-")
+            path = os.path.join(t.TEMPLATES, "worker.md")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\ufeff" + t.TEMPLATE_HEADS["worker"].replace("command: claude", "command: codex") + t.WORKER_MD_BEFORE_NEWS)
+            t.instructions("worker")
+            with open(path, encoding="utf-8") as f:
+                out = f.read()
+            self.assertIn("command: codex\n", out)
+            self.assertEqual(out.count("name: worker"), 1, "a second frontmatter was put above the person's")
         finally:
             t.TEMPLATES, t.OLD_INSTRUCTIONS = saved
 

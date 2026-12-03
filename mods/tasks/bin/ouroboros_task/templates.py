@@ -302,10 +302,12 @@ SHIPPED_HEADS = {
     'worker': (
         'e90f84f2f3990e9dbf0c6083614d33ac19b5630668907afae0b884b2ba2a4167',
         'a1c681f6a905aaf2ea1d9c75727f3ac7a84b4ab43a52205951af9a220787a3c3',
+        '409e49e86cc747caab7149a157c96a857ebee6d78d44a5258b712da938d9387a',
     ),
     'reviewer': (
         'b02b11a057a594e2166e28c8fcc8f35fd5e730b66fbd00da414f428db62ab561',
         '077b6907482f74548d7080e6da318aadd2ab8834eef14a84e637eeb18ed47851',
+        '083faa440bec7d8c4c09a5fef6dcec4a97043b54b18af46c08b4bd4d565e1e43',
     ),
 }
 
@@ -336,8 +338,9 @@ def instructions(role):
     try:
         with open(path) as f:
             text = f.read()
-        m = FRONT.match(text)
-        head, body = (m.group(0), text[m.end():]) if m else (head, text)
+        bare = text.removeprefix("\ufeff")   # an editor's byte order mark would hide the frontmatter from FRONT
+        m = FRONT.match(bare)
+        head, body = (m.group(0), bare[m.end():]) if m else (head, text)
     except OSError:
         try:
             with open(os.path.join(OLD_INSTRUCTIONS, f"{role}.md")) as f:
