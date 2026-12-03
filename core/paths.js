@@ -52,6 +52,17 @@ export const templatesDir = (home, env = {}) => `${abs(env.XDG_CONFIG_HOME) ?? `
 export const TEMPLATES_SH = 'case "${XDG_CONFIG_HOME:-}" in /*) SHEP_TEMPLATES="${XDG_CONFIG_HOME%/}/herdr-core/templates";; '
   + '*) SHEP_TEMPLATES="$HOME/.config/herdr-core/templates";; esac\n';
 
+/** The person's own archetypes (snakeherdr; shepherdr_task/archetypes.py own_dir), beside herdr-core's templates. */
+export const archetypesDir = (home, env = {}) => `${abs(env.XDG_CONFIG_HOME) ?? `${home}/.config`}/ouroboros/archetypes`;
+
+// The same in a shell: sets SHEP_ARCHETYPES.
+export const ARCHETYPES_SH = 'case "${XDG_CONFIG_HOME:-}" in /*) SHEP_ARCHETYPES="${XDG_CONFIG_HOME%/}/ouroboros/archetypes";; '
+  + '*) SHEP_ARCHETYPES="$HOME/.config/ouroboros/archetypes";; esac\n';
+// A shell script that prints the names of the archetype files there, one a line (none: nothing).
+export const ARCHETYPES_LS = ARCHETYPES_SH + 'cd "$SHEP_ARCHETYPES" 2>/dev/null || exit 0; for f in *.md; do [ -f "$f" ] && printf "%s\\n" "$f"; done; exit 0';
+/** An archetype's file name, as archetypes.py reads them: nothing else in that folder is one. */
+export const ARCHETYPE_FILE = /^[a-z0-9][a-z0-9-]{0,39}\.md$/;
+
 /** Every kind's path: the new one when `migrated`, else the old one. Plus worktrees (where new ones go).
  *  @returns {ShepPaths} */
 export function paths(home, env = {}, migrated = false, mac = false) {

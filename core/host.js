@@ -216,6 +216,17 @@ export function merge3(base, mine, theirs) {
   return prune(out);
 }
 
+/**
+ * One whole file's next text in the same rule (null: no such file, on either side then). A file never synced yet
+ * (known false) takes the host's copy, else this machine's. Since they were last the same, each side's own change goes
+ * over, a delete too, the host's when both changed it; but an edit outlives the other side's delete.
+ */
+export function pickFile(base, mine, theirs, known) {
+  if (!known) return theirs ?? mine;
+  if (mine !== base && theirs === base) return mine;
+  return theirs === null && mine !== base ? mine : theirs;
+}
+
 // ---- Settings › Web's Serve from ------------------------------------------------------------------------------
 export const SERVE = {
   title: "Serve from",

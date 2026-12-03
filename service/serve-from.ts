@@ -4,8 +4,8 @@
 //      and running (its node record says so);
 //   2. with --take-link, /shepherdr on that machine's tailnet name shared to something else is set aside (kept in
 //      replaced-share.json in the service's folder there; moving away again puts it back);
-//   3. the shared document, the settings file and the role instructions copied from the machine serving now, in the
-//      new one's words (core/host.js);
+//   3. the shared document, the settings file, the role instructions and the person's archetypes copied from the
+//      machine serving now, in the new one's words (core/host.js);
 //   4. the host record, newer, written here and on every machine linked from here; each service follows it: the new
 //      host shares /shepherdr, the old one stops, the others read and write their shared data there;
 //   5. the new link, once the new host says it.
@@ -17,7 +17,7 @@ import { join } from "node:path";
 import * as HC from "../core/host.js";
 import { buildId } from "./build.ts";
 import { underTest } from "./paths.ts";
-import { SH, TEMPLATES_SH } from "../core/paths.js";
+import { ARCHETYPE_FILE, ARCHETYPES_LS, ARCHETYPES_SH, SH, TEMPLATES_SH } from "../core/paths.js";
 
 const { HOST_DOC, NODE_DOC, newestHost, nodeAlive, renamer, relocateDoc, relocateSettings } = HC as any;
 const VERSION = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8")).version as string;
@@ -148,7 +148,17 @@ if ((record?.id ?? me.id) !== toId && (was === null || connected.includes(was)))
     const w = await exec(["sh", "-c", TEMPLATES_SH + 'f="$SHEP_TEMPLATES/$1"; mkdir -p "$(dirname "$f")" && umask 077 && cat > "$f.host-tmp" && mv "$f.host-tmp" "$f"', "sh", t], to, r.stdout);
     if (w.code !== 0) fail(`couldn't write ${t}${to ? ` on ${to}` : ""}`);
   }
-  say("Copied the pins, sidebar, Notify, settings and role instructions over.");
+  // the person's archetypes, every one there (service/sync.ts keeps them in step after)
+  const ls = await exec(["sh", "-c", ARCHETYPES_LS], was);
+  if (ls.code !== 0) fail(`couldn't list the archetypes on ${was ?? "this machine"}`);
+  for (const a of ls.stdout.split("\n").filter((n) => ARCHETYPE_FILE.test(n))) {
+    const r = await exec(["sh", "-c", ARCHETYPES_SH + 'f="$SHEP_ARCHETYPES/$1"; [ -e "$f" ] || exit 3; cat "$f"', "sh", a], was);
+    if (r.code === 3) continue;
+    if (r.code !== 0) fail(`couldn't read archetype ${a} on ${was ?? "this machine"}`);
+    const w = await exec(["sh", "-c", ARCHETYPES_SH + 'f="$SHEP_ARCHETYPES/$1"; mkdir -p "$(dirname "$f")" && umask 077 && cat > "$f.host-tmp" && mv "$f.host-tmp" "$f"', "sh", a], to, r.stdout);
+    if (w.code !== 0) fail(`couldn't write archetype ${a}${to ? ` on ${to}` : ""}`);
+  }
+  say("Copied the pins, sidebar, Notify, settings, role instructions and archetypes over.");
 }
 
 // ---- 4. the record everywhere -------------------------------------------------------------------------------------
