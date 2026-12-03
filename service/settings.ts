@@ -167,6 +167,14 @@ export class Settings {
     return { value: scope ? own ?? parent : every ?? dflt, own: own !== undefined, parent, level: mach !== undefined ? "machine" : "everywhere", machine: m };
   }
 
+  /** Settings › Machines' New spaces start in for a machine (null: this computer): its own, else every machine's;
+   *  null: unset (core/newspace.js START_DEFAULT). */
+  startFolder(machine: string | null): string | null {
+    this.fresh();
+    const v = this.file.machines?.[machine ?? LOCAL]?.machine?.start_folder ?? this.file.everywhere?.machine?.start_folder;
+    return typeof v === "string" && v ? v : null;
+  }
+
   /** The agent a role runs in a space (null: Everywhere's), as the window's chat starts it (lib/coordinator.js
    *  ouroborosFor): { agent, model, effort, fast, perm }, or null when none is set (the template's own command). */
   role(scope: string | null, role: string): any {
@@ -365,6 +373,9 @@ export class Settings {
     const gb = (v: any) => (Number(v) ? `${Number(v)} GB` : "Off");
     rows.push({ label: MACHINES.cap.title, key: `machine.worker_memory${at}`, value: gb(val("worker_memory")), steps: CAPS.map(gb),
       hint: MACHINES.cap.about, group, ...hidden, ...from("worker_memory", gb) });
+    const folder = (v: any) => (typeof v === "string" ? v : "");
+    rows.push({ label: MACHINES.start.title, key: `machine.start_folder${at}`, value: folder(own.start_folder), text: true, placeholder: folder(base("start_folder")) || MACHINES.start.placeholder,
+      hint: MACHINES.start.about, group: m ? group : MACHINES.start.group, ...from("start_folder", folder) });
     if (m && !ownLimits) rows.push({ label: MACHINES.own.title, key: "", value: "", hint: MACHINES.own.about, reveals: `limits@${m}`, group } as SettingRow);
     // what a machine set for all its spaces before (the old machine scope): it still applies there, until Reset
     const old = m ? Object.entries(layer).filter(([k]) => !["machine", "home"].includes(k))
@@ -473,6 +484,11 @@ export class Settings {
         if (word === null) v = undefined;
         else if (l) v = /^off$/i.test(word) || word === "" ? null : Math.max(l.min, Math.min(l.max, Number.parseFloat(word))) / l.scale;
         else if (field === "low_priority") v = word === "on";
+        else if (field === "start_folder") {
+          const f = word.trim().replace(/(.)\/+$/, "$1");
+          if (f && !/^(~(\/|$)|\/.)/.test(f)) throw new Error(MACHINES.start.notPath);
+          v = f || undefined;
+        }
         else if (field === "worker_memory") { const n = word === "Off" ? 0 : parseInt(word, 10); v = CAPS.includes(n) ? n : NaN; }
         else throw new Error("That setting can't be changed here.");
         if (typeof v === "number" && !Number.isFinite(v)) throw new Error("Not one of its choices.");

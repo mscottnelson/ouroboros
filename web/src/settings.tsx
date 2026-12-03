@@ -457,10 +457,29 @@ function limitsDialog(id: string) {
   )
 }
 
+/** New spaces start in (every machine's): the folder New space puts a named space in, and Yggdrasil's and Home's
+ *  terminals open in; empty: ~/Code when it's there. Kept on Enter or leaving the box. */
+function StartFolder({ snap }: { snap: Snapshot }) {
+  const row = snap.settings?.find((x) => x.name === 'Machines')?.rows.find((r) => r.key === 'machine.start_folder')
+  const [text, setText] = useState<string | null>(null)
+  if (!row) return null
+  const keep = () => {
+    if (text !== null && text.trim() !== row.value) void tryAct({ type: 'setting', key: row.key, value: text.trim(), place: 'all' })
+    setText(null)
+  }
+  return (
+    <SRow label={<>{row.label}<small>Yggdrasil's and Home's terminals too</small></>} wrap>
+      <input className="inp" style={{ width: 'min(16rem, 100%)' }} name="start-folder" aria-label={row.label} value={text ?? row.value} placeholder={row.placeholder} autoComplete="off" autoCapitalize="off" spellCheck={false}
+        onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+    </SRow>
+  )
+}
+
 function Machines({ snap }: { snap: Snapshot }) {
   const warns = snap.machines.filter((m) => machineWarn(m))
   return (
     <>
+      <StartFolder snap={snap} />
       {warns.map((m) => (
         <div className="banner" key={m.id}>
           <I n="warn" c="c-ask" />
