@@ -281,3 +281,25 @@ test("ouroboros-mcp --url refuses an address that holds a sign-in, and a server 
   run.stop();
   expect(JSON.parse(spawnSync(MCP_BIN, ["--list", "0"], { env: m.env, encoding: "utf8" }).stdout)).toEqual([]);
 }, 30_000);
+
+// ---- the managed set (docs/mcp-apps.md): the real `ouroboros-mcp --wrap` on a machine whose settings carry an mcp section -------
+test("the managed set reaches a Guide's start on Claude Code and Codex by the real wrap, and a worker's only by its archetype", () => {
+  const m = machine();
+  const set = { servers: { notes: { command: "echo", args: ["hi"] }, docs: { url: "https://docs.example.com/mcp" } } };
+  json(join(m.root, "settings.json"), { everywhere: { plugins_off: [] }, mcp: set });
+  json(join(m.root, "codex-list.json"), []);
+  const run = (agent: string, env: Record<string, string>): string[] => {
+    const r = spawnSync(MCP_BIN, ["--wrap", "--json", "--", agent, "go"], { cwd: m.repo, env: { ...m.env, ...env }, encoding: "utf8" });
+    expect(r.status).toBe(0);
+    return JSON.parse(r.stdout);
+  };
+  const claude = run("claude", { OUROBOROS_ROLE: "guide" });
+  const file = JSON.parse(readFileSync(claude[claude.indexOf("--mcp-config") + 1], "utf8")).mcpServers;
+  expect(file.notes.args.slice(0, 2)).toEqual(["notes", "--"]);
+  expect(file.docs).toEqual({ type: "http", url: "https://docs.example.com/mcp" });
+  const codex = run("codex", { OUROBOROS_ROLE: "guide" });
+  expect(codex).toContain('mcp_servers.docs.url="https://docs.example.com/mcp"');
+  expect(run("claude", { OUROBOROS_ROLE: "worker" })).toEqual(["claude", "go"]);
+  expect(run("codex", { OUROBOROS_ROLE: "worker" })).toEqual(["codex", "go"]);
+  expect(run("claude", { OUROBOROS_ROLE: "worker", OUROBOROS_MCP_SET: "all" })).toContain("--mcp-config");
+});

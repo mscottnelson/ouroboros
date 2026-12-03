@@ -1,7 +1,7 @@
 """Archetypes: the personas a task's agent or a Guide starts as, composed from the most generic up.
 
 An archetype is a Markdown file: frontmatter (name, extends, kind, scope, pick-when, status, and optional pairs,
-agent, model, effort) and a body that says only what its level adds. Composing walks `extends` up to a root: the
+agent, model, effort, mcp) and a body that says only what its level adds. Composing walks `extends` up to a root: the
 root's body first, then each child's; settings merge with the child's winning, and `kind` is inherited. The bases
 are the role instructions (templates.instructions), so Settings' editors still edit them: `guide` (assistant.md),
 `worker` and `reviewer`. Shipped archetypes are the repo's archetypes/ folder, carried inside ouroboros-task as
@@ -22,6 +22,9 @@ from .shipped_archetypes import ARCHETYPES as SHIPPED
 BASES = {"guide": ("assistant", "guide"), "worker": ("worker", "worker"), "reviewer": ("reviewer", "helper")}
 KINDS = ("guide", "worker", "helper")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+# an MCP server's name in the managed set (service/mcp/wrap.ts MNAME): no dot, which splits Codex's -c key
+MCP_NAME = re.compile(r"[\w-]{1,64}")
+MCP_WORDS = ("guides", "all", "none")
 # Not settings: each level's own
 OWN_KEYS = ("name", "extends", "status")
 # One word each (scope may be a map or list)
@@ -168,6 +171,31 @@ def defaults(name):
     return {k: conf[k] for k in ("agent", "model", "effort") if isinstance(conf.get(k), str) and conf[k]}
 
 
+def mcp_policy(name):
+    """What a worker or helper of this archetype gets of the managed MCP set (docs/mcp-apps.md): `all`, `none`, `guides`
+    (the default: only Guides) or the servers' names joined by commas. Raises Fail on any other `mcp:`."""
+    v = settings(chain(name)).get("mcp")
+    if v is None:
+        return "guides"
+    if isinstance(v, str) and v in MCP_WORDS:
+        return v
+    if isinstance(v, str) and v.startswith("[") and v.endswith("]"):   # bare words in a flow list: [notes, docs]
+        v = [x.strip().strip("\"'") for x in v[1:-1].split(",") if x.strip()]
+    if isinstance(v, list) and not v:
+        return "none"
+    if isinstance(v, list) and all(isinstance(x, str) and MCP_NAME.fullmatch(x) for x in v):
+        return ",".join(v)
+    raise Fail(f"{name}'s mcp is {v!r}: it's guides, all, none or a list of the managed servers' names.")
+
+
+def mcp_policy_or_default(name):
+    """mcp_policy, but never a failure: a start goes on with the default when the archetype can't say."""
+    try:
+        return mcp_policy(name) if name else "guides"
+    except Fail:
+        return "guides"
+
+
 def check_for_task(name):
     """Refuses what can't be a task's archetype: an unknown or broken one, or a Guide's."""
     levels = chain(name)
@@ -259,8 +287,8 @@ def guide(space, root=None):
 
 
 def guide_template(space):
-    """A one-off herdr-core template for a space's Guide: the assistant template's command with the context hooks on
-    (ouro.command_line), its archetype's words, else the template's own. -> its name (remove it once started:
+    """A one-off herdr-core template for a space's Guide: the assistant template's command with the context hooks and
+    the Guide's role and MCP wrap on (ouro.command_line), its archetype's words, else the template's own. -> its name (remove it once started:
     templates.TEMPLATES/<name>.md), or None to start from the assistant template as it is (no assistant template with a
     command: nothing to put the hooks on)."""
     try:
@@ -285,7 +313,7 @@ def guide_template(space):
     why = f"as the {g['name']} archetype" if g else "from the assistant template"
     with open(os.path.join(templates.TEMPLATES, f"{one}.md"), "w") as f:
         f.write(f"---\nname: {one}\ndescription: A one-off Guide start {why}, removed after use.\n"
-                f"command: {command_line(cmd.group(1).strip())}\n---\n{words}\n")
+                f"command: {command_line(cmd.group(1).strip(), guide=True)}\n---\n{words}\n")
     return one
 
 
@@ -309,6 +337,13 @@ def listing():
             why = f"no agent: names the CLI {'it is' if len(lost) == 1 else 'they are'} for"
         if lost:
             row["warning"] = f"{', '.join(lost[:-1]) + ' and ' if len(lost) > 1 else ''}{lost[-1]} {'is' if len(lost) == 1 else 'are'} ignored: {why}"
+        if a["kind"] != "guide" and st.get("mcp"):
+            try:
+                mcp_policy(name)
+            except Fail as e:
+                row["warning"] = "; ".join(filter(None, [row.get("warning"), f"{e} It is treated as guides."]))
+        if a["kind"] == "guide" and st.get("mcp"):   # a Guide gets the managed set whatever its archetype says
+            row["warning"] = "; ".join(filter(None, [row.get("warning"), "mcp is ignored: a Guide always gets the managed MCP set"]))
         out.append(row)
     return out
 

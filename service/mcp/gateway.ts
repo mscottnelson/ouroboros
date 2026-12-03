@@ -52,6 +52,11 @@ export function appsOn(data = DATA, env: Record<string, string | undefined> = pr
 }
 const DATA = dataDir();
 
+/** The settings file's `mcp` section (the managed set: wrap.ts), or null */
+export function mcpSection(env: Record<string, string | undefined> = process.env, home = homedir()): unknown {
+  try { return JSON.parse(readFileSync(env.OUROBOROS_TASK_SETTINGS || shepPaths(env, home).settings, "utf8"))?.mcp ?? null; } catch { return null; }
+}
+
 /** an agent's call to a view's tool, on its way to the page that shows the view */
 type Job = { rid: string; call: string; name: string; title?: string; input: any; done: (a: { result?: any; error?: string }) => void; t?: ReturnType<typeof setTimeout> };
 
@@ -441,6 +446,7 @@ export async function cli(argv: string[], data = DATA, out = (s: string) => proc
     try {
       next = wrapArgv(words, { cwd: process.cwd(), home: homedir(), self: process.env.OUROBOROS_MCP_SELF || "ouroboros-mcp", dir: join(appsDir(data), "launch"),
         // tests only: stand-in company policy folders
+        role: process.env.OUROBOROS_ROLE, mcpPolicy: process.env.OUROBOROS_MCP_SET, mcpSet: mcpSection(),
         ...(process.env.OUROBOROS_MCP_MANAGED_CLAUDE ? { managed: { claude: process.env.OUROBOROS_MCP_MANAGED_CLAUDE, codex: process.env.OUROBOROS_MCP_MANAGED_CODEX ?? "" } } : {}) }, appsOn(data));
     } catch {}
     out((argv.slice(1, sep).includes("--json") ? JSON.stringify(next) : shellJoin(next)) + "\n");

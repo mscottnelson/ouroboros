@@ -201,7 +201,7 @@ class Bash32(unittest.TestCase):
 
 BARE_HC = r"""#!/usr/bin/env bash
 case $1 in
-  get) echo '{"address":"t2","cwd":"/tmp","labels":{"ouroboros.space":"s1","ouroboros.tab":"t1"}}' ;;
+  get) if [ -n "$FAKE_GET" ]; then echo "$FAKE_GET"; else echo '{"address":"t2","cwd":"/tmp","labels":{"ouroboros.space":"s1","ouroboros.tab":"t1"}}'; fi ;;
   run) printf '%s\n' "$@" >"$FAKE_DIR/run-args"
        for a in "$@"; do f="$HOME/.config/herdr-core/templates/$a.md"; [ -f "$f" ] && cp "$f" "$FAKE_DIR/one.md"; done
        echo '{"address":"t9","first_message":{"sent":true}}' ;;
@@ -256,6 +256,32 @@ class BarePath(unittest.TestCase):
         ran = subprocess.run(["sh", "-c", line[len("command: "):]], env=bare, capture_output=True, text=True, timeout=30)
         self.assertEqual(ran.stdout.strip(), "claude ran --mcp-config /x/a b.json --model sonnet", ran.stderr)
 
+    ROLE_WRAP = ("#!/bin/sh\n[ \"$1\" = --wrap ] || exit 2; shift 2\n"
+                 "echo \"${OUROBOROS_ROLE-unset}|${OUROBOROS_MCP_SET-unset}\" > \"$HOME/seen\"; echo \"$*\"\n")
+
+    def test_the_wrap_is_told_who_the_restarted_agent_is_for(self):
+        """Behaviour of restart.sh's role: a coordinator is a Guide, a task's agent a worker (with its archetype's mcp), a
+        reviewer or helper itself, any other agent none. Each runs the command the script built, with a bare environment."""
+        def labels(**kv):
+            return json.dumps({"address": "t2", "cwd": "/tmp", "labels": {"ouroboros.space": "s1", "ouroboros.tab": "t1", **kv}})
+        cases = [("coordinator", {"FAKE_GET": json.dumps({"address": "t2", "cwd": "/tmp", "template": "assistant", "labels": {"ouroboros.space": "s1", "ouroboros.tab": "t1"}})}, "guide|unset"),
+                 ("task", {"FAKE_GET": labels(**{"ouroboros.task": "dev#1"})}, "worker|unset"),
+                 ("task with mcp", {"FAKE_GET": labels(**{"ouroboros.task": "dev#1", "ouroboros.mcp": "notes,docs"})}, "worker|notes,docs"),
+                 ("a label with more than names", {"FAKE_GET": labels(**{"ouroboros.task": "dev#1", "ouroboros.mcp": "a;b"})}, "worker|unset"),
+                 ("reviewer", {"FAKE_GET": labels(**{"ouroboros.role": "reviewer"})}, "reviewer|unset"),
+                 ("helper", {"FAKE_GET": labels(**{"ouroboros.role": "helper"})}, "helper|unset"),
+                 ("plain", {}, "|unset")]
+        for name, env, want in cases:
+            for mode in ({"OUROBOROS_RESTART_RESUME": "1"}, {}):
+                d, bare, args = self.restart({**env, **mode}, mcp=self.ROLE_WRAP)
+                if mode:
+                    cmd = args[args.index("--") + 1:-1]
+                else:
+                    line = next(x for x in read(os.path.join(d, "one.md")).splitlines() if x.startswith("command: "))
+                    cmd = ["sh", "-c", line[len("command: "):]]
+                subprocess.run(cmd, env=bare, capture_output=True, text=True, timeout=30)
+                self.assertEqual(read(os.path.join(d, "seen")).strip(), want, f"{name}, {'resume' if mode else 'handoff'}")
+
     def test_a_failing_wrap_starts_it_as_it_was(self):
         d, bare, _ = self.restart({}, mcp="#!/bin/sh\nexit 1\n")
         line = next(x for x in read(os.path.join(d, "one.md")).splitlines() if x.startswith("command: "))
@@ -266,6 +292,17 @@ class BarePath(unittest.TestCase):
         js = re.search(r"export const MCP_WRAP = `(.*)`;", read(os.path.join(ROOT, "core", "clean-env.js"))).group(1)
         sh = re.search(r"^mcpwrap='(.*)'$", read(SCRIPT), re.M).group(1)
         self.assertEqual(sh, js)
+
+    def test_same_role_as_a_fresh_start(self):
+        """The managed MCP set (docs/mcp-apps.md): a restarted Guide says it is one, as a fresh start does."""
+        js = re.search(r"export const GUIDE_ROLE = `(.*)`;", read(os.path.join(ROOT, "core", "clean-env.js"))).group(1)
+        sh = re.search(r'^rolewrap="(.*)"$', read(SCRIPT), re.M).group(1)
+        self.assertEqual(sh.replace("$orole", "guide"), js)
+        # every start that wraps the MCP servers says who it is for first
+        uses = read(SCRIPT).count("$hookwrap $mcpwrap")
+        self.assertGreater(uses, 0)
+        self.assertEqual(read(SCRIPT).count("$rolewrap"), uses)
+        self.assertIn("coordinator) orole=guide", read(SCRIPT))
 
     def test_same_hooks_as_a_fresh_start(self):
         """The context hooks (docs/ouroboros.md): restart.sh puts the dispatcher on the agent's flags as a fresh start does."""
