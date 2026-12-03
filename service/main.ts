@@ -29,6 +29,7 @@ import { Live } from "./live.ts";
 import { webBuild } from "./webbuild.ts";
 import { Model } from "./model.ts";
 import { checkFlags } from "./flags.ts";
+import { readGuideArchetypes } from "./guide-archetype.ts";
 import { watchOldNames } from "./old-names.ts";
 import type { Snapshot } from "../web/shared/types.ts";
 import { catalogOf, configOf, enrich, offPlugins, pluginOn, plansOf, reposOf, scheduleAgentArgs, scheduleOf, setConfig, spaceRepo } from "./next.ts";
@@ -351,6 +352,12 @@ settings.fetchBranch = async (s) => {
 };
 setTimeout(() => void readDefaults(), 3000);
 setInterval(() => void readDefaults(), 10 * 60_000);
+// Settings › Agents' Guide archetype picker: the guide-kind archetypes here, read again with the menus
+const readGuides = () => readGuideArchetypes().then(() => model.rebuild()).catch(() => {});
+setTimeout(() => void readGuides(), 3000);
+setInterval(() => void readGuides(), 10 * 60_000);
+/** Yggdrasil's space id: its Guide starts as yggdrasil when it names none */
+const rootId = () => SPm.everythingOf(model.spaces, HOME)?.id ?? null;
 // a change made here goes to the other machines' ouroboros-task (one push at a time)
 let pushing: Promise<unknown> = Promise.resolve();
 onWritten(() => void readDefaults());  // Settings' Codex permission is part of the menus' defaults (SHEP-565)
@@ -439,7 +446,7 @@ const withNext = (snap: Snapshot, b: Parameters<NonNullable<typeof model.onBuild
   // reviews run on the other agent where there is one, as before
   const others = Object.keys(settings.choices?.menus ?? {}).filter((k) => k !== d.agent);
   const review = others.length ? { agent: others[0], model: settings.choices.menus[others[0]]?.models?.[0]?.id ?? null, effort: null, fast: false as const, perm: null } : d;
-  const config = configOf({ defaults: { Chats: d, Tasks: d, Reviews: review }, spaces: b.spaces.map((x: any) => x.id), secrets: secretNames, plans: plansOf(snap),
+  const config = configOf({ defaults: { Chats: d, Tasks: d, Reviews: review }, spaces: b.spaces.map((x: any) => x.id), root: SPm.everythingOf(b.spaces, HOME)?.id ?? null, secrets: secretNames, plans: plansOf(snap),
     addMachine: "hc machine add <its name on your tailnet>", desktops: desktopsOf(), repos: reposOf(b.spaces, snap.tasks ?? [], me?.host ?? null) });
   const asked = (chat: string) => {
     const a = compat.addrOf(chat);
@@ -499,7 +506,7 @@ if (pluginOn("screens")) screens.start();
 let desktopsOf: () => string[] = () => (pluginOn("screens") ? screens.desktops() : []);
 const snapshotOf = (b: Parameters<NonNullable<typeof model.onBuild>>[0]) => live.setSnapshot(alertNewAnd(withNext(compat.snapshot({
   host: me?.host ?? "this machine", user: me?.name ?? "You", spaces: b.spaces, sections: b.sections, rows: b.rows, artifacts: artifacts.list, automations: b.automations,
-  settings: [...settings.sections(webNow ?? ownLink(), b.spaces.map((s: any) => ({ id: s.id, name: s.name, machine: s.machine ?? null, repo: spaceRepo(s) })), b.machines, me?.host ?? "this machine"),
+  settings: [...settings.sections(webNow ?? ownLink(), b.spaces.map((s: any) => ({ id: s.id, name: s.name, machine: s.machine ?? null, repo: spaceRepo(s), root: s.id === SPm.everythingOf(b.spaces, HOME)?.id })), b.machines, me?.host ?? "this machine"),
     // Secrets (Everywhere's and each space's own): every kept secret and where, and the agents waiting on one
     ...[{ id: "all" }, ...b.spaces].map((s: any) => ({ name: "Secrets", level: s.id, rows: [], ...secretsPage(b.spaces),
       secrets: secretNames.filter((x) => (s.id === "all" ? !x.space : x.space === s.id)) }))], offPlugins: offPlugins(),
@@ -761,7 +768,8 @@ async function doAction(body: any): Promise<Response> {
       const place = typeof body.place === "string" ? body.place : "all";
       // a repo's (SHEP-335): a space sitting on it goes along, for what a file not moved yet still keeps there
       const sp = place === "all" ? null : (model.spaces as any[]).find((x) => (place.startsWith("repo:") ? spaceRepo(x) === place.slice(5) : x.id === place));
-      setConfig(place, body.key, body.value ?? null, sp ? { id: sp.id, name: sp.name, machine: sp.machine ?? null, folder: sp.folder ?? null, repo: spaceRepo(sp) } : null);
+      if (body.key === "guide.archetype") await readGuideArchetypes();
+      setConfig(place, body.key, body.value ?? null, sp ? { id: sp.id, name: sp.name, machine: sp.machine ?? null, folder: sp.folder ?? null, repo: spaceRepo(sp), root: sp.id === rootId() } : null);
       note("settings.changed", { key: body.key, space: place === "all" ? undefined : place });
       model.rebuild();
       return json({ ok: true });
@@ -910,7 +918,8 @@ async function doAction(body: any): Promise<Response> {
           exec(hub, ["git", "-C", folder || sp.folder || "~", "show-ref", "--verify", "--quiet", ref], sp.machine ?? null).catch(() => null)))).some((r) => r?.code === 0);
         if (!there) return json({ ok: false, error: SC.BASE.missing(want) });
       }
-      settings.set(body.key, value, level, sp ? { id: sp.id, name: sp.name, machine: sp.machine ?? null, folder, repo: spaceRepo(sp) } : null);
+      if (body.key === "guide.archetype") await readGuideArchetypes();
+      settings.set(body.key, value, level, sp ? { id: sp.id, name: sp.name, machine: sp.machine ?? null, folder, repo: spaceRepo(sp), root: sp.id === rootId() } : null);
       // a machine's start limits (#1547): its card and meters show the new ones now, not at the next read
       if (body.key.startsWith("machine.")) machines.rehold();
       model.rebuild();

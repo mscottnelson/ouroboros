@@ -15,6 +15,7 @@ import { SH } from "../core/paths.js";
 import * as M from "../core/machines.js";
 import * as HC from "../core/host.js";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
+import { GUIDE_ARCHETYPE, guideArchetypes, guideOf, putGuide } from "./guide-archetype.ts";
 
 const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
   WEB, CODEX_PERMS, CODEX_PERM, codexPermOf, LEFTOVERS, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, fromWord, LOADING_AGENTS, RESET, machineLabel } = C as any;
@@ -32,7 +33,7 @@ const readJson = (f: string) => { try { return JSON.parse(readFileSync(f, "utf8"
 
 /** A space Settings can scope to: its id (machine/id for another machine's), name, machine, and repo folder; repo: the
  *  key its repo's task settings are kept under (SHEP-335: settings.json "repos", core/host.js repoKey). */
-export type Scope = { id: string; name: string; machine: string | null; folder?: string | null; repo?: string | null };
+export type Scope = { id: string; name: string; machine: string | null; folder?: string | null; repo?: string | null; root?: boolean };
 // SHEP-335: the sections that shape a task, kept per repo, not per space
 export const REPO_SECTIONS = ["tasks", "worker", "reviewer"];
 /** The repo's own layer in a settings file being changed (made when new). A file not moved yet (the update moves them):
@@ -273,6 +274,12 @@ export class Settings {
     const fb = this.pick(scope, "agents", "feedback");
     rows.push({ label: FEEDBACK.title, key: "agents.feedback", value: ON(fb.value !== false), options: ["on", "off"], hint: FEEDBACK.about,
       ...this.follows(s, fb, (v) => ON(v !== false), "agents", "feedback") });
+    if (s) {
+      // the Guide archetype, a space's only: what its Guide starts as (guide-archetype.ts)
+      const g = guideOf(this.file, s.id, !!s.root);
+      rows.splice(1, 0, { label: GUIDE_ARCHETYPE.title, key: "guide.archetype", value: g.name, hint: GUIDE_ARCHETYPE.about,
+        options: (guideArchetypes ?? []).map((a) => a.name), ...(g.own ? { inherits: { value: guideOf({}, s.id, !!s.root).name, from: "Default" } } : { from: "Default" }) });
+    }
     if (!s) {
       // Codex permission (SHEP-565): what a Codex with no mode picked starts in, Everywhere's only
       const cp = codexPermOf(this.file);
@@ -541,6 +548,9 @@ export class Settings {
       const repo = feedbackRepo(word ?? "");
       if (repo === null) throw new Error(FEEDBACK.bad);
       put("agents", "feedback_repo", repo || null);
+    } else if (key === "guide.archetype") {
+      if (!space) throw new Error("A Guide archetype is set per space.");
+      putGuide(target(), word, !!scope?.root);
     } else if (key === "backup.agent") {
       // off is "off"; on follows what it would get anyway when that is on, else names the other CLI (as the window's)
       const parent = space ? file.everywhere?.backup?.agent ?? null : null;
