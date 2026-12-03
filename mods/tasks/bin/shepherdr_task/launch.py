@@ -565,12 +565,9 @@ def _dict(x, *keys):
     return x if isinstance(x, dict) else {}
 
 
-def spaces_state():
-    """(spaces, current, serving) from herdr-core's docs.json, read once, as the probe in machines.py (the "3.2 keeps
-    spaces" block) reads it, so the two cannot disagree. spaces: this computer's own ([{id, folder, ...}], none with a
-    `machine`): its "shepherdr" document's list, else (a machine before 3.2) the window's old "herdr-app" one, which
-    nothing writes now. current: the "shepherdr" document has a list. serving: no host record, or it names this machine
-    (service/host.ts serving(); the service being up or down never counts)."""
+def _read_spaces():
+    """(spaces, current, serving, listed): docs.json and core.json read once. listed: the "shepherdr" document's list
+    as stored (every machine's entries), None when it has none."""
     docs = _core_file("docs.json")
     docs = docs if isinstance(docs, dict) else {}
     listed = _dict(docs, "shepherdr", "value").get("spaces")
@@ -580,18 +577,30 @@ def spaces_state():
               and (current or "/" not in str(x["id"]))] if isinstance(raw, list) else []
     host_id = _dict(docs, "shepherdr.host", "value").get("id")
     core_id = _dict(_core_file("core.json")).get("id")
-    return spaces, current, not host_id or host_id == core_id
+    return spaces, current, not host_id or host_id == core_id, listed if current else None
+
+
+def spaces_state():
+    """(spaces, current, serving). spaces: this computer's own ([{id, folder, ...}], none with a `machine`): its
+    "shepherdr" document's list, else (a machine before 3.2) the window's old "herdr-app" one, which nothing writes now.
+    current: the "shepherdr" document has a list. serving: no host record, or it names this machine (service/host.ts
+    serving(); the service being up or down never counts). The probe in machines.py (the "3.2 keeps spaces" block)
+    reads the same facts; test_reach pins where the two differ on purpose (entries it keeps that this drops)."""
+    return _read_spaces()[:3]
 
 
 def core_spaces(all_machines=False):
     """This machine's own spaces as Shepherdr keeps them: [{id, folder, ...}] (spaces_state), also on a machine
     another serves (its local copy, or the old window's list: what its tasks' folders are). all_machines: the serving
-    machine's 3.2 list with the entries of its linked machines too (their `machine` set), [] elsewhere."""
-    spaces, current, serving = spaces_state()
+    machine's list with the entries of its linked machines too (their `machine` set), [] elsewhere."""
+    spaces, current, serving, listed = _read_spaces()
     if not all_machines:
         return spaces
-    listed = _dict(_core_file("docs.json"), "shepherdr", "value").get("spaces") if current and serving else None
-    return [x for x in listed if isinstance(x, dict) and x.get("id") and isinstance(x.get("folder"), str) and x["folder"]] if isinstance(listed, list) else []
+    if not serving:
+        return []
+    if not current:
+        return spaces   # before 3.2: the old list is the only one, and has no linked machines
+    return [x for x in listed if isinstance(x, dict) and x.get("id") and isinstance(x.get("folder"), str) and x["folder"]]
 
 
 def home_spaces():

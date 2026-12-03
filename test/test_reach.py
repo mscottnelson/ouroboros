@@ -17,7 +17,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
-from shepherdr_task import base, machines  # noqa: E402
+from shepherdr_task import archetypes, base, launch, machines  # noqa: E402
 
 FAKE_HC = r"""#!/bin/sh
 echo "hc $*" >> "$FAKE_LOG"
@@ -177,6 +177,66 @@ class Reach(unittest.TestCase):
             with self.assertRaisesRegex(base.Fail, "again in"):
                 machines.find(go=True)
         self.assertEqual(self.calls("ssh"), [])
+
+
+class ProbeAgreesWithSpacesState(unittest.TestCase):
+    """The probe (machines.PROBE, run for real behind a fake hc) and launch.spaces_state read the same docs.json and
+    core.json: which spaces are this machine's, and Yggdrasil. Where they differ it is on purpose, pinned below."""
+    setUp = Reach.setUp
+
+    def run_both(self, docs, core="here"):
+        """Each case in a state folder of its own. -> (probe's space ids and Everything, launch's core_spaces ids,
+        root_here, home_spaces ids, core_spaces(all_machines=True) ids)."""
+        home = os.environ["HOME"]
+        state = tempfile.mkdtemp(dir=self.tmp)
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": state}):
+            self.assertEqual(machines.SESSION, os.environ.get("HC_SESSION") or "shepherdr")
+            path = os.path.join(state, "herdr-core", machines.SESSION)
+            os.makedirs(path)
+            for name, v in (("docs.json", docs), ("core.json", {"id": "c-here"} if core == "here" else None)):
+                if v is not None:
+                    with open(os.path.join(path, name), "w") as f:
+                        json.dump(v, f)
+            g = machines.probe(depth=0)["graph"]
+            with mock.patch.object(launch, "HOME", home):
+                ids = lambda xs: [x["id"] for x in xs]
+                return (([s["id"] for s in g["spaces"]], g.get("everything")), ids(launch.core_spaces()), archetypes.root_here(),
+                        ids(launch.home_spaces()), ids(launch.core_spaces(all_machines=True)))
+
+    def listed(self, *more):
+        h = os.environ["HOME"]
+        return {"shepherdr": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "work", "folder": h + "/repo"},
+                                                  {"id": "far", "folder": "/x", "machine": "vm1"}, *more]}}}
+
+    def test_they_agree(self):
+        h = os.environ["HOME"]
+        host = lambda i: {"shepherdr.host": {"value": {"id": i}}}
+        old = {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "old", "folder": "/o"}]}}}
+        own, wide, none = ["home", "work"], ["home", "work", "far"], []
+        # name: docs, then the ids and Everything the probe and core_spaces both give, home_spaces, all_machines
+        for name, docs, ids, every, home_ids, all_ids in (
+            ("serving", {**self.listed(), **host("c-here")}, own, "home", own, wide),
+            ("no host record", self.listed(), own, "home", own, wide),
+            ("linked, its own list", {**self.listed(), **host("c-other")}, own, None, none, none),
+            ("linked, no list", {**old, **host("c-other")}, ["home", "old"], None, none, none),
+            ("serving, before 3.2", old, ["home", "old"], None, ["home", "old"], ["home", "old"]),
+            ("no docs.json", None, none, None, none, none),
+            ("docs.json not a dict", ["x"], none, None, none, none),
+            ("odd shepherdr, foreign host", {"shepherdr": "x", **host("c-other")}, none, None, none, none),
+        ):
+            with self.subTest(name):
+                probe, spaces, root, home_there, all_there = self.run_both(docs)
+                self.assertEqual((probe, spaces, root, home_there, all_there), ((ids, every), ids, every, home_ids, all_ids))
+
+    def test_where_they_differ_on_purpose(self):
+        # The probe lists every entry for the map; launch keeps only what a task can use: one with a folder.
+        docs = self.listed({"id": "bare", "name": "No folder"}, {"id": "a/b", "folder": "/ab"})
+        (p_ids, _), spaces, *_ = self.run_both(docs)
+        self.assertEqual((p_ids, spaces), (["home", "work", "bare", "a/b"], ["home", "work", "a/b"]))
+        # No core.json but a host record for the id hc reports: the probe (core from `hc server status`) serves, launch
+        # (core.json) can't tell it is this machine, so it never guesses Yggdrasil.
+        (_, p_every), _, root, *_ = self.run_both({**self.listed(), "shepherdr.host": {"value": {"id": "c-here"}}}, core=None)
+        self.assertEqual((p_every, root), ("home", None))
 
 
 # #1104: vm1's link sits unreachable on a stale DNS failure; `hc machine login` brings it back, but only with a
