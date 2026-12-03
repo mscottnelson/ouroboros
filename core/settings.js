@@ -197,6 +197,7 @@ export const ABOUT = {
   "tasks.proof": "Each task shows real proof of its work in one artifact, linked from Accept.",
   "tasks.archive_after": "Done tasks move to Archived, with their chat and summary.",
   "tasks.worktrees": "In a git repo, each task gets its own worktree and branch.",
+  "tasks.github": "Ready pushes its branch and opens a pull request. Off: nothing goes to GitHub, and Accept merges here.",
   "automations.enabled": "Tasks an agent set to start on a schedule or an event.",
 };
 // Each a box under its words, saved in tasks.<field>: the shell command run in each new worktree before its agent
@@ -310,7 +311,7 @@ export const MACHINES = {
 // What the old machine scope could hold, as the person knows it.
 export const OLD_NAMES = { coordinator: "Guide", worker: "Workers", reviewer: "Reviewer", backup: "Backup agent",
   automations: "Run automations", merge: "Merge", review_rounds: "Review", must_fix: "Must fix", proof: "Proof",
-  archive_after: "Archive Done after", worktrees: "Worktrees",
+  archive_after: "Archive Done after", worktrees: "Worktrees", github: "Publish to GitHub",
   setup: "Before the agent starts", start_notes: "When a task starts", finish_notes: "When a task finishes", accept_command: "When a task is accepted", base: "Base branch", branch: "Branch names", agents: "Reactions" };
 // Home Assistant's line: on or off, and what ouroboros-task's home round last found there (~/.local/share/ouroboros/tasks/.home.json).
 export function homeAbout(on, st) {
@@ -337,7 +338,7 @@ export const ROUNDS = [[0, "Off"], [1, "1 round"], [2, "2 rounds"], [3, "3 round
 export const ARCHIVE = [[0, "Off"], [1, "1 day"], [3, "3 days"], [7, "1 week"], [30, "1 month"]];
 export const ONOFF = [[true, "On"], [false, "Off"]];
 
-export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", worktrees: true, archive_after: 7, proof: true }, automations: { enabled: true },
+export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", worktrees: true, github: true, archive_after: 7, proof: true }, automations: { enabled: true },
   agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "", codex_perm: "" } };
 
 // [section, field, label, choices | { min, max }]
@@ -348,6 +349,7 @@ export const TASK_ROWS = [
   ["tasks", "proof", "Proof", ONOFF],
   ["tasks", "archive_after", "Archive Done after", ARCHIVE],
   ["tasks", "worktrees", "Worktrees", ONOFF],
+  ["tasks", "github", "Publish to GitHub", ONOFF],
   ["automations", "enabled", "Run automations", ONOFF],
 ];
 

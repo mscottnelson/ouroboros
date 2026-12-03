@@ -5675,7 +5675,7 @@ class AssistantSettings(unittest.TestCase):
         labels = self.terminals["t5"]["labels"]
         self.assertEqual(labels["ouroboros.reactions"], "off")
         self.assertEqual(sorted(self.aset.parse(labels["ouroboros.settings"])),
-                         sorted(["review", "merge", "proof", "agent", "base", "worktrees", "notes", "setup", "reactions", "suggestions", "feedback", "repos"]))
+                         sorted(["review", "merge", "proof", "agent", "base", "worktrees", "github", "notes", "setup", "reactions", "suggestions", "feedback", "repos"]))
         # a space on / (root), its file not moved yet: its task values are the / folder's, not the shop repo's
         self.assistant("t6", "sp2")
         other = self.aset.session_note("t6")
@@ -7787,6 +7787,31 @@ class ReadyMergeGit(unittest.TestCase):
         self.task.update(state="ready", head=tip)
         github.own_work(self.store, self.task)  # as ready records it
         return tip
+
+    def test_publish_to_github_off_keeps_ready_and_accept_here(self):
+        """Settings › Tasks › Publish to GitHub off for a repo on GitHub: gh is never asked, ready pushes nothing and
+        opens no pull request, and Accept merges into the base here."""
+        import ouroboros_task.github as github
+        import ouroboros_task.settings as settings
+        self.git(self.main, "remote", "add", "origin", "git@github.com:o/r.git")
+        self.store.loc["kind"] = "repo"
+        path = os.path.join(self.root, "settings.json")
+        with open(path, "w") as f:
+            json.dump({"repos": {self.main: {"tasks": {"github": False}}}}, f)
+        self.patch(settings, "SETTINGS", path)
+        asked = []
+        self.patch(github.shutil, "which", lambda x: "/usr/bin/gh")
+        self.patch(github, "gh", lambda *a, **k: (asked.append(a), (True, "o/r", ""))[1])
+        self.assertIsNone(github.github(self.store))
+        self.assertIsNone(github.github_unreachable(self.store))
+        tip = self.own_commit()
+        self.patch(self.commands, "merge_policy", lambda s, t: "ask")
+        msg = self.commands.finalize(self.store, self.task)
+        self.assertNotIn("Couldn't reach GitHub", msg)
+        self.assertNotIn("pr", self.task)
+        self.commands.cmd_accept(self.args())
+        self.assertEqual(subprocess.run(["git", "-C", self.main, "merge-base", "--is-ancestor", tip, "main"]).returncode, 0)
+        self.assertEqual(asked, [])
 
     def test_accept_merges_the_open_pull_request_not_here(self):
         """#988: no pull request on record, its agent opened one: Accept merges that one on GitHub, the base here untouched."""

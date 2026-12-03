@@ -324,3 +324,16 @@ test("SHEP-275: When a task is accepted is a command box under the notes, Everyw
   s.set("tasks.accept_command", null, "sp3", scope);
   expect(JSON.parse(readFileSync(file, "utf8")).repos["/api"].tasks?.accept_command).toBeUndefined();
 });
+
+test("Publish to GitHub: a repo's own On/Off row, kept as tasks.github in its repos entry", () => {
+  const s = new Settings();
+  s.start();
+  const scope = { id: "sp8", name: "fork", machine: null, folder: "/fork", repo: "/fork" };
+  const row = () => s.sections(null, [scope]).find((x) => x.name === "Tasks" && x.level === "sp8")!.rows.find((r) => r.key === "tasks.github");
+  expect(row()).toMatchObject({ label: "Publish to GitHub", value: "On", options: ["On", "Off"] });
+  s.set("tasks.github", "Off", "sp8", scope);
+  expect(JSON.parse(readFileSync(file, "utf8")).repos["/fork"].tasks).toEqual({ github: false });
+  expect(row()).toMatchObject({ value: "Off", inherits: { value: "On", from: "Everywhere" } });
+  s.set("tasks.github", null, "sp8", scope);
+  expect(JSON.parse(readFileSync(file, "utf8")).repos["/fork"]?.tasks).toBeUndefined();
+});

@@ -121,6 +121,7 @@ edits the file, or edit it yourself.
 | `tasks.review_rounds`, `tasks.must_fix` | How many review rounds, and what a review must get fixed |
 | `tasks.archive_after` | Days before a Done task is archived |
 | `tasks.worktrees` | Off: tasks work in the folder itself |
+| `tasks.github` | Off: a repo's tasks never push or open a pull request; Accept merges into the base here |
 | `tasks.worktree_root` | The folder new task worktrees go in |
 | `tasks.base` | A repo's base branch |
 | `tasks.branch` | The pattern for new task branches (`{slug}`, the title; empty: `task/{slug}`, `-2` when taken; `{n}` and `{key}` still work) |
