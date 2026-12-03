@@ -37,7 +37,7 @@
 // Node's own modules only: this ships in web/dist/ouroboros-mcp.mjs (gateway.ts).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, chmodSync, utimesSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { urlRefused } from "./http.ts";
 
@@ -135,14 +135,16 @@ export function unwrap(argv: string[], dir: string): string[] {
     const m = cOf(i);
     if (m && m[2] === "command" && /ouroboros-mcp/.test(rest[i + 1])) names.add(m[1]);
   }
-  // a managed server's block: its flags, ending with the marker; one marker alone (the person's own) stays
+  // the managed set's blocks: only in the run of -c right after the agent word (a plugin's, then ours), each in the shape
+  // wrapCodex gives and ending in the marker; the person's own flags come after, whatever they hold
   const drop = new Set<number>();
-  for (let i = 0; i < rest.length - 1; i++) {
-    const m = cOf(i);
-    if (!(m && m[2] === "startup_timeout_sec" && rest[i + 1].endsWith(`=${MANAGED_MARK}`))) continue;
-    const block = [i];
-    for (let j = i - 2; j >= 0; j -= 2) { const p = cOf(j); if (p && p[1] === m[1] && p[2] !== "startup_timeout_sec") block.push(j); else break; }
-    if (block.some((j) => ["command", "url"].includes(cOf(j)![2]))) block.forEach((j) => { drop.add(j); drop.add(j + 1); });
+  const SHAPE = /^(command,args,(env_vars,)?|url,(bearer_token_env_var,)?)startup_timeout_sec$/;
+  for (let i = 0; cOf(i); ) {
+    const start = i, name = cOf(i)![1], keys: string[] = [];
+    for (; cOf(i)?.[1] === name; i += 2) keys.push(cOf(i)![2]);
+    if (names.has(name)) continue;
+    if (!SHAPE.test(keys.join(",")) || !rest[i - 1].endsWith(`=${MANAGED_MARK}`)) break;
+    for (let j = start; j < i; j++) drop.add(j);
   }
   if (!names.size && !drop.size) return argv;
   const out: string[] = [];
@@ -359,7 +361,8 @@ export function managedServers(o: WrapOpts): Managed[] {
   return out;
 }
 
-/** The generated config files a day old or more, other than `keep`: a set that has changed leaves nothing of itself here */
+/** The generated config files a day old or more, other than `keep`: a set that has changed leaves nothing of itself here.
+ *  A file handed out again is touched (wrapClaude), so a start never gets one about to be pruned. */
 function pruneOld(dir: string, keep: string) {
   try {
     for (const f of readdirSync(dir)) {
@@ -396,7 +399,7 @@ function wrapClaude(argv: string[], at: number, o: WrapOpts): string[] {
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   try { chmodSync(o.dir, 0o700); } catch {}
   const file = join(o.dir, `${createHash("sha256").update(text).digest("hex").slice(0, 32)}.json`);
-  if (!existsSync(file)) writeFileSync(file, text, { mode: 0o600 });
+  try { const now = new Date(); utimesSync(file, now, now); } catch { writeFileSync(file, text, { mode: 0o600 }); }   // gone or never made
   pruneOld(o.dir, file);
   return [...argv.slice(0, at + 1), "--mcp-config", file, ...plugins, ...argv.slice(at + 1)];
 }

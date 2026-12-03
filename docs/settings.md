@@ -7,7 +7,7 @@ Settings is one window. Open it from the foot of the list. On a phone it is a li
 | Section | What is in it |
 |---|---|
 | General | Theme, Chat width, Motion, and "Alerts on this device": Needs me, Everything or Off. Kept in that browser |
-| Agents | What Chats, Tasks and Reviews run on. Each row opens the picker with Agent, Model, Effort, Speed and Permissions |
+| Agents | What Chats, Tasks and Reviews run on. Each row opens the picker with Agent, Model, Effort, Speed and Permissions. Agent budget: how much a space's Guide runs at once, weighed by model ([below](#agent-budget)) |
 | Tasks | Review by a second agent, Merge ("When I mark it as done", "When all checks pass", "Right away"), Proof, Publish to GitHub |
 | Secrets | Add or replace a secret. Agents use it by name and never see it |
 | Machines | Each machine's agents, processor, memory and disk. Add a machine. Open desktop, where a machine has one. New spaces start in: the folder a new space and Yggdrasil's and Home's terminals start in, for every machine or one's own (empty: `~/Code` when it's there, else `~/dev`, else `~`; Claude Code doesn't trust `~`). The page sets every machine's; a machine's own is set by a Guide or voice (`machine.start_folder@<machine>`) |
@@ -55,6 +55,19 @@ global file, as they do anywhere. The Instructions setting older versions had is
 there in `~/.config/ouroboros/old-instructions.md`, to move into an `AGENTS.md` yourself.
 
 The picker in a message box changes that one chat or task. What new chats and tasks start with is set in Agents.
+
+## Agent budget
+
+Each space's Guide has a soft budget for the task agents running there at once, weighed by model cost. One unit is
+20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra; a model it can't tell, or none named (the CLI's default),
+weighs as Opus. The default is 1 unit, set in Settings › Agents › Agent budget for every space or one (`agents.budget`;
+Off is 0). It never blocks: when `ouroboros-task add`, `start` or `resume` takes the space over it, the command still
+works, says how far over and which running tasks weigh most (`budget` in `--json`), and the Guide's news gets one
+`over-budget` line. A worker's own helpers (its reviewer) aren't counted.
+
+The weights have no row: `agents.weights` in the file, Everywhere's or a space's own, over Ouroboros's
+(`{"haiku": 0.05, "sonnet": 0.143, "opus": 0.333, "sol": 0.333, "fable": 1, "astra": 1}`). A key can name an effort
+too, `"fable:max": 2`, which wins over the family's for that effort.
 
 ## Service tiers
 

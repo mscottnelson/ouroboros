@@ -111,12 +111,11 @@ export async function execTemplate(hub: Hub, name: string, machine: string | nul
       throw new Error(`${(NAMES as Record<string, string>)[pick.agent] ?? pick.agent} isn't installed on ${machine ?? "this computer"}. Install it, or pick another agent for the Guide in Settings › Agents.`);
     }
   }
-  const words = (guide && (await guideWords(hub, machine, guide))) || "";
-  // no command of its own and no agent chosen: nothing to put the hooks on, but the Guide's archetype words still start it
-  if (!cmd && !words) return plain;
-  const body = words || src.slice(head[0].length);
+  // herdr-core starts no template without a command (terminal.run: invalid_template): say so rather than start nothing
+  if (!cmd) throw new Error(`The ${name} template has no command: line. Add one, or pick the Guide's agent in Settings › Agents.`);
+  const body = (guide && (await guideWords(hub, machine, guide))) || src.slice(head[0].length);
   const one = `ouroboros-${name}-${Date.now().toString(36)}`;
-  const file = `---\nname: ${one}\ndescription: A one-off ${name} start that execs its command (Ouroboros's service), removed after use.\n${cmd ? `command: ${startCommand(cmd)}\n` : ""}---\n${body}`;
+  const file = `---\nname: ${one}\ndescription: A one-off ${name} start that execs its command (Ouroboros's service), removed after use.\ncommand: ${startCommand(cmd)}\n---\n${body}`;
   const w = await exec(hub, ["sh", "-c", DIR + 'printf "%s" "$2" > "$dir/$1.md"', "x", one, file], machine).catch(() => null);
   if (w?.code !== 0) return plain;
   return { name: one, words: body.trim(), done: () => void exec(hub, ["sh", "-c", DIR + 'rm -f "$dir/$1.md"', "x", one], machine).catch(() => null) };
@@ -190,7 +189,8 @@ export async function newSpace(hub: Hub, opts: { machine: string | null; path: s
   };
   let t: Awaited<ReturnType<typeof execTemplate>>;
   const root = !machine && SP.everythingOf([...list, entry], home)?.id === id;
-  try { t = await execTemplate(hub, "assistant", machine, chosen, { space: id, root }); } catch (e) { await keep(); throw e; }
+  // refused (no command, no agent installed): the space is saved already, so it is answered with why, not lost behind a 400
+  try { t = await execTemplate(hub, "assistant", machine, chosen, { space: id, root }); } catch (e) { await keep(); return { place, error: (e as Error).message }; }
   const r = await run(["hc", "run", "--bg", "--keep", "--no-parent", ...(machine ? ["--on", machine] : []), "--cwd", abs,
     "--label", "ouroboros.role=coordinator", "--label", `ouroboros.coordinator.space=${id}`, "--label", `ouroboros.space=${id}`, t.name]).catch((e) => ({ code: 127, out: "", err: String(e) }));
   t.done();

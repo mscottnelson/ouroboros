@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from . import sandbox, stack
+from . import budget, sandbox, stack
 from .base import Fail, git, guard, now, own_core_check, run, STORE, stop_note, VERSION
 from .settings import (
     agent_argv, agent_key, bare, check_automatic_agent, merge_policy, review_limits, set_opts, set_task, settings_block, settings_for, space_base,
@@ -133,13 +133,20 @@ def cmd_add(args):
         warn = shared_branch_warning(s, t)
         if warn:
             v["warning"] = warn
+        try:
+            over = None if (args.after or at) else budget.check(space, budget.task_model(t, worker_argv(s, t, space)))
+        except Exception:  # a heads-up, never a reason the add fails
+            over = None
+        if over:
+            v["budget"] = {**over, "words": budget.words(over, adding=True)}
         # SHEP-335: what it got from its repo's settings (or Everywhere's), so the Assistant knows the repo's, not its own
         got = [x for x in task_settings(s, t) if x["by"] and x["by"] != "task" and x["label"] in ("Review", "Merge", "Proof", "Agent")]
     if at:
         ensure_scheduler_quietly()
     said = "; ".join(f"{x['label']} {x['text'].split(':')[0]} ({SET_BY[x['by']]})" for x in got)
     say(args, v, f"{s.name(t)} added (its key, for commands only: {s.ref(t)})" + (f": {v['why']}" if at else "")
-        + (f"\nIts settings: {said}." if said else "") + (f"\nHeads-up: {v['warning']}" if v.get("warning") else ""))
+        + (f"\nIts settings: {said}." if said else "") + (f"\nHeads-up: {v['warning']}" if v.get("warning") else "")
+        + (f"\nOver budget: {v['budget']['words']}" if v.get("budget") else ""))
 
 
 def detached_refusal(s, t):
@@ -479,6 +486,20 @@ def begin(s, t, argv, space, parent=None):
     return launch(s, t, argv, space, brief(s, t, parent, space, argv), parent=parent, setup=setup)
 
 
+def over_budget(s, t, space):
+    """After its agent started: the space's agent budget check (budget.py), kept on the task for its Guide's news
+    (news.py tells it once), or cleared when the start stayed within it. Never stops the start."""
+    try:
+        over = budget.check(space, budget.task_model(t), skip=(s.loc["folder"], t["id"]))
+    except Exception:
+        over = None
+    if over:
+        t["budget"] = {**over, "words": budget.words(over), "at": now()}
+    else:
+        t.pop("budget", None)
+    s.dirty = True
+
+
 def tilde(p):
     home = os.path.expanduser("~")
     return "~" + p[len(home):] if p.startswith(home + os.sep) else p
@@ -573,6 +594,7 @@ def cmd_start(args):
         if at:
             # start --at / --in: it starts by itself then, as this start would now.
             schedule(s, t, at, plan)
+            t.pop("budget", None)  # an earlier start's, not this one's
             v = view(s, t)
             reason = "scheduled"
         # A queued task started again goes now; other tasks wait their turn unless --now was given.
@@ -580,10 +602,12 @@ def cmd_start(args):
             t["state"], t["queued_at"] = "queued", now()
             t.pop("scheduled_for", None)
             t["queue"] = plan
+            t.pop("budget", None)  # an earlier start's, not this one's
             s.dirty = True
             v = view(s, t)
         else:
             a = begin(s, t, argv, space, parent)
+            over_budget(s, t, space)
             v = view(s, t)
     # The scheduler starts queued tasks and tells the Assistant its tasks' news.
     try:
@@ -598,6 +622,9 @@ def cmd_start(args):
         return
     out = {**v, "terminal": a["address"], "space": space, "parent": a.get("parent")}
     text = f"{s.name(t)} started: {a['address']} in {folder_desc(t, s)}"
+    if t.get("budget"):
+        out["budget"] = t["budget"]
+        text += f"\n\nOver budget: {t['budget']['words']}"
     # Codex's sandbox can't start here (SHEP-227, #998): whoever started it hears why and the fix, once per start.
     from .launch import dont_ask_default, folder_for
     if dont_ask_default(argv, folder_for(s, t)):
@@ -1672,6 +1699,7 @@ def cmd_resume(args):
         gone = [k["address"] for k in live_agents(s.key(t))]  # its agents' terminals, none running an agent
         back_to_work(s, t, "resumed")
         a, resumed = start_again(s, t, space, args.agent, args.argv, parent=args.parent, message=RESUME_NUDGE)
+        over_budget(s, t, space)
         # #1022: the old agent's terminal, its plain shell left (with the status it last reported when
         # it died mid-turn), kept counting as the task's agent: it goes, as switch ends the one it replaces.
         for address in gone:
@@ -1679,8 +1707,10 @@ def cmd_resume(args):
                 stop_note("resume-retire", task=s.ref(t), terminal=address, by="resume")
                 run(["hc", "kill", address])
         v = view(s, t)
-    say(args, {**v, "terminal": a["address"], "space": space, "parent": a.get("parent"), "resumed": resumed},
-        f"{s.name(t)} {'resumed its session' if resumed else 'started with a handoff'}: {a['address']}")
+    say(args, {**v, "terminal": a["address"], "space": space, "parent": a.get("parent"), "resumed": resumed,
+               **({"budget": t["budget"]} if t.get("budget") else {})},
+        f"{s.name(t)} {'resumed its session' if resumed else 'started with a handoff'}: {a['address']}"
+        + (f"\n\nOver budget: {t['budget']['words']}" if t.get("budget") else ""))
 
 
 # SHEP-211: what a session resumed by switch hears first. Without it the new agent sat idle on the old one's

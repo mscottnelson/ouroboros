@@ -42,7 +42,7 @@ export interface MenuRow {
   line?: boolean
   /** a view it opens (Terminal, Screen): checked while that view is open */
   on?: boolean
-  /** rows it folds open to (Move to group) */
+  /** rows it folds open to (Move to stream) */
   sub?: MenuRow[]
   /** the command it is too: its shortcut shows at the row's end */
   cmd?: string

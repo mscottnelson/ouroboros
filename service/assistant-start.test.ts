@@ -103,12 +103,17 @@ test("a template with no command: the chosen agent starts it, with the hooks and
   }
 });
 
-test("a template with no command and no agent chosen: the archetype's words still start it", async () => {
+test("a template with no command and no agent chosen: refused in plain words (herdr-core won't start one), nothing left behind", async () => {
   const lead = JSON.stringify({ name: "lead", text: "LEAD WORDS" });
-  const { hub, made } = machine([], `printf '%s\\n' '${lead}'\n`, null);
-  const t = await execTemplate(hub, "assistant", null, null, { space: "sp1", root: false });
-  expect(t.words).toBe("LEAD WORDS");
-  expect(commandOf(made()[0])).toBe("");
-  const none = machine([], undefined, null);
-  expect((await execTemplate(none.hub, "assistant", null, null, { space: "sp1", root: false })).name).toBe("assistant");
+  for (const task of [`printf '%s\\n' '${lead}'\n`, undefined]) {
+    const { hub, made } = machine([], task, null);
+    await expect(execTemplate(hub, "assistant", null, null, { space: "sp1", root: false })).rejects.toThrow(/has no command: line.*Settings › Agents/);
+    expect(made()).toEqual([]);
+  }
+});
+
+test("a template with no command and the chosen agent not installed: the install refusal, never a crash", async () => {
+  const { hub, made } = machine([], undefined, null);
+  await expect(execTemplate(hub, "assistant", null, { agent: "codex", perm: "full" })).rejects.toThrow("Codex isn't installed on this computer");
+  expect(made()).toEqual([]);
 });

@@ -309,3 +309,23 @@ test('every row of a machine carries its key, so dragging its heading takes them
   // the keyboard way to move it, for those who don't drag
   expect(part(html, 'vm')).toContain('aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"')
 })
+
+test("a space's menu and its dialog call the sidebar's groups streams; ids stay sections (step 4's name)", async () => {
+  const { spaceRows } = await import('./list.tsx')
+  const was = getState().snap
+  getState().snap = { ...snap, sections: [{ id: 's:sec-a', name: 'Clients', spaces: ['shop'] }, { id: 's:sec-b', name: 'Tools', spaces: [] }] }
+  try {
+    const move = spaceRows('shop')!.find((r) => r.sub)!
+    expect(move.label).toBe('Move to stream')
+    expect(move.sub!.map((r) => r.label)).toEqual(['Tools', 'No stream', 'New stream…'])
+    move.sub!.at(-1)!.run!()
+    const [form] = layersNow()
+    expect(form?.label).toBe('New stream')
+    const html = renderToStaticMarkup(<>{form!.render(() => {})}</>)
+    expect(html).toContain('<h2>New stream</h2>')
+    expect(html).toContain('>Create stream<')
+    expect(html).not.toMatch(/group/i)
+  } finally {
+    getState().snap = was
+  }
+})
