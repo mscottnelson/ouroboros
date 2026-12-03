@@ -33,7 +33,7 @@ import { readGuideArchetypes } from "./guide-archetype.ts";
 import { watchOldNames } from "./old-names.ts";
 import type { Snapshot } from "../web/shared/types.ts";
 import { catalogOf, configOf, enrich, offPlugins, pluginOn, plansOf, reposOf, scheduleAgentArgs, scheduleOf, setConfig, spaceRepo } from "./next.ts";
-import { ensureShell, type ShellAt } from "./shells.ts";
+import { ensureShell, shellFolder, shellOf, type ShellAt } from "./shells.ts";
 import { Chats } from "./chats.ts";
 import { act, findMachines, hc as hcRun } from "./actions.ts";
 import { analyticsAction, howOf, noteVersion, record as note } from "./analytics.ts";
@@ -1030,6 +1030,8 @@ const server = Bun.serve<{ who: string }>({
         const at = pluginOn("terminal") ? shellAt(asked) : null;
         if (!at) return new Response("no such terminal", { status: 404 });
         let own: string;
+        // a home space's (Yggdrasil, Home) fresh shell starts in Settings › Machines' start folder, not ~
+        if (!asked.startsWith("sh:task:") && !shellOf(hub, asked)) at.folder = await shellFolder(hub, at, settings.startFolder(at.machine)).catch(() => at.folder);
         try { own = await ensureShell(hub, asked, at); } catch (e) { return new Response((e as Error).message, { status: 503 }); }
         return srv.upgrade(req, { data: { who: pass.who, term: own, own: true } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
       }
@@ -1143,10 +1145,11 @@ const server = Bun.serve<{ who: string }>({
       try { return json(await folders(hub, machine, url.searchParams.get("path") ?? "~", home)); } catch (err) { return json({ error: (err as Error).message }, 400); }
     }
     if (path === "/api/newspace") {
-      // New space on a machine: its home, recent folders and where the field starts (the shown space's folder)
+      // New space on a machine: its home, recent folders, where the field starts (the shown space's folder; a home
+      // space's: the start folder) and the start folder a name alone goes in
       const m = url.searchParams.get("machine"), machine = !m || m === me?.host ? null : m;
       const sp = compat.spaceOf(url.searchParams.get("place") ?? "");
-      try { return json(await newSpaceInfo(hub, machine, sp && (sp.machine ?? null) === machine ? sp.folder : null)); } catch (err) { return json({ error: (err as Error).message }, 400); }
+      try { return json(await newSpaceInfo(hub, machine, sp && (sp.machine ?? null) === machine ? sp.folder : null, settings.startFolder(machine))); } catch (err) { return json({ error: (err as Error).message }, 400); }
     }
     if (path === "/api/spaces" && req.method === "POST") {
       const b = await req.json().catch(() => null);

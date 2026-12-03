@@ -63,10 +63,18 @@ export async function homeOf(hub: Hub, machine: string | null) {
   return r && r.code === 0 && r.stdout.startsWith("/") ? r.stdout : null;
 }
 
+/** Where new spaces and a home space's terminals start on a machine (core/newspace.js START_DEFAULT): setting, Settings ›
+ *  Machines' folder for it (null: ~/Code), when it is a folder there, else its home; null when it can't be reached. */
+export async function startFolderOn(hub: Hub, machine: string | null, setting: string | null = null) {
+  const r = await exec(hub, ["sh", "-c", NS.FIRST_DIR, "x", ...NS.startCandidates(setting)], machine).catch(() => null);
+  return r && r.code === 0 && r.stdout.startsWith("/") ? r.stdout : null;
+}
+
 /** What New space opens with on a machine (as coordinator.js newSpace finds it first): its home, its recent folders
- *  (its terminals' folders as their repo's top, newest first, at most 8) and where the field starts (`at`: the
- *  shown space's folder, when it is on that machine). */
-export async function newSpaceInfo(hub: Hub, machine: string | null, at: string | null) {
+ *  (its terminals' folders as their repo's top, newest first, at most 8), where the field starts (`at`: the
+ *  shown space's folder, when it is on that machine; a home space's or none: the start folder) and `base`, the start
+ *  folder a space typed by name alone goes in. setting: Settings › Machines' start folder for that machine. */
+export async function newSpaceInfo(hub: Hub, machine: string | null, at: string | null, setting: string | null = null) {
   const home = await homeOf(hub, machine);
   if (!home) throw new Error(`Couldn't reach ${machine}. Try New space again once it's connected.`);
   const there = (a: string) => (machine ? a.startsWith(`${machine}/`) : !a.includes("/"));
@@ -74,7 +82,8 @@ export async function newSpaceInfo(hub: Hub, machine: string | null, at: string 
     .map((t) => ({ cwd: (t.foreground as { cwd?: string } | undefined)?.cwd ?? t.cwd, at: t.created_ms })));
   const r = paths.length ? await exec(hub, ["sh", "-c", NS.REPO_TOPS, "x", ...paths], machine).catch(() => null) : null;
   const recent = NS.recentFrom(r?.stdout ?? "").filter((p: string) => !NS.scratch(p));
-  return { home, recent, start: NS.startFolder(at, recent, home) };
+  const base = (await startFolderOn(hub, machine, setting)) ?? home;
+  return { home, recent, base, start: NS.startFolder(at, recent, home, base) };
 }
 
 /** The template to start an Assistant from on machine (null: here): a
