@@ -554,18 +554,51 @@ def default_space():
     raise Fail("Which space? Pass --space <space id>.")
 
 
-def core_spaces():
-    """This machine's spaces as Shepherdr keeps them: [{id, folder, ...}] from herdr-core's shared document in
-    Shepherdr's own session (its docs.json, read as a file). 3.2 has no Herdr window to ask."""
-    from .base import SESSION
-    path = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state"),
-                        "herdr-core", SESSION, "docs.json")
-    try:
-        with open(path) as f:
-            spaces = ((json.load(f).get("herdr-app") or {}).get("value") or {}).get("spaces") or []
-    except (OSError, ValueError, AttributeError):
-        return []
-    return [x for x in spaces if isinstance(x, dict) and x.get("id") and "/" not in str(x["id"]) and not x.get("machine") and x.get("folder")]
+def _core_file(name):
+    from .home import _core_file
+    return _core_file(name)
+
+
+def _dict(x, *keys):
+    for k in keys:
+        x = x.get(k) if isinstance(x, dict) else None
+    return x if isinstance(x, dict) else {}
+
+
+def spaces_state():
+    """(spaces, current, serving) from herdr-core's docs.json, read once, as the probe in machines.py (the "3.2 keeps
+    spaces" block) reads it, so the two cannot disagree. spaces: this computer's own ([{id, folder, ...}], none with a
+    `machine`): its "shepherdr" document's list, else (a machine before 3.2) the window's old "herdr-app" one, which
+    nothing writes now. current: the "shepherdr" document has a list. serving: no host record, or it names this machine
+    (service/host.ts serving(); the service being up or down never counts)."""
+    docs = _core_file("docs.json")
+    docs = docs if isinstance(docs, dict) else {}
+    listed = _dict(docs, "shepherdr", "value").get("spaces")
+    current = isinstance(listed, list)
+    raw = listed if current else _dict(docs, "herdr-app", "value").get("spaces")
+    spaces = [x for x in raw if isinstance(x, dict) and x.get("id") and not x.get("machine") and isinstance(x.get("folder"), str) and x["folder"]
+              and (current or "/" not in str(x["id"]))] if isinstance(raw, list) else []
+    host_id = _dict(docs, "shepherdr.host", "value").get("id")
+    core_id = _dict(_core_file("core.json")).get("id")
+    return spaces, current, not host_id or host_id == core_id
+
+
+def core_spaces(all_machines=False):
+    """This machine's own spaces as Shepherdr keeps them: [{id, folder, ...}] (spaces_state), also on a machine
+    another serves (its local copy, or the old window's list: what its tasks' folders are). all_machines: the serving
+    machine's 3.2 list with the entries of its linked machines too (their `machine` set), [] elsewhere."""
+    spaces, current, serving = spaces_state()
+    if not all_machines:
+        return spaces
+    listed = _dict(_core_file("docs.json"), "shepherdr", "value").get("spaces") if current and serving else None
+    return [x for x in listed if isinstance(x, dict) and x.get("id") and isinstance(x.get("folder"), str) and x["folder"]] if isinstance(listed, list) else []
+
+
+def home_spaces():
+    """core_spaces for what depends on Yggdrasil and the ~ space beside it (core/spaces.js everythingOf, tildeOf): only
+    the machine that serves has them, so another one gets []."""
+    spaces, _, serving = spaces_state()
+    return spaces if serving else []
 
 
 def _at_home(folder):
