@@ -68,10 +68,10 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
   Settings › Agents picks it from the guide-kind archetypes, from the Guide's next start), Yggdrasil's as
   `yggdrasil` when it names none, any other as plain `assistant.md`. Guides are still known by the
   `ouroboros.role=coordinator` label.
-- A worker or helper archetype may favour an agent, model and effort (`agent: codex`, `model: gpt-6-astra`,
-  `effort: medium`). A task of it starts on them unless its own `--agent`, `--model` or `--effort` say otherwise;
+- A task's archetype may favour an agent, model and effort (`agent: codex`, `model: gpt-6-astra`,
+  `effort: medium`). The task starts on them unless its own `--agent`, `--model` or `--effort` say otherwise;
   Settings' worker pick comes last. Its model and effort go only to the CLI its `agent:` names, and a Guide's are
-  ignored (it starts on Settings' Guide pick). `ouroboros-task archetypes show` prints them. `writer` favours Astra
+  ignored (it starts on Settings' Guide pick), as are a reviewer's reached through `pairs:`. `ouroboros-task archetypes show` prints them. `writer` favours Astra
   for work whose main reader is a person, and asks for its facts to be checked.
 - A version is the composed chain's content hash; every task records `name@hash`.
 - **On the fly:** a Guide that finds no archetype fitting a task writes one, extending the closest, as `draft`.

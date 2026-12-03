@@ -373,8 +373,8 @@ def listing():
             continue
         row = {**{k: v for k, v in a.items() if k != "text"}, "pick-when": a["settings"].get("pick-when")}
         st = a["settings"]
-        if ignored(a):
-            row["warning"] = ignored(a)
+        if why := ignored(a):
+            row["warning"] = why
         if a["kind"] != "guide" and st.get("mcp"):
             try:
                 mcp_policy(name)

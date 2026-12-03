@@ -17,7 +17,7 @@ import * as HC from "../core/host.js";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
 import { GUIDE_ARCHETYPE, guideArchetypes, guideOf, putGuide } from "./guide-archetype.ts";
 
-const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
+const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, BUDGET, budgetWord, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
   WEB, CODEX_PERMS, CODEX_PERM, codexPermOf, LEFTOVERS, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, fromWord, LOADING_AGENTS, RESET, machineLabel } = C as any;
 const { HOLD } = M as any;
 const TEMPLATES = join(HOME, ".config", "herdr-core", "templates");
@@ -282,6 +282,10 @@ export class Settings {
     const fb = this.pick(scope, "agents", "feedback");
     rows.push({ label: FEEDBACK.title, key: "agents.feedback", value: ON(fb.value !== false), options: ["on", "off"], hint: FEEDBACK.about,
       ...this.follows(s, fb, (v) => ON(v !== false), "agents", "feedback") });
+    // Agent budget: its Guide's soft cap on running task agents, weighed by model (ouroboros-task's budget.py)
+    const bu = this.pick(scope, "agents", "budget");
+    rows.push({ label: BUDGET.title, key: "agents.budget", value: budgetWord(bu.value), hint: BUDGET.about,
+      steps: ["Off", ...range(1, 16, 1, (n) => budgetWord(n / 4))], ...this.follows(s, bu, budgetWord, "agents", "budget") });
     if (s) {
       // the Guide archetype, a space's only: what its Guide starts as (guide-archetype.ts)
       const g = guideOf(this.file, s.id, !!s.root);
@@ -552,6 +556,22 @@ export class Settings {
       if (word !== null && word !== "on" && word !== "off") throw new Error("Not one of its choices.");
       const parent = space ? file.everywhere?.agents?.feedback ?? DEFAULTS.agents.feedback : DEFAULTS.agents.feedback;
       put("agents", "feedback", word === null || (word === "on") === parent ? null : word === "on");
+    } else if (key === "agents.budget") {
+      // units, in words ("1.5 units", "Off" is 0); the same as what this level would inherit unsets it
+      const n = word === null ? null : /^off$/i.test(word.trim()) ? 0 : Number.parseFloat(word);
+      if (n !== null && !(Number.isFinite(n) && n >= 0 && n <= 100)) throw new Error("Not one of its choices.");
+      const parent = space ? file.everywhere?.agents?.budget ?? DEFAULTS.agents.budget : DEFAULTS.agents.budget;
+      put("agents", "budget", n === null || n === parent ? null : n);
+    } else if (key === "agents.weights") {
+      // { family or family:effort: units }, over Ouroboros's (budget.py WEIGHTS); null: back to the level above
+      let v: any = null;
+      if (word !== null && word.trim()) {
+        try { v = JSON.parse(word); } catch { throw new Error(BUDGET.badWeights); }
+        const fam = new RegExp(`^(${BUDGET.families.join("|")})(:[a-z]+)?$`);
+        if (!v || typeof v !== "object" || Array.isArray(v) || !Object.entries(v).every(([k, x]) => fam.test(k) && typeof x === "number" && Number.isFinite(x) && x >= 0))
+          throw new Error(BUDGET.badWeights);
+      }
+      put("agents", "weights", v);
     } else if (key === "agents.codex_perm") {
       // Everywhere's only: one of Codex's modes in words; Auto (Ouroboros's default) unsets it
       if (space) throw new Error("The Codex permission is set for every space at once.");
