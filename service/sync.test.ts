@@ -391,6 +391,20 @@ test("a change in what a round did is logged once, and the way back too", async 
   } finally { console.error = saved; }
 });
 
+test("a round that throws is logged once as a sync line, and sets last.error", async () => {
+  Sync.forget();
+  const r = rig({ [tplKey("worker.md")]: "H" });
+  r.sync.read = async () => { throw new Error("the host went away"); };
+  const saved = console.error, lines: string[] = [];
+  console.error = (m: string) => { lines.push(m); };
+  try {
+    await r.sync.round();
+    await r.sync.round();
+  } finally { console.error = saved; }
+  expect(lines).toEqual(["sync: the host went away"]);
+  expect(r.sync.last.error).toBe("the host went away");
+});
+
 test("the hold is looked for where ouroboros-task looks, in the same order", () => {
   const sync: any = new Sync({} as any, {} as any);
   expect(sync.holdPaths()).toEqual([join(where().roots.state, "sync-hold"), join(HOME, ".ouroboros", "sync-hold")]);
