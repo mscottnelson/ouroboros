@@ -145,7 +145,7 @@ them in the settings file (`~/.config/ouroboros/settings.json`, which the machin
   Claude Code one generated `--mcp-config` file (0600, with the folder's wrapped servers; a managed server wins over a folder
   server of the same name, never over a `--mcp-config` of the person's); for Codex `-c mcp_servers.<name>.…` (`command`,
   `args`, `env_vars`, or `url` and `bearer_token_env_var`). A restart takes the old ones out first (for Codex each block of
-  flags right after the agent word that ends in `startup_timeout_sec=30.25`; a block of the person's own stays), so they
+  flags right after the agent word that ends in `startup_timeout_sec=30.25`; a block of the person's own after ours stays), so they
   never pile up, and generated files unused for a day are pruned. With MCP Apps off the set still goes, without the
   gateway. Under a company policy nothing is added. A server whose name Codex's own config already has is not given
   again (another transport there is a refused start), and if `codex mcp list` doesn't answer, nothing is given.

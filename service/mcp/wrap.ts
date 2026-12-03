@@ -362,7 +362,7 @@ export function managedServers(o: WrapOpts): Managed[] {
 }
 
 /** The generated config files a day old or more, other than `keep`: a set that has changed leaves nothing of itself here.
- *  A file handed out again is touched (wrapClaude), so a running agent's is never a day old. */
+ *  A file handed out again is touched (wrapClaude), so a start never gets one about to be pruned. */
 function pruneOld(dir: string, keep: string) {
   try {
     for (const f of readdirSync(dir)) {
@@ -399,8 +399,7 @@ function wrapClaude(argv: string[], at: number, o: WrapOpts): string[] {
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   try { chmodSync(o.dir, 0o700); } catch {}
   const file = join(o.dir, `${createHash("sha256").update(text).digest("hex").slice(0, 32)}.json`);
-  if (!existsSync(file)) writeFileSync(file, text, { mode: 0o600 });
-  else { const now = new Date(); try { utimesSync(file, now, now); } catch {} }
+  try { const now = new Date(); utimesSync(file, now, now); } catch { writeFileSync(file, text, { mode: 0o600 }); }   // gone or never made
   pruneOld(o.dir, file);
   return [...argv.slice(0, at + 1), "--mcp-config", file, ...plugins, ...argv.slice(at + 1)];
 }
