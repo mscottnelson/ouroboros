@@ -85,6 +85,37 @@ def _core_dir():
     return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local", "state"), "herdr-core", SESSION)
 
 
+def host_of(docs, core_id):
+    """The machine serving the web app, by core id, as service/host.ts sane() reads herdr-core's "shepherdr.host"
+    record: None when there is none, or it has no string id, no finite `at`, an `at` over 60 s ahead, or an id that is
+    neither this machine's nor one it links (the "shepherdr.node" record's `links`, written by the service from its
+    machine list; with no node record yet, any id). Never by age: a valid record is written only on a move."""
+    def doc(name):
+        d = docs.get(name) if isinstance(docs, dict) else None
+        v = d.get("value") if isinstance(d, dict) else None
+        return v if isinstance(v, dict) else None
+    rec, node = doc("shepherdr.host"), doc("shepherdr.node")
+    if not rec or not isinstance(rec.get("id"), str) or not rec["id"]:
+        return None
+    at = rec.get("at")
+    if isinstance(at, bool) or not isinstance(at, (int, float)) or at != at or at in (float("inf"), float("-inf")) or at > now() + 60000:
+        return None
+    links = node.get("links") if node else None
+    if isinstance(links, dict) and rec["id"] != core_id and rec["id"] not in [v for v in links.values() if isinstance(v, str)]:
+        return None
+    return rec["id"]
+
+
+def serving_here(docs, core_id):
+    """Whether this machine serves: no sane host record names another machine, and (with none at all) a service has
+    written its "shepherdr.node" record here; a machine that only runs tasks never has, and never serves."""
+    host = host_of(docs, core_id)
+    if host:
+        return host == core_id
+    node = ((docs.get("shepherdr.node") or {}) if isinstance(docs, dict) else {})
+    return isinstance(node, dict) and isinstance(node.get("value"), dict)
+
+
 def secrets_main_here():
     """Whether this machine keeps the secrets (bin/shepherdr-secret remote()): herdr-core's document
     "shepherdr.secrets" names it, or, none named yet, it has a vault and no remote mark. Only then
@@ -883,7 +914,7 @@ def cmd_sync_auto(names):
 # opens a connection of its own: no ssh, no Tailscale, only herdr-core's links (#967).
 
 PROBE = r'''
-import json, os, platform, shutil, socket, subprocess, sys, threading
+import json, os, platform, shutil, socket, subprocess, sys, threading, time
 o = json.loads(sys.argv[1])
 H = os.path.expanduser("~")
 # Shepherdr's own herdr-core session on this machine (3.2): the one hc is in here, when it isn't the default one
@@ -968,8 +999,12 @@ if hc:
         local = local if isinstance(local, list) else []
         # the old window's list names another machine's space "vm/x": not this machine's
         spaces = [s for s in local if isinstance(s, dict) and s.get("id") and not s.get("machine") and (current or "/" not in str(s["id"]))]
-        host_id = dg(data, "shepherdr.host", "value").get("id")
-        serving = not host_id or host_id == (core or {}).get("id")
+        # the host record as service/host.ts sane() reads it (machines.host_of; the machines are hc's own list)
+        rec, cid = dg(data, "shepherdr.host", "value"), (core or {}).get("id")
+        at = rec.get("at")
+        sane = (isinstance(rec.get("id"), str) and rec["id"] and isinstance(at, (int, float)) and not isinstance(at, bool) and at == at
+                and abs(at) != float("inf") and at <= time.time() * 1000 + 60000 and (rec["id"] == cid or any(m.get("id") == rec["id"] for m in ms)))
+        serving = rec["id"] == cid if sane else bool(dg(data, "shepherdr.node", "value"))
     except (OSError, ValueError, TypeError, AttributeError):
         pass
     # Everything and its neighbouring ~ space follow core/spaces.js everythingOf and tildeOf.

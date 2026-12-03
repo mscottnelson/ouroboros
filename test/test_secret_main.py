@@ -104,6 +104,17 @@ class Record(Machine):
         self.be(M3, None, mark=False)
         self.assertFalse(secret.remote())
 
+    def test_host_id_believes_only_what_the_service_does(self):
+        """service/host.ts sane(): a record naming a machine no longer linked, or with no finite at, names no host."""
+        import time
+        self.be(M3, host=MINI)
+        self.assertEqual(secret.host_id(), MINI, "no node record yet: any id")
+        for rec, want in (({"id": MINI, "at": 1}, None), ({"id": VM, "at": 1}, VM), ({"id": M3, "at": 1}, M3),
+                          ({"id": VM}, None), ({"id": VM, "at": time.time() * 1000 + 120000}, None)):
+            with open(os.path.join(self.core, "docs.json"), "w") as f:
+                json.dump({"shepherdr.host": {"value": rec}, "shepherdr.node": {"value": {"id": M3, "links": {"vm": VM}}}}, f)
+            self.assertEqual(secret.host_id(), want, rec)
+
     def test_where(self):
         self.be(M3, {"id": MINI, "at": 2})
         with mock.patch.object(secret, "hc_json", lambda *a: {"machines": [{"name": "mac-mini", "id": MINI}, {"name": "vm", "id": VM}]}):

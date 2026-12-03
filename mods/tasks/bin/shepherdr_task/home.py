@@ -67,11 +67,10 @@ def main_here():
         pass  # alive, another user's: still a service here
     except (OSError, ValueError, TypeError, AttributeError):
         return False
-    rec = ((_core_file("docs.json") or {}).get("shepherdr.host") or {}).get("value")
+    from .machines import host_of
     me = _core_file("core.json")
-    if isinstance(rec, dict) and rec.get("id"):
-        return isinstance(me, dict) and rec["id"] == me.get("id")
-    return True
+    rec = host_of(_core_file("docs.json"), me.get("id") if isinstance(me, dict) else None)
+    return not rec or (isinstance(me, dict) and rec == me.get("id"))
 
 
 def read_settings():

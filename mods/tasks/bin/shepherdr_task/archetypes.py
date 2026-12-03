@@ -205,9 +205,10 @@ def reviewer_file(worker):
 
 
 def root_here():
-    """Yggdrasil's space id, read only on the machine that serves the spaces (its host record names it; the service may be down): of 3.2's own list
-    (herdr-core document "shepherdr" -> "spaces", this computer's), as core/spaces.js everythingOf. None anywhere
-    else: a machine that only runs tasks, or one another machine serves, never guesses."""
+    """Yggdrasil's space id, read only on the machine that serves the spaces (launch.spaces_state; the service may be down): of
+    its own list, as core/spaces.js everythingOf. Before 3.2 (no "shepherdr" list), only where a ~ space sits beside
+    it in the home folder, as the probe names it. None elsewhere: a machine that only runs tasks, or one another
+    machine serves, never guesses."""
     from .launch import everything_of, spaces_state, tilde_of
     spaces, current, serving = spaces_state()
     # before 3.2 only where a ~ space sits beside it in the home folder (what machines.py's probe names Everything)

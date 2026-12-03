@@ -575,19 +575,17 @@ def _read_spaces():
     raw = listed if current else _dict(docs, "herdr-app", "value").get("spaces")
     spaces = [x for x in raw if isinstance(x, dict) and x.get("id") and not x.get("machine") and isinstance(x.get("folder"), str) and x["folder"]
               and (current or "/" not in str(x["id"]))] if isinstance(raw, list) else []
-    host_id = _dict(docs, "shepherdr.host", "value").get("id")
-    core_id = _dict(_core_file("core.json")).get("id")
-    return spaces, current, not host_id or host_id == core_id, listed if current else None
+    from .machines import serving_here
+    return spaces, current, serving_here(docs, _dict(_core_file("core.json")).get("id")), listed if current else None
 
 
 def spaces_state():
     """(spaces, current, serving). spaces: this computer's own ([{id, folder, ...}], none with a `machine`): its
     "shepherdr" document's list, else (a machine before 3.2) the window's old "herdr-app" one, which nothing writes now.
-    current: the "shepherdr" document has a list. serving: no host record, or it names this machine; the service being
-    up or down never counts. Like service/host.ts serving() except its sane(): there a record naming a machine no longer
-    linked (hc machine rm), with no finite `at` or over 60 s ahead, is ignored; here it still names the host. The probe
-    in machines.py (the "3.2 keeps spaces" block) reads the same facts; test_reach pins where the two differ on purpose
-    (the probe lists folderless entries; it takes this machine's core id from hc, this from core.json)."""
+    current: the "shepherdr" document has a list. serving: machines.serving_here, which is service/host.ts serving() over the
+    records it believes (sane()); the service being up or down never counts. The probe in machines.py (the "3.2 keeps
+    spaces" block) reads the same facts; test_reach pins where the two differ on purpose (the probe lists folderless
+    entries; it takes this machine's core id from hc, this from core.json)."""
     return _read_spaces()[:3]
 
 

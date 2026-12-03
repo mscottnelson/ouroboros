@@ -456,7 +456,8 @@ class HomeLead(unittest.TestCase):
             json.dump({"shepherdr": {"value": {"spaces": [
                 {"id": "sp-shop", "name": "Shop", "folder": "/h/shop"},
                 {"id": "sp-shop", "name": "Far", "folder": "/l/shop", "machine": "laptop"},
-                {"id": "laptop/sp9", "name": "ById", "folder": "/l/nine", "machine": "@c-laptop"}]}}}, f)
+                {"id": "laptop/sp9", "name": "ById", "folder": "/l/nine", "machine": "@c-laptop"}]}},
+                       "shepherdr.node": {"value": {"id": "c-mini", "links": {"laptop": "c-laptop"}, "at": 1}}}, f)
         with open(os.path.join(core, "core.json"), "w") as f:
             json.dump({"id": "c-mini"}, f)
         from unittest import mock
@@ -12179,6 +12180,21 @@ class Archetypes(unittest.TestCase):
                 json.dump({"shepherdr": odd, "herdr-app": "x"}, f)
             self.assertEqual(launch.core_spaces(), [], odd)
 
+    def test_a_removed_hosts_record_leaves_this_machine_serving(self):
+        """hc machine rm leaves the old host's record in docs.json for good; the service ignores it (host.ts sane()),
+        so main_here and core_spaces' serving do too, once a node record says what this machine links."""
+        import shepherdr_task.home as home
+        import shepherdr_task.launch as launch
+        self.guide_spaces({}, serving=False)
+        self.assertEqual((home.main_here(), launch.spaces_state()[2]), (False, False), "no node record yet: the record counts")
+        path = os.path.join(self.tmp, "state", "herdr-core", self.arch_session(), "docs.json")
+        with open(path) as f:
+            docs = json.load(f)
+        docs["shepherdr.node"] = {"value": {"id": "id-here", "links": {}, "at": 1}}
+        with open(path, "w") as f:
+            json.dump(docs, f)
+        self.assertEqual((home.main_here(), launch.spaces_state()[2], self.arch.root_here()), (True, True, "home"))
+
     def test_a_linked_machines_home_space_is_its_own_not_yggdrasil(self):
         """local_report names the home space from this machine's own list when the asker lists none (#1029): on a
         machine another serves, that is its own home-folder space (home_spaces would give none)."""
@@ -12191,8 +12207,8 @@ class Archetypes(unittest.TestCase):
         self.assertEqual((rep.get("space"), rep.get("assistant")), ("home", "asst-home"))
 
     def test_yggdrasil_is_the_serving_machines_and_the_caller_may_say_so(self):
-        """Review #1: Yggdrasil comes from 3.2's own list of spaces, on the machine that serves it; a pre-3.2 window's
-        list never names it, and another machine never guesses. The service, which knows, says it (root)."""
+        """Review #1: Yggdrasil comes from the list of spaces on the machine that serves it; before 3.2 the window's
+        list names it only where a ~ space sits beside it (as the probe does), and another machine never guesses. The service, which knows, says it (root)."""
         g = self.arch.guide_name
         # a carried-over install: the window's old list has sp1 in the home folder; the service's Yggdrasil is home
         self.guide_spaces({}, legacy=[{"id": "sp1", "folder": self.arch.HOME}])

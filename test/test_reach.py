@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -143,6 +144,7 @@ class Reach(unittest.TestCase):
                     {"id": "foreign", "name": "Other machine", "machine": "vm1", "folder": home},
                 ]}},
                 "herdr-app": {"value": {"spaces": [{"id": "home"}]}},
+                "shepherdr.node": {"value": {"id": "c-here", "links": {"vm1": "c-vm1"}, "at": 1}},
             }, f)
 
     def test_find_says_what_it_will_contact_first(self):
@@ -210,26 +212,40 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
 
     def test_they_agree(self):
         h = os.environ["HOME"]
-        host = lambda i: {"shepherdr.host": {"value": {"id": i}}}
+        t = int(time.time() * 1000)
+        host = lambda i, **kw: {"shepherdr.host": {"value": {"id": i, "at": t, **kw}}}
+        node = {"shepherdr.node": {"value": {"id": "c-here", "links": {"vm1": "c-vm1"}, "at": t}}}   # what a service writes
         old = {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "old", "folder": "/o"}]}}}
-        own, wide, none = ["home", "work"], ["home", "work", "far"], []
+        two = {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "tilde", "folder": h}]}}}
+        own, wide, none, oldids = ["home", "work"], ["home", "work", "far"], [], ["home", "old"]
         # name: docs, then the ids and Everything the probe and core_spaces both give, home_spaces, all_machines
         for name, docs, ids, every, home_ids, all_ids in (
-            ("serving", {**self.listed(), **host("c-here")}, own, "home", own, wide),
-            ("no host record", self.listed(), own, "home", own, wide),
-            ("linked, its own list", {**self.listed(), **host("c-other")}, own, None, none, none),
-            ("linked, no list", {**old, **host("c-other")}, ["home", "old"], None, none, none),
-            ("serving, before 3.2", old, ["home", "old"], None, ["home", "old"], ["home", "old"]),
-            ("malformed shepherdr beside the old list", {"shepherdr": "x", **old}, ["home", "old"], None, ["home", "old"], ["home", "old"]),
-            ("malformed shepherdr value beside the old list", {"shepherdr": {"value": "x"}, **old}, ["home", "old"], None, ["home", "old"], ["home", "old"]),
+            ("serving", {**self.listed(), **node, **host("c-here")}, own, "home", own, wide),
+            ("no host record, a service has run", {**self.listed(), **node}, own, "home", own, wide),
+            ("linked, its own list", {**self.listed(), **node, **host("c-vm1")}, own, None, none, none),
+            ("linked, no list", {**old, **node, **host("c-vm1")}, oldids, None, none, none),
+            ("linked, before 3.2, a ~ space beside", {**two, **host("c-vm1")}, ["home", "tilde"], None, none, none),
+            ("serving, before 3.2", {**old, **node}, oldids, None, oldids, oldids),
+            ("malformed shepherdr beside the old list", {"shepherdr": "x", **old, **node}, oldids, None, oldids, oldids),
+            ("malformed shepherdr value beside the old list", {"shepherdr": {"value": "x"}, **old, **node}, oldids, None, oldids, oldids),
             # a ~ space beside it: the probe names Everything, so does root_here (Yggdrasil is the root Guide over everything)
-            ("serving, before 3.2, a ~ space beside Everything", {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "tilde", "folder": h}]}}},
-             ["home", "tilde"], "home", ["home", "tilde"], ["home", "tilde"]),
-            ("the old list names another machine's space", {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "vm/x", "folder": "/x"}]}}},
+            ("serving, before 3.2, a ~ space beside Everything", {**two, **node}, ["home", "tilde"], "home", ["home", "tilde"], ["home", "tilde"]),
+            ("the old list names another machine's space", {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "vm/x", "folder": "/x"}]}}, **node},
              ["home"], None, ["home"], ["home"]),
+            # a machine that only runs tasks: no host record named, no service ever wrote its node record
+            ("tasks only, no host record", {**two}, ["home", "tilde"], None, none, none),
+            ("tasks only, a list and no host record", self.listed(), own, None, none, none),
+            # service/host.ts sane(): a record that isn't believed is as if there were none (this machine serves)
+            ("host removed (hc machine rm)", {**self.listed(), **node, **host("c-gone")}, own, "home", own, wide),
+            ("host record with no at", {**self.listed(), **node, "shepherdr.host": {"value": {"id": "c-vm1"}}}, own, "home", own, wide),
+            ("host record over 60 s ahead", {**self.listed(), **node, **host("c-vm1", at=t + 120000)}, own, "home", own, wide),
+            ("host record with a string at", {**self.listed(), **node, **host("c-vm1", at="1")}, own, "home", own, wide),
+            # and months old counts: it is written only on a move
+            ("host record months old, another machine", {**self.listed(), **node, **host("c-vm1", at=t - 90 * 86400000)}, own, None, none, none),
+            ("host record months old, this machine", {**self.listed(), **node, **host("c-here", at=t - 90 * 86400000)}, own, "home", own, wide),
             ("no docs.json", None, none, None, none, none),
             ("docs.json not a dict", ["x"], none, None, none, none),
-            ("odd shepherdr, foreign host", {"shepherdr": "x", **host("c-other")}, none, None, none, none),
+            ("odd shepherdr, linked host", {"shepherdr": "x", **node, **host("c-vm1")}, none, None, none, none),
         ):
             with self.subTest(name):
                 probe, spaces, root, home_there, all_there = self.run_both(docs)
@@ -242,7 +258,7 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
         self.assertEqual((p_ids, spaces), (["home", "work", "bare", "a/b"], ["home", "work", "a/b"]))
         # No core.json but a host record for the id hc reports: the probe (core from `hc server status`) serves, launch
         # (core.json) can't tell it is this machine, so it never guesses Yggdrasil.
-        (_, p_every), _, root, *_ = self.run_both({**self.listed(), "shepherdr.host": {"value": {"id": "c-here"}}}, core=None)
+        (_, p_every), _, root, *_ = self.run_both({**self.listed(), "shepherdr.host": {"value": {"id": "c-here", "at": 1}}}, core=None)
         self.assertEqual((p_every, root), ("home", None))
 
 
