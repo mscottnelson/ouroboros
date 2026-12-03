@@ -1,4 +1,5 @@
 import type { SignInCard, SignInWatch } from "./sign-in.ts";
+import { isLiveAgent } from "./streams.ts";
 import { signInWords } from "./sign-in-screen.ts";
 // The web app is Ouroboros 2.1's screen (its design, phone layout and motion, kept as they were), fed with
 // Ouroboros 3's data: this turns what the service builds with the shared core (spaces, tasks, chats) into the
@@ -598,6 +599,9 @@ export class Compat {
     const { last, read } = unreadMarks(spaces, placeKey);
 
 
+    // every other live agent Fleet lists opens by t:<address> too; set last, so a lookup by address still finds its
+    // space's or task's own key first
+    for (const k of (this as any).terminalsAll?.() ?? []) if (isLiveAgent(k) && !chats.has(`t:${k.address}`)) chats.set(`t:${k.address}`, k.address);
     this.chats = chats;
     this.last = {
       terminalTransport: "core", name: "Ouroboros", host, user: input.user, places, machines, tasks, automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: input.settings ?? [],

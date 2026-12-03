@@ -1,0 +1,70 @@
+/* Fleet: every agent, one line each; chats beside (desktop), or the high level (phone) */
+/* under the layer's menus, dialogs and scrims (drawn before it), over the whole app */
+.fleet{position:fixed;inset:0;display:grid;grid-template-columns:minmax(420px,1fr);background:var(--canvas);color:var(--fg);z-index:-1}
+.fleet.fc1{grid-template-columns:minmax(440px,42%) 1fr}
+.fleet.fc2{grid-template-columns:minmax(420px,34%) 1fr 1fr}
+.fleet.fc3{grid-template-columns:minmax(400px,28%) 1fr 1fr 1fr}
+.flist{container-type:inline-size}
+@container (max-width:600px){.fruns{display:none}.fname{max-width:55%}}
+.flist,.fchat,.fphone{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%}
+.fchat{border-left:1px solid var(--line)}
+.fhead,.fchead{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px 6px 14px;border-bottom:1px solid var(--line);flex:none}
+.ftitle{font-weight:600;font-size:15px;flex:none}
+.fcounts{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;flex:1;min-width:0;font-size:13px;color:var(--muted)}
+.fcounts b{color:var(--fg);font-variant-numeric:tabular-nums}
+.fcounts .fbig b{font-size:15px}
+.fcounts.compact{padding:10px 6px 4px;font-size:14px}.fcounts.compact .fbig{flex-basis:100%}.fcounts.compact .fbig b{font-size:22px}
+.fmach{flex-basis:100%;font-size:12px}
+.fhead .fcounts .fmach{flex-basis:auto}
+.fm-need-t,.fm-need-t b{color:var(--red)!important}.fm-stalled-t,.fm-stalled-t b{color:var(--amber)!important}
+.frows{flex:1;min-height:0;overflow:auto;padding:4px 6px 16px}
+.fleet.fwide .frows{columns:2 520px;column-gap:20px}
+.fleet.fwide .frow{break-inside:avoid}
+.frow{display:flex;align-items:center;gap:6px;min-width:0;height:26px;border-radius:6px}
+.fstream .fmark{margin:0 2px}
+.frow.on{background:var(--control)}
+.frow.dim .fname{color:var(--muted)}
+.fstream{height:30px;margin-top:6px;font-weight:600}
+.fstream:first-child{margin-top:0}
+.fstream .fline{font-weight:400}
+.ffold{flex:none;width:18px;height:22px;display:flex;align-items:center;justify-content:center;color:var(--muted);border-radius:4px}
+.ffold:hover{background:var(--control)}
+.fhit{flex:1;display:flex;align-items:center;gap:8px;min-width:0;height:100%;padding:0 6px 0 2px;border-radius:6px;text-align:left;color:inherit}
+.fhit:hover{background:var(--control)}
+.fhit:disabled{cursor:default}.fhit:disabled:hover{background:none}
+.fmark{flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted);opacity:.55}
+.fm-need{background:var(--red);opacity:1}
+.fm-stalled{background:var(--amber);opacity:1;border-radius:2px}
+.fm-ready{background:var(--green);opacity:1}
+.fm-work{background:var(--amber);opacity:1;animation:fpulse 1.6s ease-in-out infinite}
+.fm-wait{background:none;border:1.5px solid var(--muted)}
+@keyframes fpulse{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.fm-work{animation:none}}
+.fname{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--fg)}
+.fstream .fname{max-width:none;font-size:13.5px}
+.femo{margin-right:6px}
+.frole{flex:none;font-size:11px;color:var(--muted);padding:0 5px;border:1px solid var(--line2);border-radius:4px;line-height:16px}
+.fline{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--muted)}
+.fruns{flex:none;font-size:11.5px;color:var(--muted);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fsince{flex:none;width:30px;text-align:right;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.fempty,.fsub{padding:10px 8px;color:var(--muted);font-size:13px}
+.fct{flex:1;min-width:0}
+.fctn{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fcts{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fchat>.scroll{flex:1;min-height:0;overflow:auto}
+.fchat>.foot{flex:none;padding:0 var(--gut) 12px}
+.fchat>.scroll{padding-inline:var(--gut)}
+.fphone>.fchat{border-left:0}
+.fcap{padding:14px 8px 4px;font-size:12px;font-weight:600;color:var(--muted)}
+.fneed{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 8px;border-radius:8px;text-align:left;color:inherit}
+.fneed:active,.fneed:hover{background:var(--control)}
+.fnt{display:flex;flex-direction:column;flex:1;min-width:0}
+.fnt .fname{max-width:none;font-size:15px}
+.fnt .fline{font-size:13px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fphone .frow{height:auto;min-height:48px}
+.fphone .fhit{padding:4px 6px 4px 2px}
+.fphone .fnt .fname{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fphone .frow .fnt .fline{display:block;white-space:nowrap;font-size:12.5px}
+.fphone .fneed .fnt .fname{max-width:none;white-space:normal}
+.fphone .fnt .fname{max-width:none}
+.fmore{display:block;width:100%;padding:8px;text-align:left;color:var(--link);font-size:14px}
