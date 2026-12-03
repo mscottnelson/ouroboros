@@ -705,7 +705,7 @@ def share_items(src):
             items.append(("share", f"{SHARE}/web/dist/{f}", os.path.join(dist, f)))
     for top in ("mods/tasks/bin", "mods/artifacts/bin", "bin", "hooks", "herdr", "templates", "archetypes"):
         for f in walk_files(os.path.join(src, top)) if os.path.isdir(os.path.join(src, top)) else []:
-            if top not in ("templates", "archetypes") or f.endswith(".md"):
+            if top not in ("templates", "archetypes") or f.endswith(".md") or (top == "templates" and f == RELEASED):
                 items.append(("share", f"{SHARE}/{top}/{f}", os.path.join(src, top, f)))
     # the artifact guide (`ouroboros-artifact guide` reads it from beside its bin/)
     guide = os.path.join(src, "mods", "artifacts", "ARTIFACTS.md")
@@ -1135,10 +1135,26 @@ class Run:
 
 
 
+RELEASED = "released.json"   # templates/: the sha256 of every version of each role file Ouroboros has shipped
+
+
+def released_templates(items):
+    """{role file: its released versions' sha256}, from the source's templates/released.json ({} when it has none)."""
+    for group, rel, srcpath in items:
+        if group == "template":
+            try:
+                with open(os.path.join(os.path.dirname(srcpath), RELEASED)) as f:
+                    return {k: set(v) for k, v in json.load(f).items()}
+            except (OSError, ValueError, AttributeError, TypeError):
+                return {}
+    return {}
+
+
 def plan_files(r, rec, items, adopt):
     """For each source file: what to do. -> (actions, clashes). An action: (rel, how, data, mode)
     with how one of new, update, same, adopt, keep (the person's; .new beside it)."""
     files = (rec or {}).get("files", {})
+    released = released_templates(items)
     actions, clashes = [], []
     for group, rel, srcpath in items:
         data = read(srcpath)
@@ -1152,6 +1168,8 @@ def plan_files(r, rec, items, adopt):
             how = "same"
         elif rel in files and files[rel] == have:
             how = "update"
+        elif group == "template" and have in released.get(os.path.basename(rel), ()):
+            how = "update"   # a version Ouroboros shipped (the sync from another install wrote it): not the person's edit
         elif rel in files or group == "template":
             how = "keep"
         elif adopt:
@@ -2089,7 +2107,11 @@ def finish_install(a, r, rec, old, src, home, root, actions, old_files, gone, bu
         elif how == "adopt":
             rec.setdefault("replaced", {}).setdefault(rel, r.backup(rel, move=True))
         elif how == "update" and g == "template":
-            r.backup(rel)
+            cur = read(r.p(rel))
+            dest = r.backup(rel)
+            if rel in old_files and cur is not None and fsha(rel, cur) != old_files[rel]:
+                r.notes.append(f"replaced {rel} with Ouroboros's newer one: your copy is an earlier Ouroboros version, "
+                               f"not an edit of yours (it is kept as {dest})")
         if how != "same":
             atomic_write(r.p(rel), data, mode)
         files[rel] = fsha(rel, data)
@@ -2135,6 +2157,7 @@ def finish_install(a, r, rec, old, src, home, root, actions, old_files, gone, bu
     rec.update({"version": VERSION, "source": src, "at": r.stamp, "root": root})
     rec.pop("web", None)
     rec.pop("mods", None)
+    rec["whole"] = False   # not known whole until its checks pass: a stamped record without it reads as whole, releasing the hold
     whole_bad = []
     if not a.dry_run:
         save_record(root, rec)
@@ -2310,8 +2333,9 @@ def github_checks_check(root):
 
 def install_checks(r, rec):
     """What makes an install whole, as doctor and the end of an install check it: each recorded file is there, the links
-    lead to it, the one-file helpers carry layout.py's paths (sync-shared --check), ouroboros-task compiles, the hooks are
-    in. -> (bad, warn): bad fails the install; warn is said and goes on."""
+    lead to it, the one-file helpers carry layout.py's paths (sync-shared --check --helpers: the installed archetypes/
+    are checked as files above, and an update puts them back), ouroboros-task compiles, the hooks are in.
+    -> (bad, warn): bad fails the install; warn is said and goes on."""
     bad, warn = [], []
     for rel, sha in sorted(rec.get("files", {}).items()):
         have = read(r.p(rel))
@@ -2326,9 +2350,9 @@ def install_checks(r, rec):
             bad.append(f"link {BIN}/{name} doesn't lead to {dest}")
     sync = r.p(f"{SHARE}/bin/sync-shared")
     if os.path.isfile(sync):
-        p = subprocess.run([sys.executable, sync, "--check"], capture_output=True, text=True)
+        p = subprocess.run([sys.executable, sync, "--check", "--helpers"], capture_output=True, text=True)
         if p.returncode != 0:
-            bad.append("the helpers' paths differ: " + (p.stderr.strip() or p.stdout.strip()).replace("\n", "; "))
+            bad.append("the copies sync-shared keeps differ: " + (p.stderr.strip() or p.stdout.strip()).replace("\n", "; "))
     pkg = r.p(f"{SHARE}/mods/tasks/bin/ouroboros_task")
     for f in sorted(os.listdir(pkg)) if os.path.isdir(pkg) else []:
         if f.endswith(".py"):
@@ -2420,7 +2444,8 @@ def cmd_doctor(a):
     holds = [p for p in hold_paths(root) if os.path.exists(p)]
     if bad:
         if holds:
-            say("  the sync to other machines stays held until these are fixed")
+            say("  the sync to other machines stays held until these are fixed, and the role instructions wait for the installer's "
+                "hold in both directions: fix the ✗ lines, then run `ouroboros doctor` again")
         return 1
     if release_hold(root):
         say("  ✓ whole: the sync to other machines may go again")

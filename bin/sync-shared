@@ -9,6 +9,8 @@ ouroboros_task/shipped_archetypes.py. Edit the folder, never that file.
 
   bin/sync-shared            write each copy
   bin/sync-shared --check    change nothing; exit 1 if a copy differs from its source (or is missing)
+  --helpers                  with either: only the one-file helpers' SHEP blocks. The installed folder's doctor uses it:
+                             there archetypes/ is a plain file copy (an update puts it back), not the source
 
 (Until 3.2 this also copied lib/ and core/ modules into the Herdr window's mods; the window's mods are gone.)
 """
@@ -99,7 +101,7 @@ def shipped_archetypes(check):
 def main(argv):
     check = "--check" in argv
     bad, made = shep_blocks(check)
-    more_bad, more_made = shipped_archetypes(check)
+    more_bad, more_made = ([], []) if "--helpers" in argv else shipped_archetypes(check)
     bad, made = bad + more_bad, made + more_made
     for rel in made:
         print(f"synced {rel}")
@@ -109,8 +111,8 @@ def main(argv):
             print(f"  {b}", file=sys.stderr)
         sys.exit(1)
     if check:
-        print(f"sync-shared: the SHEP block in all {len(SHEP_BLOCKS)} helpers matches layout.py, and ouroboros-task's "
-              f"archetypes match {ARCHETYPES}/")
+        print(f"sync-shared: the SHEP block in all {len(SHEP_BLOCKS)} helpers matches layout.py"
+              + ("" if "--helpers" in argv else f", and ouroboros-task's archetypes match {ARCHETYPES}/"))
 
 
 if __name__ == "__main__":

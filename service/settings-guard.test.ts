@@ -35,5 +35,6 @@ test("the settings sync never writes another machine's files under test", async 
   const hub = { call: async () => { called = true; return { code: 0 }; } };
   const sync: any = new Sync(hub as any, {} as any);
   await expect(sync.write("vm-fake", ".ouroboros/ouroboros.json", "{}")).rejects.toThrow("A test may not write");
+  await expect(sync.remove("vm-fake", ".config/ouroboros/archetypes/a.md", "")).rejects.toThrow("A test may not write");
   expect(called).toBe(false);
 });

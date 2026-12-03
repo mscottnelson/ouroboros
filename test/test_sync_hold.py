@@ -32,6 +32,30 @@ artifact = load("ouroboros_artifact_under_test", os.path.join(ROOT, "mods", "art
 secret = load("ouroboros_secret_under_test", os.path.join(ROOT, "bin", "ouroboros-secret"))
 
 
+class HoldRule(unittest.TestCase):
+    """base.sync_held against test/fixtures/sync-hold.json, which service/sync.test.ts runs against Sync.held(): the
+    rule is written twice (here and in the service), so one table gates both."""
+
+    def test_the_cases(self):
+        with open(os.path.join(ROOT, "test", "fixtures", "sync-hold.json")) as f:
+            cases = json.load(f)
+        for c in cases:
+            d = tempfile.mkdtemp(prefix="ouroboros-hold-")
+            try:
+                holds = (os.path.join(d, "state-hold"), os.path.join(d, "old-place-hold"))
+                for path, line in zip(holds, c["holds"]):
+                    if line is not None:
+                        with open(path, "w") as fh:
+                            fh.write(line + "\n")
+                if c["record"] is not None:
+                    with open(os.path.join(d, "installed.json"), "w") as fh:
+                        json.dump(c["record"], fh)
+                with mock.patch.object(base, "SYNC_HOLDS", holds), mock.patch.object(base, "SHARE", d):
+                    self.assertEqual(base.sync_held() is not None, c["held"], c["name"])
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
+
+
 class Calls:
     """Stands in for subprocess.run / run: records each call, answers with `code`."""
     def __init__(self, code=0):

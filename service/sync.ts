@@ -21,6 +21,7 @@ const TPL_REL = ".config/herdr-core/templates";   // a template's name here; on 
 const TPL_SH = TEMPLATES_SH + 'f="$SHEP_TEMPLATES/$(basename "$1")"; ';
 const ARCH_REL = ".config/ouroboros/archetypes";   // as TPL_REL: on each machine where its archetypes are
 const ARCH_SH = ARCHETYPES_SH + 'f="$SHEP_ARCHETYPES/$(basename "$1")"; ';
+const PLAIN_SH = 'f="$HOME/$1"; ';   // a home-relative name as it is, there
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 const BASE = join(DATA, "host-base.json");
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -40,10 +41,11 @@ export interface FolderSpec {
   key: string;        // where in host-base.json what they were last is kept
   dir: string;        // this machine's folder
   rel: string;        // the host's folder as a home-relative name (no trailing slash)
-  sh: string;         // a shell prefix that sets $f from "$1" (a home-relative name) there; "" for that name as it is
+  sh: string;         // a shell prefix that sets $f from "$1" (a home-relative name) there; "" for $HOME/<name>
   list: string;       // a shell script printing "<sha256> <name>" a line for each file there (core/paths.js listingOf)
   required?: boolean; // files every install needs: a delete on one side is undone from the other, never synced
   legacyFlat?: boolean; // its base was once a flat name -> text map, to carry over (the role files)
+  whileHeld?: "wait";   // the installer's sync hold keeps this folder out of the round (it writes these files itself)
   pattern: RegExp;    // the names that are theirs: nothing else in either folder is touched
   noun: string;       // for the messages: "archetypes", "role instructions"
 }
@@ -62,11 +64,34 @@ export class Sync {
   last: { at: number; error: string | null } = { at: 0, error: null };
 
   /** dirs: this machine's folders (a test's own; else where herdr-core reads the templates, and the archetypes') */
-  constructor(private hub: Hub, private host: Host, private dirs: { templates?: string; archetypes?: string } = {}) {}
+  constructor(private hub: Hub, private host: Host, private dirs: { templates?: string; archetypes?: string; record?: string; holds?: string[] } = {}) {}
 
   /** A test may not write another machine's files, unless its hub is a sandbox that runs them in a throwaway home. */
   private guardRemote() {
     if (underTest() && (this.hub as any).sandboxed !== true) throw new Error("A test may not write another machine's files.");
+  }
+
+  /** The installer's record: SHARE/installed.json, SHARE being the folder this service runs from (the installer's
+   *  RECORD; base.py _share() finds it the same way), whatever XDG_DATA_HOME or OUROBOROS_HOME say. */
+  private recordFile() { return this.dirs.record ?? join(import.meta.dir, "..", "installed.json"); }
+
+  /** What the installer last recorded, or null. */
+  private installRecord(): any {
+    try { return JSON.parse(readFileSync(this.recordFile(), "utf8")); } catch { return null; }
+  }
+
+  /** The installer's hold is on, by ouroboros-task's rule (base.py sync_held, test/fixtures/sync-hold.json): the first
+   *  hold there is decides, and one whose install got to its end whole is none. */
+  holdPaths() { return this.dirs.holds ?? [join(where().roots.state, "sync-hold"), join(HOME, ".ouroboros", "sync-hold")]; }
+
+  private held(): boolean {
+    for (const p of this.holdPaths()) {
+      let line: string;
+      try { line = readFileSync(p, "utf8").split("\n")[0].trim(); } catch { continue; }
+      const at = / install at (\S+?):/.exec(line)?.[1], rec = this.installRecord();
+      return !(at && rec?.at === at && rec.whole !== false);
+    }
+    return false;
   }
 
   private templatesHere() { return this.dirs.templates ?? where().templates; }
@@ -94,7 +119,7 @@ export class Sync {
    *  the listing says changed is read; a failing file skips only itself.
    *  -> what went wrong, or null. */
   async folder(on: string, base: any, spec: FolderSpec): Promise<string | null> {
-    const host = this.host.hostNode!.id, { dir, rel: at, pattern: ours } = spec, sh = spec.sh || 'f="$HOME/$1"; ';
+    const host = this.host.hostNode!.id, { dir, rel: at, pattern: ours } = spec, sh = spec.sh || PLAIN_SH;
     // the role files were once kept as a flat name -> text map: carry it over, so an install made here since is not
     // taken for the host's (null entries were a delete that never synced). Any other shape of base starts over.
     const plain = (x: any) => !!x && typeof x === "object" && !Array.isArray(x);
@@ -102,7 +127,8 @@ export class Sync {
     if (spec.legacyFlat && plain(old) && !("host" in old) && !("files" in old)) {
       base[spec.key] = { host, files: Object.fromEntries(Object.entries(old).filter(([, v]) => typeof v === "string")) };
     }
-    if (!(plain(base[spec.key]) && base[spec.key].host === host && plain(base[spec.key].files))) base[spec.key] = { host, files: {} };
+    const b = base[spec.key];
+    base[spec.key] = { host, files: plain(b) && b.host === host && plain(b.files) ? Object.fromEntries(Object.entries(b.files).filter(([, v]) => typeof v === "string")) : {} };
     const known: Record<string, string> = base[spec.key].files;
     const theirs = new Map([...(await this.list(on, spec))].filter(([f]) => ours.test(f)));
     if (theirs.size === 0 && Object.keys(known).length > 1) {
@@ -112,7 +138,8 @@ export class Sync {
     const failed: string[] = [];
     for (const f of new Set([...here, ...theirs.keys(), ...Object.keys(known).filter((k) => ours.test(k))])) {
       try {
-        const path = join(dir, f), rel = `${at}/${f}`, was = known[f];
+        const path = join(dir, f), rel = `${at}/${f}`;
+        const was = known[f];
         const mineT = existsSync(path) ? readFileSync(path, "utf8") : null;
         const h = theirs.get(f);
         const theirsT = h === undefined ? null : was !== undefined && h === sha(was) ? was : mineT !== null && h === sha(mineT) ? mineT : await this.read(on, rel, sh);
@@ -142,7 +169,7 @@ export class Sync {
 
   folders(): FolderSpec[] {
     return [
-      { key: "templates", dir: this.templatesHere(), rel: TPL_REL, sh: TPL_SH, list: TEMPLATES_LIST, pattern: TEMPLATE_FILE, required: true, legacyFlat: true, noun: "role instructions" },
+      { key: "templates", dir: this.templatesHere(), rel: TPL_REL, sh: TPL_SH, list: TEMPLATES_LIST, pattern: TEMPLATE_FILE, required: true, legacyFlat: true, whileHeld: "wait", noun: "role instructions" },
       { key: "archetypes", dir: this.archetypesHere(), rel: ARCH_REL, sh: ARCH_SH, list: ARCHETYPES_LIST, pattern: ARCHETYPE_FILE, noun: "archetypes" },
     ];
   }
@@ -173,7 +200,7 @@ export class Sync {
   private async write(on: string, rel: string, text: string, sh?: string) {
     // a test never writes another machine's settings or templates
     this.guardRemote();
-    const to = rel === REL ? SH + 'f="$SHEP_SETTINGS"; ' : sh ?? 'f="$1"; ';
+    const to = rel === REL ? SH + 'f="$SHEP_SETTINGS"; ' : sh ?? PLAIN_SH;
     const r = await this.hub.call<{ code: number }>("machine.exec", { on, argv: ["sh", "-c", to + 'mkdir -p "$(dirname "$f")" && umask 077 && cat > "$f.host-tmp" && mv "$f.host-tmp" "$f"', "sh", rel],
       input: Buffer.from(text).toString("base64"), timeout: 20 }, 25_000);
     if (r.code !== 0) throw new Error(`couldn't write ${rel} there`);
@@ -207,6 +234,8 @@ export class Sync {
       // the role instructions and the person's archetypes: each folder its own step, so one that fails never holds up the rest
       const errs: string[] = [];
       for (const spec of this.folders()) {
+        // looked at again before each folder: an install can begin while an earlier step runs
+        if (spec.whileHeld && this.held()) { errs.push(`the ${spec.noun} wait for the installer's hold to end: run \`ouroboros doctor\``); continue; }
         try { const e = await this.folder(on, base, spec); if (e) errs.push(e); } catch (e) { errs.push((e as Error).message); }
       }
       const archErr = errs.length ? errs.join("; ") : null;

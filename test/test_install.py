@@ -2,6 +2,7 @@
 3.1 Herdr-window install, uninstall. Never touches the real home."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import contextlib
+import hashlib
 import io
 import re
 import json
@@ -386,7 +387,7 @@ class Install(unittest.TestCase):
 
     def test_helpers_run_from_ouroboross_folder(self):
         """ouroboros-task and ouroboros-artifact run from where the links lead, the artifact guide comes along (#735), and the
-        installed folder's own sync-shared finds layout.py beside it (doctor runs it)."""
+        installed folder's own sync-shared finds layout.py beside it (an install's end and doctor run it with --helpers)."""
         run("install", "--root", self.root, "--yes")
         share = self.p(SHARE)
         env = {**os.environ, "HOME": self.root}
@@ -397,6 +398,61 @@ class Install(unittest.TestCase):
         self.assertTrue(p.stdout.strip())
         p = subprocess.run([sys.executable, os.path.join(share, "bin/sync-shared"), "--check"], capture_output=True, text=True, env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        p = subprocess.run([sys.executable, os.path.join(share, "bin/sync-shared"), "--check", "--helpers"], capture_output=True, text=True, env=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertNotIn("archetypes", p.stdout, "--helpers checks no archetypes, so it doesn't say they match")
+        # the service reads the installer's record from beside itself, wherever the data folders are said to be
+        self.assertTrue(os.path.isfile(os.path.join(share, "installed.json")))
+        self.assertIn('join(import.meta.dir, "..", "installed.json")', open(os.path.join(share, "service", "sync.ts")).read())
+
+    def test_an_edited_installed_archetype_is_replaced_by_an_update_and_never_fails_doctor(self):
+        """Ouroboros's own folder is replaced whole: an archetype edited in the installed archetypes/ (a source for other
+        machines; ouroboros-task reads its own copy) is backed up and put back by an update, and until then doctor says it
+        changed since install but does not call the install broken (sync-shared checks the helpers only there)."""
+        run("install", "--root", self.root, "--yes")
+        lead = self.p(SHARE, "archetypes", "lead.md")
+        shipped = open(lead).read()
+        with open(lead, "a") as f:
+            f.write("my edit\n")
+        d = run("doctor", "--root", self.root, ok=False)
+        self.assertNotIn("differs from archetypes/", d.stdout + d.stderr)
+        self.assertNotIn("sync-shared keeps differ", d.stdout + d.stderr)
+        self.assertIn("changed since install", d.stdout)
+        up = run("install", "--root", self.root, "--yes").stdout
+        self.assertEqual(open(lead).read(), shipped)
+        self.assertRegex(up, r"replaced \.local/share/ouroboros/archetypes/lead\.md, which was changed since the install")
+        self.assertNotIn("NOT DONE", up)
+
+    def test_a_role_file_synced_from_another_install_is_not_an_edit_to_the_updater(self):
+        """The machine that updates first ships V3 over what sync wrote here (V2, a version Ouroboros released): no .new.
+        The person's own edit is still kept with the new one beside it."""
+        src = tempfile.mkdtemp(prefix="ouroboros-src-")
+        try:
+            tpl = self.p(".config/herdr-core/templates/worker.md")
+            def release(name, text, also=()):
+                s = copy_source(os.path.join(src, name))
+                with open(os.path.join(s, "templates/worker.md"), "w") as f:
+                    f.write(text)
+                path = os.path.join(s, "templates", "released.json")
+                released = json.load(open(path))
+                released["worker.md"] = sorted(set(released["worker.md"]) | {hashlib.sha256(x.encode()).hexdigest() for x in (text, *also)})
+                with open(path, "w") as f:
+                    json.dump(released, f)
+                return s
+            run("install", "--root", self.root, "--yes", "--source", release("v1", "V1\n"))
+            with open(tpl, "w") as f:   # what the sync wrote from the serving machine, which had installed V2
+                f.write("V2\n")
+            up = run("update", "--root", self.root, "--source", release("v3", "V3\n", also=("V2\n",))).stdout
+            self.assertIn("is an earlier Ouroboros version", up, "a copy the record doesn't know is replaced, and it says so")
+            self.assertEqual(open(tpl).read(), "V3\n")
+            self.assertFalse(os.path.exists(tpl + ".new"))
+            with open(tpl, "w") as f:
+                f.write("my own words\n")
+            run("update", "--root", self.root, "--source", release("v4", "V4\n", also=("V3\n",)))
+            self.assertEqual(open(tpl).read(), "my own words\n")
+            self.assertEqual(open(tpl + ".new").read(), "V4\n")
+        finally:
+            shutil.rmtree(src)
 
     def test_port(self):
         """install --port (GitHub #635): the unit starts the service on it, the record keeps it for updates, 7790 puts the
@@ -503,11 +559,13 @@ class Install(unittest.TestCase):
             with open(helper, "w") as f:
                 f.write(text[:a] + text[b:])
             up = run("install", "--root", self.root, "--yes", "--source", s).stdout
-            self.assertIn("✗ the helpers' paths differ: ", up)
+            self.assertIn("✗ the copies sync-shared keeps differ: ", up)
             self.assertIn("bin/ouroboros-secret has no SHEP block", up)
             self.assertIn("NOT DONE: the install isn't whole", up)
             self.assertNotIn("  done. Next:", up)
-            self.assertIn("has no SHEP block", run("doctor", "--root", self.root, ok=False).stdout)
+            d = run("doctor", "--root", self.root, ok=False).stdout
+            self.assertIn("has no SHEP block", d)
+            self.assertIn("role instructions wait for the installer's hold", d)
             self.assertTrue(os.path.exists(self.p(".ouroboros/sync-hold")), "the sync stays held")
             self.assertIs(json.load(open(self.p(SHARE, "installed.json")))["whole"], False)
             # the fixed release goes in over it, and doctor passes
@@ -959,7 +1017,7 @@ class Install(unittest.TestCase):
         self.assertIn("HC_SESSION", open(unit).read())
         self.assertNotIn("HC_SESSION=ouroboros", run("doctor", "--root", self.root, ok=False).stdout)
 
-    def install_in_place(self, platform="linux", fail_at=None, no_bun=False):
+    def install_in_place(self, platform="linux", fail_at=None, no_bun=False, checks=None):
         """cmd_install as on the real home (this scratch root stands in for it), with fake systemctl/launchctl and
         nothing reaching herdr-core: [(event, what)] in the order they happened."""
         sh = installer()
@@ -986,7 +1044,7 @@ class Install(unittest.TestCase):
                    (sh, "service_running", lambda root: True), (sh, "calls_on", lambda root: 0), (sh, "check_tools", lambda home: ([], [])),
                    (sh, "move_data", lambda r, a, home: None), (sh, "carry_over_session", lambda r, rec, home: None),
                    (sh, "say_web", lambda *a: None), (sh, "ensure_agent_browser", lambda r, home: None), (sh, "say", lambda *a: None),
-                   (sh, "install_checks", lambda r, rec: ([], [])), (sh.time, "sleep", lambda s: None)]
+                   (sh, "install_checks", checks or (lambda r, rec: ([], []))), (sh.time, "sleep", lambda s: None)]
         if fail_at:
             patches.append((sh, fail_at, boom))
         with contextlib.ExitStack() as st:
@@ -994,6 +1052,30 @@ class Install(unittest.TestCase):
                 st.enter_context(mock.patch.object(target, name, value))
             code = sh.main(["install", "--root", self.root, "--no-build", "--yes"])
         return code, events
+
+    def test_the_sync_hold_still_holds_while_an_install_is_checked(self):
+        """The service is restarted before install_checks, and ouroboros-task's sync_held drops a hold whose install is
+        whole: during the checks the record must not read as the last install's whole, so the hold stays."""
+        code, _ = self.install_in_place()
+        self.assertEqual(code, 0)
+        self.assertIs(json.load(open(self.p(RECORD)))["whole"], True)
+        with open(self.p(SHARE, "hooks", "session-note.sh"), "a") as f:   # something to replace: the install holds the sync
+            f.write("# changed\n")
+        sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
+        try:
+            from ouroboros_task import base
+        finally:
+            sys.path.pop(0)
+        seen = []
+
+        def checks(r, rec):
+            holds = (self.p(".local/state/ouroboros/sync-hold"), self.p(".ouroboros/sync-hold"))
+            with mock.patch.object(base, "SYNC_HOLDS", holds), mock.patch.object(base, "SHARE", self.p(SHARE)):
+                seen.append((base.sync_held() is not None, any(os.path.exists(h) for h in holds)))
+            return ["a ✗ line"], []
+        self.install_in_place(checks=checks)
+        self.assertEqual(seen, [(True, True)], "held, and the hold file not taken away, while the install is checked")
+        self.assertIs(json.load(open(self.p(RECORD)))["whole"], False)
 
     def test_the_service_stops_while_files_move_and_starts_after(self):
         """SHEP-295: the running service read files while an update moved them and crashed (ENOENT). It stops before

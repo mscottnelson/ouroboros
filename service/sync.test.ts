@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Sync } from "./sync.ts";
+import { HOME, where } from "./paths.ts";
 import { pickFile } from "../core/host.js";
 import { ARCHETYPE_FILE, archetypesDir, ARCHETYPES_LIST, ARCHETYPES_SH, listingOf } from "../core/paths.js";
 
@@ -33,7 +34,7 @@ test("the archetypes' folder on any machine, as herdr-core's templates follow XD
 /** A Sync between this machine (throwaway folders) and a host whose files are a map; what it writes there is recorded. */
 function rig(host: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), "shep-sync-"));
-  const dirs = { templates: join(dir, "templates"), archetypes: join(dir, "archetypes") };
+  const dirs = { templates: join(dir, "templates"), archetypes: join(dir, "archetypes"), record: join(dir, "installed.json"), holds: [join(dir, "sync-hold")] };
   mkdirSync(dirs.templates);
   mkdirSync(dirs.archetypes);
   const fakeHost: any = { serving: () => false, reachable: () => true, hubName: () => "mini", hostNode: { id: "n" },
@@ -250,10 +251,13 @@ test("a base that is not the shape asked for starts over, and never stores its o
   Sync.forget();
   const r = rig({ [`${T}worker.md`]: "W" });
   const spec = r.sync.folders().find((x: any) => x.key === "templates");
-  for (const odd of [{ host: "n" }, { host: "n", files: "x" }, "str", ["a", "b"], 5]) {
+  const stale = { host: "n", files: { "worker.md": "W" }, made: { "worker.md": { done: "x" } } };   // a base 33f557c6 wrote
+  for (const odd of [{ host: "n" }, { host: "n", files: "x" }, { files: "x" }, { host: "n", files: { "worker.md": 5 } }, stale, "str", ["a", "b"], 5]) {
     const base: any = { templates: odd };
     expect(await r.sync.folder("mini", base, spec)).toBe(null);
     expect(Object.keys(base.templates.files)).toEqual(["worker.md"]);
+    expect(typeof base.templates.files["worker.md"]).toBe("string");
+    expect(Object.keys(base.templates).sort()).toEqual(["files", "host"]);
   }
 });
 
@@ -296,7 +300,7 @@ test("folder() takes a spec of any file kind, and its sh-less paths really read,
   writeFileSync(join(dir, "c.txt"), "not ours");
   // a hub whose machine.exec runs the script in the host's home, as the real one does there
   const hub: any = { sandboxed: true, call: async (_m: string, p: any) => {
-    const x = Bun.spawnSync(p.argv, { cwd: hostHome, env: { HOME: hostHome, PATH: "/usr/bin:/bin" },
+    const x = Bun.spawnSync(p.argv, { cwd: tmp, env: { HOME: hostHome, PATH: "/usr/bin:/bin" },
       stdin: p.input ? Buffer.from(p.input, "base64") : undefined });
     return { code: x.exitCode, stdout: x.stdout.toString("base64") };
   } };
@@ -316,4 +320,74 @@ test("folder() takes a spec of any file kind, and its sh-less paths really read,
   expect(existsSync(join(hostHome, ".config/side/b.json"))).toBe(false);
   expect(readdirSync(join(hostHome, ".config/side/.deleted")).length).toBe(1);
   expect(Object.keys(base.side.files)).toEqual(["a.json"]);
+});
+
+const tplKey = (f: string) => `${T}${f}`;
+const hold = (r: any, stamp: string) => writeFileSync(r.dirs.holds[0], `held by ouroboros 1 install at ${stamp}: run \`ouroboros doctor\`\n`);
+const record = (r: any, rec: any) => writeFileSync(r.dirs.record, JSON.stringify(rec));
+
+test("while the installer's hold is on, the role files wait and the archetypes go on; a hold of a whole install is no hold", async () => {
+  Sync.forget();
+  const r = rig({ [tplKey("worker.md")]: "H" });
+  writeFileSync(join(r.dirs.templates, "worker.md"), "L");
+  r.put("a.md", "A");
+  hold(r, "S1");
+  await r.sync.round();
+  expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("L");
+  expect(r.host[tplKey("worker.md")]).toBe("H");
+  expect(r.host[`${A}a.md`]).toBe("A");
+  expect(r.sync.last.error).toContain("ouroboros doctor");   // and it says so
+  record(r, { at: "S1", whole: false });       // not whole yet: still held
+  await r.sync.round();
+  expect(r.host[tplKey("worker.md")]).toBe("H");
+  expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("L");
+  record(r, { at: "S0", whole: true });        // a whole install, but not the one that holds: still held
+  await r.sync.round();
+  expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("L");
+  expect(r.host[tplKey("worker.md")]).toBe("H");
+  record(r, { at: "S1", whole: true });        // whole: the sync goes again
+  await r.sync.round();
+  expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("H");   // the serving machine's, first contact
+});
+
+test("the installer's record is read from beside the service, wherever the data folders are said to be", () => {
+  const saved = { ...process.env };
+  try {
+    for (const k of ["XDG_DATA_HOME", "OUROBOROS_HOME"]) {
+      process.env[k] = "/somewhere/else";
+      const sync: any = new Sync({} as any, {} as any);
+      expect(sync.recordFile()).toBe(join(import.meta.dir, "..", "installed.json"));   // the installer's RECORD, in SHARE
+      delete process.env[k];
+    }
+  } finally { Object.assign(process.env, saved); }
+});
+
+test("a hold that comes on during a round is seen before the role files go", async () => {
+  Sync.forget();
+  const r = rig({ [tplKey("worker.md")]: "H" });
+  writeFileSync(join(r.dirs.templates, "worker.md"), "L");
+  const real = r.sync.read;
+  r.sync.read = async (on: string, rel: string, sh?: string) => { if (rel === ".ouroboros/ouroboros.json") hold(r, "S9"); return real(on, rel, sh); };
+  await r.sync.round();
+  expect(readFileSync(join(r.dirs.templates, "worker.md"), "utf8")).toBe("L");
+  expect(r.host[tplKey("worker.md")]).toBe("H");
+});
+
+test("the hold is looked for where ouroboros-task looks, in the same order", () => {
+  const sync: any = new Sync({} as any, {} as any);
+  expect(sync.holdPaths()).toEqual([join(where().roots.state, "sync-hold"), join(HOME, ".ouroboros", "sync-hold")]);
+});
+
+// test/fixtures/sync-hold.json is also run against ouroboros-task's sync_held (test_sync_hold.py): one rule, two copies
+test("the installer's hold is read as ouroboros-task reads it", () => {
+  const cases = JSON.parse(readFileSync(join(import.meta.dir, "..", "test", "fixtures", "sync-hold.json"), "utf8"));
+  expect(cases.length).toBeGreaterThan(5);
+  for (const c of cases) {
+    const dir = mkdtempSync(join(tmpdir(), "shep-hold-"));
+    const holds = [join(dir, "state-hold"), join(dir, "old-place-hold")];
+    c.holds.forEach((line: string | null, i: number) => { if (line !== null) writeFileSync(holds[i], `${line}\n`); });
+    if (c.record) writeFileSync(join(dir, "installed.json"), JSON.stringify(c.record));
+    const sync: any = new Sync({} as any, {} as any, { record: join(dir, "installed.json"), holds });
+    expect([c.name, sync.held()]).toEqual([c.name, c.held]);
+  }
 });

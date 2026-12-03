@@ -1,5 +1,6 @@
 """The instructions agents start with: ~/.config/herdr-core/templates, and the built-in ones."""
 
+import hashlib
 import os
 import re
 
@@ -295,6 +296,18 @@ TEMPLATE_HEADS = {
                 "finding with a level (blocker, major, minor).\ncommand: claude\n---\n",
 }
 FRONT = re.compile(r"\A---[ \t]*\n.*?\n---[ \t]*(?:\n|\Z)", re.S)
+# sha256 of every frontmatter Ouroboros released (test_repo walks the git history and holds this list to it): only one of
+# these is brought up to date; any other is the person's, and stays
+SHIPPED_HEADS = {
+    'worker': (
+        'e90f84f2f3990e9dbf0c6083614d33ac19b5630668907afae0b884b2ba2a4167',
+        'a1c681f6a905aaf2ea1d9c75727f3ac7a84b4ab43a52205951af9a220787a3c3',
+    ),
+    'reviewer': (
+        'b02b11a057a594e2166e28c8fcc8f35fd5e730b66fbd00da414f428db62ab561',
+        '077b6907482f74548d7080e6da318aadd2ab8834eef14a84e637eeb18ed47851',
+    ),
+}
 
 
 def guide_instructions():
@@ -338,6 +351,8 @@ def instructions(role):
                                                     REVIEWER_MD_BEFORE_PAGES.strip(), REVIEWER_MD_BEFORE_DELTA.strip(),
                                                     REVIEWER_MD_BEFORE_FIXCHECK.strip(), REVIEWER_MD_BEFORE_NAME.strip())):
         body = WORKER_MD if role == "worker" else REVIEWER_MD
+        if hashlib.sha256(head.encode()).hexdigest() in SHIPPED_HEADS[role]:
+            head = TEMPLATE_HEADS[role]   # an old default comes with its old head too: today's text, as released.json lists it
     new = head + body.strip() + "\n"
     if text is None or new.strip() != text.strip():
         try:

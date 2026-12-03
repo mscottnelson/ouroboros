@@ -207,9 +207,12 @@ loses is kept beside it as `.<name>.conflict-<ms>`, and a delete goes into `.del
 files are the exception to deletes: every install needs them, so a delete on one side is undone from the other, never
 followed (to get Ouroboros's copy back, copy the installer's `.new` over it). Machines that only run tasks get the
 person's archetypes with the role files, kept where someone changed them there. Shipped archetypes travel inside
-ouroboros-task and are never copied into the person's folder, so there is no `.new` for them; a role file the installer
-writes on a linked machine is an edit like the person's, and the serving machine's copy wins the first contact (the
-installer's own `.new` still applies where the file was changed). Still to come the same way: context rules, sidecars not marked `local`, `streams.json`, `routing.json` and the dream journal.
+ouroboros-task and are never copied into the person's folder, so there is no `.new` for them. A role file the installer
+writes on a linked machine syncs like an edit: whichever machine installs last moves the fleet's role files until the
+next install, a first contact takes the serving machine's copy (this machine's is kept as a `.conflict-` copy), and the
+role files wait out the installer's sync hold. The installer never takes a copy for the person's edit when it is a
+version Ouroboros released (`templates/released.json`), so a synced release causes no `.new`. Still to come the same way:
+context rules, sidecars not marked `local`, `streams.json`, `routing.json` and the dream journal.
 
 ## Upstream
 

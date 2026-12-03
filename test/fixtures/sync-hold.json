@@ -1,0 +1,163 @@
+[
+ {
+  "name": "no hold",
+  "holds": [
+   null,
+   null
+  ],
+  "record": null,
+  "held": false
+ },
+ {
+  "name": "hold, install not whole",
+  "holds": [
+   "held by ouroboros 3.2 install at S1: run `ouroboros doctor`",
+   null
+  ],
+  "record": {
+   "at": "S1",
+   "whole": false
+  },
+  "held": true
+ },
+ {
+  "name": "hold, install whole",
+  "holds": [
+   "held by ouroboros 3.2 install at S1: run `ouroboros doctor`",
+   null
+  ],
+  "record": {
+   "at": "S1",
+   "whole": true
+  },
+  "held": false
+ },
+ {
+  "name": "hold, whole not said",
+  "holds": [
+   "held by ouroboros 3.2 install at S1: run `ouroboros doctor`",
+   null
+  ],
+  "record": {
+   "at": "S1"
+  },
+  "held": false
+ },
+ {
+  "name": "hold of another install",
+  "holds": [
+   "held by ouroboros 3.2 install at S1: run `ouroboros doctor`",
+   null
+  ],
+  "record": {
+   "at": "S2",
+   "whole": true
+  },
+  "held": true
+ },
+ {
+  "name": "hold, no record",
+  "holds": [
+   "held by ouroboros 3.2 install at S1: run `ouroboros doctor`",
+   null
+  ],
+  "record": null,
+  "held": true
+ },
+ {
+  "name": "hold without a stamp",
+  "holds": [
+   "held by something",
+   null
+  ],
+  "record": {
+   "at": "S1",
+   "whole": true
+  },
+  "held": true
+ },
+ {
+  "name": "only the old place holds, not whole",
+  "holds": [
+   null,
+   "held by ouroboros 3.2 install at S1: run `ouroboros doctor`"
+  ],
+  "record": {
+   "at": "S1",
+   "whole": false
+  },
+  "held": true
+ },
+ {
+  "name": "only the old place holds, whole",
+  "holds": [
+   null,
+   "held by ouroboros 3.2 install at S1: run `ouroboros doctor`"
+  ],
+  "record": {
+   "at": "S1",
+   "whole": true
+  },
+  "held": false
+ },
+ {
+  "name": "the first hold is whole, an older one beside it is not",
+  "holds": [
+   "held by ouroboros 3.2 install at S2: run `ouroboros doctor`",
+   "held by ouroboros 3.2 install at S1: run `ouroboros doctor`"
+  ],
+  "record": {
+   "at": "S2",
+   "whole": true
+  },
+  "held": false
+ },
+ {
+  "name": "the first hold is not whole, the second is",
+  "holds": [
+   "held by something",
+   "held by ouroboros 3.2 install at S2: run `ouroboros doctor`"
+  ],
+  "record": {
+   "at": "S2",
+   "whole": true
+  },
+  "held": true
+ },
+ {
+  "name": "the stamp needs a space before install",
+  "holds": [
+   "install at S1: run doctor",
+   null
+  ],
+  "record": {
+   "at": "S1",
+   "whole": true
+  },
+  "held": true
+ },
+ {
+  "name": "only the first line of a hold counts",
+  "holds": [
+   "held by something\nheld by ouroboros 3.2 install at S1: run `ouroboros doctor`",
+   null
+  ],
+  "record": {
+   "at": "S1",
+   "whole": true
+  },
+  "held": true
+ },
+ {
+  "name": "the stamp on the first line, text after it",
+  "holds": [
+   "held by ouroboros 3.2 install at S1: run `ouroboros doctor`\nmore",
+   null
+  ],
+  "record": {
+   "at": "S1",
+   "whole": true
+  },
+  "held": false
+ }
+]

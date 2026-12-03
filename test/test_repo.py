@@ -2,11 +2,13 @@
 app, the shared core is plain JavaScript, every web plugin has its page, the one Herdr mod parses, the version is the
 same everywhere it's stated, and every shell script parses."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -449,6 +451,86 @@ class ShippedArchetypes(unittest.TestCase):
         for f in os.listdir(J("archetypes")):
             self.assertIn(f"{mod.SHARE}/archetypes/{f}", rels)
         self.assertIn("archetypes", SHIPPED)
+
+
+class ReleasedTemplates(unittest.TestCase):
+    """templates/released.json holds the sha256 of every version of each role file Ouroboros has shipped: the installer
+    takes a copy that matches one for unedited (the sync from another install writes released versions), so a copy the
+    person edited is the only one it keeps."""
+
+    def test_every_role_file_as_it_is_now_is_listed(self):
+        with open(J("templates", "released.json")) as f:
+            released = json.load(f)
+        names = sorted(f for f in os.listdir(J("templates")) if f.endswith(".md"))
+        self.assertEqual(sorted(released), names)
+        for name in names:
+            with open(J("templates", name), "rb") as f:
+                sha = hashlib.sha256(f.read()).hexdigest()
+            self.assertIn(sha, released[name], f"templates/{name} changed: add {sha} to the end of its list in templates/released.json")
+
+    def test_what_ouroboros_task_writes_into_the_templates_folder_is_listed(self):
+        """instructions() makes a missing role file from its defaults and replaces an unedited old default: whatever it
+        writes, from a missing file and from every version Ouroboros has shipped, must count as unedited too."""
+        import tempfile
+        sys.path.insert(0, J("mods", "tasks", "bin"))
+        sys.dont_write_bytecode = True
+        try:
+            from ouroboros_task import templates as t
+        finally:
+            sys.path.pop(0)
+        with open(J("templates", "released.json")) as f:
+            released = json.load(f)
+
+        def history(name):
+            log = subprocess.run(["git", "-C", ROOT, "log", "--format=%H", "--", f"templates/{name}"], capture_output=True, text=True)
+            for h in log.stdout.split():
+                p = subprocess.run(["git", "-C", ROOT, "show", f"{h}:templates/{name}"], capture_output=True, text=True)
+                if p.returncode == 0:
+                    yield p.stdout
+        saved = t.TEMPLATES, t.OLD_INSTRUCTIONS
+        in_git = subprocess.run(["git", "-C", ROOT, "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True).stdout.strip() == "true"
+        try:
+            for role in ("worker", "reviewer"):
+                starts = [None, *history(f"{role}.md")]
+                self.assertGreater(len(starts), 1 if in_git else 0)
+                unlisted = set()
+                for start in starts:
+                    t.TEMPLATES, t.OLD_INSTRUCTIONS = tempfile.mkdtemp(prefix="ouroboros-instr-"), tempfile.mkdtemp(prefix="ouroboros-instr-old-")
+                    path = os.path.join(t.TEMPLATES, f"{role}.md")
+                    if start is not None:
+                        with open(path, "w") as f:
+                            f.write(start)
+                    t.instructions(role)
+                    if os.path.exists(path):
+                        with open(path) as f:
+                            out = f.read()
+                        if out != start and hashlib.sha256(out.encode()).hexdigest() not in released[f"{role}.md"]:
+                            unlisted.add(hashlib.sha256(out.encode()).hexdigest())
+                self.assertEqual(unlisted, set(), f"templates.instructions('{role}') writes texts templates/released.json lacks: add these sha256")
+                # the person's own frontmatter (a command: of theirs, say) outlives it, over every shipped body
+                for start in starts[1:]:
+                    t.TEMPLATES, t.OLD_INSTRUCTIONS = tempfile.mkdtemp(prefix="ouroboros-instr-"), tempfile.mkdtemp(prefix="ouroboros-instr-old-")
+                    path = os.path.join(t.TEMPLATES, f"{role}.md")
+                    mine = re.sub(r"(?m)^command: .*$", "command: codex --model gpt-6", start, count=1)
+                    with open(path, "w") as f:
+                        f.write(mine)
+                    t.instructions(role)
+                    with open(path) as f:
+                        self.assertIn("command: codex --model gpt-6\n", f.read(), f"{role}: a person's command: line was replaced")
+                # and every frontmatter Ouroboros shipped is one instructions() may bring up to date
+                for start in starts[1:]:
+                    m = t.FRONT.match(start)
+                    self.assertTrue(m is None or hashlib.sha256(m.group(0).encode()).hexdigest() in t.SHIPPED_HEADS[role], f"{role}: a shipped frontmatter is not in templates.SHIPPED_HEADS: {m.group(0)!r}")
+        finally:
+            t.TEMPLATES, t.OLD_INSTRUCTIONS = saved
+
+    def test_the_installer_carries_the_list(self):
+        from importlib.machinery import SourceFileLoader
+        import importlib.util
+        loader = SourceFileLoader("ouroboros_bin_rel", J("bin", "ouroboros"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("ouroboros_bin_rel", loader))
+        loader.exec_module(mod)
+        self.assertIn("share", [g for g, rel, _ in mod.share_items(ROOT) if rel.endswith("templates/released.json")])
 
 
 class DisplayNames(unittest.TestCase):
