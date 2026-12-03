@@ -19,6 +19,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+import importlib.util
 from importlib.machinery import SourceFileLoader
 from unittest import mock
 
@@ -306,7 +307,10 @@ class InstallAndDoctor(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.dirname(mine)), "uninstall takes Shepherdr's agent-desktop away")
 
     def test_doctor_on_a_mac_names_each_thing_and_the_password_secret(self):
-        mod = SourceFileLoader("shepherdr_ad", SHEPHERDR).load_module()
+        spec = importlib.util.spec_from_file_location("shepherdr_ad", SHEPHERDR, loader=SourceFileLoader("shepherdr_ad", SHEPHERDR))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["shepherdr_ad"] = mod
+        spec.loader.exec_module(mod)
         share = os.path.join(self.root, mod.SHARE, "bin")
         os.makedirs(share)
         shutil.copy(HD, os.path.join(share, "shepherdr-desktop"))

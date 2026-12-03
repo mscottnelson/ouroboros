@@ -14,6 +14,7 @@ import types
 import unittest
 from unittest import mock
 import fake_ab
+import importlib.util
 from importlib.machinery import SourceFileLoader
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -24,11 +25,20 @@ RECORD = f"{SHARE}/installed.json"
 OLD_RECORD = f"{APP}/data/shepherdr/installed.json"
 CI = os.environ.get("CI") == "true"
 UNIT = "Library/LaunchAgents/dev.shepherdr.service.plist" if sys.platform == "darwin" else ".config/systemd/user/shepherdr.service"
-WINDOW_31 = SourceFileLoader("window_3_1_46", os.path.join(ROOT, "test", "fixtures", "window-3.1.46.py")).load_module()
+def load_script(name, path):
+    # load_module is gone in Python 3.15; bin/shepherdr has no .py suffix, so the loader is explicit
+    spec = importlib.util.spec_from_file_location(name, path, loader=SourceFileLoader(name, path))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+WINDOW_31 = load_script("window_3_1_46", os.path.join(ROOT, "test", "fixtures", "window-3.1.46.py"))
 
 
 def installer():
-    return SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+    return load_script("shepherdr_cli", SHEPHERDR)
 
 
 def run(*args, ok=True, build=False):
