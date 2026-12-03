@@ -8870,7 +8870,7 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
         import shepherdr_task.launch as launch
         self.launch = launch
         here = [{"id": "home", "folder": launch.HOME}, {"id": "tilde", "folder": launch.HOME + "/"}, {"id": "sp1", "folder": "/srv/shop"}]
-        for name, value in (("core_spaces", lambda: here), ("coordinator_in", lambda space: f"asst-{space}")):
+        for name, value in (("home_spaces", lambda: here), ("coordinator_in", lambda space: f"asst-{space}")):
             p = mock.patch.object(self.news, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -12069,7 +12069,7 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(bad.returncode, 1)
         self.assertIn("broken extends nowhere", bad.stderr)
 
-    def guide_spaces(self, settings, serving=True, legacy=None, current=True):
+    def guide_spaces(self, settings, serving=True, legacy=None, current=True, service=True, extra=()):
         """The settings file holds `settings`. This machine's herdr-core files, as written (docs.json, core.json): 3.2's
         list of spaces, Shepherdr's own (doc "shepherdr" -> "spaces"), has Yggdrasil (home, in the home folder) and sp1;
         `legacy` is a pre-3.2 window's list (doc "herdr-app"). serving: a service runs here and Serve from names this
@@ -12083,14 +12083,14 @@ class Archetypes(unittest.TestCase):
         os.makedirs(core, exist_ok=True)
         os.makedirs(svc, exist_ok=True)
         docs = {"shepherdr": {"value": {"spaces": [{"id": "home", "folder": launch.HOME, "name": "Home"},
-                                                   {"id": "sp1", "folder": "/w", "name": "Shop"}]}},
+                                                   {"id": "sp1", "folder": "/w", "name": "Shop"}, *extra]}},
                 "shepherdr.host": {"value": {"id": "id-here" if serving else "id-other", "at": 1}}}
         if not current:
             docs["shepherdr"] = {"value": {}}
         if legacy is not None:
             docs["herdr-app"] = {"value": {"spaces": legacy}}
         for path, value in ((os.path.join(core, "docs.json"), docs), (os.path.join(core, "core.json"), {"id": "id-here"}),
-                            (os.path.join(svc, "service.json"), {"pid": os.getpid()})):
+                            *(((os.path.join(svc, "service.json"), {"pid": os.getpid()}),) if service else ())):
             with open(path, "w") as f:
                 json.dump(value, f)
         where = self.mock.Mock()
@@ -12122,19 +12122,34 @@ class Archetypes(unittest.TestCase):
         self.guide_spaces({"spaces": {"home": {"guide": {"archetype": "dreamer"}}}})
         self.assertEqual(self.arch.guide_name("home"), "dreamer")
 
-    def test_core_spaces_is_3_2s_list_on_the_serving_machine_and_the_old_one_only_before_3_2(self):
-        """core_spaces: the serving machine's 3.2 list, never the window's old document beside it; another machine
-        serving: none (its folders are not this machine's); a pre-3.2 machine, with no such list: the old document."""
+    def test_core_spaces_follows_the_host_record_not_the_service(self):
+        """core_spaces: this machine's own list, 3.2's ("shepherdr" -> "spaces"), never the window's old document beside
+        it. Serving is the host record (none, or naming this machine), as machines.py's probe reads it: a service down
+        for an update or a crash changes nothing. A linked machine keeps its own entries (its local copy, else the old
+        window's list); only Yggdrasil and the ~ space beside it (home_spaces, root_here) are the serving machine's."""
         import shepherdr_task.launch as launch
+        ids = lambda xs: [x["id"] for x in xs]
         old = [{"id": "sp1", "folder": "/old/shop"}, {"id": "sp9", "folder": "/old/gone"}]
-        self.guide_spaces({}, legacy=old)
-        self.assertEqual([x["id"] for x in launch.core_spaces()], ["home", "sp1"])
-        self.assertEqual(launch.space_for_folder("/w"), "sp1")
-        self.assertIsNone(launch.space_for_folder("/old/gone"))
-        self.guide_spaces({}, legacy=old, serving=False)
-        self.assertEqual(launch.core_spaces(), [])
-        self.guide_spaces({}, legacy=old, current=False)
-        self.assertEqual([x["id"] for x in launch.core_spaces()], ["sp1", "sp9"])
+        self.guide_spaces({}, legacy=old, service=False)   # serving, the service is down
+        self.assertEqual(ids(launch.core_spaces()), ["home", "sp1"])
+        self.assertEqual((launch.space_for_folder("/w"), launch.space_for_folder("/old/gone")), ("sp1", None))
+        self.assertEqual((ids(launch.home_spaces()), self.arch.root_here()), (["home", "sp1"], "home"))
+        far = {"id": "sp5", "folder": "/far", "machine": "vm"}
+        self.guide_spaces({}, extra=[far])
+        self.assertEqual(ids(launch.core_spaces()), ["home", "sp1"])
+        self.assertEqual(ids(launch.core_spaces(all_machines=True)), ["home", "sp1", "sp5"])
+        self.guide_spaces({}, legacy=old, serving=False)   # linked, with its own list
+        self.assertEqual((ids(launch.core_spaces()), launch.home_spaces(), self.arch.root_here()), (["home", "sp1"], [], None))
+        self.assertEqual(launch.core_spaces(all_machines=True), [])
+        self.guide_spaces({}, legacy=old, current=False, serving=False)   # linked, never served: the old list
+        self.assertEqual(ids(launch.core_spaces()), ["sp1", "sp9"])
+        self.assertEqual(launch.home_spaces(), [])
+        for odd in ("x", {"value": "x"}, {"value": {"spaces": "x"}}):   # odd shapes read as no spaces
+            self.guide_spaces({}, current=False)
+            path = os.path.join(self.tmp, "state", "herdr-core", self.arch_session(), "docs.json")
+            with open(path, "w") as f:
+                json.dump({"shepherdr": odd, "herdr-app": "x"}, f)
+            self.assertEqual(launch.core_spaces(), [], odd)
 
     def test_yggdrasil_is_the_serving_machines_and_the_caller_may_say_so(self):
         """Review #1: Yggdrasil comes from 3.2's own list of spaces, on the machine that serves it; a pre-3.2 window's

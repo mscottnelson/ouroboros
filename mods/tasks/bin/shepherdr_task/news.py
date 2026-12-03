@@ -17,7 +17,7 @@ from .agents import (
     STATUSES, startup_asked,
 )
 from .sessions import session_of
-from .launch import coordinator_in, core_spaces, everything_of, tilde_of
+from .launch import coordinator_in, everything_of, home_spaces, tilde_of
 from .store import locate, read_list, Store, store_files
 from .output import line, minutes, view
 
@@ -133,7 +133,7 @@ def news_pass(report, folder=None):
     seen, outbox, quiet = state.setdefault("seen", {}), state.setdefault("outbox", []), state.setdefault("quiet", {})
     # 3.2.8: news of a task in this computer's own ~ space goes to Everything beside it, which keeps every task's news
     # (once: the overview skips what Everything had itself); the ~ space's Assistant is never told it too.
-    here = core_spaces()
+    here = home_spaces()
     tilde, every = tilde_of(here), everything_of(here)
     told_in = lambda sp: every if tilde and every and sp == tilde else sp
     current = {}  # key -> (status, stall mark), to check queued lines against

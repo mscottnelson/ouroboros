@@ -241,11 +241,11 @@ def local_report(candidates=None, since=None, news_only=False):
     # SHEP-310: a link another herdr-core answers on, which stays down though its machine is up
     out = {"home": HOME, "at": now(), **link_facts(ms), "stale_links": [{"name": x["name"], "answers": x["answers"]} for x in stale_links(ms)]}
     # the home space: Everything where it works beside this computer's own ~ space (3.2.8: never that one)
-    from .launch import core_spaces, everything_of
+    from .launch import everything_of, home_spaces
     space = everything_of([{"id": sid, "folder": folder} for sid, folder in candidates or []])
     if not space and candidates is not None:
         # This machine knows its own home space even when the asker doesn't list it (#1029).
-        space = everything_of(core_spaces())
+        space = everything_of(home_spaces())
     if space:
         out["space"], out["assistant"] = space, assistant_in(space)
     if since is not None:
@@ -433,7 +433,7 @@ def home_pass(report, force=False, only=None, to=None):
     state["at"] = now()
     cfg = read_settings()
     from .launch import core_spaces
-    spaces = core_spaces()
+    spaces = core_spaces(all_machines=True)
     from .machines import connected_machines
     linked = [m for m in connected_machines() if m.get("state") == "connected"]
     names = [None] + [m["name"] for m in linked]
@@ -450,7 +450,7 @@ def home_pass(report, force=False, only=None, to=None):
         on = home_on(cfg, k)
         if not on and not main_on:
             return
-        mine = [[s["id"].split("/")[-1], s.get("folder")] for s in spaces if (s.get("machine") or None) == m]
+        mine = [[s["id"].split("/")[-1], s.get("folder")] for s in spaces if (s.get("machine") or None) in ((None,) if m is None else (m, f"@{ids.get(m)}"))]
         st = machines.setdefault(k, {})
         since = st.get("news_at") if main_on else None
         if main_on and since is None:
@@ -594,10 +594,10 @@ def cmd_home(args):
     cwd = (me or {}).get("cwd") or os.getcwd()
     home = home_on(cfg, here) and os.path.realpath(cwd) == os.path.realpath(HOME)
     # 3.2.8: this computer's own ~ space works in the home folder too, beside Everything, which looks after the machine
-    from .launch import core_spaces, tilde_of
+    from .launch import home_spaces, tilde_of
     labels = (me or {}).get("labels") or {}
     mine = labels.get("shepherdr.coordinator.space") or labels.get("shepherdr.space")
-    tilde = bool(mine) and mine == tilde_of(core_spaces())
+    tilde = bool(mine) and mine == tilde_of(home_spaces())
     home = home and not tilde
     rep = local_report()
     try:
