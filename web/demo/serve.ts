@@ -295,6 +295,17 @@ Bun.serve<Sock['data'], never>({
       return server.upgrade(req, { data: { mode: c === 'empty' || c === 'down' || c === 'more' || c === 'long' || c === 'one' || c === 'five' ? c : 'normal', watch: [], app } }) ? undefined : new Response('no', { status: 400 })
     }
     if (path === '/api/screen/shot') return new Response(Bun.file(shotFile(url.searchParams.get('key') ?? '')), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } })
+    // the Steps view's demo turn (data.ts stream): what a step printed, a helper's own turns
+    if (path === '/api/activity' && url.searchParams.get('what') === 'turn' && url.searchParams.get('id') === 'demo-turn')
+      return Response.json({ steps: [{ id: 'st4', kind: 'run', tool: 'Bash', at: 0, title: 'Run the checkout tests', doing: '', target: '', out: 'bun test v1.3.4\n\nweb/checkout.test.ts:\n✓ the button is full width under 480 px\n✓ the total stays above the fold at 360 px\n\n 2 pass\n 0 fail' },
+        { id: 'st1', kind: 'read', tool: 'Read', at: 0, title: 'Read web/checkout.css', doing: '', target: '', out: '.checkout{display:flex;gap:12px}\n.checkout .total{flex:1}\n.checkout button{min-width:160px}' }] })
+    if (path === '/api/activity' && url.searchParams.get('what') === 'helper') return Response.json({ helper: [
+      { id: 'h0', who: 'brief', text: 'Open the checkout at 360 px and say whether the total and the button both show without scrolling.' },
+      { id: 'h1', step: { key: 'h1', kind: 'think', text: 'Thought for 2s', steps: ['h1'] } },
+      { id: 'h2', step: { key: 'h2', kind: 'run', text: 'Ran ouroboros-browser set viewport 360 740', steps: ['h2'], detail: 'ouroboros-browser set viewport 360 740' } },
+      { id: 'h3', step: { key: 'h3', kind: 'run', text: 'Ran ouroboros-browser screenshot /tmp/checkout-360.png', steps: ['h3'], detail: 'ouroboros-browser screenshot /tmp/checkout-360.png' } },
+      { id: 'h4', who: 'agent', text: 'Both show at 360 px: the total is on top, the button full width under it, 24 px above the fold.' },
+    ] })
     // a background shell's last lines (chat/jobs.tsx)
     if (path === '/api/activity' && url.searchParams.get('what') === 'job') return Response.json({ output: `  VITE v6.0.0  ready in 412 ms\n\n  ➜  Local:   http://127.0.0.1:5173/\n  page reload src/checkout.css (${new Date().toLocaleTimeString()})` })
     // an MCP Apps view in a task's chat (plugins/mcp-apps): a stand-in view (view.html) in the real sandbox, and its

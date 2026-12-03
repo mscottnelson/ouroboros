@@ -47,6 +47,7 @@ import { OFF_PX, asksBelow, isOffEnd, newSince, onAsk, onEnd, questionsBelow, se
 import { editedDraft, heldOf, isHeld, ownAsk } from './queued.ts'
 import { commandMode, commandOf, commandWord, type CommandState } from './command.ts'
 import { toggleSpaceTerm, toggleTaskTerm } from '@plugins/terminal/menu.ts'
+import { DensitySwitch, Stream, toolsOnly, useDensity } from './stream.tsx'
 
 export { fileUrl } from './thumbs.tsx'
 
@@ -594,6 +595,8 @@ function Messages({ thread }: { thread: Thread }) {
   const snap = useSnap()
   const outbox = useStore((s) => s.outbox)
   const rows = useMemo(() => shownOf(chat, thread.chat, outbox), [chat, thread.chat, outbox])
+  // Steps: each thought and step on its own line; Messages: one folded row per turn (stream.tsx)
+  const density = useDensity(thread.chat)
   const end = useRef<HTMLDivElement>(null)
   const stuck = useRef(true)
   const link = useUI((u) => {
@@ -785,7 +788,13 @@ function Messages({ thread }: { thread: Thread }) {
       continue
     }
     if (m.taskBrief) out.push(<BriefMessage key={k} msg={m} b={m.taskBrief} space={placeOf(snap, thread.place)?.name} />)
-    else if (m.activity) out.push(<Did key={k} a={m.activity} />)
+    else if (m.activity) {
+      if (density === 'steps') out.push(<Stream key={k} a={m.activity} chat={thread.chat} />)
+      else {
+        const a = toolsOnly(m.activity)
+        if (a) out.push(<Did key={k} a={a} />)
+      }
+    }
     else if (m.question) {
       // a question from a task, shown in this chat: under a line naming the task (once), and it says where that task runs
       const from = m.question.by && !thread.task ? taskIdOf(snap, m.question.by.chat) : null
@@ -851,6 +860,7 @@ function Messages({ thread }: { thread: Thread }) {
       {empty && !thread.task && chat && (
         <Empty title={every ? 'Welcome to Ouroboros' : `Nothing in ${spaceLabel(snap, thread.place)} yet`}>Tell me what you want done{every ? ', here or in a space.' : ' here.'}</Empty>
       )}
+      {chat && !empty && <DensitySwitch chat={thread.chat} />}
       {out}
       {thread.task && <StartLine chat={chat} thread={thread} />}
       {cards.map((c) => <Fragment key={`c:${c.key}`}>{c.node}</Fragment>)}

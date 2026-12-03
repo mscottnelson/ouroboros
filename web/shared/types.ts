@@ -727,7 +727,8 @@ export interface SecretAsk {
 }
 
 /** what kind of step a tool call is, for its icon and its row */
-export type StepKind = 'run' | 'read' | 'edit' | 'search' | 'web' | 'agent' | 'other'
+/** think: a thought (a thinking block, Codex's reasoning), not a tool call: only the Steps view shows it */
+export type StepKind = 'run' | 'read' | 'edit' | 'search' | 'web' | 'agent' | 'think' | 'other'
 
 /** What a tool call did, in plain words, from its tool and input (the agent's own short description where it gave one) */
 export interface StepWords {
@@ -782,7 +783,18 @@ export interface StepRow {
   failed?: number
   /** its steps (Step.id), in order */
   steps: string[]
+  /** when it started */
+  at?: number
+  /** the raw thing it ran or read, whole: the command, a file's path, the pattern (the Steps view opens to it) */
+  detail?: string
+  /** a thought's words, when its log keeps them (Claude Code keeps none; Codex its summary when that is on) */
+  thought?: string
+  /** a helper it started whose own turns can be read (activityOf, what: 'helper', id: this) */
+  helper?: string
 }
+
+/** One entry of a helper's own turns (what: 'helper'), in order: its brief, its words, its steps */
+export type HelperEntry = { id: string; who: 'brief' | 'agent'; text: string; at?: number } | { id: string; step: StepRow }
 
 /** A turn's steps as the chat shows them: a few rows at a glance; all its steps come when it opens (activityOf, what:
  *  'turn') */
@@ -833,11 +845,11 @@ export interface Job {
 /** what the screen asks of a chat's activity: a turn's steps, a step's raw output, a background job's steps or output */
 export interface ActivityAsk {
   chat: string
-  what: 'turn' | 'output' | 'job'
+  what: 'turn' | 'output' | 'job' | 'helper'
   id: string
 }
 
-export type ActivityAnswer = { steps: Step[]; more?: number; catchingUp?: boolean; warning?: string } | { output: string; cut?: boolean } | { error: string }
+export type ActivityAnswer = { steps: Step[]; more?: number; catchingUp?: boolean; warning?: string } | { output: string; cut?: boolean } | { helper: HelperEntry[] } | { error: string }
 
 /** A reply's quote of the message it answers */
 export interface ReplyQuote {

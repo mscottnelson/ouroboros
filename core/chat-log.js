@@ -58,18 +58,20 @@ true`;
 //                                     last whole line), going back in growing chunks:
 //                                     "P <start> <end>" (start 0: the very start)
 //   log results <file> <offset>...    the first 64 KB of the lines at those offsets
+//   log side <file> <from>            a helper's own transcript (sidechain lines), from byte <from>
+//   log helper <log> <call id>        the transcript of the helper that call started: its path, or nothing
 export const LOG = String.raw`
-mode="$1"; f="$2"
+mode="$1"; f="$2"; side=0
 [ -f "$f" ] || { echo "missing"; exit 0; }
 s=$(wc -c < "$f" | tr -d ' ')
 X='
-BEGIN { pos = base; first = base; msgs = 0 }
+BEGIN { pos = base; first = base; msgs = 0; sc = side ? "\"isSidechain\":true" : "\"isSidechain\":false" }
 {
   off = pos; pos += length($0) + 1
   if (NR == 1 && skip) { first = pos; next }
   line = $0
   head = substr(line, 1, 400)
-  claude = index(head, "\"isSidechain\":false") && index(line, "\"type\":\"user\",\"message\"")
+  claude = index(head, sc) && index(line, "\"type\":\"user\",\"message\"")
   codex = index(head, "\"type\":\"response_item\"")
   # A background job (a shell, a watcher, a helper) that ended: Claude Code notes it the moment it
   # ends, as a message queued for the agent (which may read it much later).
@@ -93,6 +95,8 @@ BEGIN { pos = base; first = base; msgs = 0 }
     # A shell or watcher left running in the background (or moved there mid-run): its task id.
     # An agent launched to run on its own (#1101): its agentId, which its end note names by <task-id> alone.
     if (match(line, /"(backgroundTaskId|taskId|agentId)":"[^"]+"/)) { m = substr(line, RSTART, RLENGTH); sub(/^"[A-Za-z]*":"/, "", m); sub(/"$/, "", m); ids = ids " TASK=" m }
+    # when it came back (how long the thinking after it took)
+    if (match(line, /"timestamp":"[^"]+"/)) ids = ids " AT=" substr(line, RSTART + 13, RLENGTH - 14)
     print off "\tR\t" ids
     # An answer to a question, or words that declined a request: read whole (answers()). Else what a send to
     # another agent came back with (delivered, held, not delivered, or its command moved to the background): read whole
@@ -110,14 +114,14 @@ BEGIN { pos = base; first = base; msgs = 0 }
     next
   }
   keep = 0
-  if (index(head, "\"isSidechain\":false")) {
+  if (index(head, sc)) {
     if (index(line, "\"type\":\"user\",\"message\"") || index(line, "\"type\":\"assistant\",\"uuid\"") || (index(line, "\"type\":\"attachment\",\"uuid\"") && index(line, "\"queued_command\""))) keep = 1
     # what a /fast run in place said (SHEP-181: the chat shows it runs on Fast at once)
     if (index(head, "\"subtype\":\"local_command\"") && index(line, "local-command-stdout")) keep = 1
     # the recap Claude Code writes after you were away, and its heads-up notes: quiet rows in the chat
     if (index(head, "\"type\":\"system\"") && (index(head, "\"subtype\":\"away_summary\"") || index(head, "\"subtype\":\"informational\""))) keep = 1
   } else if (index(head, "\"type\":\"response_item\"")) {
-    if (index(head, "\"type\":\"message\"") || index(head, "_call\"")) keep = 1
+    if (index(head, "\"type\":\"message\"") || index(head, "_call\"") || index(head, "\"type\":\"reasoning\"")) keep = 1
   } else if (index(head, "\"type\":\"event_msg\"")) {
     if (index(head, "\"task_complete\"") || index(head, "\"turn_aborted\"") || index(head, "\"token_count\"") || index(head, "\"thread_settings_applied\"")) keep = 1
     if (index(head, "\"item_completed\"") && index(line, "\"delivery\":\"async\"") && index(line, "\"questions\":[")) keep = 1
@@ -132,6 +136,7 @@ BEGIN { pos = base; first = base; msgs = 0 }
   if (count) next
   gsub(/"data":"[^"]*"/, "\"data\":\"\"", line)
   gsub(/"image_url":"data:[^"]*"/, "\"image_url\":\"\"", line)
+  gsub(/"encrypted_content":"[^"]*"/, "\"encrypted_content\":\"\"", line)
   big = (index(line, "\"tool_use\"") || index(head, "_call\"")) ? 32768 : 262144
   if (length(line) > big) {
     nm = ""
@@ -147,8 +152,20 @@ BEGIN { pos = base; first = base; msgs = 0 }
   print off "\tJ\t" line
 }
 END { if (first > pos) first = pos; print "#\t" first "\t" msgs }'
-range() { tail -c +$(($1 + 1)) "$f" | head -c $(($2 - $1)) | LC_ALL=C awk -v base="$1" -v skip="$3" -v count="$4" "$X"; }
+range() { tail -c +$(($1 + 1)) "$f" | head -c $(($2 - $1)) | LC_ALL=C awk -v base="$1" -v skip="$3" -v count="$4" -v side="$side" "$X"; }
 case "$mode" in
+side)
+  # a helper's own transcript (Claude Code's subagents/agent-<id>.jsonl, every line a sidechain one), from byte $3
+  side=1; o="$3"; [ -n "$o" ] || o=0; [ "$s" -lt "$o" ] && o=0
+  # a last line still being written waits for the next look, as tail's does
+  part=0
+  if [ "$s" -gt "$o" ] && [ "$(tail -c +"$s" "$f" | head -c 1 | wc -l | tr -d ' ')" = 0 ]; then
+    part=$(tail -c +$((o + 1)) "$f" | head -c $((s - o)) | LC_ALL=C awk 'END { print length($0) }')
+  fi
+  e=$((s - part))
+  echo "T $s $o $e"
+  [ "$e" -gt "$o" ] && range "$o" "$e" 0 0
+  ;;
 tail)
   o="$3"; [ "$s" -lt "$o" ] && o=0
   part=0
@@ -179,6 +196,14 @@ page)
   done
   echo "P $a $e"
   [ "$e" -gt "$a" ] && range "$a" "$e" 0 0
+  ;;
+helper)
+  # Claude Code keeps a helper's turns beside the session log: <session>/subagents/agent-<id>.jsonl, its
+  # agent-<id>.meta.json naming the call that started it (toolUseId)
+  d="$(dirname "$f")/$(basename "$f" .jsonl)/subagents"
+  m=$(grep -l "\"toolUseId\":\"$3\"" "$d"/agent-*.meta.json 2>/dev/null | head -n 1)
+  j="$(dirname "$m")/$(basename "$m" .meta.json).jsonl"
+  [ -n "$m" ] && [ -f "$j" ] && echo "$j"
   ;;
 results)
   shift 2
@@ -392,6 +417,16 @@ const short = (p) => {
   const parts = s.split("/").filter(Boolean);
   return parts.length > 2 ? parts.slice(-2).join("/") : s;
 };
+// "5s", "1m 20s": how long a thought took
+const took = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ""}`; };
+// A step's whole target as it opens: the command, file, pattern, address or question, at most 600 characters (it rides
+// every update of the chat).
+const clipDetail = (v) => { const s = String(v ?? "").trim(); return s.length > 600 ? s.slice(0, 599) + "…" : s; };
+function claudeDetail(input) {
+  const i = input && typeof input === "object" ? input : {};
+  const v = i.command ?? i.file_path ?? i.notebook_path ?? i.pattern ?? i.url ?? i.query ?? i.description;
+  return typeof v === "string" ? clipDetail(v) : "";
+}
 const clip = (s, n = 90) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 
 // A command that publishes an artifact (mods/artifacts): the chat shows a card for it, found in
@@ -849,7 +884,7 @@ export class Conversation {
   step(id, off, st, helper = null) {
     if (!st) return;
     const last = this.items[this.items.length - 1];
-    const s = { id, kind: st.kind, line: st.line, count: st.count ?? 1, helper, ...(st.shell ? { shell: st.shell, at: st.at } : {}) };
+    const s = { id, kind: st.kind, line: st.line, count: st.count ?? 1, helper, ...(st.detail ? { detail: st.detail } : {}), ...(st.at ? { at: st.at } : {}), ...(st.shell ? { shell: st.shell } : {}) };
     if (last?.kind === "tools") last.steps.push(s);
     else this.push({ kind: "tools", id: `t${off}`, steps: [s] });
     if (this.pilot) this.pilot.steps++;
@@ -860,6 +895,22 @@ export class Conversation {
     if (this.open.size > 50) this.open.delete(this.open.keys().next().value);
     this.doing = st.doing;
     this.waiting = Boolean(st.waiting);
+  }
+
+  // A thought (a thinking block, Codex's reasoning) as a step of the turn's tools row, how long it took from the line
+  // before it: { id, kind: "think", line: "Thought for 5s", at, ms, text? } (text: only when the log keeps its words;
+  // Claude Code keeps none, Codex its summary when that is on). Thoughts in a row are one. Not a call: nothing waits on it.
+  thought(off, at, text) {
+    const ms = at && this.prevAt && at > this.prevAt ? at - this.prevAt : 0;
+    const last = this.items[this.items.length - 1];
+    const prev = last?.kind === "tools" ? last.steps[last.steps.length - 1] : null;
+    const s = prev?.kind === "think" ? prev : { id: `th${off}`, kind: "think", count: 1, at, ms: 0 };
+    s.ms += ms;
+    if (text) s.text = s.text ? `${s.text}\n\n${text}` : text;
+    s.line = s.ms >= 1000 ? `Thought for ${took(s.ms)}` : "Thought";
+    if (s === prev) return;
+    if (last?.kind === "tools") last.steps.push(s);
+    else this.push({ kind: "tools", id: `t${off}`, steps: [s] });
   }
 
   // The agent's own question, by its call id: once the call has its result the dialog is gone,
@@ -1073,8 +1124,10 @@ export class Conversation {
         const ids = r.data.split(" ").filter(Boolean);
         const async = ids.includes("ASYNC");
         const task = ids.find((x) => x.startsWith("TASK="))?.slice(5);
+        const back = time(ids.find((x) => x.startsWith("AT="))?.slice(3));
+        if (back) this.lastAt = back;
         for (const id of ids) {
-          if (id === "ASYNC" || id.startsWith("TASK=")) continue;
+          if (id === "ASYNC" || id.startsWith("TASK=") || id.startsWith("AT=")) continue;
           if (task) this.backgrounded(id, task);
           // A background call answered without a task id never started (cancelled, denied, failed): no job.
           else this.bg = this.bg.filter((j) => j.id !== id || j.task);
@@ -1106,12 +1159,17 @@ export class Conversation {
       }
       const l = parse(r.data);
       if (!l || typeof l !== "object") continue;
+      // the line before this one's time: how long a thought took
+      this.prevAt = this.lastAt;
       if (this.kind === "codex") this.codex(l, r.off); else this.claude(l, r.off);
+      const t = time(l.timestamp);
+      if (t) this.lastAt = t;
     }
   }
 
   claude(l, off) {
-    if (l.isSidechain) return;
+    // a helper's own transcript (side) is all sidechain lines; a session log's sidechain lines are not its own
+    if (Boolean(l.isSidechain) !== Boolean(this.side)) return;
     // the CLI version that wrote it (Update <agent>: core/agent-update.js runningVersion)
     if (typeof l.version === "string" && l.timestamp) this.meta = { ...this.meta, version: l.version, versionAt: time(l.timestamp) };
     // a /model, /effort or /fast run in place (SHEP-181): what it runs on from now, before its next turn says so
@@ -1177,7 +1235,11 @@ export class Conversation {
       }
       for (const b of Array.isArray(m.content) ? m.content : []) {
         const told = narration(l, b);
-        if (b?.type === "thinking" && !told && !this.open.size) this.doing = "Thinking";
+        if (b?.type === "thinking" && !told) {
+          if (!this.open.size) this.doing = "Thinking";
+          // the words only when the log has them (a summary, an older log's); never shown as its message
+          this.thought(off, time(l.timestamp), typeof b.thinking === "string" ? b.thinking.trim() : "");
+        }
         const said = b?.type === "text" ? this.agentText(b.text ?? "") : told ? this.agentText(b.thinking) : "";
         if (said) {
           // One reply can be written over several lines with the same id.
@@ -1209,7 +1271,7 @@ export class Conversation {
               if (this.stops.size > 20) this.stops.delete(this.stops.keys().next().value);
             }
             const st = claudeStep(String(b.name ?? ""), b.input ?? {});
-            if (st) st.at = time(l.timestamp) || Date.now();
+            if (st) { st.at = time(l.timestamp) || Date.now(); st.detail = claudeDetail(b.input); }
             this.step(String(b.id), off, st, b.name === "Agent" || b.name === "Task" ? String(b.id) : null);
             if (b.name === "Bash" && ARTIFACT.test(String(b.input?.command ?? ""))) this.push({ kind: "artifact", id: `art${off}`, at: time(l.timestamp) });
             this.mcpApp(String(b.name ?? ""), b.input, off, time(l.timestamp));
@@ -1283,6 +1345,11 @@ export class Conversation {
         const words = this.agentText((Array.isArray(p.content) ? p.content : []).filter((it) => it?.type === "output_text" && it.text?.trim()).map((it) => it.text.trim()).join("\n\n"));
         const sg = this.takeSuggest();
         if (words) this.push({ kind: this.recapping ? "recap" : "agent", id: `a${off}`, text: words, at: time(l.timestamp), ...(this.recapping ? {} : sg) });
+      } else if (p.type === "reasoning") {
+        // its summary when Codex writes one (model_reasoning_summary); its reasoning itself is encrypted
+        const words = (Array.isArray(p.summary) ? p.summary : []).map((x) => (typeof x?.text === "string" ? x.text.trim() : "")).filter(Boolean).join("\n\n");
+        if (!this.open.size) this.doing = "Thinking";
+        this.thought(off, time(l.timestamp), words);
       } else if ((p.type === "function_call" || p.type === "custom_tool_call" || p.type === "local_shell_call") && p.name !== "wait" && p.name !== "sleep") {
         const cid = String(p.call_id ?? p.id ?? `c${off}`);
         if (p.name === "request_user_input_async") {
@@ -1304,9 +1371,11 @@ export class Conversation {
           return;
         }
         const st = codexStep(String(p.name ?? "shell"), p.arguments ?? p.input ?? p.action);
+        if (st) { st.at = time(l.timestamp) || undefined; st.detail = clipDetail(codexCommand(p.arguments ?? p.input ?? p.action) || (typeof p.input === "string" ? p.input : "")); }
         // Codex's helpers count as running until its turn ends (its log says no more).
         if (st?.spawn) this.helpers.set(cid, { desc: st.spawn, done: false, untilTurn: true });
-        this.step(cid, off, st, st?.spawn ? cid : null);
+        // (its helpers write rollouts of their own that its log doesn't name: no helper whose own turns can be read)
+        this.step(cid, off, st);
         if (ARTIFACT.test(JSON.stringify(p.arguments ?? p.input ?? p.action ?? ""))) this.push({ kind: "artifact", id: `art${off}`, at: time(l.timestamp) });
         this.sent(codexCommand(p.arguments ?? p.input ?? p.action), off, time(l.timestamp), cid);
       } else if (p.type === "function_call_output" || p.type === "custom_tool_call_output") {
@@ -1407,6 +1476,8 @@ export function resultText(line, id) {
 export function summary(steps) {
   const n = {};
   for (const s of steps) n[s.kind] = (n[s.kind] ?? 0) + (s.count ?? 1);
+  // a thought is no tool step: a row of only thoughts says so
+  if (n.think && Object.keys(n).length === 1) return "Thought";
   const say = (k, one, many) => n[k] ? (n[k] === 1 ? one : many.replace("#", n[k])) : null;
   const parts = [
     say("read", "read a file", "read # files"),

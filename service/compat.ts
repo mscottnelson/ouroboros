@@ -7,7 +7,7 @@ import { signInWords } from "./sign-in-screen.ts";
 //   a space's chat (its Assistant):  p:<space id, "/" as ":">     a task's chat:  <task id>/worker
 // A task id is its ref ("SHEP-7"), "<machine>:<ref>" on another machine, as 2.1 wrote them.
 import { failedOf } from "./send-once.ts";
-import type { Snapshot, Place, Task, Need, Section, Machine, Chat, Message, Status, TaskStatus, StepKind, ActivityAnswer, Question, Artifact, SettingSection, Job } from "../web/shared/types.ts";
+import type { Snapshot, Place, Task, Need, Section, Machine, Chat, Message, Status, TaskStatus, StepKind, StepRow, HelperEntry, ActivityAnswer, Question, Artifact, SettingSection, Job } from "../web/shared/types.ts";
 import * as T from "../core/tasks.js";
 import { STALE_LINK, staleLink } from "../web/shared/view.ts";
 import * as SPc from "../core/spaces.js";
@@ -106,8 +106,26 @@ function reactionsOf(list?: { emoji: string; by: string }[]) {
   for (const r of list) (by.get(r.emoji) ?? by.set(r.emoji, new Set()).get(r.emoji)!).add(r.by);
   return { reactions: [...by].map(([emoji, s]) => ({ emoji, by: s.size > 1 ? "both" : s.has("you") ? "me" : "them" })) as any[] };
 }
-const STEP: Record<string, StepKind> = { run: "run", read: "read", edit: "edit", search: "search", web: "web", agent: "agent" };
-const stepRow = (s: any, i: number) => ({ key: `${s.id ?? i}`, kind: STEP[s.kind] ?? "other", text: s.count > 1 ? `${s.line} ×${s.count}` : s.line, steps: [`${s.id ?? i}`] });
+const STEP: Record<string, StepKind> = { run: "run", read: "read", edit: "edit", search: "search", web: "web", agent: "agent", think: "think" };
+/** a step as a row: its line, and for the Steps view when it ran, what it ran whole, a thought's words, a helper's
+ *  call (its own turns, helperTurns()) */
+const stepRow = (s: any, i: number): StepRow => ({ key: `${s.id ?? i}`, kind: STEP[s.kind] ?? "other", text: s.count > 1 ? `${s.line} ×${s.count}` : s.line, steps: [`${s.id ?? i}`],
+  ...(s.at ? { at: s.at } : {}), ...(s.detail ? { detail: s.detail } : {}), ...(s.kind === "think" && s.text ? { thought: s.text } : {}),
+  ...(s.kind === "agent" && s.helper ? { helper: String(s.helper) } : {}) });
+
+/** A helper's own turns (GET api/activity?chat&what=helper&id=<its call>): its brief, words and steps in order, the
+ *  newest 80, read from its transcript (core/chat-reader.js helper) each time it is asked. */
+export async function helperTurns(reader: any, id: string): Promise<ActivityAnswer> {
+  const conv = await reader?.helper?.(id).catch(() => null);
+  if (!conv) return { error: "Its own turns can't be read." };
+  const out: HelperEntry[] = [];
+  for (const x of conv.items) {
+    if (x.kind === "user" && x.text && !out.length) out.push({ id: x.id, who: "brief", text: String(x.text).slice(0, 4000), ...(x.at ? { at: x.at } : {}) });
+    else if (x.kind === "agent" && x.text) out.push({ id: x.id, who: "agent", text: x.text, ...(x.at ? { at: x.at } : {}) });
+    else if (x.kind === "tools") for (const [i, s] of x.steps.entries()) out.push({ id: `${x.id}:${i}`, step: stepRow(s, i) });
+  }
+  return { helper: out.length > 80 ? [out[0], ...out.slice(-79)] : out };
+}
 
 /** A tools row opened (GET api/activity?chat&what=turn&id): each step's line and what it printed, read from the log
  *  only now, as the window's open row (mods/chat loadResults). */
@@ -849,7 +867,8 @@ export class Compat {
         const steps = x.steps.filter((s: any) => !s.relay);
         if (!steps.length) continue;
         const rows = steps.map(stepRow);
-        messages.push({ id: x.id, who: "agent", at, activity: { id: x.id, at, end: at, rows, steps: steps.length, summary: summary(steps) } });
+        // steps: the tool calls (a thought is none)
+        messages.push({ id: x.id, who: "agent", at, activity: { id: x.id, at, end: at, rows, steps: steps.filter((s: any) => s.kind !== "think").length, summary: summary(steps) } });
       }
     }
     while (mi < made.length) messages.push(newsLine(made[mi++]));
