@@ -36,7 +36,7 @@ Keep your attention on decisions. Ouroboros starts, follows and puts away the ta
 
 ### 📈 See every task at a glance
 
-Each space's chat is in the middle and its tasks on the right, by what they need: `Needs you`, `Working`, `Up next` and `Done`, with `Ready for review` under Needs you. A working task shows its time left, worked out from the progress its agent reports, and its second line says what it is doing (`Fixing the two failing tests`). The list puts your spaces under their machine, in groups of your own, and counts what waits on you in each. A task opens in the pane with its chat, its pull request link, a terminal of your own and its Screen; every edge between the list, the chat and the pane can be dragged.
+Each space's chat is in the middle and its tasks on the right, by what they need: `Needs you`, `Working`, `Up next` and `Done`, with `Ready for review` under Needs you. A working task shows its time left, worked out from the progress its agent reports, and its second line says what it is doing (`Fixing the two failing tests`). The list puts your spaces under their machine, in streams of your own, and counts what waits on you in each. A task opens in the pane with its chat, its pull request link, a terminal of your own and its Screen; every edge between the list, the chat and the pane can be dragged.
 
 ### 🧩 Make it yours: every feature is a plugin
 

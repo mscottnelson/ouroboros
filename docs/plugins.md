@@ -12,6 +12,7 @@ the rest. [`web/plugins.json`](../web/plugins.json) is the list, in order.
 | shortcuts | always on | The shortcuts sheet (?), Settings › Shortcuts and the app's own commands ([shortcuts.md](shortcuts.md)) | |
 | alerts | always on | Push alerts, one choice per device | |
 | analytics | always on | Settings › Personal analytics, kept only on your machines ([analytics.md](analytics.md)); its own switch turns recording off | |
+| fleet | yes | Fleet: every live agent at once, where it fits (stream › space's Guide › task › helpers), each a tap from its own live chat ([below](#fleet)) | No Fleet button, bar item or pane |
 | terminal | yes | Your own terminal in a space or a task, and "View as terminal" | No Terminal menu items |
 | screens | yes | An agent's browser and desktop: watch, Take over, Hand back | No Screen menu item, live picture or card |
 | voice | yes | Voice over the whole app, dictation in the message box, and Settings › Voice (the ElevenLabs key) | No voice or mic button, no Voice page |
@@ -25,6 +26,21 @@ the rest. [`web/plugins.json`](../web/plugins.json) is the list, in order.
 Settings › Plugins has the switches. They are kept as `everywhere.plugins_off` in `~/.config/ouroboros/settings.json`
 (`service/next.ts` `PLUGINS`). A plugin marked `offByDefault` there stays off until switched on, kept as
 `everywhere.plugins_on`. An open page starts again when a switch flips.
+
+## Fleet
+
+- The Fleet button (a chat's header, a phone's bottom bar, the palette, `?pane=fleet`). On a computer it fills the
+  window: one line per live agent on the left, indented by where it fits (stream › space's Guide › task's worker ›
+  its reviewer, helpers and their sub-agents; a queued task says what it waits for). Each line: needs you, stalled,
+  working or idle, its role, what it says it is doing, its CLI and model, and how long it has been so. A click opens
+  that agent's own chat beside the list; up to three side by side, a pin keeps one when a fourth opens. Folding a
+  line is kept on the device (localStorage `ouroboros.fleet`, with the open chats and pins).
+- On a phone: the counts, what needs you with why, then one line per stream; a stream opens its agents, an agent its
+  chat.
+- The agents come from herdr-core's live terminals (`snapshot.agents`, `service/streams.ts`), never from task rows:
+  a terminal counts while an agent is in front of it. hc's done and idle are Idle, blocked is Needs you, an error is
+  Stalled. Read only: nothing here types into an agent; a reply goes through the app's own message box, where a
+  space's Guide or a task's agent takes one.
 
 ## Files
 

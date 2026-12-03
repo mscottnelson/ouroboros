@@ -19,7 +19,7 @@ What the update does, in order:
    hooks. A file you changed there goes to the backup folder first, and the update says where. Ouroboros's own files
    go in `~/.local/share/ouroboros`. Each old mod is swapped for a small notice in one step, so a Herdr window that
    is open keeps working: see [The Herdr window after 3.2](#the-herdr-window-after-32).
-4. It carries your spaces, groups and linked machines into Ouroboros's own herdr-core session, and removes 3.1's
+4. It carries your spaces, streams and linked machines into Ouroboros's own herdr-core session, and removes 3.1's
    scheduler from the default one. Ouroboros's agents still in the default session (a Guide, a task's agent)
    move too, each on its own conversation, once it's idle; one at work waits, and the update says so.
    `ouroboros-task carry-over` tries again when a machine couldn't be reached or an agent was busy. `ouroboros doctor`
@@ -35,7 +35,7 @@ gets one "Open Ouroboros" button (Ctrl+Shift+O, when that key is free).
 
 What carries over:
 
-- Spaces. Sections become groups.
+- Spaces. Sections become streams.
 - Tasks in every state, and schedules (3.1's automations).
 - Settings and secrets. Settings with no row in the new window still apply ([Settings](settings.md)).
 - Each chat's history. It shows above a "New session" line once its agent starts again.

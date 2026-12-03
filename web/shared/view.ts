@@ -2,7 +2,7 @@
 // machines as headings, groups, spaces), a task's status from its agent's report and the facts Ouroboros knows, its
 // row's words and time, a space's "needs you" count. The app, the alerts and the voice all read it from here.
 import type { Artifact, Automation, Machine, Place, Section, Snapshot, Task } from './types.ts'
-import { taskAlerts } from './needs-you.ts'
+import { taskAlerts, waitOf, type NeedsSnap } from './needs-you.ts'
 import { ROOT } from '../../core/spaces.js'
 
 export type Space = Place
@@ -376,6 +376,14 @@ export function nowGroups(tasks: Task[], alerting?: { has(id: string): boolean }
     { name: 'Done' as const, tasks: by(['done']).sort(newest) },
     { name: 'Archived' as const, tasks: by(['archived']).sort(newest) },
   ]
+}
+
+/** Needs you's tasks split by why they wait (waitOf), each part only when it has some: what asks you first, then what
+ *  stopped, what is ready for review, and last the turns that ended on words to you (often a finished thread to close) */
+export function waitGroups(tasks: Task[], snap: NeedsSnap, now = Date.now()): { name: 'Asks you' | 'Stopped' | 'Ready for review' | 'Your reply'; tasks: Task[] }[] {
+  const of = (t: Task) => (tstate(t) === 'ready' ? 'ready' : waitOf(snap, t, now) ?? 'asks')
+  const parts = [['Asks you', 'asks'], ['Stopped', 'stopped'], ['Ready for review', 'ready'], ['Your reply', 'reply']] as const
+  return parts.map(([name, w]) => ({ name, tasks: tasks.filter((t) => of(t) === w) })).filter((g) => g.tasks.length)
 }
 
 /** How many things in a space need the person: its tasks under Needs you (Ready for review among them), and its own

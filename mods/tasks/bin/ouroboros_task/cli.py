@@ -606,7 +606,8 @@ def main():
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_archetypes, what=None)
     what = c.add_subparsers(dest="what")
-    c = what.add_parser("show", help="one archetype's composed words, as its agent starts from them")
+    c = what.add_parser("show", help="one archetype's composed words, as its agent starts from them, after a line naming "
+                                     "the agent, model and effort it favours (a task's own win), when it names any")
     c.add_argument("name")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_archetypes)

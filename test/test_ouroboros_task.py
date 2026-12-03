@@ -12359,6 +12359,55 @@ class Archetypes(unittest.TestCase):
             self.assertEqual({k: pick(archetype="on-claude", agent="codex").get(k) for k in ("agent", "model", "effort")},
                              {"agent": "codex", "model": "gpt-5.5", "effort": "high"})
 
+    def test_writer_favours_astra_for_work_a_person_reads(self):
+        """The shipped `writer`: a worker whose main reader is a person (Slack messages, docs, summaries, explainers)
+        starts on Codex's GPT-6 Astra at medium effort unless the task names its own, and is told to have its facts
+        checked. Its model is one Ouroboros offers, with that effort (core/agents.js)."""
+        from ouroboros_task import settings
+        w = self.arch.compose("writer")
+        self.assertEqual((w["kind"], w["chain"], w["status"], w["origin"]), ("worker", ["worker", "writer"], "active", "shipped"))
+        self.assertEqual({k: w["settings"][k] for k in ("agent", "model", "effort")},
+                         {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
+        for word in ("person", "Slack", "docs", "summar", "explainer"):
+            self.assertIn(word, w["settings"]["pick-when"])
+        self.assertIn("facts checked", w["text"])
+        self.assertIn("reviewer", w["text"])
+        with open(os.path.join(ROOT, "core", "agents.js")) as f:
+            agents = f.read()
+        row = re.search(r'\{ id: "gpt-6-astra".*?efforts: (\w+)', agents)
+        self.assertIsNotNone(row, "gpt-6-astra is no longer in core/agents.js's Codex models")
+        self.assertIn('"medium"', re.search(rf"const {row.group(1)} = (\[.*?\])", agents).group(1))
+        with open(os.path.join(self.tmp, "settings.json"), "w") as f:
+            json.dump({"everywhere": {"worker": {"agent": "claude", "model": "opus", "effort": "high"}}}, f)
+        with self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
+            pick = lambda **t: {k: v for k, v in settings.worker_pick(s, {"id": 1, **t}, "sp1").items() if k in ("agent", "model", "effort")}
+            # the archetype over Settings, the task's own over the archetype
+            self.assertEqual(pick(archetype="writer"), {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
+            self.assertEqual(pick(archetype="writer", model="gpt-6.2-astra"), {"agent": "codex", "model": "gpt-6.2-astra", "effort": "medium"})
+            self.assertEqual(pick(archetype="writer", effort="high")["effort"], "high")
+            # the task's own CLI keeps Settings' pick whole: Astra never goes to Claude
+            self.assertEqual(pick(archetype="writer", agent="claude"), {"agent": "claude", "model": "opus", "effort": "high"})
+
+    def test_show_says_what_an_archetype_favours(self):
+        """`archetypes show` starts with the agent, model and effort a task of this archetype gets unless it names its
+        own, and says when they can't apply; one that favours nothing prints its words alone."""
+        self.write("loose", "extends: worker\nmodel: opus", "LOOSE")
+        shown = self.cli("show", "writer")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        head, _, rest = shown.stdout.partition("\n\n")
+        self.assertEqual(head, "Favours codex, model gpt-6-astra, medium effort (a task's own --agent, --model or --effort wins)")
+        self.assertEqual(rest.rstrip("\n"), self.arch.compose("writer")["text"])
+        self.assertTrue(self.cli("show", "loose").stdout.startswith("Favours model opus: model is ignored: no agent: names the CLI it is for\n\nWORKER BODY"))
+        self.assertTrue(self.cli("show", "helper").stdout.startswith("You are a helper"))
+        one = json.loads(self.cli("show", "writer", "--json").stdout)
+        self.assertEqual(one["favours"], {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
+
+    def test_the_guide_is_told_to_pick_writer_for_work_a_person_reads(self):
+        for f in (("templates", "assistant.md"), ("archetypes", "lead.md")):
+            with open(os.path.join(ROOT, *f)) as fh:
+                text = fh.read()
+            self.assertRegex(text, r"`writer`[^\n]*person|person[^\n]*`writer`", f)
+
     def cli(self, *argv, env=None):
         env = {**os.environ, "OUROBOROS_TASK_TEMPLATES": self.tpl, "OUROBOROS_TASK_ARCHETYPES": self.own, **(env or {})}
         return subprocess.run([sys.executable, os.path.join(BIN, "ouroboros-task"), "archetypes", *argv],
@@ -13562,3 +13611,131 @@ class ContextRules(unittest.TestCase):
             # the record of the start lost (pruned, unreadable): said, never a silent pass
             os.remove(self.rules._own_file("s-1"))
             self.assertIn("record", self.stop_note(repo))
+
+
+class AgentBudget(unittest.TestCase):
+    """A Guide's soft agent budget (Michael, 2026-12-03): its space's running task agents weighed by model cost, one
+    unit being 20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra. Over it, a start still works and says so."""
+
+    def setUp(self):
+        sys.path.insert(0, BIN)
+        from ouroboros_task import budget
+        self.budget = budget
+
+    def test_weights_by_model(self):
+        w = lambda model, effort=None: round(self.budget.weight(model, effort, self.budget.WEIGHTS), 4)
+        self.assertEqual([w("haiku"), w("claude-haiku-5-5"), w("sonnet"), w("claude-sonnet-5-5", "medium")], [0.05, 0.05, 0.1429, 0.1429])
+        self.assertEqual([w("opus"), w("opus[1m]"), w("claude-opus-5-5", "xhigh"), w("gpt-6.2-sol", "high"), w("gpt-6-sol")], [0.3333] * 5)
+        self.assertEqual([w("claude-fable-5-2", "medium"), w("fable"), w("gpt-6-astra"), w("gpt-6.2-astra")], [1.0] * 4)
+        # unknown (or none: the CLI's own default) weighs as Opus
+        self.assertEqual([w(None), w("gpt-6-luna"), w("something-new")], [0.3333] * 3)
+
+    def test_settings_everywhere_then_the_space(self):
+        d = {"everywhere": {"agents": {"budget": 2, "weights": {"haiku": 0.1}}},
+             "spaces": {"sp1": {"agents": {"budget": 1.5, "weights": {"fable": 0.5, "fable:max": 2}}}}}
+        b, w = self.budget.budget_for("sp1", d)
+        self.assertEqual((b, w["haiku"], w["fable"], w["opus"]), (1.5, 0.1, 0.5, self.budget.WEIGHTS["opus"]))
+        self.assertEqual(self.budget.weight("claude-fable-5-2", "max", w), 2)   # an effort of its own, when set
+        self.assertEqual(self.budget.weight("claude-fable-5-2", "high", w), 0.5)
+        self.assertEqual(self.budget.budget_for("vm/sp2", d)[0], 2)
+        self.assertEqual(self.budget.budget_for("sp3", {})[0], 1.0)
+        # nonsense in the file is ignored, never a crash
+        bad = {"everywhere": {"agents": {"budget": "lots", "weights": {"opus": -1, "sonnet": "x"}}}}
+        b, w = self.budget.budget_for("sp1", bad)
+        self.assertEqual((b, w["opus"], w["sonnet"]), (1.0, self.budget.WEIGHTS["opus"], self.budget.WEIGHTS["sonnet"]))
+
+
+class AgentBudgetStarts(unittest.TestCase):
+    """add, start and resume say when a start takes the space over its agent budget, and which running tasks weigh
+    most; the start still happens. Scheduled's real store; only starting an agent and hc are faked."""
+    run_cmd, add, task = Scheduled.run_cmd, Scheduled.add, Scheduled.task
+
+    def setUp(self):
+        Scheduled.setUp(self)
+        from unittest import mock
+
+        def begin(s, t, argv, space, parent=None):
+            t["state"], t["started"] = "running", 1
+            for k in ("queue", "queued_at", "held", "scheduled_for"):
+                t.pop(k, None)
+            t.setdefault("agents", []).append({"address": f"t{len(self.started) + 44}", "agent": "claude", "argv": argv, "at": 1})
+            s.dirty = True
+            self.started.append(s.ref(t))
+            return t["agents"][-1]
+
+        def start_again(s, t, space, key=None, argv_json=None, message=None, parent=None, nudge=None):
+            t["agents"].append({"address": "t70", "agent": "claude", "argv": t["agents"][-1]["argv"], "at": 2})
+            s.dirty = True
+            return t["agents"][-1], True
+        for name, value in (("begin", begin), ("start_again", start_again)):
+            p = mock.patch.object(self.commands, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def start(self, n, model):
+        return self.run_cmd(self.commands.cmd_start, id=str(n), now=True, space="sp1", argv=json.dumps(["claude", "--model", model]))
+
+    def test_a_start_over_budget_still_starts_and_says_so(self):
+        self.add("Big refactor", here=True, space="sp1")
+        self.add("Small fix", here=True, space="sp1")
+        self.add("Docs pass", here=True, space="sp1")
+        first = self.start(1, "claude-fable-5-2")     # 1.0 of 1.0: at it, not over
+        self.assertNotIn("budget", first)
+        second = self.start(2, "sonnet")
+        self.assertEqual(self.task(2)["state"], "running")
+        b = second["budget"]
+        self.assertEqual((b["used"], b["budget"], b["over"]), (1.14, 1.0, 0.14))
+        self.assertEqual(b["heaviest"][0], {"title": "Big refactor", "weight": 1.0, "model": "claude-fable-5-2"})
+        # what its Guide's news tells, once (news.py)
+        self.assertIn("0.14 over", self.task(2)["budget"]["words"])
+        self.assertIn('"Big refactor"', self.task(2)["budget"]["words"])
+        # add: a heads-up that starting it now would go over; none when it waits --after another
+        v = self.add("Another", here=True, space="sp1")
+        self.assertIn("budget", v)
+        self.assertNotIn("budget", self.add("Later one", here=True, space="sp1", after="1"))
+
+    def test_resume_counts_too(self):
+        self.add("Big refactor", here=True, space="sp1")
+        self.add("Small fix", here=True, space="sp1")
+        self.start(1, "claude-fable-5-2")
+        self.start(2, "haiku")
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(2)["state"] = "stopped"
+            s.dirty = True
+        v = self.run_cmd(self.commands.cmd_resume, id="2", space="sp1")
+        self.assertEqual(v["budget"]["over"], 0.05)
+        # a later start within the budget clears the record; so does one that is queued
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(1)["state"] = "done"
+            s.find(2)["state"] = "stopped"
+            s.dirty = True
+        self.assertNotIn("budget", self.run_cmd(self.commands.cmd_resume, id="2", space="sp1"))
+        self.assertNotIn("budget", self.task(2))
+
+    def test_another_space_and_a_space_off_are_not_counted(self):
+        self.add("Elsewhere", here=True, space="sp2")
+        self.add("Here", here=True, space="sp1")
+        self.run_cmd(self.commands.cmd_start, id="1", now=True, space="sp2", argv=json.dumps(["claude", "--model", "claude-fable-5-2"]))
+        self.assertNotIn("budget", self.start(2, "opus"))
+        with open(os.path.join(self.tmp, "settings.json"), "w") as f:
+            json.dump({"spaces": {"sp2": {"agents": {"budget": 0}}}}, f)
+        self.add("Here too", here=True, space="sp2")
+        self.assertNotIn("budget", self.run_cmd(self.commands.cmd_start, id="3", now=True, space="sp2",
+                                                argv=json.dumps(["claude", "--model", "claude-fable-5-2"])))
+
+
+class AgentBudgetNews(AcceptCommandNews):
+    """A start over the budget is told to its space's Guide once, as its own line. Throwaway files; hc is never run."""
+
+    def test_told_once(self):
+        self.news.news_pass({})
+        self.task["budget"] = {"words": "Starting it took this space to 1.14 of its 1-unit agent budget (0.14 over)."}
+        self.news.news_pass({})
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn('event="over-budget"', self.sent[0][1])
+        self.assertIn("0.14 over", self.sent[0][1])
+        self.news.news_pass({})
+        self.assertEqual(len(self.sent), 1)
+
+    def test_working_again_after_a_question_or_waited_reply(self):
+        pass  # the parent's case, run there

@@ -10,7 +10,7 @@ well it all works and changes it. This page is the design. Nothing on it is buil
 |---|---|---|
 | Everything | **Yggdrasil** (ygg) | The root Guide: every stream, space and machine, from one chat |
 | a space's Assistant | **Guide** | A long-lived team member of a stream or space |
-| (none) | **Stream** | A named group of spaces by what they are tasked with; streams nest |
+| a sidebar group (`sections`) | **Stream** | A named group of spaces by what they are tasked with; streams nest |
 | (none) | **Dreamers** | The permanent stream that arranges the others and dreams |
 | `assistant.md`, `worker.md`, `reviewer.md` | **archetypes** | Personas that start generic and specialise |
 
@@ -60,7 +60,7 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
 - A chain composes from the most generic up: `reviewer` → `schema-reviewer` → `ledger-schema-reviewer`. The body is
   the parents' bodies then its own; settings merge, the child's win.
 - The bases are the role instructions, so Settings still edits them: `guide` (`assistant.md`), `worker` and
-  `reviewer`. Shipped archetypes (`archetypes/` here: `lead`, `yggdrasil`, `dreamer`, `helper`) build on them and are
+  `reviewer`. Shipped archetypes (`archetypes/` here: `lead`, `yggdrasil`, `dreamer`, `helper`, `writer`) build on them and are
   overridden by name from `~/.config/ouroboros/archetypes/`. ouroboros-task carries the shipped ones inside its one
   file, so every machine that runs tasks has them; nothing is copied into the person's folder, so an update never
   meets an edit there.
@@ -68,6 +68,11 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
   Settings › Agents picks it from the guide-kind archetypes, from the Guide's next start), Yggdrasil's as
   `yggdrasil` when it names none, any other as plain `assistant.md`. Guides are still known by the
   `ouroboros.role=coordinator` label.
+- A task's archetype may favour an agent, model and effort (`agent: codex`, `model: gpt-6-astra`,
+  `effort: medium`). The task starts on them unless its own `--agent`, `--model` or `--effort` say otherwise;
+  Settings' worker pick comes last. Its model and effort go only to the CLI its `agent:` names, and a Guide's are
+  ignored (it starts on Settings' Guide pick), as are a reviewer's reached through `pairs:`. `ouroboros-task archetypes show` prints them. `writer` favours Astra
+  for work whose main reader is a person, and asks for its facts to be checked.
 - A version is the composed chain's content hash; every task records `name@hash`.
 - **On the fly:** a Guide that finds no archetype fitting a task writes one, extending the closest, as `draft`.
 - **Winners are left alone.** An archetype that scores well is never rewritten. One not picked within its scope for a
@@ -288,6 +293,7 @@ commands).
    columns in analytics, the person's archetypes synced with the serving machine, a Guide's archetype by space.
    Settings' three role editors stay as they are.
 3. The hook dispatcher, context rules and sidecars.
-4. Streams and Dreamers in the space model and the sidebar.
+4. Streams and Dreamers in the space model and the sidebar. Built so far: the name (the sidebar's groups are
+   streams, display only); nesting and Dreamers are not.
 5. Token counts, scorecards and routing.
 6. Dreaming: the policy checker, cadence, the six dreamers, the journal.

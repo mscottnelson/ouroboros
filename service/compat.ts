@@ -1,4 +1,5 @@
 import type { SignInCard, SignInWatch } from "./sign-in.ts";
+import { isLiveAgent } from "./streams.ts";
 import { signInWords } from "./sign-in-screen.ts";
 // The web app is Ouroboros 2.1's screen (its design, phone layout and motion, kept as they were), fed with
 // Ouroboros 3's data: this turns what the service builds with the shared core (spaces, tasks, chats) into the
@@ -502,6 +503,7 @@ export class Compat {
         // its latest news (ms), as Jump orders tasks newest first
         at: Math.max(0, ...[r.done_at, r.ready_at, r.started].filter((x: unknown): x is number => typeof x === "number")),
         ...(r.sub ? { sub: r.sub } : {}),
+        ...(r.section === "needs" && ["asks", "reply", "stopped", "provider", "attention"].includes(r.needs) ? { wait: r.needs } : {}),
         // its worker's own helper agents (SHEP-54), named in its detail's header; each one's row is over its chat's box
         ...(r.subagents?.length ? { subagents: r.subagents.map((x: any) => ({ chat: `t:${x.address}`, title: x.title, status: x.status, at: x.at, ...(x.ended ? { ended: x.ended } : {}) })) } : {}),
         // the minutes left under a Working row's dot, as the window writes them (core/tasks.js leftOf: "6m", "<1m", "2h")
@@ -615,10 +617,9 @@ export class Compat {
     const { last, read } = unreadMarks(spaces, placeKey);
 
 
-    // every live agent opens as a chat by its terminal (t:<address>): a reviewer, a helper, a kept sub-agent, one with no
-    // task, and a worker or Guide too, beside its own key (which the lookups above found first). After them, so a key
-    // they gave an agent stays the one its needs and asks name.
-    for (const k of (this as any).terminalsAll?.() ?? []) if (k?.state === "live" && kindOfTerm(k) && !chats.has(`t:${k.address}`)) chats.set(`t:${k.address}`, k.address);
+    // every other live agent Fleet lists opens by t:<address> too; set last, so a lookup by address still finds its
+    // space's or task's own key first
+    for (const k of (this as any).terminalsAll?.() ?? []) if (isLiveAgent(k) && !chats.has(`t:${k.address}`)) chats.set(`t:${k.address}`, k.address);
     this.chats = chats;
     this.last = {
       terminalTransport: "core", name: "Ouroboros", host, user: input.user, places, machines, tasks, automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: input.settings ?? [],

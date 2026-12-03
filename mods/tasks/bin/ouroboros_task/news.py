@@ -80,6 +80,8 @@ def news_line(s, t, v, event, words=None):
             "working-again": f"{title} is working again: {words or (t.get('back') or {}).get('why') or 'its agent is at work again'}",
             # A schedule's run that only had something to say (ready --told): its words, for the space's chat.
             "told": f"{title}, a schedule's run, says: {words}",
+            # Its start took its space over the Guide's agent budget (budget.py): the start still happened.
+            "over-budget": f"{title} started over budget: {words}",
             # Its space's "When a task is accepted" command failed (after_accept.py): the task stays done.
             "accept-failed": f"{title} is done, but its \"When a task is accepted\" command failed: {words}",
             "done": f"{title} is done" + (": merged" if t.get("merged") else ": nothing to merge" if t.get("nothing_to_merge")
@@ -93,13 +95,18 @@ def untold(t):
 
 
 # Lines that stand apart: neither replaced by a newer word on the same task nor dropped when it moved on.
-APART = {"accept-failed", "told"}
+APART = {"accept-failed", "told", "over-budget"}
 
 
 def accept_failed(t):
     """Its "When a task is accepted" command failed and its Guide wasn't told yet."""
     aa = t.get("after_accept") or {}
     return aa.get("state") == "failed" and not aa.get("told")
+
+
+def budget_untold(t):
+    """Its start went over its space's agent budget and its Guide wasn't told yet."""
+    return isinstance(t.get("budget"), dict) and not t["budget"].get("told")
 
 
 def accept_failure(t):
@@ -141,7 +148,7 @@ def news_pass(report, folder=None):
         d = read_list(path)
         if not d or not os.path.isdir(d.get("folder") or ""):
             continue
-        active = any(t.get("state") in ("running", "ready") or accept_failed(t) or untold(t) for t in d.get("tasks") or [])
+        active = any(t.get("state") in ("running", "ready") or accept_failed(t) or untold(t) or budget_untold(t) for t in d.get("tasks") or [])
         with Store(locate(d["folder"]), write=active) as s:
             mine = seen.setdefault(s.slug, {})
             # The first look at a list only notes how its tasks are: old news isn't news.
@@ -209,11 +216,17 @@ def news_pass(report, folder=None):
                 if told:
                     t["told_sent"] = now()
                     s.dirty = True
-                if (first and not failed and not told) or t.get("archived") or not t.get("space"):
+                over = s.write and budget_untold(t)
+                if over:
+                    t["budget"]["told"] = True
+                    s.dirty = True
+                if (first and not failed and not told and not over) or t.get("archived") or not t.get("space"):
                     continue
                 lines = [("told", news_line(s, t, v, "told", t["told"]))] if told else []
                 if failed:
                     lines.append(("accept-failed", news_line(s, t, v, "accept-failed", accept_failure(t))))
+                if over:
+                    lines.append(("over-budget", news_line(s, t, v, "over-budget", t["budget"]["words"])))
                 # Taken back to work after it said ready (back_to_work(), busy_again()): told as it happens.
                 # Its agent took up what needed the person (failing checks: on_it()) too.
                 wait_cleared = (prev or {}).get("status") == "needs" and (prev or {}).get("needs") in ("asks", "reply")

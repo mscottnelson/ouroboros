@@ -21,7 +21,7 @@ const socks = new Set<Sock>()
 const state = { normal: structuredClone(snapshot('normal')), empty: structuredClone(snapshot('empty')), down: structuredClone(snapshot('down')), more: structuredClone(snapshot('more')), long: structuredClone(snapshot('long')), one: structuredClone(snapshot('one')), five: structuredClone(snapshot('five')) }
 const chats: Record<string, Chat> = structuredClone(seed)
 let n = 1000
-/** the group a Remove group took, for its Undo */
+/** the stream a Remove stream took, for its Undo */
 let gone: NonNullable<Snapshot['sections']>[number] | null = null
 const held = new Map<string, any>()
 function resetDemo() {
