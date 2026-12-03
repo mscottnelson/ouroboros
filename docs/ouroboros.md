@@ -60,6 +60,9 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
   overridden by name from `~/.config/ouroboros/archetypes/`. shepherdr-task carries the shipped ones inside its one
   file, so every machine that runs tasks has them; nothing is copied into the person's folder, so an update never
   meets an edit there.
+- A Guide starts as its space's `guide.archetype` setting (`spaces` → its id in the settings file; no Settings
+  editor yet), Yggdrasil's as `yggdrasil` when it names none, any other as plain `assistant.md`. Guides are still
+  known by the `shepherdr.role=coordinator` label.
 - A version is the composed chain's content hash; every task records `name@hash`.
 - **On the fly:** a Guide that finds no archetype fitting a task writes one, extending the closest, as `draft`.
 - **Winners are left alone.** An archetype that scores well is never rewritten. One not picked within its scope for a
@@ -205,9 +208,9 @@ that `main` hasn't taken, and changes come in by choice. The internal ids stay S
 ## Built in order
 
 1. Built: names (Guide and Yggdrasil, display only).
-2. An archetype registry in place of the fixed `ROLES` (`core/settings.js`, `service/settings.ts`,
-   `shepherdr_task/settings.py` and `templates.py`, `launch.py`, `service/sync.ts`, the installer); `--archetype`
-   on tasks; ledger columns in analytics.
+2. Built: an archetype registry over the role files (`shepherdr-task archetypes`), `--archetype` on tasks, ledger
+   columns in analytics, the person's archetypes synced with the serving machine, a Guide's archetype by space.
+   Settings' three role editors stay as they are.
 3. The hook dispatcher, context rules and sidecars.
 4. Streams and Dreamers in the space model and the sidebar.
 5. Token counts, scorecards and routing.

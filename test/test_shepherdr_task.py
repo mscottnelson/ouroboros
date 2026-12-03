@@ -11234,6 +11234,46 @@ class NeverTypedIntoAShell(unittest.TestCase):
         r = [c for c in self.calls if c[:2] == ["hc", "run"]][0]
         self.assertEqual(r[-2:], ["assistant", "hello"])
 
+    def test_an_assistant_without_a_record_starts_fresh_as_its_spaces_archetype(self):
+        """Item 7: its space's Guide archetype (archetypes.guide) is its first words, in a one-off template with the
+        assistant template's command, removed once it has started."""
+        import shepherdr_task.archetypes as archetypes
+        import shepherdr_task.templates as templates
+        from unittest import mock
+        tpl = os.path.join(self.tmp, "templates")
+        os.makedirs(tpl)
+        with open(os.path.join(tpl, "assistant.md"), "w") as f:
+            f.write("---\nname: assistant\ncommand: claude --model opus\n---\nGUIDE BODY\n")
+        seen = {}
+        inner = self.revive.run
+
+        def run(args, **kw):
+            if args[:2] == ["hc", "run"]:
+                with open(os.path.join(tpl, args[-2] + ".md")) as f:
+                    seen["file"] = f.read()
+            return inner(args, **kw)
+
+        self.assistant(record=False)
+        with mock.patch.object(templates, "TEMPLATES", tpl), mock.patch.object(self.revive, "run", run), \
+                mock.patch.object(archetypes, "guide", lambda space: {"name": "lead", "text": f"GUIDE BODY\n\nLEAD for {space}"}):
+            self.assertEqual(self.revive.restart_assistant(self.terms["t3"], "hello"), "t9")
+        r = [c for c in self.calls if c[:2] == ["hc", "run"]][0]
+        self.assertTrue(r[-2].startswith("shepherdr-guide-"), r)
+        self.assertEqual(r[-1], "hello")
+        self.assertIn("shepherdr.role=coordinator", r)
+        self.assertIn("\ncommand: claude --model opus\n", seen["file"])
+        self.assertTrue(seen["file"].endswith("---\nGUIDE BODY\n\nLEAD for sp1\n"), seen["file"])
+        self.assertEqual(sorted(os.listdir(tpl)), ["assistant.md"], "the one-off is gone")
+        # a broken archetype: the assistant template as before
+        self.calls.clear()
+        self.assistant(address="t4", record=False)
+
+        def broken(space):
+            raise archetypes.Fail("no")
+        with mock.patch.object(templates, "TEMPLATES", tpl), mock.patch.object(archetypes, "guide", broken):
+            self.assertEqual(self.revive.restart_assistant(self.terms["t4"], "hi"), "t9")
+        self.assertEqual([c for c in self.calls if c[:2] == ["hc", "run"]][0][-2:], ["assistant", "hi"])
+
     def test_a_failed_restart_is_kept_and_not_tried_in_a_loop(self):
         self.assistant()
         self.next_address = None
@@ -11948,8 +11988,8 @@ class Archetypes(unittest.TestCase):
             self.assertNotIn("model", pick())
             self.assertNotIn("model", pick(archetype="nope"))   # a missing one never breaks a pick; its start says why
 
-    def cli(self, *argv):
-        env = {**os.environ, "SHEPHERDR_TASK_TEMPLATES": self.tpl, "SHEPHERDR_TASK_ARCHETYPES": self.own}
+    def cli(self, *argv, env=None):
+        env = {**os.environ, "SHEPHERDR_TASK_TEMPLATES": self.tpl, "SHEPHERDR_TASK_ARCHETYPES": self.own, **(env or {})}
         return subprocess.run([sys.executable, os.path.join(BIN, "shepherdr-task"), "archetypes", *argv],
                               capture_output=True, text=True, env=env)
 
@@ -11980,6 +12020,58 @@ class Archetypes(unittest.TestCase):
         bad = self.cli("show", "broken")
         self.assertEqual(bad.returncode, 1)
         self.assertIn("broken extends nowhere", bad.stderr)
+
+    def guide_spaces(self, settings):
+        """The settings file holds `settings`; this machine's spaces are Yggdrasil (home, in the home folder) and sp1."""
+        import shepherdr_task.launch as launch
+        with open(os.path.join(self.tmp, "settings.json"), "w") as f:
+            json.dump(settings, f)
+        p = self.mock.patch.object(launch, "core_spaces", lambda: [{"id": "home", "folder": launch.HOME}, {"id": "sp1", "folder": "/w"}])
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_a_guide_starts_as_its_spaces_archetype_and_yggdrasils_as_yggdrasil(self):
+        self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "lead"}}, "sp3": {"guide": {"archetype": "worker"}}}})
+        g = self.arch.guide_name
+        self.assertEqual((g("sp1"), g("vm/sp1"), g("home"), g("sp2"), g(None)), ("lead", "lead", "yggdrasil", None, None))
+        one = self.arch.guide("sp1")
+        self.assertEqual(one["text"], self.arch.compose("lead")["text"])
+        self.assertTrue(one["text"].startswith("GUIDE BODY\n\n"))
+        self.assertEqual((one["name"], one["version"]), ("lead", self.arch.compose("lead")["version"]))
+        with open(one["path"]) as f:   # where it can be read again after /clear (assistant_settings.back_words)
+            self.assertEqual(f.read().rstrip("\n"), one["text"])
+        self.assertEqual(os.path.dirname(one["path"]), os.path.join(self.tpl, ".archetypes"))
+        self.assertIsNone(self.arch.guide("sp2"))   # none named: assistant.md as it is
+        with self.assertRaises(self.arch.Fail) as e:
+            self.arch.guide("sp3")
+        self.assertIn("worker", str(e.exception))
+        # a space's own wins over Yggdrasil's default
+        self.guide_spaces({"spaces": {"home": {"guide": {"archetype": "dreamer"}}}})
+        self.assertEqual(self.arch.guide_name("home"), "dreamer")
+
+    def test_the_guide_command_for_a_start_from_the_service_or_a_restart(self):
+        self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "lead"}}, "sp3": {"guide": {"archetype": "nope"}}}})
+        env = {"SHEPHERDR_TASK_SETTINGS": os.path.join(self.tmp, "settings.json")}
+        r = self.cli("guide", "--space", "sp1", "--json", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout)
+        self.assertEqual((got["name"], got["text"]), ("lead", self.arch.compose("lead")["text"]))
+        plain = self.cli("guide", "--space", "sp1", env=env)
+        self.assertEqual(plain.stdout.strip(), got["path"])   # restart.sh reads the file
+        self.assertEqual(json.loads(self.cli("guide", "--space", "sp2", "--json", env=env).stdout), {"name": None})
+        self.assertEqual(self.cli("guide", "--space", "sp2", env=env).stdout, "")
+        bad = self.cli("guide", "--space", "sp3", env=env)
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn("nope", bad.stderr)
+
+    def test_after_clear_a_guide_reads_its_archetype_again(self):
+        import shepherdr_task.assistant_settings as aset
+        self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "lead"}}}})
+        self.assertIn(os.path.join(self.tpl, ".archetypes", "lead.md"), aset.back_words("clear", "sp1"))
+        self.assertIn(f"from {aset.instructions_file()} ", aset.back_words("compact", "sp2"))
+        self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "nope"}}}})
+        self.assertIn(f"from {aset.instructions_file()} ", aset.back_words("clear", "sp1"), "a broken one: its template")
+        self.assertEqual(aset.back_words("startup", "sp1"), "")
 
     def test_the_one_file_copy_for_other_machines_carries_the_shipped_ones(self):
         """`--on <machine>`, machines sync and a hub copy shepherdr-task as one zipapp (base.bundle): the shipped

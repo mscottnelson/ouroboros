@@ -300,8 +300,9 @@ PLACE_LABELS = ("shepherdr.space", "shepherdr.tab", "shepherdr.coordinator.space
 
 def restart_assistant(k, message):
     """Starts the Guide in terminal k (its hc get), its agent gone (a plain shell in front), again with `message` as
-    its first message (None: none, its conversation only resumed: back_after_boot); the old terminal ends. A new one from the assistant template, the message its task, when its
-    conversation isn't known. This machine's terminals only. -> the new address, or None."""
+    its first message (None: none, its conversation only resumed: back_after_boot); the old terminal ends. A new one
+    from the assistant template (its space's Guide archetype's words: archetypes.guide_template), the message its
+    task, when its conversation isn't known. This machine's terminals only. -> the new address, or None."""
     from .launch import clean_env, mcp_wrap
     addr = str((k or {}).get("address") or "")
     if not addr or "/" in addr:
@@ -333,7 +334,13 @@ def restart_assistant(k, message):
             argv = mcp_wrap(resume_argv(rec["kind"], list(rec["argv"]), rec["session"], message), cwd)
             r = run([*base, "--label", f"shepherdr.agent={rec['kind']}", "--", *clean_env(argv)])
         elif message:
-            r = run([*base, "assistant", message])
+            from . import archetypes, templates   # its space's Guide archetype, else the assistant template as it is
+            one = archetypes.guide_template(labels.get("shepherdr.coordinator.space") or labels.get("shepherdr.space"))
+            try:
+                r = run([*base, one or "assistant", message])
+            finally:
+                if one:
+                    os.remove(os.path.join(templates.TEMPLATES, f"{one}.md"))
         else:
             return None
         try:

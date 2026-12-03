@@ -6,7 +6,8 @@ root's body first, then each child's; settings merge with the child's winning, a
 are the role instructions (templates.instructions), so Settings' editors still edit them: `guide` (assistant.md),
 `worker` and `reviewer`. Shipped archetypes are the repo's archetypes/ folder, carried inside shepherdr-task as
 shipped_archetypes.py so they reach every machine it goes to; the person's own, in ~/.config/ouroboros/archetypes/,
-override a shipped one by name. A version is a short hash of the composed text.
+override a shipped one by name. A version is a short hash of the composed text. A Guide starts as its space's
+`guide.archetype` setting, Yggdrasil's as `yggdrasil` by default (guide).
 """
 
 import hashlib
@@ -164,6 +165,19 @@ def for_task(s, task):
     return a
 
 
+def _write(name, text):
+    """A composed archetype where its agent can read it again: the templates folder's .archetypes/ (a reviewer's
+    launch adds that folder; a Guide reads it after /clear). -> its path."""
+    d = os.path.join(templates.TEMPLATES, ".archetypes")
+    path = os.path.join(d, f"{name}.md")
+    os.makedirs(d, exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        f.write(text + "\n")
+    os.replace(tmp, path)
+    return path
+
+
 def reviewer_file(worker):
     """For a worker archetype that pairs with a reviewer one: that reviewer composed, written where the reviewer can
     read it (the templates folder, which its launch adds). -> its path, or None when it pairs with none."""
@@ -173,14 +187,61 @@ def reviewer_file(worker):
     r = compose(pair)
     if r["kind"] != "helper":
         raise Fail(f"{worker['name']} pairs with {pair}, which is kind {r['kind']}, not a helper.")
-    d = os.path.join(templates.TEMPLATES, ".archetypes")
-    path = os.path.join(d, f"{pair}.md")
-    os.makedirs(d, exist_ok=True)
-    tmp = f"{path}.{os.getpid()}.tmp"
-    with open(tmp, "w") as f:
-        f.write(r["text"] + "\n")
-    os.replace(tmp, path)
-    return path
+    return _write(pair, r["text"])
+
+
+def guide_name(space):
+    """The archetype a space's Guide starts as: its settings' `guide.archetype` (spaces -> <id>), else `yggdrasil`
+    for Yggdrasil's, else None (assistant.md as it is). Guides are still known by shepherdr.role=coordinator."""
+    from .settings import bare, read_settings
+    from .launch import core_spaces, everything_of
+    if not space:
+        return None
+    sp = (read_settings().get("spaces") or {}).get(bare(space))
+    own = sp.get("guide") if isinstance(sp, dict) else None
+    name = own.get("archetype") if isinstance(own, dict) else None
+    if isinstance(name, str) and name:
+        return name
+    return "yggdrasil" if bare(space) == everything_of(core_spaces()) else None
+
+
+def guide(space):
+    """{name, version, path, text}: a space's Guide archetype composed, its file written (_write); None when it has
+    none. Raises Fail when the one named can't be composed or isn't a Guide's: its start takes assistant.md then."""
+    name = guide_name(space)
+    if not name:
+        return None
+    a = compose(name)
+    if a["kind"] != "guide":
+        raise Fail(f"{name} is kind {a['kind']}: a Guide starts as a guide archetype (`shepherdr-task archetypes`).")
+    return {"name": name, "version": a["version"], "path": _write(name, a["text"]), "text": a["text"]}
+
+
+def guide_template(space):
+    """A one-off herdr-core template for a space's Guide: the assistant template's command, its archetype's words.
+    -> its name (remove it once started: templates.TEMPLATES/<name>.md), or None to start from the assistant
+    template as it is (no archetype, a broken one, or no assistant template with a command)."""
+    try:
+        g = guide(space)
+    except Fail:
+        return None
+    if not g:
+        return None
+    for role in ("assistant", "coordinator"):
+        try:
+            with open(os.path.join(templates.TEMPLATES, f"{role}.md")) as f:
+                head = templates.FRONT.match(f.read())
+            break
+        except OSError:
+            head = None
+    cmd = re.search(r"^command:[ \t]*(.+)$", head.group(0), re.M) if head else None
+    if not cmd:
+        return None
+    one = f"shepherdr-guide-{os.getpid()}"
+    with open(os.path.join(templates.TEMPLATES, f"{one}.md"), "w") as f:
+        f.write(f"---\nname: {one}\ndescription: A one-off Guide start as the {g['name']} archetype, removed after use.\n"
+                f"command: {cmd.group(1).strip()}\n---\n{g['text']}\n")
+    return one
 
 
 def listing():
@@ -198,6 +259,13 @@ def listing():
 
 
 def cmd_archetypes(args):
+    if getattr(args, "what", None) == "guide":   # the service's start and restart.sh: none named prints nothing
+        g = guide(args.space)
+        if args.json:
+            print(json.dumps(g or {"name": None}))
+        elif g:
+            print(g["path"])
+        return 0
     if getattr(args, "what", None) == "show":
         a = compose(args.name)
         print(json.dumps(a) if args.json else a["text"])

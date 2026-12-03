@@ -6,11 +6,13 @@ import { execTemplate } from "./spaces.ts";
 
 // #1051: a space's Assistant started from the web ran the stock template's `claude`, whatever Settings › Agents chose.
 // A hub whose machine.exec runs here, with HOME a throwaway (its templates folder) and PATH only the CLIs given.
-function machine(clis: string[]) {
+function machine(clis: string[], task?: string) {
   const home = mkdtempSync(join(tmpdir(), "shep-assistant-start-")), bin = join(home, "bin"), dir = join(home, ".config", "herdr-core", "templates");
   mkdirSync(bin); mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "assistant.md"), "---\nname: assistant\ndescription: The Guide\ncommand: claude\n---\nYou are the Guide.\n");
   for (const c of clis) { writeFileSync(join(bin, c), "#!/bin/sh\n"); chmodSync(join(bin, c), 0o755); }
+  // a fake shepherdr-task there: what `archetypes guide --space <id> --json` answers (the space's Guide archetype)
+  if (task !== undefined) { writeFileSync(join(bin, "shepherdr-task"), `#!/bin/sh\n${task}`); chmodSync(join(bin, "shepherdr-task"), 0o755); }
   const hub: any = {
     call: async (_: string, a: { argv: string[] }) => {
       // hermetic: where agents install system-wide (core/clean-env.js AGENT_PATH) left out, this VM has them there
@@ -20,7 +22,7 @@ function machine(clis: string[]) {
       return { code: p.exitCode, stdout: b64(p.stdout), stderr: b64(p.stderr) };
     },
   };
-  const made = () => readdirSync(dir).filter((f) => f !== "assistant.md").map((f) => readFileSync(join(dir, f), "utf8"));
+  const made = () => readdirSync(dir).filter((f) => f.endsWith(".md") && f !== "assistant.md").map((f) => readFileSync(join(dir, f), "utf8"));
   return { hub, made };
 }
 const commandOf = (file: string) => /^command:(.*)$/m.exec(file)?.[1] ?? "";
@@ -48,4 +50,23 @@ test("the chosen agent missing there: the template's own; neither there: a plain
   const b = machine([]);
   await expect(execTemplate(b.hub, "assistant", null, { agent: "codex", perm: "full" })).rejects.toThrow("Codex isn't installed on this computer");
   expect(b.made()).toEqual([]);
+});
+
+test("a space whose Guide has an archetype: its composed words are the first message, the command as before", async () => {
+  const lead = JSON.stringify({ name: "lead", version: "abc12345", text: "You are the Guide.\n\nLEAD WORDS" });
+  const { hub, made } = machine(["claude"], `[ "$*" = "archetypes guide --space sp1 --json" ] || exit 9\nprintf '%s\\n' '${lead}'\n`);
+  const t = await execTemplate(hub, "assistant", null, null, "sp1");
+  expect(t.words).toBe("You are the Guide.\n\nLEAD WORDS");
+  const [file] = made();
+  expect(file.slice(file.indexOf("\n---\n") + 5)).toBe("You are the Guide.\n\nLEAD WORDS\n");
+  expect(commandOf(file)).toMatch(/set -- claude; /);
+});
+
+test("none named, a broken one, or a shepherdr-task without archetypes: the template's own words", async () => {
+  for (const task of [`echo '{"name":null}'\n`, "echo 'shepherdr-task: No archetype' >&2; exit 1\n", "exit 2\n", undefined]) {
+    const { hub, made } = machine(["claude"], task);
+    const t = await execTemplate(hub, "assistant", null, null, "sp1");
+    expect(t.words).toBe("You are the Guide.");
+    expect(made()[0]).toEndWith("---\nYou are the Guide.\n");
+  }
 });

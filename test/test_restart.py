@@ -284,10 +284,14 @@ class Reset(unittest.TestCase):
     instructions, the template's words, never a handoff from the old one (its screen or log); a plain restart that
     can't resume still gets the handoff."""
 
-    def restart(self, env):
+    def restart(self, env, task=None):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
         os.makedirs(os.path.join(d, "bin"))
+        if task is not None:   # a fake shepherdr-task: the Guide archetype `archetypes guide --space <id>` answers
+            with open(os.path.join(d, "bin", "shepherdr-task"), "w") as f:
+                f.write("#!/bin/sh\n" + task.replace("$D", d))
+            os.chmod(os.path.join(d, "bin", "shepherdr-task"), 0o755)
         tpl = os.path.join(d, ".config", "herdr-core", "templates")
         os.makedirs(tpl)
         with open(os.path.join(tpl, "assistant.md"), "w") as f:
@@ -313,6 +317,20 @@ class Reset(unittest.TestCase):
     def test_a_restart_still_hands_over(self):
         body, _ = self.restart({})
         self.assertTrue(body.startswith("You are Shepherdr in this space.\n\nYou are taking over this tab"), body)
+
+    def test_a_guide_restarts_as_its_spaces_archetype(self):
+        """Item 7: shepherdr-task archetypes guide names the composed file; its words replace the template's."""
+        task = ('[ "$*" = "archetypes guide --space sp1" ] || exit 9\n'
+                'printf "GUIDE WORDS\\n\\nLEAD WORDS\\n" > "$D/lead.md"; echo "$D/lead.md"\n')
+        body, _ = self.restart({"SHEPHERDR_RESTART_FRESH": "1"}, task)
+        self.assertEqual(body.strip(), "GUIDE WORDS\n\nLEAD WORDS")
+        body, _ = self.restart({}, task)
+        self.assertTrue(body.startswith("GUIDE WORDS\n\nLEAD WORDS\n\nYou are taking over this tab"), body)
+
+    def test_no_archetype_or_a_failing_one_keeps_the_template(self):
+        for task in ("exit 0\n", "echo 'shepherdr-task: No archetype' >&2; exit 1\n", "echo /nowhere/x.md\n"):
+            body, _ = self.restart({"SHEPHERDR_RESTART_FRESH": "1"}, task)
+            self.assertEqual(body.strip(), "You are Shepherdr in this space.", task)
 
 
 if __name__ == "__main__":

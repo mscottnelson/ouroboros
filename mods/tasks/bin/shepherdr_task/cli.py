@@ -604,8 +604,14 @@ def main():
                                           "version and whether it is shipped or yours (~/.config/ouroboros/archetypes)")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_archetypes, what=None)
-    c = c.add_subparsers(dest="what").add_parser("show", help="one archetype's composed words, as its agent starts from them")
+    what = c.add_subparsers(dest="what")
+    c = what.add_parser("show", help="one archetype's composed words, as its agent starts from them")
     c.add_argument("name")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=cmd_archetypes)
+    c = what.add_parser("guide", help="a space's Guide archetype (its guide.archetype setting; Yggdrasil's: yggdrasil), "
+                                      "composed into a file: its path, or with --json {name, version, path, text}; none: nothing")
+    c.add_argument("--space", required=True)
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_archetypes)
     c = sub.add_parser("analytics", help="personal analytics, kept only on your own machines: how you use Shepherdr, as numbers "

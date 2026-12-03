@@ -259,9 +259,17 @@ def instructions_file():
     return os.path.join(TEMPLATES, "assistant.md")
 
 
-def back_words(source):
-    """What a Guide hears after /clear or /compact (source: the hook's), else ""."""
-    return f"{BACK[source]} {BACK_READ.format(path=instructions_file())}" if source in BACK else ""
+def back_words(source, space=None):
+    """What a Guide hears after /clear or /compact (source: the hook's), else "". Where to read its instructions: its
+    space's Guide archetype composed (archetypes.guide), else the assistant template."""
+    if source not in BACK:
+        return ""
+    from . import archetypes
+    try:
+        path = (archetypes.guide(space) or {}).get("path")
+    except archetypes.Fail:
+        path = None
+    return f"{BACK[source]} {BACK_READ.format(path=path or instructions_file())}"
 
 
 def session_note(terminal, source=None):
@@ -278,7 +286,7 @@ def session_note(terminal, source=None):
     on = next(r for r in rs if r["key"] == "reactions")["value"] == "on"
     run(["hc", "label", terminal, f"{LABEL}={digest(rs)}"])
     run(["hc", "label", terminal, f"{reactions.LABEL}={'on' if on else 'off'}"])
-    back = back_words(source)
+    back = back_words(source, space_of(k))
     return (back + "\n" if back else "") + block(rs) + "\n" + (reactions.GUIDE if on else reactions.OFF)
 
 

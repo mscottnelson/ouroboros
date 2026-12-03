@@ -2,7 +2,8 @@
 # Restarts an agent in its own tab, optionally as another agent. The new one
 # starts beside the old one (same tab labels), gets a short handoff, then the
 # old one ends, so the tab keeps its name and place. A coordinator restarted
-# without an argv runs the assistant template again (edited instructions apply).
+# without an argv runs the assistant template again (edited instructions apply),
+# with its space's Guide archetype's words when it has one.
 # Its workers get shepherdr.coordinator=<tab> so they stay nested under the new one.
 # Usage: restart.sh <old address> [argv as JSON array]
 # Prints the new agent's address.
@@ -164,7 +165,10 @@ else
   fi
   msg=$handoff
   if [ "$role" = coordinator ]; then
-    body=$(awk 'f>=2 {print} /^---[[:space:]]*$/ {f++}' "$tpl")
+    # its space's Guide archetype composed, when it has one (shepherdr-task archetypes guide), else the template's words
+    words=$(shepherdr-task archetypes guide --space "${space:-$(get '.labels["shepherdr.coordinator.space"]')}" 2>/dev/null | tail -n 1)
+    if [ -n "$words" ] && [ -f "$words" ]; then body=$(cat "$words")
+    else body=$(awk 'f>=2 {print} /^---[[:space:]]*$/ {f++}' "$tpl"); fi
     msg=$body
     [ -n "$handoff" ] && msg+=$'\n\n'"$handoff"
   fi
