@@ -362,7 +362,7 @@ export function Secrets({ snap, place }: { snap: Snapshot; place: string }) {
 
 /** Adding a machine: the one command to run on the new machine; it appears in Machines and in the list once linked. */
 function addMachineDialog(snap: Snapshot) {
-  const cmd = snap.config?.addMachine ?? 'hc machine add <its name on your Tailscale network>'
+  const cmd = snap.config?.addMachine ?? 'HC_SESSION=ouroboros hc machine add <its name on your Tailscale network> --session ouroboros'
   openDialog(
     (close) => (
       <>

@@ -8,7 +8,7 @@
 //                                  so there is no other switch for it
 // Serve from (service/host.ts): one machine serves the web app and holds the shared data; on the others the service
 // reads and writes it there, keeps their settings in step (service/sync.ts) and doesn't share /ouroboros.
-import { useSession } from "./session.ts";
+import { SESSION, useSession } from "./session.ts";
 import { spawn } from "./spawn.ts";
 useSession();
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, rmSync, watchFile } from "node:fs";
@@ -46,6 +46,7 @@ import { terminalBridge } from "./terminal.ts";
 import { worktree } from "./worktree.ts";
 import * as files from "./files.ts";
 import * as SPm from "../core/spaces.js";
+import * as MA from "../core/machine-add.js";
 import { createScreens, SCREEN_PASSWORD } from "./screens.ts";
 import { voiceCall, callToResume, callsOn, handOff, type ChatView } from "./voice.ts";
 import type { HearIO } from "./voice-hear.ts";
@@ -447,7 +448,7 @@ const withNext = (snap: Snapshot, b: Parameters<NonNullable<typeof model.onBuild
   const others = Object.keys(settings.choices?.menus ?? {}).filter((k) => k !== d.agent);
   const review = others.length ? { agent: others[0], model: settings.choices.menus[others[0]]?.models?.[0]?.id ?? null, effort: null, fast: false as const, perm: null } : d;
   const config = configOf({ defaults: { Chats: d, Tasks: d, Reviews: review }, spaces: b.spaces.map((x: any) => x.id), root: SPm.everythingOf(b.spaces, HOME)?.id ?? null, secrets: secretNames, plans: plansOf(snap),
-    addMachine: "hc machine add <its name on your tailnet>", desktops: desktopsOf(), repos: reposOf(b.spaces, snap.tasks ?? [], me?.host ?? null) });
+    addMachine: MA.command("<its name on your tailnet>", SESSION), desktops: desktopsOf(), repos: reposOf(b.spaces, snap.tasks ?? [], me?.host ?? null) });
   const asked = (chat: string) => {
     const a = compat.addrOf(chat);
     if (a) for (const x of compat.asks?.open.values() ?? []) if ((x as any).terminal === a) return (x as any).words?.kind === "permission" ? "permission" as const : "question" as const;
