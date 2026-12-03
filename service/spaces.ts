@@ -93,18 +93,21 @@ export async function execTemplate(hub: Hub, name: string, machine: string | nul
   const src = (await exec(hub, ["sh", "-c", DIR + 'cat "$dir/$1.md"', "x", name], machine).catch(() => null))?.stdout ?? "";
   const head = /^---\n([\s\S]*?)\n---\n?/.exec(src);
   const own = /^command:[ \t]*(.+)$/m.exec(head?.[1] ?? "")?.[1]?.trim();
-  if (!head || !own) return plain;
+  if (!head) return plain;
   const has = async (prog: string) => (await exec(hub, ["sh", "-c", `${AGENT_PATH} command -v "$1" >/dev/null 2>&1`, "x", prog], machine).catch(() => null))?.code === 0;
-  let cmd = own;
+  let cmd: string | undefined = own;
   if (pick?.agent === "claude" || pick?.agent === "codex") {
     if (await has(pick.agent)) cmd = argvFor(pick, { agent: null, argv: [] }).argv.map(shellWord).join(" ");
-    else if (!(await has(own.split(/\s+/)[0]))) {
+    else if (!own || !(await has(own.split(/\s+/)[0]))) {
       throw new Error(`${(NAMES as Record<string, string>)[pick.agent] ?? pick.agent} isn't installed on ${machine ?? "this computer"}. Install it, or pick another agent for the Guide in Settings › Agents.`);
     }
   }
-  const body = (guide && (await guideWords(hub, machine, guide))) || src.slice(head[0].length);
+  const words = (guide && (await guideWords(hub, machine, guide))) || "";
+  // no command of its own and no agent chosen: nothing to put the hooks on, but the Guide's archetype words still start it
+  if (!cmd && !words) return plain;
+  const body = words || src.slice(head[0].length);
   const one = `ouroboros-${name}-${Date.now().toString(36)}`;
-  const file = `---\nname: ${one}\ndescription: A one-off ${name} start that execs its command (Ouroboros's service), removed after use.\ncommand: ${startCommand(cmd)}\n---\n${body}`;
+  const file = `---\nname: ${one}\ndescription: A one-off ${name} start that execs its command (Ouroboros's service), removed after use.\n${cmd ? `command: ${startCommand(cmd)}\n` : ""}---\n${body}`;
   const w = await exec(hub, ["sh", "-c", DIR + 'printf "%s" "$2" > "$dir/$1.md"', "x", one, file], machine).catch(() => null);
   if (w?.code !== 0) return plain;
   return { name: one, words: body.trim(), done: () => void exec(hub, ["sh", "-c", DIR + 'rm -f "$dir/$1.md"', "x", one], machine).catch(() => null) };

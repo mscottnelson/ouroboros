@@ -3,6 +3,8 @@
 // too: their words, a message's time, who sent a message, a launch brief's label, a task's news line, which
 // artifact a publish made, how images under a message are sized. Plain JS: no herdr, node or DOM.
 
+import { isRootName, ROOT } from "./spaces.js";
+
 // Every fixed word the chat shows, once: both sides read them from here (core/chat-view.test.js checks).
 export const WORDS = {
   top: "Start of conversation",
@@ -208,7 +210,7 @@ export function senderName(from, text = null, { find = () => null, machine = nul
 }
 
 // A space's Assistant by its space, as its chat's header names it: "#Home", "Yggdrasil" (the Guide of every space).
-export const spaceWord = (space) => (/^(everything|yggdrasil)$/i.test(String(space ?? "").trim()) ? "Yggdrasil" : `#${String(space ?? "").trim().replace(/^#/, "")}`);
+export const spaceWord = (space) => (isRootName(space) ? ROOT : `#${String(space ?? "").trim().replace(/^#/, "")}`);
 
 // Agent to agent, as a group chat (SHEP-27). Who sent a user item another agent sent: another Assistant's
 // (<ouroboros-assistant>, x.assistant: { machine, space }) by its space and machine ("#Home on Mac mini"; its machine
