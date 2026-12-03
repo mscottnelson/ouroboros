@@ -1,4 +1,4 @@
-// SHEP-105: what a call with Shepherdr hears: the chats it sent to and the one on screen, and what needs the person
+// SHEP-105: what a call with Ouroboros hears: the chats it sent to and the one on screen, and what needs the person
 // anywhere (a question, a command to allow, a step for their hands, a task Ready for review or Stopped), said once, in
 // the app's words, and several as one. Fake data only.
 import { expect, test } from "bun:test";

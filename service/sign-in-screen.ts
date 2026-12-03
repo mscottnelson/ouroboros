@@ -1,5 +1,5 @@
 // Knowing that an agent needs signing in, from its screen or its own log, and saying what to do in its own words.
-// Shepherdr only reads here: it never types /login or /mcp, runs a login command, pastes a code or keeps a key.
+// Ouroboros only reads here: it never types /login or /mcp, runs a login command, pastes a code or keeps a key.
 // The person signs in themselves, in the agent's terminal (AGENTS.md: Nothing that risks a ban).
 
 export type SignInNeed = { cli: "Claude Code" | "Codex"; connector?: string };

@@ -1,4 +1,4 @@
-// Share into Shepherdr (SHEP-345): the installed app is on Android's Share sheet. Pictures, files, words and links
+// Share into Ouroboros (SHEP-345): the installed app is on Android's Share sheet. Pictures, files, words and links
 // shared to it land in the message box of the chat you had open last, ready to send, with a chip to send them to
 // another space or task instead. The service worker (web/public/sw.js) takes the share (a POST to ./share), keeps it in
 // Cache Storage and opens the app on ./?share=<id>; this page takes it from there.
@@ -10,7 +10,7 @@ import { getDraft, getState, go, launchHref, notice, openTask, setDraft, subscri
 import { named } from './paste.ts'
 
 /** the cache the service worker keeps a share in, until this page takes it */
-export const SHARE_CACHE = 'shepherdr-share'
+export const SHARE_CACHE = 'ouroboros-share'
 
 export interface Shared {
   files: File[]
@@ -49,7 +49,7 @@ export async function takeShared(id: string, store: CacheStorage = caches, at: U
 
 /* ---------- the chat you had open last: a task's, or else your space's ---------- */
 
-const LAST = 'shepherdr.lastChat'
+const LAST = 'ouroboros.lastChat'
 /** the chat on screen: its space, and the task open in it */
 type Last = { at: string; task: string | null }
 let last: Last | null = null

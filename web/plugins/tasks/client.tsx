@@ -34,7 +34,7 @@ export function showRepo(key: string) {
   setUI((ui) => ({ pane: 'tasks', task: null, tab: 'Now', tf: { ...clean(ui.tf), repo: [key], space: [], here: false }, drawer: false, search: false, settings: null }))
 }
 
-/** a task's tag: where it works ("shepherdr", "shepherdr · mac-mini"); a tap shows that repo's tasks. A row has its
+/** a task's tag: where it works ("ouroboros", "ouroboros · mac-mini"); a tap shows that repo's tasks. A row has its
  *  repo line instead (RepoLine, SHEP-348). */
 export function WorkTag({ snap, t }: { snap: Snapshot; t: Task }) {
   const words = workWords(snap, t)
@@ -157,7 +157,7 @@ function markDone(t: Task) {
 function del(t: Task) {
   confirm({
     title: 'Delete this task?',
-    body: `“${t.name}” is removed from Shepherdr and its agent is stopped. Its branch and files are left alone.`,
+    body: `“${t.name}” is removed from Ouroboros and its agent is stopped. Its branch and files are left alone.`,
     ok: 'Delete',
     danger: true,
     run: async () => {
@@ -372,7 +372,7 @@ export function ReviewCard({ t, ctx }: { t: Task; ctx: 'chat' | 'thread' }) {
   )
 }
 
-/** An agent that crashed or was cut off is never started again by Shepherdr on its own: a card with the reason and
+/** An agent that crashed or was cut off is never started again by Ouroboros on its own: a card with the reason and
  *  Restart. Stopped by you: the next message carries on. */
 export function StoppedCard({ t }: { t: Task }) {
   const acts = useCardActs(`stopped:${t.id}`, `${tstate(t)}|${t.stopped?.why ?? ''}|${t.stopped?.by ?? ''}`)

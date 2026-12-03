@@ -43,7 +43,7 @@ function downLine(snap: Snapshot | null, place: string | undefined) {
   return m ? <DoneRow icon="warn">Can't reach {m.name}: this waits until the link is back</DoneRow> : null
 }
 
-/** A question only the agent's own screen can take: Codex's questions, a CLI's start or folder-trust screen. Shepherdr
+/** A question only the agent's own screen can take: Codex's questions, a CLI's start or folder-trust screen. Ouroboros
  *  never presses keys in an agent's menus (Nothing that risks a ban, docs/agents-and-terms.md): the card says what it
  *  asks and opens the terminal for you to answer there. Hook asks (Claude Code's documented hooks) keep their buttons. */
 function TerminalCard({ q, chat }: { q: Question; chat: string }) {

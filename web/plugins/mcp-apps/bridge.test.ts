@@ -30,7 +30,7 @@ test('initialize answers with the host, then the input and the result follow ini
   const r = sent[0].result
   expect(sent[0].id).toBe(1)
   expect(r.protocolVersion).toBe('2026-01-26')
-  expect(r.hostInfo.name).toBe('Shepherdr')
+  expect(r.hostInfo.name).toBe('Ouroboros')
   expect(Object.keys(r.hostCapabilities).sort()).toEqual(['logging', 'message', 'openLinks', 'sandbox', 'serverResources', 'serverTools'])
   expect(r.hostContext).toMatchObject({ theme: 'dark', displayMode: 'inline', toolInfo: { tool: { name: 'show' } } })
   // nothing before initialized (spec)

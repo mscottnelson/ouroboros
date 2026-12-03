@@ -1,5 +1,5 @@
 // Artifacts: things made to keep. An artifact is a web page an agent writes (an HTML file and the files beside it);
-// Shepherdr keeps and serves it, in a frame that cannot reach the app itself. The pane lists them as picture tiles
+// Ouroboros keeps and serves it, in a frame that cannot reach the app itself. The pane lists them as picture tiles
 // (search, pinned ones on top); one opens in the pane as the real page it is, with its version, Mark up (the speech
 // bubble) and a menu. The same tile shows a page in a chat and a task's proof on its review card.
 import { useEffect, useRef, useState } from 'react'
@@ -157,20 +157,20 @@ function menu(anchor: Element, a: Artifact, v: number) {
  *  whether it shows a page of the artifact. "link": another site in a new tab, this app's own (an artifact, a task, a
  *  space) in place; "inside": the next load is the artifact's own file (a picture or a PDF says nothing). */
 export function onFrameSaid(d: unknown, here: string, open: (href: string) => void, newTab: (href: string) => void): 'page' | 'inside' | null {
-  const m = d as { shepherdr?: unknown; href?: unknown } | null
+  const m = d as { ouroboros?: unknown; href?: unknown } | null
   if (!m || typeof m !== 'object') return null
-  if (m.shepherdr === 'link' && typeof m.href === 'string') {
+  if (m.ouroboros === 'link' && typeof m.href === 'string') {
     if (appLink(m.href, here)) open(m.href)
     else if (/^https?:\/\//i.test(m.href)) newTab(m.href)
     return null
   }
-  return m.shepherdr === 'page' || m.shepherdr === 'inside' ? m.shepherdr : null
+  return m.ouroboros === 'page' || m.ouroboros === 'inside' ? m.ouroboros : null
 }
 
 /** what the page says about a tap while marking up (its link catcher): where on the whole page, as fractions */
 export function spotOf(d: unknown): { x: number; y: number } | null {
-  const m = d as { shepherdr?: unknown; x?: unknown; y?: unknown } | null
-  if (!m || typeof m !== 'object' || m.shepherdr !== 'spot' || typeof m.x !== 'number' || typeof m.y !== 'number' || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return null
+  const m = d as { ouroboros?: unknown; x?: unknown; y?: unknown } | null
+  if (!m || typeof m !== 'object' || m.ouroboros !== 'spot' || typeof m.x !== 'number' || typeof m.y !== 'number' || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return null
   const f = (n: number) => Math.min(1, Math.max(0, n))
   return { x: f(m.x), y: f(m.y) }
 }
@@ -196,19 +196,19 @@ function Page({ a, v, markup, setPin }: { a: Artifact; v: number; markup: boolea
   // marking up or not, told to the page (again whenever a page of it starts: it says so)
   const marking = useRef(markup)
   marking.current = markup
-  const tell = () => frame.current?.contentWindow?.postMessage({ shepherdr: 'markup', on: marking.current }, '*')
+  const tell = () => frame.current?.contentWindow?.postMessage({ ouroboros: 'markup', on: marking.current }, '*')
   useEffect(tell, [markup])
-  // a page can send the person's answer back to its agent: parent.postMessage({ shepherdr: 'answer', text }, '*')
+  // a page can send the person's answer back to its agent: parent.postMessage({ ouroboros: 'answer', text }, '*')
   useEffect(() => {
     const on = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return
-      const d = e.data as { shepherdr?: string; text?: unknown } | null
+      const d = e.data as { ouroboros?: string; text?: unknown } | null
       const what = onFrameSaid(d, location.href, (href) => openLink(href, true), (href) => void window.open(href, '_blank', 'noopener,noreferrer'))
       if (what === 'page') { said.current = Date.now(); setLost(false); tell() }
       else if (what === 'inside') inside.current = true
       const spot = marking.current ? spotOf(d) : null
       if (spot) setPin(spot)
-      if (d?.shepherdr !== 'answer' || typeof d.text !== 'string' || !d.text.trim()) return
+      if (d?.ouroboros !== 'answer' || typeof d.text !== 'string' || !d.text.trim()) return
       void tryAct({ type: 'artifact-say', place: a.place, artifact: a.id, v, text: d.text.slice(0, 4000) }, 'Sent to the agent that made it')
     }
     addEventListener('message', on)
@@ -231,7 +231,7 @@ function Page({ a, v, markup, setPin }: { a: Artifact; v: number; markup: boolea
       {lost && (
         <div className="page-lost empty" role="status">
           <b>Couldn't show this page</b>
-          <span>It doesn't open inside Shepherdr.</span>
+          <span>It doesn't open inside Ouroboros.</span>
           <div className="acts"><Btn kind="pri" onClick={() => setLoad(load + 1)}>Back to the artifact</Btn></div>
         </div>
       )}

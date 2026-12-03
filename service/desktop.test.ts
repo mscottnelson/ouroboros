@@ -171,7 +171,7 @@ test("each way a screen server says no has its own reason (SHEP-347)", async () 
   expect((await at(refusing({ types: [30, 33, 36, 35] }), "s3cret"))?.code).toBe("mac-auth");
   // a password asked for and none set; one set and refused; the right one
   const mac = fakeVnc("s3cret");
-  expect(await at(mac.port)).toEqual({ code: "password", why: "This screen asks for a password, and Shepherdr has none for it." });
+  expect(await at(mac.port)).toEqual({ code: "password", why: "This screen asks for a password, and Ouroboros has none for it." });
   expect((await at(mac.port, "nope"))?.code).toBe("password-wrong");
   expect(await at(mac.port, "s3cret")).toBeNull();
   // its own words, when it says why

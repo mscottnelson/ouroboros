@@ -36,15 +36,15 @@ test("the field, its suggestions and where it starts", () => {
   expect(N.offersRepo("/h/me/r", true, home)).toBe(false);
   expect(N.placeName(home, "", home)).toBe("Home");
   expect(N.placeName("/h/me/r/sub", "/h/me/r", home)).toBe("r");
-  expect(N.recentFrom("/a\n/a\n/h/.herdr/worktrees/r/b\n/b\n")).toEqual(["/a", "/b"]);
-  expect(N.recentCandidates([{ cwd: "/a", at: 1 }, { cwd: "/b", at: 3 }, { cwd: "/a", at: 5 }, { cwd: "/w/.herdr/worktrees/x", at: 9 }])).toEqual(["/a", "/b"]);
+  expect(N.recentFrom("/a\n/a\n/h/.ouroboros/worktrees/r/b\n/b\n")).toEqual(["/a", "/b"]);
+  expect(N.recentCandidates([{ cwd: "/a", at: 1 }, { cwd: "/b", at: 3 }, { cwd: "/a", at: 5 }, { cwd: "/w/.ouroboros/worktrees/x", at: 9 }])).toEqual(["/a", "/b"]);
 });
 
 test("the field's list follows the typed path, as a shell completes one", () => {
   const home = "/h/me";
   expect(N.typedDir("~/dev/", home)).toEqual({ dir: "/h/me/dev", word: "" });
   expect(N.typedDir("~/dev/sh", home)).toEqual({ dir: "/h/me/dev", word: "sh" });
-  expect(N.typedDir("~/dev/shepherdr/", home)).toEqual({ dir: "/h/me/dev/shepherdr", word: "" });
+  expect(N.typedDir("~/dev/ouroboros/", home)).toEqual({ dir: "/h/me/dev/ouroboros", word: "" });
   expect(N.typedDir("~/", home)).toEqual({ dir: home, word: "" });
   expect(N.typedDir("~/de", home)).toEqual({ dir: home, word: "de" });
   expect(N.typedDir("/", home)).toEqual({ dir: "/", word: "" });
@@ -55,10 +55,10 @@ test("the field's list follows the typed path, as a shell completes one", () => 
   expect(N.asDir("/h/me/dev", home)).toBe("~/dev/");
   expect(N.asDir("/", home)).toBe("/");
   expect(N.asDir("/srv", home)).toBe("/srv/");
-  const kids = ["/h/me/dev/Ashes", "/h/me/dev/notes", "/h/me/dev/Shepherdr", "/h/me/dev/shell", "/h/me/dev/x"];
+  const kids = ["/h/me/dev/Ashes", "/h/me/dev/notes", "/h/me/dev/Ouroboros", "/h/me/dev/shell", "/h/me/dev/x"];
   expect(N.matching(kids, "")).toEqual(kids);
-  expect(N.matching(kids, "sh")).toEqual(["/h/me/dev/Shepherdr", "/h/me/dev/shell", "/h/me/dev/Ashes"]);
-  expect(N.matching(kids, "SHE")).toEqual(["/h/me/dev/Shepherdr", "/h/me/dev/shell", "/h/me/dev/Ashes"]);
+  expect(N.matching(kids, "sh")).toEqual(["/h/me/dev/Ouroboros", "/h/me/dev/shell", "/h/me/dev/Ashes"]);
+  expect(N.matching(kids, "SHE")).toEqual(["/h/me/dev/Ouroboros", "/h/me/dev/shell", "/h/me/dev/Ashes"]);
   expect(N.matching(kids, "zz")).toEqual([]);
 });
 

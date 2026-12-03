@@ -2,7 +2,7 @@
 // between the page's client (noVNC) and the server on 127.0.0.1 of this machine. Nothing here captures or encodes a
 // screen: the picture is the screen server's. One small interface (DesktopDriver) with the VNC driver now; Vercel
 // Labs' screen-relay can become a second one without the callers changing.
-//   Linux: each agent's own virtual display (bin/shepherdr-desktop starts Xvnc on a loopback port, no password).
+//   Linux: each agent's own virtual display (bin/ouroboros-desktop starts Xvnc on a loopback port, no password).
 //   macOS: the built-in Screen Sharing on 5900, the Mac's one real screen (its password comes from the caller).
 // The service ends the screen server's handshake itself (so a password never reaches the page, and the page always
 // sees a server that asks for none), then passes bytes both ways. What the page sends is read message by message:
@@ -19,7 +19,7 @@ export type DesktopCode =
   | "elsewhere"      // on a machine this one doesn't know
   | "offline"        // its machine can't be reached now
   | "no-screen"      // a machine with no screen of its own (each agent has its own desktop)
-  | "no-tool"        // shepherdr-desktop isn't on that machine
+  | "no-tool"        // ouroboros-desktop isn't on that machine
   | "missing"        // no virtual display to start (Xvnc, or Xvfb with x11vnc)
   | "start"          // the display didn't start
   | "starting"       // it is starting now
@@ -129,14 +129,14 @@ export async function handshake(w: Wire, password?: string) {
     if (!n) { const said = new TextDecoder().decode(await w.read(u32(await w.read(4)))).trim(); throw new DesktopError("refused", said ? `The desktop said no: "${said}"` : "The desktop said no."); }
     const types = [...(await w.read(n))];
     type = types.includes(1) ? 1 : types.includes(2) ? 2 : 0;
-    if (!type) throw new DesktopError("mac-auth", "This Mac lets in only Apple's own sign-in, which Shepherdr can't use.");
+    if (!type) throw new DesktopError("mac-auth", "This Mac lets in only Apple's own sign-in, which Ouroboros can't use.");
     w.write(new Uint8Array([type]));
   }
   if (type === 2) {
-    if (!password) throw new DesktopError("password", "This screen asks for a password, and Shepherdr has none for it.");
+    if (!password) throw new DesktopError("password", "This screen asks for a password, and Ouroboros has none for it.");
     w.write(vncAnswer(password, await w.read(16)));
   } else if (type !== 1) throw new DesktopError("refused", "The desktop said no.");
-  if (!(old && type === 1) && u32(await w.read(4)) !== 0) throw type === 2 ? new DesktopError("password-wrong", "This screen refused the password Shepherdr has for it.") : new DesktopError("refused", "The desktop said no.");
+  if (!(old && type === 1) && u32(await w.read(4)) !== 0) throw type === 2 ? new DesktopError("password-wrong", "This screen refused the password Ouroboros has for it.") : new DesktopError("refused", "The desktop said no.");
 }
 
 /** How long the client's next message is, once enough of it is here to know; 0: more bytes needed; -1: unknown. */
@@ -167,7 +167,7 @@ export function clientGate(gate: Gate, out: (b: Bytes) => void, fail: () => void
     buf = buf.length ? cat(buf, d) : d;
     for (;;) {
       const n = clientMessageLength(buf);
-      if (n < 0) return fail();            // a message Shepherdr can't measure: it can't tell what follows, so it stops
+      if (n < 0) return fail();            // a message Ouroboros can't measure: it can't tell what follows, so it stops
       if (n === 0 || buf.length < n) return;
       const m = buf.slice(0, n);
       buf = buf.slice(n);
@@ -292,7 +292,7 @@ export function png(px: Bytes, width: number, height: number): Bytes {
   return [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", new Uint8Array(deflateSync(rows))), chunk("IEND", new Uint8Array(0))].reduce(cat);
 }
 
-/** One page's view of a desktop (ws api/desktop): `target` says where its screen server is (bin/shepherdr-desktop --own
+/** One page's view of a desktop (ws api/desktop): `target` says where its screen server is (bin/ouroboros-desktop --own
  *  --up, through service/screens.ts); a desktop that can't be shown closes the page's connection at once (the page asks
  *  why first: screens.ts desktopCheck). */
 export function desktopRelay(target: DesktopTarget | Promise<DesktopTarget>, page: DesktopPage, gate: Gate, driver: DesktopDriver = vnc) {

@@ -136,7 +136,7 @@ test("a space's folder: home as ~, the whole path, another machine named (SHEP-3
   // a trailing slash, and an older service that sends only `where`
   expect(folderOf(snap, { machine: 'mini', where: '~/dev/shop/' })).toMatchObject({ short: '~/dev/shop', full: '~/dev/shop' })
   expect(folderOf(snap, { machine: 'mini', where: '/' })).toMatchObject({ short: '/', full: '/' })
-  // a machine Shepherdr doesn't list by name: its key
+  // a machine Ouroboros doesn't list by name: its key
   expect(folderOf(snap, { machine: 'vm-c', where: '~/x' }).machine).toBe('vm-c')
 })
 

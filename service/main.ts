@@ -1,13 +1,13 @@
-// The Shepherdr service: one per machine, always on (user systemd / launchd). It does Shepherdr's background work
+// The Ouroboros service: one per machine, always on (user systemd / launchd). It does Ouroboros's background work
 // and serves the web app with its live updates, on 127.0.0.1 only; the tailnet reaches it through
-// tailscale serve --set-path /shepherdr (never funnel).
+// tailscale serve --set-path /ouroboros (never funnel).
 //
 //   bun service/main.ts            run it (systemd and launchd run exactly this)
-//   SHEPHERDR_PORT=7788            the port on 127.0.0.1
-//   SHEPHERDR_WEB=off              don't share it on the tailnet (a test, a throwaway service); the web app is the app,
+//   OUROBOROS_PORT=7788            the port on 127.0.0.1
+//   OUROBOROS_WEB=off              don't share it on the tailnet (a test, a throwaway service); the web app is the app,
 //                                  so there is no other switch for it
 // Serve from (service/host.ts): one machine serves the web app and holds the shared data; on the others the service
-// reads and writes it there, keeps their settings in step (service/sync.ts) and doesn't share /shepherdr.
+// reads and writes it there, keeps their settings in step (service/sync.ts) and doesn't share /ouroboros.
 import { useSession } from "./session.ts";
 import { spawn } from "./spawn.ts";
 useSession();
@@ -113,21 +113,21 @@ function reachOf(machine: string | null) {
 }
 
 const ROOT = join(import.meta.dir, "..");
-const WEB = process.env.SHEPHERDR_WEB_DIR || join(ROOT, "web", "dist");
+const WEB = process.env.OUROBOROS_WEB_DIR || join(ROOT, "web", "dist");
 export const VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version as string;
 
 ensureData();
 const release = await holdLock(SOCK);
 watchOldNames();   // 3.2.27: any old herdr- name left here goes on the warnings line (service/old-names.ts)
 if (!release) {
-  console.log("Shepherdr's service is already running.");
+  console.log("Ouroboros's service is already running.");
   process.exit(0);
 }
 
 if (!existsSync(TOKEN)) writeFileSync(TOKEN, randomBytes(24).toString("hex") + "\n", { mode: 0o600 });
 const token = readFileSync(TOKEN, "utf8").trim();
 // This start's id (GitHub #635): written with the port into service.json once the port is ours, and answered by health
-// to this machine's callers only, so the CLI and a call know it is Shepherdr's own service
+// to this machine's callers only, so the CLI and a call know it is Ouroboros's own service
 // on that port, never another app holding it, before they send the token or the shared state.
 const SERVICE_ID = randomBytes(16).toString("hex");
 const SERVICE_FILE = join(DATA, "service.json");
@@ -173,7 +173,7 @@ push.quiet = (node) => glance.quiet(node);
 push.looking = (node) => live.looking(node);
 glance.looking = (device) => live.looking(device);
 live.onPushDevice = (endpoint, device) => push.nodeOf(endpoint, device);
-// an agent's shepherdr-artifact open (service/show.ts): the serving machine's screen the person is on opens the artifact
+// an agent's ouroboros-artifact open (service/show.ts): the serving machine's screen the person is on opens the artifact
 const shows = new Shows();
 hub.on((e) => {
   if (e.type !== "reset" && e.type !== "labels" && e.type !== "created") return;
@@ -262,7 +262,7 @@ machines.start();
 const secrets = new Secrets(hub);
 compat.secrets = secrets;
 (compat as any).terminalsOf = (a: string) => hub.terminals.get(a);
-// MCP Apps: the calls shepherdr-mcp kept, for the chats to find their views (service/mcp/records.ts)
+// MCP Apps: the calls ouroboros-mcp kept, for the chats to find their views (service/mcp/records.ts)
 const mcpIndex = new CallIndex(DATA);
 (compat as any).mcpCalls = () => mcpIndex.list();
 (compat as any).terminalsAll = () => [...hub.terminals.values()];
@@ -278,19 +278,19 @@ setInterval(() => void secrets.sweep((addr) => compat.workerFinished(addr)).then
 const home = new SecretsHome(hub);
 home.on(() => { void refreshSecrets(); });
 void home.start();
-// Settings › Secrets › Kept on: a move this service started (shepherdr secrets move-to), until it ends
+// Settings › Secrets › Kept on: a move this service started (ouroboros secrets move-to), until it ends
 let secretsMoving: { to: string; at: number; error?: string } | null = null;
 async function moveSecrets(machine: string | null) {
   const target = machine ?? home.me?.name ?? "here";
   secretsMoving = { to: target, at: Date.now() };
   model.rebuild();
-  const cli = [join(HOME, ".local", "bin", "shepherdr"), join(ROOT, "bin", "shepherdr")].find(existsSync) ?? "shepherdr";
+  const cli = [join(HOME, ".local", "bin", "ouroboros"), join(ROOT, "bin", "ouroboros")].find(existsSync) ?? "ouroboros";
   try {
     const p = spawn([cli, "secrets", "move-to", machine ?? "here", "--json"], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
     let r: any = null;
     try { r = JSON.parse(out.trim().split("\n").pop() ?? ""); } catch {}
-    if ((await p.exited) !== 0 || r?.ok === false) throw new Error(r?.error || err.trim().split("\n").pop()?.replace(/^shepherdr: /, "") || "The move didn't finish.");
+    if ((await p.exited) !== 0 || r?.ok === false) throw new Error(r?.error || err.trim().split("\n").pop()?.replace(/^ouroboros: /, "") || "The move didn't finish.");
     secretsMoving = null;
   } catch (err) {
     secretsMoving = { to: target, at: Date.now(), error: (err as Error).message };
@@ -301,7 +301,7 @@ async function moveSecrets(machine: string | null) {
 }
 // Secrets follow Serve from unless the person picked a machine (core/secrets.js followTo): kept elsewhere (where they
 // were before, or Serve from moved), the machine serving the web app moves them to itself the same safe way as Kept on
-// (shepherdr secrets move-to: a backup, a verified copy, rollback), once the machine that keeps them is on; a failed
+// (ouroboros secrets move-to: a backup, a verified copy, rollback), once the machine that keeps them is on; a failed
 // try waits ten minutes and says why in Settings › Secrets.
 let followTried = 0;
 setInterval(() => {
@@ -316,7 +316,7 @@ settings.usage = (m) => machines.stats.get(m)?.tasks ?? null;
 // first message (the model menu: core/agents.js CHOICE_KEY, SHEP-263)
 compat.assistantPick = (space) => choiceOf(model.value(CHOICE_KEY), space) ?? settings.role(space, "coordinator");
 // Settings › Agents' model menu and buttons (core/settings.js choicesFrom), from each CLI's own settings here, read
-// again every ten minutes; a CLI shepherdr-task's check finds missing here isn't offered
+// again every ten minutes; a CLI ouroboros-task's check finds missing here isn't offered
 const readDefaults = async () => {
   try {
     let check: any = {};
@@ -336,7 +336,7 @@ function secretsPage(spaces: any[]) {
     const t: any = hub.terminals.get(a.address);
     const machine = String(a.address).includes("/") ? String(a.address).split("/")[0] : null;
     const l = t?.labels ?? {};
-    const sp = l["shepherdr.space"] || l["shepherdr.task.space"] || l["shepherdr.coordinator.space"];
+    const sp = l["ouroboros.space"] || l["ouroboros.task.space"] || l["ouroboros.coordinator.space"];
     const space = sp ? (machine && !String(sp).includes("/") ? `${machine}/${sp}` : sp) : null;
     return { address: a.address, name: a.name, why: a.why ?? "", who: t?.name || a.address, scope: space ?? `m:${machine ?? ""}` };
   });
@@ -351,7 +351,7 @@ settings.fetchBranch = async (s) => {
 };
 setTimeout(() => void readDefaults(), 3000);
 setInterval(() => void readDefaults(), 10 * 60_000);
-// a change made here goes to the other machines' shepherdr-task (one push at a time)
+// a change made here goes to the other machines' ouroboros-task (one push at a time)
 let pushing: Promise<unknown> = Promise.resolve();
 onWritten(() => void readDefaults());  // Settings' Codex permission is part of the menus' defaults (SHEP-565)
 onWritten((file) => { pushing = pushing.then(() => Promise.all(model.machineNames().map((m) => exec(hub, ["sh", "-c", PUSH, "sh", pushBody(file, m)], m).catch(() => null)))); });
@@ -388,7 +388,7 @@ const localPages = new LocalPages({
   trusted: (caller, listen) => trustedPeer(caller, listen, () => settings.webIgnoreAccounts()),
   machines: () => model.machineNames(),
 });
-if (process.env.SHEPHERDR_WEB !== "off") localPages.start();
+if (process.env.OUROBOROS_WEB !== "off") localPages.start();
 // an MCP server's views' own origin, when they name a domain or embed sites (view-origins.ts)
 const viewOrigins = new ViewOrigins({
   data: DATA,
@@ -396,7 +396,7 @@ const viewOrigins = new ViewOrigins({
   trusted: (caller, listen) => trustedPeer(caller, listen, () => settings.webIgnoreAccounts()),
   sandbox: (machine, id) => ownSandbox(DATA, mcpRemote, machine, id),
 });
-if (process.env.SHEPHERDR_WEB !== "off") viewOrigins.start();
+if (process.env.OUROBOROS_WEB !== "off") viewOrigins.start();
 const asks = new Asks();
 compat.asks = asks;
 asks.on(() => { model.rebuild(); live.chats?.refreshAll(); });
@@ -491,7 +491,7 @@ const screens = createScreens({
   machine: me?.host ?? "this machine",
   send: (m) => void hub.send(m.address, m.text).catch(() => null),
   changed: () => model.rebuild(),
-  // a Mac's Screen Sharing password: the secret SCREEN_SHARING_PASSWORD (Settings › Secrets), as shepherdr-desktop's doctor names it
+  // a Mac's Screen Sharing password: the secret SCREEN_SHARING_PASSWORD (Settings › Secrets), as ouroboros-desktop's doctor names it
   password: () => secretValue(SCREEN_PASSWORD, hub),
   machines: async () => ((await hub.call<{ machines: any[] }>("machine.list", {}, 8000)).machines ?? []).map((m) => ({ name: String(m.name), target: String(m.target ?? ""), via: !!m.via, state: String(m.state ?? "") })),
 });
@@ -522,13 +522,13 @@ model.start();
 
 /** where files from a page's message box are kept */
 const ATTACH = join(process.env.HERDR_APP_HOME || join(HOME, ".config", "herdr-app"), "data", "chat-attach");
-/** shared on the tailnet, unless SHEPHERDR_WEB=off (a test, a throwaway service) */
-const webOn = () => process.env.SHEPHERDR_WEB !== "off";
+/** shared on the tailnet, unless OUROBOROS_WEB=off (a test, a throwaway service) */
+const webOn = () => process.env.OUROBOROS_WEB !== "off";
 
-// Tailscale can come up after the service: look again now and then, and keep /shepherdr shared. What the CLI
-// (shepherdr web status, doctor) reads goes into ~/.local/state/shepherdr/service/web.json (the link, its QR code).
+// Tailscale can come up after the service: look again now and then, and keep /ouroboros shared. What the CLI
+// (ouroboros web status, doctor) reads goes into ~/.local/state/ouroboros/service/web.json (the link, its QR code).
 let wasOn: boolean | null = null;
-// Serve from: a move this service started (shepherdr web serve-from), until it ends; what went wrong, for a while
+// Serve from: a move this service started (ouroboros web serve-from), until it ends; what went wrong, for a while
 let moving: { to: string; at: number; error?: string } | null = null;
 async function tailnet() {
   me = await whoami();
@@ -549,7 +549,7 @@ async function tailnet() {
     else why = shareWhy = await share(me.dns, PORT, hp);
   } else if (me && (!on || !serving) && wasOn !== false) {
     await unshare(me.dns, PORT);
-    // moved away: what the move here set aside is shared again (shepherdr web serve-from --take-link)
+    // moved away: what the move here set aside is shared again (ouroboros web serve-from --take-link)
     if (!serving) await restoreShare(join(DATA, "replaced-share.json"));
   }
   if (!serving && !link) why = host.reachable() ? "The machine serving the web app hasn't said its link yet." : "The machine serving the web app can't be reached now.";
@@ -573,17 +573,17 @@ function serveNow() {
   return { rows, host: by ? (by.here ? null : by.name) : null, reachable: host.reachable(), moving: moving && !moving.error ? moving.to : null, error: moving?.error ?? null };
 }
 
-/** Moves the web app to a machine (null: this one): the installer does it (bin/shepherdr web serve-from). */
+/** Moves the web app to a machine (null: this one): the installer does it (bin/ouroboros web serve-from). */
 async function serveFrom(machine: string | null) {
   if (moving && !moving.error) throw new Error(`Already moving it to ${moving.to}.`);
   const target = machine ?? host.me?.name ?? "here";
   moving = { to: target, at: Date.now() };
   void tailnet();
-  const cli = [join(HOME, ".local", "bin", "shepherdr"), join(ROOT, "bin", "shepherdr")].find(existsSync) ?? "shepherdr";
+  const cli = [join(HOME, ".local", "bin", "ouroboros"), join(ROOT, "bin", "ouroboros")].find(existsSync) ?? "ouroboros";
   try {
     const p = spawn([cli, "web", "serve-from", machine ?? "here", "--json"], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
-    if ((await p.exited) !== 0) throw new Error(err.trim().split("\n").pop()?.replace(/^shepherdr: /, "") || "The move didn't finish.");
+    if ((await p.exited) !== 0) throw new Error(err.trim().split("\n").pop()?.replace(/^ouroboros: /, "") || "The move didn't finish.");
     moving = null;
     void out;
   } catch (err) {
@@ -594,7 +594,7 @@ async function serveFrom(machine: string | null) {
   await tailnet();
 }
 host.on(() => { void tailnet(); model.rebuild(); });
-// shepherdr web https-port changed the port: move the share and the links within seconds, not at the next minute
+// ouroboros web https-port changed the port: move the share and the links within seconds, not at the next minute
 watchFile(HTTPS_PORT_FILE, { interval: 2000 }, () => { if (httpsPort() !== hp) void tailnet(); });
 await tailnet();
 setInterval(tailnet, 60_000);
@@ -732,7 +732,7 @@ const voiceIO: VoiceIO = {
         return folders(hub, machine, path || "~", home);
       }
       case "me": return { machine: me?.host ?? null, link: ownLink(), version: VERSION, off: offPlugins() };
-      // personal analytics, as `shepherdr-task analytics` sums them up (service/analytics.ts)
+      // personal analytics, as `ouroboros-task analytics` sums them up (service/analytics.ts)
       case "insights": return action({ type: "analytics", do: "show", days: path === "day" ? 1 : path === "week" ? 7 : 30 });
     }
     throw new Error(`No such data: ${source}.`);
@@ -795,11 +795,11 @@ async function doAction(body: any): Promise<Response> {
     const at = scheduleOf(body.id);
     if (!at) return json({ ok: false, error: "That schedule isn't here any more." });
     const tool = async (args: string[]) => {
-      const p = spawn(["shepherdr-task", ...(at.machine ? ["--on", at.machine] : []), "auto", ...args, "--folder", at.folder, "--json"], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+      const p = spawn(["ouroboros-task", ...(at.machine ? ["--on", at.machine] : []), "auto", ...args, "--folder", at.folder, "--json"], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
       const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
       let j: any = null;
       try { j = JSON.parse(out); } catch {}
-      if ((await p.exited) !== 0 || j?.error) throw new Error(j?.error ?? (err.trim().split("\n").pop()?.replace(/^shepherdr-task: /, "") || "The schedule didn't change."));
+      if ((await p.exited) !== 0 || j?.error) throw new Error(j?.error ?? (err.trim().split("\n").pop()?.replace(/^ouroboros-task: /, "") || "The schedule didn't change."));
     };
     try {
       if (body.op === "run") await tool(["run-now", at.id]);
@@ -819,7 +819,7 @@ async function doAction(body: any): Promise<Response> {
         const lines = [word(body.when) && `- when it runs: ${word(body.when)}`, word(body.what) && `- what to do: ${word(body.what)}`, to && `- its space: ${to.name}${to.machine ? ` on ${to.machine}` : ""} (${to.folder})`,
           agentArgs.length && `- its agent choices: include these exact arguments in the same auto edit command: ${agentArgs.map((arg) => arg.startsWith("--") ? arg : JSON.stringify(arg)).join(" ")}`].filter(Boolean);
         if (!lines.length) return json({ ok: true });
-        const text = `Change the schedule “${word(body.name)}” (shepherdr-task auto id ${at.id}, in ${at.folder}):\n${lines.join("\n")}\nSet it with shepherdr-task auto edit. If you can't make sense of the words, say so here and leave the schedule as it is.`;
+        const text = `Change the schedule “${word(body.name)}” (ouroboros-task auto id ${at.id}, in ${at.folder}):\n${lines.join("\n")}\nSet it with ouroboros-task auto edit. If you can't make sense of the words, say so here and leave the schedule as it is.`;
         return json(await act(hub, { type: "send", chat: placeKey(sp.id), text, human: true, cid: `sched-${Date.now().toString(36)}` }, compat));
       } else return json({ ok: false, error: "A schedule can't do that." });
       void model.refresh();
@@ -845,10 +845,10 @@ async function doAction(body: any): Promise<Response> {
       const stoppedWords = stopped.length ? ` ${stopped.map((t) => `“${t}”`).join(", ")} ${stopped.length === 1 ? "was" : "were"} stopped.` : "";
       if (failed.length) return json({ ok: false, error: `Couldn't stop ${failed.map((t) => `“${t}”`).join(", ")}. Nothing was ${body.type === "space-remove" ? "removed" : "archived"}.${stoppedWords} Try again.` });
       // an archived or removed space's schedules stop
-      const paused = await spawn(["shepherdr-task", ...(sp.machine ? ["--on", sp.machine] : []), "auto", "pause", "--space", bare, "--all", "--folder", sp.folder, "--json"], { stdout: "ignore", stderr: "ignore", stdin: "ignore" }).exited.catch(() => 1);
+      const paused = await spawn(["ouroboros-task", ...(sp.machine ? ["--on", sp.machine] : []), "auto", "pause", "--space", bare, "--all", "--folder", sp.folder, "--json"], { stdout: "ignore", stderr: "ignore", stdin: "ignore" }).exited.catch(() => 1);
       if (paused !== 0) return json({ ok: false, error: `Couldn't stop its schedules. Nothing was ${body.type === "space-remove" ? "removed" : "archived"}.${stoppedWords} Try again.` });
     } else if (sp && body.type === "space-archive") {
-      await spawn(["shepherdr-task", ...(sp.machine ? ["--on", sp.machine] : []), "auto", "resume", "--space", String(sp.id).split("/").pop()!, "--all", "--folder", sp.folder, "--json"], { stdout: "ignore", stderr: "ignore", stdin: "ignore" }).exited.catch(() => null);
+      await spawn(["ouroboros-task", ...(sp.machine ? ["--on", sp.machine] : []), "auto", "resume", "--space", String(sp.id).split("/").pop()!, "--all", "--folder", sp.folder, "--json"], { stdout: "ignore", stderr: "ignore", stdin: "ignore" }).exited.catch(() => null);
     }
   }
   if (body?.type === "space-archive" && typeof body.place === "string") {
@@ -860,7 +860,7 @@ async function doAction(body: any): Promise<Response> {
     return json({ ok: true });
   }
   if (body?.type === "secret" && typeof body.name === "string" && typeof body.level === "string") {
-    // a value goes straight to the vault (shepherdr-secret set, from stdin); the agent hears its name only
+    // a value goes straight to the vault (ouroboros-secret set, from stdin); the agent hears its name only
     try {
       // the asking agent by the card's own id: a task's ask shows in its Assistant's chat too, whose chat isn't the asker's
       const asker = body.card && typeof body.card.id === "string" ? secrets.asks().find((a) => a.id === body.card.id)?.address : undefined;
@@ -883,24 +883,24 @@ async function doAction(body: any): Promise<Response> {
   }
   if (body?.type === "setting" && typeof body.key === "string") {
     try {
-      // a space's own: its name, machine and repo folder go with it (shepherdr-task finds a space's settings by folder)
+      // a space's own: its name, machine and repo folder go with it (ouroboros-task finds a space's settings by folder)
       const level = typeof body.place === "string" ? body.place : "all";
       const sp = level !== "all" && !level.startsWith("m:") ? model.spaceById(level) : null;
       const folder = sp ? (await exec(hub, ["git", "-C", sp.folder || "~", "rev-parse", "--show-toplevel"], sp.machine ?? null).catch(() => null))?.stdout.trim() || sp.folder : null;
       let value = typeof body.value === "string" ? body.value : null;
-      // Home Assistant's Make home space (and turning it on): shepherdr-task's home round makes one
+      // Home Assistant's Make home space (and turning it on): ouroboros-task's home round makes one
       const home = /^machine\.(makehome|home)@([\w.-]+)$/.exec(body.key);
       if (home && (home[1] === "makehome" || value === "on")) await store.set("home.makereq", { machine: home[2] === "local" ? null : home[2], at: Date.now() });
       if (home?.[1] === "makehome") return json({ ok: true });
-      // SHEP-565: Settings › Machines' Stop on what a task kept running for you: shepherdr-task stops it there
+      // SHEP-565: Settings › Machines' Stop on what a task kept running for you: ouroboros-task stops it there
       const stopKept = /^machine\.stopkept\.(k[0-9a-f]+)@([\w.-]+)$/.exec(body.key);
       if (stopKept) {
         const m = stopKept[2] === "local" ? null : stopKept[2];
-        const r = await exec(hub, ["sh", "-c", 'PATH="$HOME/.local/bin:$PATH" exec shepherdr-task keep --stop "$1" --json', "sh", stopKept[1]], m, 60).catch(() => null);
+        const r = await exec(hub, ["sh", "-c", 'PATH="$HOME/.local/bin:$PATH" exec ouroboros-task keep --stop "$1" --json', "sh", stopKept[1]], m, 60).catch(() => null);
         void machines.checkNow();
         return json(r?.code === 0 ? { ok: true } : { ok: false, error: "Couldn't stop it there now. Try again." });
       }
-      // Extra flags (#1222): shepherdr-task checks them and says how it keeps them (a list); "none": none, empty: the level above's
+      // Extra flags (#1222): ouroboros-task checks them and says how it keeps them (a list); "none": none, empty: the level above's
       const fl = /^tasks\.(claude|codex)_flags$/.exec(body.key);
       if (fl && value !== null) value = /^\s*none\s*$/i.test(value) ? "[]" : value.trim() ? JSON.stringify(await checkFlags(fl[1], value)) : null;
       // Base branch: checked before it's saved, here or on origin as git last fetched it
@@ -925,7 +925,7 @@ async function doAction(body: any): Promise<Response> {
   if (body?.type === "voice-check") return json(await checkVoiceKey(hub));
   if (body?.type === "limits-check") { await machines.checkNow(); return json({ ok: true }); }
   if (body?.type === "secrets-move") {
-    // Settings › Secrets › Kept on: the vault moves (shepherdr secrets move-to); the page sees it as it goes
+    // Settings › Secrets › Kept on: the vault moves (ouroboros secrets move-to); the page sees it as it goes
     const m = HCORE.pickedMachine(body.machine, home.me?.name);
     if (m !== null && !home.machines.has(m)) return json({ ok: false, error: "That machine isn't linked." });
     if (secretsMoving && !secretsMoving.error) return json({ ok: false, error: `Already moving them to ${secretsMoving.to}.` });
@@ -979,24 +979,24 @@ const server = Bun.serve<{ who: string }>({
   idleTimeout: 180,
   async fetch(req, srv) {
     const url = new URL(req.url);
-    const path = url.pathname.startsWith("/shepherdr/") ? url.pathname.slice(10) : url.pathname;
-    // the CLI asks this (bin/shepherdr): jobs says this service runs the background work
-    if (path === "/api/health") return json({ ok: true, app: "shepherdr", ...(localCaller(req, PORT) ? { id: SERVICE_ID, calls: callsOn() } : {}), version: VERSION, core: hub.up, jobs: jobs.on && hub.up, serving: host.serving(), host: host.hubName() ?? null, reachable: host.reachable(),
+    const path = url.pathname.startsWith("/ouroboros/") ? url.pathname.slice(10) : url.pathname;
+    // the CLI asks this (bin/ouroboros): jobs says this service runs the background work
+    if (path === "/api/health") return json({ ok: true, app: "ouroboros", ...(localCaller(req, PORT) ? { id: SERVICE_ID, calls: callsOn() } : {}), version: VERSION, core: hub.up, jobs: jobs.on && hub.up, serving: host.serving(), host: host.hubName() ?? null, reachable: host.reachable(),
       // the other machines this service ticks (Serve from: the host the ones with no service of their own)
       ticks: jobs.on ? host.tickOn() : [] });
-    // SHEPHERDR_WEB=off: nothing for the tailnet (this machine's own callers still get the API)
-    if (req.headers.has("tailscale-user-login") && !webOn()) return new Response("Shepherdr's web app isn't shared from this service.", { status: 404 });
+    // OUROBOROS_WEB=off: nothing for the tailnet (this machine's own callers still get the API)
+    if (req.headers.has("tailscale-user-login") && !webOn()) return new Response("Ouroboros's web app isn't shared from this service.", { status: 404 });
     // another machine serves it now (Serve from): a page that still comes here goes there
     if (req.headers.has("tailscale-user-login") && !host.serving()) {
       const there = host.hostLink();
-      return there ? Response.redirect(there, 302) : new Response("Shepherdr's web app is served from another machine now.", { status: 404 });
+      return there ? Response.redirect(there, 302) : new Response("Ouroboros's web app is served from another machine now.", { status: 404 });
     }
-    // Share into Shepherdr (SHEP-345): the app's service worker takes a share; one that reaches here came before the
+    // Share into Ouroboros (SHEP-345): the app's service worker takes a share; one that reaches here came before the
     // worker was up, and the app says to share it again (nothing is read, so no gate is needed)
     if (path === "/share" && req.method === "POST") return new Response(null, { status: 303, headers: { location: "./?share=lost" } });
     const socket = path === "/api/ws" || path === "/api/terminal" || path === "/api/screen" || path === "/api/desktop" || path === "/api/voice";
     const viaTailnet = req.headers.has("tailscale-user-login");
-    // the glance feed (SHEP-246) is read by the phone's own app: checked as a write (its origin, x-shepherdr: 1)
+    // the glance feed (SHEP-246) is read by the phone's own app: checked as a write (its origin, x-ouroboros: 1)
     const native = path === "/api/glance" && url.searchParams.get("native") === "1";
     const trusted = viaTailnet && trustedPeer(srv.requestIP(req)?.port, PORT, () => settings.webIgnoreAccounts());
     const pass = gate(req, g, socket, trusted, path === "/api/glance" || path === "/api/chat");
@@ -1028,14 +1028,14 @@ const server = Bun.serve<{ who: string }>({
       return srv.upgrade(req, { data: { who: pass.who, term } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
     if (path === "/api/voice") {
-      // a voice call with Shepherdr (the Voice plugin, SHEP-105): from anywhere; chat, the chat whose call button
+      // a voice call with Ouroboros (the Voice plugin, SHEP-105): from anywhere; chat, the chat whose call button
       // started it (its "here" while the screen shows no chat), if it is running
       if (!pluginOn("voice")) return new Response("no calls here", { status: 404 });
       const asked = (url.searchParams.get("chat") ?? "").slice(0, 300), addr = asked ? compat.addrOf(asked) : null;
       const key = addr && !addr.startsWith("log:") ? asked : null;
       // SHEP-102: a page whose socket dropped (a locked phone) comes back to its call with the call's id
       const resume = (url.searchParams.get("resume") ?? "").slice(0, 64);
-      // the device it is on: Shepherdr Wake takes a call over from its own device's page only (SHEP-251)
+      // the device it is on: Ouroboros Wake takes a call over from its own device's page only (SHEP-251)
       const from = await deviceFrom(req, pass.via);
       return srv.upgrade(req, { data: { who: pass.who, from, voice: { key, resume } } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
@@ -1120,7 +1120,7 @@ const server = Bun.serve<{ who: string }>({
     }
     if (path === "/api/reach") {
       // the "#" list above the box (core/mentions.js): the spaces the machine running this chat's agent can reach, from
-      // its shepherdr-task reach map (what tell-assistant follows); a chat with no agent yet: its space's machine
+      // its ouroboros-task reach map (what tell-assistant follows); a chat with no agent yet: its space's machine
       const key = url.searchParams.get("chat") ?? "", a = compat.addrOf(key);
       const sp = !a ? compat.allSpaces().find((s) => placeKey(s.id) === key) : null;
       const machine = a ? (a.includes("/") ? a.split("/")[0] : null) : sp?.machine ?? null;
@@ -1242,16 +1242,16 @@ const server = Bun.serve<{ who: string }>({
       return page ? json(page) : json({ error: "no such chat" }, 404);
     }
     if (path === "/api/open" && req.method === "POST") {
-      // a tap on the phone app's alert (SHEP-246): the Shepherdr page already open on that device goes there in place, as
+      // a tap on the phone app's alert (SHEP-246): the Ouroboros page already open on that device goes there in place, as
       // the wake does (SHEP-240), so the phone never makes Chrome build the page again. shown: false, held 15 s.
       const b = await req.json().catch(() => null);
-      if (!openUrlOk(b?.url)) return json({ error: "Not a Shepherdr link: ./?place=… or ./#accept=…" }, 400);
+      if (!openUrlOk(b?.url)) return json({ error: "Not a Ouroboros link: ./?place=… or ./#accept=…" }, 400);
       const from = await deviceFrom(req, pass.via);
       if (!from) return json({ error: "only from a device on the tailnet" }, 400);
       return json({ ok: true, shown: live.go(from, b.url) });
     }
     if (path === "/api/voice/wake" && req.method === "POST") {
-      // a wake word heard on a phone (Shepherdr Wake, SHEP-240): its Shepherdr page already open starts a call, as
+      // a wake word heard on a phone (Ouroboros Wake, SHEP-240): its Ouroboros page already open starts a call, as
       // ?voice=1 would, without the phone opening a second page. shown: false, it waits 15 s for that page to show up.
       if (!pluginOn("voice")) return json({ error: "voice is off" }, 409);
       const from = await deviceFrom(req, pass.via);
@@ -1259,7 +1259,7 @@ const server = Bun.serve<{ who: string }>({
       return json({ ok: true, shown: live.voiceWake(from) });
     }
     if (path === "/api/voice/handoff" && req.method === "POST") {
-      // SHEP-251: the phone locks during a call on its page (Shepherdr Wake): the page lets go, the call holds, and
+      // SHEP-251: the phone locks during a call on its page (Ouroboros Wake): the page lets go, the call holds, and
       // Wake comes back to it by its id (/api/voice?resume=<id>), as a page after a dropped socket does
       if (!pluginOn("voice")) return json({ error: "voice is off" }, 409);
       const from = await deviceFrom(req, pass.via);
@@ -1296,12 +1296,12 @@ const server = Bun.serve<{ who: string }>({
   },
 });
 
-console.log(`Shepherdr ${VERSION} on http://127.0.0.1:${server.port} (data ${DATA})${me && webOn() ? `, ${ownLink()}` : ""}`);
+console.log(`Ouroboros ${VERSION} on http://127.0.0.1:${server.port} (data ${DATA})${me && webOn() ? `, ${ownLink()}` : ""}`);
 
 // the port is ours now: say where and this start's id (only this user can read it)
 writeFileSync(SERVICE_FILE, JSON.stringify({ port: server.port, id: SERVICE_ID, pid: process.pid, version: VERSION }) + "\n", { mode: 0o600 });
 
-// SHEP-173: an update while a call is on (bin/shepherdr) leaves this file instead of restarting the service, which
+// SHEP-173: an update while a call is on (bin/ouroboros) leaves this file instead of restarting the service, which
 // would cut the call: the service starts again on the new code by itself once no call is on (launchd's KeepAlive,
 // systemd's Restart=always bring it back).
 const RESTART_WHEN_FREE = join(DATA, "restart-when-free");

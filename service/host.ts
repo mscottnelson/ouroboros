@@ -73,12 +73,12 @@ export class Host {
       remotes: this.remotes().map((n) => links[n]).filter(Boolean), at: Date.now() };
   }
 
-  /** The machines this one's shepherdr-task has run tasks on (~/.local/share/shepherdr/tasks/.remote/<name>). */
+  /** The machines this one's ouroboros-task has run tasks on (~/.local/share/ouroboros/tasks/.remote/<name>). */
   remotes(): string[] {
     try { return readdirSync(join(where().tasks, ".remote")).filter((x) => /^[\w.-]+$/.test(x) && !x.endsWith(".secret")); } catch { return []; }
   }
 
-  /** Machines with a Shepherdr service of their own, by name here: each does its own machine's work. */
+  /** Machines with a Ouroboros service of their own, by name here: each does its own machine's work. */
   participants(): Set<string> {
     const out = new Set<string>();
     for (const [name, m] of this.machines) if (m.id && this.nodes.has(m.id)) out.add(name);
@@ -159,7 +159,7 @@ export class Host {
       // hand it on to each machine this one links whose record is older (one that answered)
       if (best) for (const t of there) if (t.host && (Number(t.host.value?.at) || 0) < best.at)
         await this.hub.call("doc.set", { name: HOST_DOC, value: best, version: t.host.version, on: t.m }).catch(() => {});
-      // the host says its web link here and on each machine it links, for agents there (shepherdr-artifact link)
+      // the host says its web link here and on each machine it links, for agents there (ouroboros-artifact link)
       if (this.link && (!best || best.id === this.me.id)) await this.sayLink([null, ...connected]);
       // the picker says each machine's system: ask the ones with no service of their own, once
       await Promise.all(there.filter((t) => { const id = this.machines.get(t.m)?.id; return id && !this.nodes.has(id) && !this.systems.has(id); }).map(async (t) => {

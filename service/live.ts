@@ -130,7 +130,7 @@ export class Live {
 
   /** Is the app on screen on tailnet device D now (SHEP-338): a page of it says it is visible, or one that was dropped
    *  while visible less than 15 s ago. That device then shows no system notification: no web push, and its phone app's
-   *  own (Shepherdr Wake) hears the new alert as seen (glance.ts). */
+   *  own (Ouroboros Wake) hears the new alert as seen (glance.ts). */
   looking(device: string | null | undefined) {
     if (!device) return false;
     for (const w of this.pages) if (w.data.from === device && w.data.visible && w.readyState === 1) return true;
@@ -294,7 +294,7 @@ export class Live {
 
   /** A wake word was heard on device `from` (POST /api/voice/wake, SHEP-240): that device's page on screen, the one used
    *  last, starts a voice call (or shows the one on: never hangs up). Pages of other devices never hear it. None on
-   *  screen yet (a phone bringing Shepherdr forward or starting it): the first that shows up within 15 s does. True: a
+   *  screen yet (a phone bringing Ouroboros forward or starting it): the first that shows up within 15 s does. True: a
    *  page got it now. */
   voiceWake(from: string) { return this.toDevice(from, JSON.stringify({ type: "voice" })); }
 
@@ -313,7 +313,7 @@ export class Live {
     return true;
   }
 
-  /** Shows an artifact where the person is (shepherdr-artifact open, service/show.ts): the page on screen they used
+  /** Shows an artifact where the person is (ouroboros-artifact open, service/show.ts): the page on screen they used
    *  last opens it. False: no page is on screen. */
   show(artifact: string) {
     let best: WS | null = null;

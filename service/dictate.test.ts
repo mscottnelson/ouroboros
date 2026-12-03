@@ -41,7 +41,7 @@ describe("dictation with ElevenLabs", () => {
     expect(form.has("language_code")).toBe(false); // found from the audio: English or Swedish
     // SHEP-334: written, not word for word, and the app's own names spelled right
     expect(form.get("no_verbatim")).toBe("true");
-    expect(form.getAll("keyterms")).toEqual(expect.arrayContaining(["Shepherdr", "herdr-core"]));
+    expect(form.getAll("keyterms")).toEqual(expect.arrayContaining(["Ouroboros", "herdr-core"]));
     const file = form.get("file") as File;
     expect(file.size).toBe(1000);
     expect(file.name).toBe("dictation.webm");

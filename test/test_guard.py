@@ -1,8 +1,8 @@
-"""A task's agent can't take down the session it runs in (SHEP-323, shepherdr_task/guard.py).
+"""A task's agent can't take down the session it runs in (SHEP-323, ouroboros_task/guard.py).
 
 SHEP-321's agent ran `export HC_SESSION=shep321try` in one shell call and a bare `hc server stop` in the next; the
-export was gone, the terminal's own HC_SESSION=shepherdr was back, and the live core went down with every agent.
-These run the guard's stand-ins with fake commands behind them; RealCore (opt-in: SHEPHERDR_REAL_CORE=1 and an hc
+export was gone, the terminal's own HC_SESSION=ouroboros was back, and the live core went down with every agent.
+These run the guard's stand-ins with fake commands behind them; RealCore (opt-in: OUROBOROS_REAL_CORE=1 and an hc
 on PATH) replays the same two calls inside a real throwaway core standing in for the live one."""
 import home_guard  # noqa: F401  (first: a throwaway HOME, the agent's own terminal dropped)
 
@@ -18,7 +18,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
 
-from shepherdr_task import guard  # noqa: E402
+from ouroboros_task import guard  # noqa: E402
 
 FAKE = """#!/bin/sh
 echo "$(basename "$0") HC_SESSION=${HC_SESSION:-} $*" >> "$FAKE_LOG"
@@ -39,7 +39,7 @@ class Stand(unittest.TestCase):
         self.log = os.path.join(self.tmp, "log")
         self.dir = guard.guard_dir(os.path.join(self.tmp, "store"))
 
-    def call(self, line, session="shepherdr", **env):
+    def call(self, line, session="ouroboros", **env):
         """One shell call inside a task's terminal: HC_SESSION from its core, the guard first on PATH, as launch
         starts the agent (guard_argv), each call a new shell."""
         e = {"HOME": os.environ["HOME"], "PATH": f"{self.fake}:/usr/bin:/bin", "FAKE_LOG": self.log, "HC_SESSION": session, **env}
@@ -61,7 +61,7 @@ class Refuses(Stand):
         self.assertEqual(r1.returncode, 0, r1.stderr)
         r2 = self.call("hc server stop")
         self.assertEqual(r2.returncode, 77)
-        self.assertIn('stop the live session "shepherdr"', r2.stderr)
+        self.assertIn('stop the live session "ouroboros"', r2.stderr)
         self.assertIn("HC_SESSION=<throwaway> hc server stop", r2.stderr)
         self.assertEqual(self.ran(), ["hc HC_SESSION=shep321try run --bg --name p1 -- sleep 30"])
 
@@ -72,7 +72,7 @@ class Refuses(Stand):
 
     def test_protected_sessions(self):
         for line in ("hc server restart", "hc --json server stop", "herdr-core server stop",
-                     "HC_SESSION=shepherdr hc server stop", "HC_SESSION=default hc server stop",
+                     "HC_SESSION=ouroboros hc server stop", "HC_SESSION=default hc server stop",
                      "unset HC_SESSION; hc server stop", "HC_SESSION=mine hc server stop", "hc update",
                      "hc update --version 0.2.0", "HC_SESSION=x hc update"):
             with self.subTest(line):
@@ -87,25 +87,25 @@ class Refuses(Stand):
         self.assertEqual(len(self.ran()), 8)
 
     def test_services_and_processes(self):
-        refused = ("systemctl --user stop hc-serve-02a62dc5.service", "systemctl --user restart shepherdr.service",
+        refused = ("systemctl --user stop hc-serve-02a62dc5.service", "systemctl --user restart ouroboros.service",
                    "systemctl --user kill hc-hold-9a76bbbf.service", "pkill -f herdr-core", "pkill hc",
                    "killall herdr-core", "pkill -f 'bun service/main.ts'")
         for line in refused:
             with self.subTest(line):
                 self.assertEqual(self.call(line).returncode, 77)
         self.assertEqual(self.ran(), [])
-        for line in ("systemctl --user status shepherdr.service", "systemctl --user list-units", "pkill -f 'vite preview'",
+        for line in ("systemctl --user status ouroboros.service", "systemctl --user list-units", "pkill -f 'vite preview'",
                      "systemctl --user stop my-own.service"):
             with self.subTest(line):
                 self.assertEqual(self.call(line).returncode, 0)
 
     def test_installer_on_the_live_home(self):
-        for line in ("shepherdr update", "shepherdr install --yes", "shepherdr uninstall", "shepherdr migrate --rollback",
-                     "shepherdr web serve-from vm", "shepherdr secrets move-to vm"):
+        for line in ("ouroboros update", "ouroboros install --yes", "ouroboros uninstall", "ouroboros migrate --rollback",
+                     "ouroboros web serve-from vm", "ouroboros secrets move-to vm"):
             with self.subTest(line):
                 self.assertEqual(self.call(line).returncode, 77)
-        for line in ("shepherdr install --root /tmp/x", "shepherdr update --dry-run", "shepherdr doctor", "shepherdr version",
-                     "shepherdr web status", "shepherdr where"):
+        for line in ("ouroboros install --root /tmp/x", "ouroboros update --dry-run", "ouroboros doctor", "ouroboros version",
+                     "ouroboros web status", "ouroboros where"):
             with self.subTest(line):
                 self.assertEqual(self.call(line).returncode, 0)
 
@@ -113,16 +113,16 @@ class Refuses(Stand):
         # a second launch inside the first (or an rc file prepending the real folder) still finds the real one
         r = self.call(f'PATH="{self.dir}:{self.dir}:$PATH" hc ls')
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.ran(), ["hc HC_SESSION=shepherdr ls"])
+        self.assertEqual(self.ran(), ["hc HC_SESSION=ouroboros ls"])
 
 
 class Launch(unittest.TestCase):
     def test_every_task_agent_starts_guarded(self):
-        with open(os.path.join(ROOT, "mods", "tasks", "bin", "shepherdr_task", "launch.py")) as f:
+        with open(os.path.join(ROOT, "mods", "tasks", "bin", "ouroboros_task", "launch.py")) as f:
             self.assertIn("in_shell(guard_argv(cmd))", f.read())
 
     def test_the_rule_in_plain_words(self):
-        from shepherdr_task import templates
+        from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
         for words in (templates.WORKER_MD, worker):
@@ -145,7 +145,7 @@ class Launch(unittest.TestCase):
 HC = shutil.which("hc")
 
 
-@unittest.skipUnless(HC and os.environ.get("SHEPHERDR_REAL_CORE") == "1", "a real herdr-core: SHEPHERDR_REAL_CORE=1")
+@unittest.skipUnless(HC and os.environ.get("OUROBOROS_REAL_CORE") == "1", "a real herdr-core: OUROBOROS_REAL_CORE=1")
 class RealCore(unittest.TestCase):
     """SHEP-321's two shell calls in a terminal of a real throwaway core ("live"), with and without the guard."""
 

@@ -66,7 +66,7 @@ export function useCatalog(machine: string | undefined): Catalog | undefined {
   return machine ? catalogs.get(machine)?.data : undefined
 }
 
-/** a new Shepherdr may know more agents: the lists are read again */
+/** a new Ouroboros may know more agents: the lists are read again */
 export function forgetCatalogs() {
   catalogs.clear()
   catTick++

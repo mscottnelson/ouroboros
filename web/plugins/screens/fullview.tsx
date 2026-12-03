@@ -224,6 +224,6 @@ export function TypeBox({ remote, armed, setArmed, onFocus, inputRef }: { remote
 
 /** paste from the person's clipboard into the remote, as typed text */
 export function pasteFrom(remote: React.RefObject<Remote | null>) {
-  if (!navigator.clipboard?.readText) return notice('This browser did not let Shepherdr read your clipboard.')
-  void navigator.clipboard.readText().then((t) => { if (t) { remote.current?.text(t); notice('Pasted') } }).catch(() => notice('This browser did not let Shepherdr read your clipboard.'))
+  if (!navigator.clipboard?.readText) return notice('This browser did not let Ouroboros read your clipboard.')
+  void navigator.clipboard.readText().then((t) => { if (t) { remote.current?.text(t); notice('Pasted') } }).catch(() => notice('This browser did not let Ouroboros read your clipboard.'))
 }

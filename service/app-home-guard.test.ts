@@ -14,8 +14,8 @@ test("bun test runs with Herdr's app home pointed away from the real one", () =>
   expect(resolve(appHome())).not.toBe(resolve(realApp));
 });
 
-test("a write anywhere in the real app home or ~/.herdr is refused; a throwaway one is fine", () => {
-  for (const p of [realLog, realApp, join(realApp, "data", "chat-asks", "ans", "x.json"), join(homedir(), ".herdr", "model-picks.json")])
+test("a write anywhere in the real app home or ~/.ouroboros is refused; a throwaway one is fine", () => {
+  for (const p of [realLog, realApp, join(realApp, "data", "chat-asks", "ans", "x.json"), join(homedir(), ".ouroboros", "model-picks.json")])
     expect(() => writable(p)).toThrow("A test may not write");
   const tmp = mkdtempSync(join(tmpdir(), "shep-guard-"));
   expect(writable(join(tmp, "data", "backups", "space-log.jsonl"))).toContain(tmp);

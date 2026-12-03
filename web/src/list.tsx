@@ -1,4 +1,4 @@
-// The list: Shepherdr and search, Everything, machines as headings (each with its own filter and New space, SHEP-342),
+// The list: Ouroboros and search, Everything, machines as headings (each with its own filter and New space, SHEP-342),
 // groups that fold, spaces with a "needs you" count, and at the foot Feedback and Settings. Left on a desktop, behind
 // the menu button on a phone. With it, a space's menu and the small dialogs it opens (New space, New group, Rename,
 // Archive, Remove, Feedback).
@@ -78,7 +78,7 @@ function archive(snap: Snapshot, p: Space) {
 function remove(snap: Snapshot, p: Space) {
   confirm({
     title: `Remove ${spaceLabel(snap, p.id)}?`,
-    body: `${busyWords(snap, p.id)}It leaves Shepherdr, with its chat history and the pages its agents made. Its folder and everything in it stay where they are.`,
+    body: `${busyWords(snap, p.id)}It leaves Ouroboros, with its chat history and the pages its agents made. Its folder and everything in it stay where they are.`,
     ok: 'Remove',
     danger: true,
     run: async () => {
@@ -184,7 +184,7 @@ export function newGroupDialog(machine?: string, then?: (id: string) => void) {
   )
 }
 
-const ask = (u: string) => fetch(u, { headers: { 'x-shepherdr': '1' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+const ask = (u: string) => fetch(u, { headers: { 'x-ouroboros': '1' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
 
 /** New space's folder help (3.1's): the machine's recent folders to pick instead of typing a path, and whether the folder
  *  is in a git repo yet (the service answers both; null while it hasn't) */
@@ -234,7 +234,7 @@ export function newSpaceDialog(machine?: string, pre?: { name: string; folder: s
         if (!path || busy) return
         setBusy(true)
         try {
-          const r = await fetch('api/spaces', { method: 'POST', headers: { 'content-type': 'application/json', 'x-shepherdr': '1' }, body: JSON.stringify({ machine: m === snap.host ? undefined : m, path, name: name.trim().replace(/^#\s*/, '') || undefined, ...(icon ? { icon } : {}), agent: pick ?? undefined, create: true, ...(offerRepo && !repoOff ? { makeRepo: true } : {}) }) })
+          const r = await fetch('api/spaces', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ouroboros': '1' }, body: JSON.stringify({ machine: m === snap.host ? undefined : m, path, name: name.trim().replace(/^#\s*/, '') || undefined, ...(icon ? { icon } : {}), agent: pick ?? undefined, create: true, ...(offerRepo && !repoOff ? { makeRepo: true } : {}) }) })
           const j = (await r.json().catch(() => ({}))) as { place?: string; error?: string; warning?: string; existed?: boolean }
           if (!r.ok || !j.place) throw new Error(j.error || 'The space could not be made.')
           close()
@@ -298,7 +298,7 @@ export function feedbackDialog() {
         const ev = snap && everything(snap)
         if (!t || !ev) return
         close()
-        if (await tryAct({ type: 'send', chat: ev.chat, text: `File this feedback as an issue on the Shepherdr GitHub repository: “${t}”`, human: true, cid: `fb-${Date.now().toString(36)}` }, 'Sent to Shepherdr in Everything', 'Sending…')) go(ev.id)
+        if (await tryAct({ type: 'send', chat: ev.chat, text: `File this feedback as an issue on the Ouroboros GitHub repository: “${t}”`, human: true, cid: `fb-${Date.now().toString(36)}` }, 'Sent to Ouroboros in Everything', 'Sending…')) go(ev.id)
       }
       return (
         <>
@@ -310,7 +310,7 @@ export function feedbackDialog() {
               <DictateButton setText={setText} />
             </div>
           </div>
-          <p>This is sent as a message to Shepherdr in Everything, which files it as an issue on Shepherdr's GitHub repository.</p>
+          <p>This is sent as a message to Ouroboros in Everything, which files it as an issue on Ouroboros's GitHub repository.</p>
           <div className="acts">
             <Btn onClick={close}>Cancel</Btn>
             <Btn kind="pri" onClick={() => void send()}>Send</Btn>
@@ -688,7 +688,7 @@ export function List({ snap }: { snap: Snapshot }) {
     <>
       <div className="brand">
         {!ph && <IB icon="panel" label="Hide the list" onClick={() => setUI({ sideOff: true })} />}
-        <b>Shepherdr</b>
+        <b>Ouroboros</b>
         {registry.sideHead.map((V, i) => <V key={i} />)}
         <IB icon="search" label="Search" onClick={() => setUI({ search: true, drawer: false })} />
       </div>

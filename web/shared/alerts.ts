@@ -250,7 +250,7 @@ const cut = (text: string, n: number) => {
 }
 
 export function pushPayload(a: Alert, w: { count: number; tags: string[] }): PushPayload {
-  const title = a.from === 'Shepherdr' ? a.title : `${a.from}: ${a.title}`
+  const title = a.from === 'Ouroboros' ? a.title : `${a.from}: ${a.title}`
   return {
     id: a.id,
     title: clip(title, TITLE_MAX + 20),
@@ -274,7 +274,7 @@ export const PUSH_TOPICS = [
   { id: 'needs', label: 'Needs you', about: 'Questions, permission prompts, an agent stuck or asking for help' },
   { id: 'ready', label: 'Ready for review', about: 'A task finished and waits for you to look at it' },
   { id: 'done', label: 'Done', about: 'A task merged or closed' },
-  { id: 'assistant', label: 'Messages in a chat', about: 'Shepherdr wrote in a chat' },
+  { id: 'assistant', label: 'Messages in a chat', about: 'Ouroboros wrote in a chat' },
 ] as const
 export type PushTopic = (typeof PUSH_TOPICS)[number]['id']
 /** a device turned on now: what needs you (its questions among them) and a task ready for its Accept; never routine

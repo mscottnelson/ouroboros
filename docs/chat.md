@@ -5,7 +5,7 @@ What you can type in a chat's box besides a message, and the keys that help.
 ## Sign in
 
 When Claude Code, Codex or a connector needs you to sign in, its chat shows a card that says what to run, and a
-waiting task also appears under **Needs you**. Tap **Open terminal** and sign in there yourself: Shepherdr never
+waiting task also appears under **Needs you**. Tap **Open terminal** and sign in there yourself: Ouroboros never
 types a sign-in command, pastes a code or keeps a key for you.
 
 - Claude Code: run `/login` (a connector: `/mcp`).
@@ -37,7 +37,7 @@ What each agent does with it (checked with Claude Code 2.1.331 and Codex 0.163.0
 Before this, the line went in the same way and ran, but the chat showed nothing: the logs keep `!` runs as their own
 lines (`<bash-input>`/`<bash-stdout>` in Claude Code's, `<user_shell_command>` in Codex's), which the chat skipped.
 
-An agent with no such shell (none that Shepherdr starts today) can't run it: the box says so, Send stays off, and
+An agent with no such shell (none that Ouroboros starts today) can't run it: the box says so, Send stays off, and
 **Open your terminal** opens your own shell under the chat instead.
 
 For more than a line or two, your own terminal is the better place: the space's name menu › Terminal, or Ctrl+`.

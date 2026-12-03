@@ -1,5 +1,5 @@
 // Update an agent's CLI (Claude Code, Codex) its own official way, then reopen the chat on the same conversation.
-// Shepherdr only notices a newer version and runs the CLI's own update command: each CLI knows how it was installed
+// Ouroboros only notices a newer version and runs the CLI's own update command: each CLI knows how it was installed
 // (its own installer, npm, Homebrew) and updates itself that way. An agent not listed here shows no Update.
 
 /** each CLI that can update itself: its package on npm (where its newest version is read) and its own update command */

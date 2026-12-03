@@ -97,7 +97,7 @@ function Output({ chat, id }: { chat: string; id: string }) {
     const look = async () => {
       try {
         const q = new URLSearchParams({ chat, id, what: 'job' })
-        const r = (await (await fetch(`api/activity?${q}`, { headers: { 'x-shepherdr': '1' } })).json()) as { output?: string; error?: string }
+        const r = (await (await fetch(`api/activity?${q}`, { headers: { 'x-ouroboros': '1' } })).json()) as { output?: string; error?: string }
         if (!live) return
         if (typeof r.output === 'string') setOut(r.output)
         else setGone(true)

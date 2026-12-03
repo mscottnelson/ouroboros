@@ -1,6 +1,6 @@
 // Files (the files plugin, off by default): a space's folder as a tree, on the machine the space lives on. List a
 // folder, read a file, download a file or a folder (as a zip), put a dropped file in a folder, move one by dragging.
-// Every step runs one small Python program there (python3 is on every machine shepherdr-task runs on) through herdr-core,
+// Every step runs one small Python program there (python3 is on every machine ouroboros-task runs on) through herdr-core,
 // so another machine works the same way. Only inside the space's folder: a path is relative, never "..", and a link
 // that leads out of the folder is never followed. Size limits, said plainly: here, uploads up to 100 MB; another
 // machine, up to 8 MB either way (what herdr-core carries in one call).
@@ -85,11 +85,11 @@ if op == "zip":
     if not os.path.isdir(d): no("That isn't a folder.")
     cap, total = int(arg), 0
     import glob, time
-    for old in glob.glob(os.path.join(tempfile.gettempdir(), "shepherdr-files-*.zip")):
+    for old in glob.glob(os.path.join(tempfile.gettempdir(), "ouroboros-files-*.zip")):
         try:
             if time.time() - os.path.getmtime(old) > 3600: os.unlink(old)
         except OSError: pass
-    fd, z = tempfile.mkstemp(prefix="shepherdr-files-", suffix=".zip"); os.close(fd)
+    fd, z = tempfile.mkstemp(prefix="ouroboros-files-", suffix=".zip"); os.close(fd)
     top = os.path.basename(d) if d != R else os.path.basename(R) or "folder"
     try:
         with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -105,7 +105,7 @@ if op == "zip":
         os.unlink(z); no("too big")
     out({"path": z, "size": os.path.getsize(z)})
 if op == "rmzip":
-    if os.path.basename(arg).startswith("shepherdr-files-") and arg.endswith(".zip") and os.path.dirname(arg) == tempfile.gettempdir(): os.unlink(arg)
+    if os.path.basename(arg).startswith("ouroboros-files-") and arg.endswith(".zip") and os.path.dirname(arg) == tempfile.gettempdir(): os.unlink(arg)
     out({})
 if op == "put":
     # a dropped file: stdin, or (here) a file the service kept; arg is its name, "!" in front to replace one there
@@ -116,7 +116,7 @@ if op == "put":
     if not name or "/" in name or name in (".", "..") or "\0" in name or len(name) > 255: no("That name can't be used.")
     to = os.path.join(d, name)
     if os.path.lexists(to) and (not replace or os.path.islink(to) or not os.path.isfile(to)): out({"exists": True})
-    fd, tmp = tempfile.mkstemp(prefix=".shepherdr-", dir=d)
+    fd, tmp = tempfile.mkstemp(prefix=".ouroboros-", dir=d)
     with os.fdopen(fd, "wb") as h:
         if src:
             with open(src, "rb") as s: shutil.copyfileobj(s, h)
@@ -228,7 +228,7 @@ export async function put(hub: Hub, p: Place, rel: string, f: File, replace: boo
   let r: Run;
   if (!p.machine) {
     // here: kept in the temp folder first, then copied in by the helper (which checks where it goes)
-    const dir = join(tmpdir(), "shepherdr-files");
+    const dir = join(tmpdir(), "ouroboros-files");
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const tmp = join(dir, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
     await Bun.write(tmp, f);

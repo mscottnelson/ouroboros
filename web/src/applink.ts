@@ -1,8 +1,8 @@
-// A link that points at this same app (an artifact's, a task's or a space's own address, what `shepherdr-artifact link`
+// A link that points at this same app (an artifact's, a task's or a space's own address, what `ouroboros-artifact link`
 // prints) opens inside the app without a reload, and Back returns to the previous view (SHEP-339). Only links to
 // other sites open a new tab.
 
-/** the app's own folder: `/shepherdr/` for `/shepherdr/`, `/shepherdr/index.html` or `/shepherdr` */
+/** the app's own folder: `/ouroboros/` for `/ouroboros/`, `/ouroboros/index.html` or `/ouroboros` */
 const base = (path: string) => path.replace(/\/index\.html$/, '/').replace(/\/?$/, '/')
 
 /** `href` as a URL when it is this app's own address (same origin and base path), else null */

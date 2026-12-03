@@ -53,7 +53,7 @@ test("the open view's tools come with search's answer, and run through call: the
   const { gw, out, got } = setup(SEARCHY);
   gw.fromAgent({ jsonrpc: "2.0", id: 1, method: "tools/list" });
   await tick();
-  expect((await gw.fromView("shepherdr/app-tools", { call: "c1", label: "demo · show", tools: BOARD })).result).toEqual({ count: 1 });
+  expect((await gw.fromView("ouroboros/app-tools", { call: "c1", label: "demo · show", tools: BOARD })).result).toEqual({ count: 1 });
   gw.fromAgent({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "search", arguments: { query: "card" } } });
   await tick();
   const said = out.at(-1).result.content.map((c: any) => c.text).join("\n");
@@ -69,9 +69,9 @@ test("the open view's tools come with search's answer, and run through call: the
   const sent = got.length;
   gw.fromAgent({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "execute", arguments: { code: "async () => { const r = await view.add_card({ text: 'hi' }); console.log('added'); return r }" } } });
   expect(got.length).toBe(sent);
-  const next = await gw.fromView("shepherdr/app-next", { call: "c1", wait: 1000 });
+  const next = await gw.fromView("ouroboros/app-next", { call: "c1", wait: 1000 });
   expect(next.result.job).toMatchObject({ name: "add_card", title: "Add a card", input: { text: "hi" } });
-  await gw.fromView("shepherdr/app-answer", { rid: next.result.job.rid, result: { content: [], structuredContent: { added: 1 } } });
+  await gw.fromView("ouroboros/app-answer", { rid: next.result.job.rid, result: { content: [], structuredContent: { added: 1 } } });
   await tick();
   expect(out.at(-1)).toEqual({ jsonrpc: "2.0", id: 4, result: { content: [{ type: "text", text: 'Logs:\nadded\n\n{"added":1}' }] } });
   // code for the server's own tools still goes there
@@ -91,12 +91,12 @@ test("a page waiting gets the job at once; no view open, or one closed a while a
   await tick();
   expect(out.at(-1).result.isError).toBe(true);
   expect(out.at(-1).result.content[0].text).toContain("No view open");
-  await gw.fromView("shepherdr/app-tools", { call: "c1", label: "demo · show", tools: BOARD });
-  const waiting = gw.fromView("shepherdr/app-next", { call: "c1", wait: 5000 });
+  await gw.fromView("ouroboros/app-tools", { call: "c1", label: "demo · show", tools: BOARD });
+  const waiting = gw.fromView("ouroboros/app-next", { call: "c1", wait: 5000 });
   gw.fromAgent({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: ENTRY, arguments: { code: "return await view.add_card({ text: 'x' })" } } });
   const job = (await waiting).result.job;
   expect(job.input).toEqual({ text: "x" });
-  await gw.fromView("shepherdr/app-answer", { rid: job.rid, error: "The person said no." });
+  await gw.fromView("ouroboros/app-answer", { rid: job.rid, error: "The person said no." });
   await tick();
   expect(out.at(-1)).toEqual({ jsonrpc: "2.0", id: 4, result: { content: [{ type: "text", text: "Error: The person said no." }], isError: true } });
   // the page stopped asking: its tools go
@@ -105,7 +105,7 @@ test("a page waiting gets the job at once; no view open, or one closed a while a
   await tick();
   expect(out.at(-1).result.content[0].text).toBe("0");
   // the view said it has none any more
-  await gw.fromView("shepherdr/app-tools", { call: "c1", tools: [] });
+  await gw.fromView("ouroboros/app-tools", { call: "c1", tools: [] });
   expect(gw.open.size).toBe(0);
 });
 
@@ -132,11 +132,11 @@ test("code for the view: told apart from the server's own, run as Code Mode runs
   // a loop that never gives the thread back is ended too: the agent's link stays
   expect((await runCode("(async () => { for (;;) await 0 })()", view, 300)).error).toBe("The code ran out of time.");
   expect((await runCode("for (;;) {}", view, 300)).error).toBe("The code ran out of time.");
-  // nothing of shepherdr-mcp's own is handed to it
+  // nothing of ouroboros-mcp's own is handed to it
   expect((await runCode("typeof process + typeof require", view)).value).toBe("undefinedundefined");
 });
 
-test("the agent's code reaches nothing of shepherdr-mcp's: no process, no require, no eval, through anything it is given", async () => {
+test("the agent's code reaches nothing of ouroboros-mcp's: no process, no require, no eval, through anything it is given", async () => {
   const view = { search: async () => [{ name: "a" }], a: async (x: any) => ({ got: x }) };
   const tries = [
     `this.constructor.constructor("return process")()`,

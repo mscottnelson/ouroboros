@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 const dir = mkdtempSync(join(tmpdir(), "glance-watch-"));
-process.env.SHEPHERDR_DATA = dir;
+process.env.OUROBOROS_DATA = dir;
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 const { alertsOf } = await import("./push.ts");
 const { GlanceFeed, glanceOf, CHAT_TEXT, MAX_SPACES } = await import("./glance.ts");

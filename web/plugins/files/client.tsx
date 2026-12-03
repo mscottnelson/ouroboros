@@ -29,8 +29,8 @@ const openOf = (space: string) => { let s = opened.get(space); if (!s) opened.se
 
 const q = (space: string, what: string, path: string) => `api/files?space=${encodeURIComponent(space)}&what=${what}&path=${encodeURIComponent(path)}`
 async function ask<T>(url: string, init?: RequestInit): Promise<T & { error?: string }> {
-  const r = await fetch(url, { ...init, headers: { 'x-shepherdr': '1', ...(init?.headers ?? {}) } }).catch(() => null)
-  if (!r) return { error: "Shepherdr can't be reached." } as T & { error?: string }
+  const r = await fetch(url, { ...init, headers: { 'x-ouroboros': '1', ...(init?.headers ?? {}) } }).catch(() => null)
+  if (!r) return { error: "Ouroboros can't be reached." } as T & { error?: string }
   return r.json().catch(() => ({ error: `It didn't work (${r.status}).` }))
 }
 
@@ -181,7 +181,7 @@ function useHold(open: (el: Element) => void) {
 
 /* ---------- the tree ---------- */
 
-const MOVING = 'application/x-shepherdr-file'
+const MOVING = 'application/x-ouroboros-file'
 let dragging: string | null = null
 
 function Row({ space, path, e, depth, target, setTarget }: { space: string; path: string; e: Entry; depth: number; target: string | null; setTarget: (t: string | null) => void }) {

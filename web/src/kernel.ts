@@ -269,7 +269,7 @@ export interface UI {
   reply: Record<string, ReplyQuote & { id: string }>
   /** the on-screen keyboard is up */
   keyboard: boolean
-  /** since when the link to Shepherdr is gone */
+  /** since when the link to Ouroboros is gone */
   offline: number | null
   /** a message or card to bring into view once its chat shows it (an alert's link) */
   jump: string | null
@@ -333,7 +333,7 @@ let state: State = {
   ui: {
     phone: !!MQ?.matches,
     narrow: !!MQ2?.matches,
-    at: params.get('place') ?? stored('shepherdr.at', ''),
+    at: params.get('place') ?? stored('ouroboros.at', ''),
     pane: paneOfUrl(params),
     task: taskOfUrl(params),
     // a phone has no middle beside a pane: a maximized task opens as its pane
@@ -368,7 +368,7 @@ let state: State = {
     chatLink: params.has('focus') ? { place: params.get('place') ?? '', task: params.get('task') ?? params.get('max'), focus: params.get('focus') } : null,
     artq: null,
     banner: null,
-    ...stored<Partial<UI>>('shepherdr.ui', {}),
+    ...stored<Partial<UI>>('ouroboros.ui', {}),
   },
 }
 // a filter kept from an older build, or left half-written: whatever is off counts as nothing picked
@@ -395,8 +395,8 @@ export function setUI(patch: Partial<UI> | ((ui: UI) => Partial<UI>)) {
   const keys = Object.keys(p) as (keyof UI)[]
   if (keys.every((k) => Object.is(p[k], state.ui[k]))) return
   state = { ...state, ui: { ...state.ui, ...p } }
-  if (keys.some((k) => KEPT.includes(k))) store('shepherdr.ui', Object.fromEntries(KEPT.map((k) => [k, state.ui[k]])))
-  if (p.at) store('shepherdr.at', p.at)
+  if (keys.some((k) => KEPT.includes(k))) store('ouroboros.ui', Object.fromEntries(KEPT.map((k) => [k, state.ui[k]])))
+  if (p.at) store('ouroboros.at', p.at)
   if (keys.some((k) => STEPS.includes(k))) writeUrl(false)
   watchVisible()
   emit()
@@ -418,14 +418,14 @@ export const useChat = (key: string | null | undefined) => useStore((s) => (key 
 
 /* ---------- drafts: a letter typed redraws only its own box ---------- */
 
-let drafts: Record<string, string> = stored('shepherdr.drafts', {})
+let drafts: Record<string, string> = stored('ouroboros.drafts', {})
 const draftListeners = new Set<() => void>()
 export const getDraft = (key: string): string => drafts[key] ?? ''
 export function setDraft(key: string, text: string) {
   if ((drafts[key] ?? '') === text) return
   drafts = { ...drafts, [key]: text }
   if (!text) delete drafts[key]
-  store('shepherdr.drafts', drafts)
+  store('ouroboros.drafts', drafts)
   draftListeners.forEach((l) => l())
 }
 export function useDraft(key: string): [string, (v: string) => void] {
@@ -563,7 +563,7 @@ let ws: WebSocket | null = null
 let watched = ''
 
 export async function act<T = { ok?: boolean; error?: string; [k: string]: unknown }>(a: Action | ({ type: string } & Record<string, unknown>), signal?: AbortSignal): Promise<T> {
-  const r = await fetch('api/action', { method: 'POST', headers: { 'content-type': 'application/json', 'x-shepherdr': '1' }, body: JSON.stringify(a), signal })
+  const r = await fetch('api/action', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ouroboros': '1' }, body: JSON.stringify(a), signal })
   // with its status: a proxy's 502 is the network (uploads.ts transient), the server's own no is not
   if (!r.ok) throw new HttpError(r.status, (await r.text()) || `${r.status}`)
   return r.json().catch(() => ({})) as Promise<T>
@@ -660,7 +660,7 @@ export function connect() {
     if (msg.type === 'go') return openLink(msg.url)
     if (msg.type === 'snapshot') {
       // a plugin switched on or off in Settings › Plugins: the page starts again with it in or out (main.tsx)
-      const booted = (window as { shepherdrOff?: string[] }).shepherdrOff
+      const booted = (window as { ouroborosOff?: string[] }).ouroborosOff
       if (booted && msg.snapshot.off && [...msg.snapshot.off].sort().join() !== [...booted].sort().join()) return location.reload()
       state = { ...state, snap: msg.snapshot }
       stayOnShown()

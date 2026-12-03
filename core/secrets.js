@@ -1,10 +1,10 @@
-// Secrets an agent asks for by name (shepherdr-secret ask): the label on its terminal, and the words it hears when the
+// Secrets an agent asks for by name (ouroboros-secret ask): the label on its terminal, and the words it hears when the
 // person keeps or declines one (never the value). The window's masked card (lib/secrets.js) and the web app's say the
 // same. Shared core: the source is core/secrets.js; bin/sync-shared copies it into the mods in lib/COPIES.
 
 import { PY } from "./paths.js";
 export const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/;
-export const ASK = "shepherdr.secret.ask.";
+export const ASK = "ouroboros.secret.ask.";
 
 // What a terminal's labels ask for: [{ name, why }].
 export function asksIn(labels) {
@@ -14,21 +14,21 @@ export function asksIn(labels) {
 }
 
 // The agent hears it's kept, by name: never the value.
-export const keptLine = (name, at, vault = "") => `<hc from="person" secret="${name}">Kept: ${name} (for ${at}).${vault ? ` Vault: ${vault.replace(/[\r\n]/g, " ").replace(/</g, "&lt;")}.` : ""} Use it by name: shepherdr-secret run ${name} -- <command>, or shepherdr-secret env ${name} --file .env in a git-ignored file. Never print it or put it in a chat, brief, artifact or commit.</hc>`;
+export const keptLine = (name, at, vault = "") => `<hc from="person" secret="${name}">Kept: ${name} (for ${at}).${vault ? ` Vault: ${vault.replace(/[\r\n]/g, " ").replace(/</g, "&lt;")}.` : ""} Use it by name: ouroboros-secret run ${name} -- <command>, or ouroboros-secret env ${name} --file .env in a git-ignored file. Never print it or put it in a chat, brief, artifact or commit.</hc>`;
 
 export const declinedLine = (name) => `<hc from="person" secret="${name}">Declined: ${name}. The person won't give it now: go on without it, or say plainly what you can't do without it. Don't ask for its value in the chat.</hc>`;
 
-// Which machine keeps the secrets (Settings › Secrets › Kept on): herdr-core document "shepherdr.secrets" = { id, at, by,
-// auto? } on every machine (id: that machine's herdr-core id), as "shepherdr.host" is for Serve from (core/host.js): the
+// Which machine keeps the secrets (Settings › Secrets › Kept on): herdr-core document "ouroboros.secrets" = { id, at, by,
+// auto? } on every machine (id: that machine's herdr-core id), as "ouroboros.host" is for Serve from (core/host.js): the
 // newest record wins, each service hands it on to the machines it links, and a machine believes its own record or a
 // newer one from the machine that keeps the secrets now (none of its own yet: the newest it's handed).
 // By default they follow Serve from (auto: true, "Same as Serve from" in Settings): nobody named a machine, so the
 // services name the one they're on now (autoKeeper) and the machine serving the web app moves them to itself, the safe
-// way (followTo: `shepherdr secrets move-to`, with its backup and rollback); a later Serve from change carries them along
+// way (followTo: `ouroboros secrets move-to`, with its backup and rollback); a later Serve from change carries them along
 // the same way. The person picking another machine in Kept on overrides it (a record without auto); picking the Serve
-// from machine follows it again. No record anywhere yet: the machine without ~/.local/share/shepherdr/secrets/remote keeps them
-// (bin/shepherdr-secret remote()). `shepherdr secrets move-to <machine>` moves them (service/secrets-move.ts).
-export const SECRETS_DOC = "shepherdr.secrets";
+// from machine follows it again. No record anywhere yet: the machine without ~/.local/share/ouroboros/secrets/remote keeps them
+// (bin/ouroboros-secret remote()). `ouroboros secrets move-to <machine>` moves them (service/secrets-move.ts).
+export const SECRETS_DOC = "ouroboros.secrets";
 
 /** A record as it may be believed: { id, at, by?, auto? } with a sane time, else null. */
 export function secretsRecord(v, now = Date.now()) {
@@ -52,14 +52,14 @@ export function believeRecord(mine, there) {
 /**
  * The machine that keeps the secrets now, when nobody named one (the same answer on every machine that sees the same
  * facts): where they already are, so nothing moves under a running agent (followTo then moves them to Serve from):
- *   1. the machine whose vault (~/.local/share/shepherdr/secrets/vault.json) has secrets in it, not marked remote;
+ *   1. the machine whose vault (~/.local/share/ouroboros/secrets/vault.json) has secrets in it, not marked remote;
  *   2. several: the one with the most that isn't serving the web app (moving it there keeps the other's entries:
  *      `move-to` merges), else the lowest id;
  *   3. none has any: the machine serving the web app;
  *   4. none has any, none serves the web app, and every machine is marked remote (each installed the other's copy):
  *      the lowest id, else none could ever keep a secret (#800). Some not marked: each keeps its own, as before.
  * machines: [{ id, count, remote }] (count: secrets in its vault, 0 without one; null: unknown, it can't be asked now).
- * host: the id of the machine serving the web app (shepherdr.host), or null.
+ * host: the id of the machine serving the web app (ouroboros.host), or null.
  * Returns { id } or null: nothing to decide yet (no vault seen with a machine still unknown, or no host to fall back on).
  */
 export function autoKeeper(machines, host) {
@@ -88,11 +88,11 @@ import json, os
 ${PY}
 n = 0
 try:
-    with open(SHEP(".herdr/vault.json")) as f:
+    with open(SHEP(".ouroboros/vault.json")) as f:
         n = len(json.load(f).get("secrets") or [])
 except Exception:
     n = 0
-print(json.dumps({"count": n, "remote": os.path.exists(SHEP(".herdr/secret-remote"))}))
+print(json.dumps({"count": n, "remote": os.path.exists(SHEP(".ouroboros/secret-remote"))}))
 `;
 
 /** The words for where secrets are kept: "This computer", a machine's name, or its id when it isn't linked. */

@@ -77,7 +77,7 @@ test("the spec: six client tools (look, open, send, act, screen the fallback, ha
 test("SHEP-67: ends the call itself after a yes, waits quietly through silence, speaks briefly", () => {
   const c = agentSpec().conversation_config;
   // ElevenLabs' skip_turn, listed with ours (a separate built_in_tools field beside inline tools is dropped); SHEP-173:
-  // no end_call of ElevenLabs': our hang_up, which Shepherdr allows only after the person's yes
+  // no end_call of ElevenLabs': our hang_up, which Ouroboros allows only after the person's yes
   expect(c.agent.prompt.tools.map((t) => t.name)).toEqual(["look", "open", "send", "screen", "act", "hang_up", "skip_turn", "language_detection"]);
   expect(SYSTEM_TOOLS.map((t) => [t.type, t.params.system_tool_type])).toEqual([["system", "skip_turn"], ["system", "language_detection"]]);
   expect(c.agent.prompt.tools.find((t) => t.name === "hang_up").type).toBe("client");
@@ -131,9 +131,9 @@ test("SHEP-104: English first, then whatever language the person speaks, back an
   expect(specTag(before)).not.toBe(SPEC);
 });
 
-test("SHEP-105: one Shepherdr voice for everything, never tied to the chat it started in", () => {
+test("SHEP-105: one Ouroboros voice for everything, never tied to the chat it started in", () => {
   const p = prompt();
-  expect(p).toContain("The person called Shepherdr as a whole, not one agent");
+  expect(p).toContain("The person called Ouroboros as a whole, not one agent");
   expect(p).toContain("You never hand the call over to another voice");
   expect(p).not.toMatch(/started in .*'s chat/);
   expect(p).not.toContain("the call's chat");
@@ -217,7 +217,7 @@ test("3.2: the app's own words: Everything, spaces, tasks by title, Ready for re
   const p = prompt();
   for (const w of ["Everything is the root chat", 'written "#shop", said "shop"', "named by its title", "Needs you", "Ready for review", '"Mark as done and merge"', '"Not now"', "Stopped by you", "Up next",
     '"nothing to do"', "Take over", "Hand back", "Needs your hands", "View as terminal", "your terminal", "Tasks, Scheduled"]) expect(p).toContain(w);
-  expect(p).toContain("You are Shepherdr speaking, in the first person");
+  expect(p).toContain("You are Ouroboros speaking, in the first person");
   expect(p).toContain("Name a task by its title, never by an id or number");
   // every word the voice agent is given: the prompt, each tool, each parameter and choice
   const spec = JSON.stringify(agentSpec().conversation_config.agent);

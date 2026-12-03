@@ -1,4 +1,4 @@
-// Recaps in the chat: Claude Code's own recap and heads-up lines, and the answer to Shepherdr's Recap ask (any agent),
+// Recaps in the chat: Claude Code's own recap and heads-up lines, and the answer to Ouroboros's Recap ask (any agent),
 // are recap items; the ask itself never shows.
 import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

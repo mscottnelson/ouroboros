@@ -11,9 +11,9 @@ describe('what the service answered to a recording', () => {
     expect(heard(400, JSON.stringify({ error: 'Dictation needs an ElevenLabs key: add it in Settings › Voice.' }))).toEqual({ error: 'Dictation needs an ElevenLabs key: add it in Settings › Voice.' })
   })
   test('a page that is not its answer (a proxy, a crash) or no answer at all is an error, never empty words', () => {
-    expect(heard(502, '<html>Bad gateway</html>')).toEqual({ error: "Shepherdr couldn't write it down (error 502)." })
-    expect(heard(200, '{}')).toEqual({ error: "Shepherdr couldn't write it down (error 200)." })
-    expect(heard(0, '')).toEqual({ error: "Shepherdr couldn't be reached." })
+    expect(heard(502, '<html>Bad gateway</html>')).toEqual({ error: "Ouroboros couldn't write it down (error 502)." })
+    expect(heard(200, '{}')).toEqual({ error: "Ouroboros couldn't write it down (error 200)." })
+    expect(heard(0, '')).toEqual({ error: "Ouroboros couldn't be reached." })
   })
   test('a blocked microphone says how to allow it', () => {
     expect(micError({ name: 'NotAllowedError' })).toContain('allow it')
@@ -52,7 +52,7 @@ describe('the live words', () => {
     f.open()
     const u = new URL(f.s.url)
     expect(u.searchParams.get('no_verbatim')).toBe('true')
-    expect(u.searchParams.getAll('keyterms')).toEqual(expect.arrayContaining(['Shepherdr', 'herdr-core', 'root', 'vm-demo']))
+    expect(u.searchParams.getAll('keyterms')).toEqual(expect.arrayContaining(['Ouroboros', 'herdr-core', 'root', 'vm-demo']))
     // partials only run underneath: the session has no way to show them
     f.say({ message_type: 'partial_transcript', text: 'Add a can' })
     expect(Object.keys(live)).not.toContain('words')
@@ -213,7 +213,7 @@ describe('1: "Allow the microphone" only while a prompt is really waiting', () =
   })
   test('blocked in the Android app: the words are about the app’s permission, not a browser', () => {
     expect(micError({ name: 'NotAllowedError' }, true)).toBe(SAY.blockedApp)
-    expect(SAY.blockedApp).toContain('Shepherdr')
+    expect(SAY.blockedApp).toContain('Ouroboros')
     expect(SAY.blockedApp).not.toContain('browser')
     expect(micError({ name: 'NotAllowedError' }, false)).toBe(SAY.blocked)
   })

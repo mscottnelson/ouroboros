@@ -5,7 +5,7 @@ import type { Chat } from '@shared/types.ts'
 import { waitingReport } from '@shared/view.ts'
 
 /** a question card it posted last (its own, or the CLI's menu) waits on the human, whatever the terminal says;
- *  Shepherdr's update cards don't count */
+ *  Ouroboros's update cards don't count */
 function asks(chat: Chat) {
   const last = chat.messages.findLast((m) => !m.waiting && !m.card)
   return !!(last?.question && !last.question.queued && !last.question.closed && last.question.sent === undefined)
@@ -65,7 +65,7 @@ export function stepWords(raw: string): string {
 }
 
 /** The working sign at the chat's end: null when it doesn't show; else the step it is on, one line of plain words
- *  ('' when nothing is known: the sign alone). Its agent's own status line (`said`, a task's shepherdr-task status) comes
+ *  ('' when nothing is known: the sign alone). Its agent's own status line (`said`, a task's ouroboros-task status) comes
  *  first, then what its log says it does now. It goes with the turn: once herdr says it stopped working, it ended or
  *  crashed, or a card of its waits on you. Words that arrive mid-turn land above it; it stays below them while the next
  *  step runs. */

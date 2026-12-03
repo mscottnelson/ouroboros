@@ -7,8 +7,8 @@ import { READ_ARTS, STAMP_PY, artsRead } from "./artifacts.ts";
 
 const home = () => {
   const h = mkdtempSync(join(tmpdir(), "shep-arts-"));
-  mkdirSync(join(h, ".herdr", "artifacts"), { recursive: true });
-  return { h, dir: join(h, ".herdr", "artifacts") };
+  mkdirSync(join(h, ".ouroboros", "artifacts"), { recursive: true });
+  return { h, dir: join(h, ".ouroboros", "artifacts") };
 };
 const read = (h: string, last: string | null, path = process.env.PATH!) =>
   Bun.spawnSync(["sh", "-c", READ_ARTS, "sh", STAMP_PY, last ?? "-"], { env: { HOME: h, PATH: path } }).stdout.toString();

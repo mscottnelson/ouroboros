@@ -107,13 +107,13 @@ test("one that didn't go through stays for Retry", () => {
 })
 
 test('what the old name kept is dropped once', () => {
-  const store = new Map<string, string>([['shepherdr.outbox', JSON.stringify([sent({ at: Date.now() })])]])
+  const store = new Map<string, string>([['ouroboros.outbox', JSON.stringify([sent({ at: Date.now() })])]])
   const g = globalThis as { localStorage?: unknown }
   const was = g.localStorage
   g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) }
   try {
     expect(loadOutbox()).toEqual([])
-    expect(store.has('shepherdr.outbox')).toBe(false)
+    expect(store.has('ouroboros.outbox')).toBe(false)
   } finally {
     g.localStorage = was
   }
@@ -221,7 +221,7 @@ test('a stale stored copy from 3.2.1 clears itself on the next load once its mes
   try {
     // kept by 3.2.1: still "sending" (a reload cut it off), no server time, no id in the log
     const stuck = sent({ cid: 'old', state: 'sending', serverAt: undefined, at: Date.now() - 10 * 60_000, prior: [] })
-    store.set('shepherdr.outbox.2', JSON.stringify([stuck]))
+    store.set('ouroboros.outbox.2', JSON.stringify([stuck]))
     const loaded = loadOutbox()
     expect(loaded.map((o) => o.cid)).toEqual(['old'])
     expect(settle(loaded, chat([{ id: 'u7', who: 'you', text: 'cool', at: stuck.at + 2_000 }]))).toEqual([])
@@ -243,9 +243,9 @@ test('a reload never brings a cleared one back, even when another tab writes its
     // another tab, a screen that knew nothing of it, writes its old outbox back
     forgetDone()
     saveOutbox([o])
-    expect(JSON.parse(store.get('shepherdr.outbox.2') ?? '[]')).toEqual([])
+    expect(JSON.parse(store.get('ouroboros.outbox.2') ?? '[]')).toEqual([])
     // and a reload doesn't show it
-    store.set('shepherdr.outbox.2', JSON.stringify([o]))
+    store.set('ouroboros.outbox.2', JSON.stringify([o]))
     forgetDone()
     expect(loadOutbox()).toEqual([])
   } finally {

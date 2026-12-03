@@ -1,4 +1,4 @@
-// shepherdr-artifact open (SHEP-99): an agent's shepherdr.show label, here or on another machine, opens the artifact on the
+// ouroboros-artifact open (SHEP-99): an agent's ouroboros.show label, here or on another machine, opens the artifact on the
 // page the person used last that's on screen; an ask set before the service started, or seen once, never shows again.
 import { expect, test } from "bun:test";
 import { Shows, showAsk, SHOW, SHOW_FRESH } from "./show.ts";

@@ -1,13 +1,13 @@
-// Shepherdr's background work that doesn't hang on what a window shows, run here once for every client:
-// - the task tick (shepherdr-task tick: queued tasks start, merged ones are done) every 15 s and 2 s after a task's agent
+// Ouroboros's background work that doesn't hang on what a window shows, run here once for every client:
+// - the task tick (ouroboros-task tick: queued tasks start, merged ones are done) every 15 s and 2 s after a task's agent
 //   changes, and about once a minute the automations scheduler's check, here and on other machines with tasks: every
 //   service ticks its own machine; the machine that serves the web app (Serve from, service/host.ts tickOn) ticks the
 //   others that have no service of their own (and those running an Assistant: their tick brings agents back after a
-//   crash), and another service does that only while the host can't be reached (shepherdr-task's own lock keeps two ticks
+//   crash), and another service does that only while the host can't be reached (ouroboros-task's own lock keeps two ticks
 //   of one machine from ever running at once);
 // - a chat open on a web page: the question hook's flag (data/chat-asks/open/<terminal>), so its cards come to the page
 //   (another machine's agent: its flag there, through herdr-core).
-// SHEPHERDR_JOBS=off: this service runs none of it (a test, a second service on one machine).
+// OUROBOROS_JOBS=off: this service runs none of it (a test, a second service on one machine).
 import { existsSync, readdirSync, utimesSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Hub } from "./hub.ts";
@@ -32,17 +32,17 @@ async function run(cmd: string[]) {
   }
 }
 
-/** Whether this service runs the background work: always, unless SHEPHERDR_JOBS=off says no. */
+/** Whether this service runs the background work: always, unless OUROBOROS_JOBS=off says no. */
 export function jobsOn() {
-  return process.env.SHEPHERDR_JOBS !== "off";
+  return process.env.OUROBOROS_JOBS !== "off";
 }
 
-/** Other machines with a live Assistant or an agent that comes back after a crash (label shepherdr.resume). */
+/** Other machines with a live Assistant or an agent that comes back after a crash (label ouroboros.resume). */
 export function agentMachines(terminals: Iterable<any>): string[] {
   const out = new Set<string>();
   for (const k of terminals) {
     const at = String(k?.address ?? "").indexOf("/");
-    if (at > 0 && k.state === "live" && (k.labels?.["shepherdr.role"] === "coordinator" || k.labels?.["shepherdr.resume"])) out.add(k.address.slice(0, at));
+    if (at > 0 && k.state === "live" && (k.labels?.["ouroboros.role"] === "coordinator" || k.labels?.["ouroboros.resume"])) out.add(k.address.slice(0, at));
   }
   return [...out];
 }
@@ -60,7 +60,7 @@ export class Jobs {
   constructor(private hub: Hub, private host: Host | null = null) {}
 
   start() {
-    if (!this.on) { console.log("background work: off (SHEPHERDR_JOBS=off)"); return; }
+    if (!this.on) { console.log("background work: off (OUROBOROS_JOBS=off)"); return; }
     console.log("background work: here");
     setInterval(() => void this.tick(), 15_000);
     void this.tick();
@@ -74,14 +74,14 @@ export class Jobs {
     if (this.ticking) return;
     this.ticking = true;
     try {
-      const cli = tool("shepherdr-task", "mods/tasks/bin/shepherdr-task");
+      const cli = tool("ouroboros-task", "mods/tasks/bin/ouroboros-task");
       const ensure = this.rounds++ % 4 === 0;
       await run([cli, "tick", "--json"]);
       if (ensure) await run([cli, "scheduler", "--ensure", "--json"]);
       let remote: string[] = [];
       if (this.host) remote = this.host.tickOn();
       else try { remote = readdirSync(join(where().tasks, ".remote")).filter((x) => /^[\w.-]+$/.test(x) && !x.endsWith(".secret")); } catch {}
-      // and those running an Assistant with no tasks yet: their tick brings it back after a crash (shepherdr-task revive.py)
+      // and those running an Assistant with no tasks yet: their tick brings it back after a crash (ouroboros-task revive.py)
       if (!this.host || this.host.serving() || !this.host.reachable()) {
         const own = this.host?.participants() ?? new Set<string>();
         remote = [...new Set([...remote, ...agentMachines(this.hub.terminals.values())])].filter((m) => !own.has(m)
@@ -98,7 +98,7 @@ export class Jobs {
 
   /** A task's agent that finishes, stops or ends: a tick two seconds later (as the window's tickOnChange). */
   private onChange() {
-    const now = [...this.hub.terminals.values()].filter((k) => k.labels?.["shepherdr.task"])
+    const now = [...this.hub.terminals.values()].filter((k) => k.labels?.["ouroboros.task"])
       .map((k) => `${k.address}:${k.state}:${typeof k.status === "object" ? k.status?.state : k.status}`).join(",");
     if (now === this.seen) return;
     const first = !this.seen;

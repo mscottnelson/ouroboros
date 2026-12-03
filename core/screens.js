@@ -1,7 +1,7 @@
 // Shared core: the source is core/screens.js; bin/sync-shared copies it into mods/chat/core/. Edit it here.
 // A CLI's own startup screens and in-session dialogs, shown as cards that open its terminal.
 // No hook reports these, so the screen is read: two matching reads a poll apart put a card up, and the card opens the
-// terminal for the person to answer there (Shepherdr never presses keys in an agent's screens). A screen with
+// terminal for the person to answer there (Ouroboros never presses keys in an agent's screens). A screen with
 // nothing to choose makes no card (it may be a slow start), unless a card came before and this one holds a link (a
 // sign-in). After startup, only a reported question or a visible active dialog makes a card.
 // A card: { id, addr, cli, words, choices: [{ label, description? }], at (the cursor's choice), all (screenText),

@@ -1,4 +1,4 @@
-// Notify, as Shepherdr's (shared/alerts.ts): what reaches the person from a space's Assistant.
+// Notify, as Ouroboros's (shared/alerts.ts): what reaches the person from a space's Assistant.
 //   All       every new message from it alerts too
 //   Needs me  its questions and alerts (the default)
 //   Off       nothing from it; its sidebar row is muted: dimmed, a crossed-out bell, never bold
@@ -44,7 +44,7 @@ export const withEverywhere = (s, value) => tidy({ ...(s ?? {}), everywhere: val
 // The app space id a terminal belongs to: its labels hold its own machine's ids.
 export function spaceOfTerminal(k) {
   const l = k?.labels ?? {};
-  const id = l["shepherdr.coordinator.space"] ?? l["shepherdr.space"] ?? l["shepherdr.task.space"];
+  const id = l["ouroboros.coordinator.space"] ?? l["ouroboros.space"] ?? l["ouroboros.task.space"];
   if (!id) return null;
   const m = String(k.address ?? "").includes("/") ? k.address.split("/")[0] : null;
   return m ? `${m}/${id}` : id;
@@ -53,7 +53,7 @@ export function spaceOfTerminal(k) {
 // Does something from this agent reach the person: a task's always; else by its space's Notify.
 // kind: "message" (a new reply: only All) or "need" (a question, a permission, an alert).
 export function notifiesBy(s, k, kind) {
-  if (k?.labels?.["shepherdr.task"]) return true;
+  if (k?.labels?.["ouroboros.task"]) return true;
   const space = spaceOfTerminal(k);
   const n = space ? spaceLevel(s, space) : everywhereOf(s);
   return n === "All" || (n === "Needs me" && kind !== "message");

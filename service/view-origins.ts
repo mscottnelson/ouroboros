@@ -1,5 +1,5 @@
 // A stable origin of its own for an MCP server's views (_meta.ui.domain, and embedded sites: _meta.ui.csp.frameDomains),
-// as Claude gives each server <hash>.claudemcpcontent.com. Shepherdr's form of it, private to the tailnet:
+// as Claude gives each server <hash>.claudemcpcontent.com. Ouroboros's form of it, private to the tailnet:
 // - each (machine, server) gets its own tailnet HTTPS port on this machine's name (tailscale serve, never funnel), so
 //   its views run at https://<this machine>:<port>: one origin per server, the same every time (its storage and
 //   cookies stay, a site it embeds can name it in frame-ancestors), and never the app's own;
@@ -99,7 +99,7 @@ export class ViewOrigins {
     const https = originPort(this.list, machine, server, status);
     if (!https) return { error: "Every port for views is taken." };
     const key = `${me.dns}:${https}`;
-    if (status?.AllowFunnel?.[key]) return { error: "Funnel is on for that port: Shepherdr won't put views there." };
+    if (status?.AllowFunnel?.[key]) return { error: "Funnel is on for that port: Ouroboros won't put views there." };
     const ours = `http://127.0.0.1:${listen}`;
     if (status?.Web?.[key]?.Handlers?.["/"]?.Proxy !== ours) {
       const r = await this.ts(["serve", "--bg", `--https=${https}`, String(listen)]);
@@ -123,7 +123,7 @@ export class ViewOrigins {
     const url = new URL(req.url);
     if (req.method !== "GET" || url.pathname !== "/sandbox") return plain("Not here.", 404);
     // only the app may frame it
-    if (req.headers.get("sec-fetch-dest") && req.headers.get("sec-fetch-dest") !== "iframe") return plain("Only inside Shepherdr.", 403);
+    if (req.headers.get("sec-fetch-dest") && req.headers.get("sec-fetch-dest") !== "iframe") return plain("Only inside Ouroboros.", 403);
     const id = url.searchParams.get("id") ?? "";
     const machine = url.searchParams.get("machine") || null;
     if (!/^[a-f0-9]{20}$/.test(id) || machine !== at.machine) return plain("Not this server's.", 404);

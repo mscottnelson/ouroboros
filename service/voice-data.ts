@@ -13,7 +13,7 @@ export type SourceArgs = { task?: string; place?: string; chat?: string; artifac
  *  id); rest: the path's rest is its own path (a file, a folder) instead of a drill into it. serves: the web app's
  *  reads it covers ("api:<path>" a GET, "action:<type>" a read action). */
 export const SOURCES: Record<string, { about: string; arg?: "task" | "task-or-space" | "space" | "chat" | "machine"; rest?: boolean; serves: string[] }> = {
-  insights: { about: "Personal analytics: how the person has used Shepherdr over the last month (messages and how they were written, tasks, how long tasks waited on them, questions, errors), kept only on their machines; path day, week or month for that period", serves: ["action:analytics"] },
+  insights: { about: "Personal analytics: how the person has used Ouroboros over the last month (messages and how they were written, tasks, how long tasks waited on them, questions, errors), kept only on their machines; path day, week or month for that period", serves: ["action:analytics"] },
   evidence: { about: "a task's review card: what it says changed, files changed, checks, proof", arg: "task", serves: ["action:evidence"] },
   changes: { about: "a task's or space's changed files: lines added and removed", arg: "task-or-space", serves: ["api:worktree"] },
   patch: { about: "one changed file's diff (path: the file)", arg: "task-or-space", rest: true, serves: [] },
@@ -25,7 +25,7 @@ export const SOURCES: Record<string, { about: string; arg?: "task" | "task-or-sp
   models: { about: "every agent's models, efforts, speeds and permission modes, as the picker lists them", serves: ["action:role-info"] },
   hosts: { about: "machines on the person's network that can be added", serves: ["action:machine-hosts"] },
   folders: { about: "a machine's folders (path: the folder; id: the machine)", arg: "machine", rest: true, serves: [] },
-  me: { about: "Shepherdr's version, the app's link, plugins off", serves: ["api:me"] },
+  me: { about: "Ouroboros's version, the app's link, plugins off", serves: ["api:me"] },
 };
 
 /** The web app's reads that are not data to see, each with why (the guard test needs every one in SOURCES or here). */

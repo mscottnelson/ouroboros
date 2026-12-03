@@ -5,7 +5,7 @@ import type { Question, SignIn } from '@shared/types.ts'
 import { Term } from '../terminal/client.tsx'
 import { switchView } from '../terminal/menu.ts'
 
-/** An agent needs signing in: what to run, in its own words, and its terminal. Shepherdr never signs in for you. */
+/** An agent needs signing in: what to run, in its own words, and its terminal. Ouroboros never signs in for you. */
 export function SignInCard({ question, login }: { question: Question; login: SignIn }) {
   const [showTerminal, setShowTerminal] = useState(false)
   return (

@@ -170,7 +170,7 @@ export class Agents {
   }
 
   /** An Assistant that hasn't started (SHEP-263): what its first message starts it on, as the window's chat says it
-   *  on its model button before then. pick: the choice kept for its space, else Shepherdr settings' Assistant
+   *  on its model button before then. pick: the choice kept for its space, else Ouroboros settings' Assistant
    *  ({ agent, model, effort, fast, perm }), else null: the CLI's own. sel is that with what the machine offers;
    *  words the button's ("GPT-6.2 Sol · High · Ultrafast"). Until the machine's CLIs were read, the pick as it is. */
   fresh(machine: string | null, pick: any) {
@@ -210,7 +210,7 @@ export class Agents {
 
   /** whether another machine answers now (hc machine ls: connected) */
   private async reachable(machine: string) {
-    const r = await run([process.env.SHEPHERDR_HC || "hc", "machine", "ls", "--json"]).catch(() => null);
+    const r = await run([process.env.OUROBOROS_HC || "hc", "machine", "ls", "--json"]).catch(() => null);
     try { return (JSON.parse(r?.out ?? "{}").machines ?? []).some((m: any) => m.name === machine.split("/")[0] && m.state === "connected"); } catch { return true; }
   }
 
@@ -258,7 +258,7 @@ export class Agents {
         speeds: speedsOf(m.models) };
     });
     const on = { kind, model: rowFor(kind, c) ?? undefined, effort: c.effort ?? undefined, speed: speedWordOf(c.fast) };
-    return { role: t.labels?.["shepherdr.task"] ? "task" : "coordinator", on, onKnown: true, onWords: line(c), want: on, clis, working: t.status?.state === "working" };
+    return { role: t.labels?.["ouroboros.task"] ? "task" : "coordinator", on, onKnown: true, onWords: line(c), want: on, clis, working: t.status?.state === "working" };
   }
 
   /** Apply a choice to this chat with the CLI's session launch flags. */
@@ -321,14 +321,14 @@ export class Agents {
     // (reader.argv: how an agent that ended ran, from its record: revive())
     const old = { agent: kind, argv: fg?.argv ?? reader?.argv ?? t.argv ?? [], session: sessionOf(kind, reader?.path ?? null) };
     const built = argvFor({ agent: pick.kind, model: pick.model, effort: pick.effort, fast: speedOf(pick.speed), perm: pick.perm ?? current(kind, old.argv, {}, {}).perm }, old);
-    const pane = t.labels?.["shepherdr.chat"] ?? "";
-    const task = t.labels?.["shepherdr.task"];
+    const pane = t.labels?.["ouroboros.chat"] ?? "";
+    const task = t.labels?.["ouroboros.task"];
     if (task) {
-      const role = t.labels?.["shepherdr.role"];
+      const role = t.labels?.["ouroboros.role"];
       if (role === "helper" || role === "reviewer") throw new Error("This agent runs with its own launch settings.");
       const owner = route ? route.machine : addr.includes("/") ? addr.split("/")[0] : null;
       const taskRun = async (args: string[]) => {
-        const { code, out, err } = await run(["shepherdr-task", ...args]);
+        const { code, out, err } = await run(["ouroboros-task", ...args]);
         return { code, stdout: out, stderr: err };
       };
       const r = await settle(taskRun, await taskRun([...(owner ? ["--on", owner] : []), "switch", route?.ref ?? task,
@@ -336,14 +336,14 @@ export class Agents {
         ...(whenIdle ? ["--when-idle"] : [])]));
       let out: any = {};
       try { out = JSON.parse(r.stdout || "{}"); } catch {}
-      if (r.code !== 0 || !out.terminal) throw new Error((r.stderr || r.stdout).trim() || "shepherdr-task switch failed");
-      if (pane) await run([process.env.SHEPHERDR_HC || "hc", "label", out.terminal, `shepherdr.chat=${chatLabel(pane)}`, `shepherdr.chat.origin=${t.labels?.["shepherdr.chat.origin"] || addr}`]);
+      if (r.code !== 0 || !out.terminal) throw new Error((r.stderr || r.stdout).trim() || "ouroboros-task switch failed");
+      if (pane) await run([process.env.OUROBOROS_HC || "hc", "label", out.terminal, `ouroboros.chat=${chatLabel(pane)}`, `ouroboros.chat.origin=${t.labels?.["ouroboros.chat.origin"] || addr}`]);
       this.used(pick);
       return out.terminal as string;
     }
     const p = spawn(["bash", RESTART, addr, JSON.stringify(built.argv)], { stdout: "pipe", stderr: "pipe", stdin: "ignore",
-      env: { ...process.env, SHEPHERDR_RESTART_CHAT: pane, ...(built.resume ? { SHEPHERDR_RESTART_RESUME: "1" } : {}),
-        ...(whenIdle ? { SHEPHERDR_RESTART_WHEN_IDLE: "1" } : {}), ...(fresh ? { SHEPHERDR_RESTART_FRESH: "1" } : {}) } });
+      env: { ...process.env, OUROBOROS_RESTART_CHAT: pane, ...(built.resume ? { OUROBOROS_RESTART_RESUME: "1" } : {}),
+        ...(whenIdle ? { OUROBOROS_RESTART_WHEN_IDLE: "1" } : {}), ...(fresh ? { OUROBOROS_RESTART_FRESH: "1" } : {}) } });
     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
     const next = out.trim().split("\n").pop();
     if ((await p.exited) !== 0 || !next) throw new Error(err.trim() || "The agent didn't restart.");
@@ -354,13 +354,13 @@ export class Agents {
   /** A space's Assistant that ended (killed, crashed, exited), started again for the person's next message
    *  (SHEP-297), as the Stopped card's Restart does: on the same CLI, model, level, speed and permission mode, resuming
    *  its own conversation when its log is known. A finished terminal has no foreground or status left, so its kind,
-   *  session and flags come from its chat's reader, else its shepherdr.resume record (shepherdr-task's revive.py), else its
+   *  session and flags come from its chat's reader, else its ouroboros.resume record (ouroboros-task's revive.py), else its
    *  argv. Resolves with the new agent's address. */
   async revive(addr: string, reader: any, fresh = false) {
     const t: any = this.hub.terminals.get(addr);
     if (!t) throw new Error("That agent isn't here any more.");
     let rec: any = null;
-    try { rec = JSON.parse(t.labels?.["shepherdr.resume"] || "null"); } catch {}
+    try { rec = JSON.parse(t.labels?.["ouroboros.resume"] || "null"); } catch {}
     const known = (k: unknown) => (k === "claude" || k === "codex" ? k : null);
     const argv: string[] = Array.isArray(rec?.argv) && rec.argv.length ? rec.argv : t.argv ?? [];
     const named = (t.argv ?? []).join(" ").match(/(?:^|[\s/])(claude|codex)(?=\s|$)/)?.[1];

@@ -1,8 +1,8 @@
-// Shepherdr's settings file, ~/.config/shepherdr/settings.json, read and written here: its rows as sections (core/settings.js:
+// Ouroboros's settings file, ~/.config/ouroboros/settings.json, read and written here: its rows as sections (core/settings.js:
 // their words and choices), and a change (the `setting` action: a voice call, an agent) written back to the same
-// file, keeping everything else in it. shepherdr-task reads the file each time. The web app's own settings window shows
+// file, keeping everything else in it. ouroboros-task reads the file each time. The web app's own settings window shows
 // snapshot.config (service/next.ts), which reads and writes this same file.
-// Levels: Everywhere ("everywhere"), a space ("spaces"[its id], with its repo folder, which is how shepherdr-task finds
+// Levels: Everywhere ("everywhere"), a space ("spaces"[its id], with its repo folder, which is how ouroboros-task finds
 // it), and for the Machines page each machine ("machines"[its name, "local" here]).
 // Gone with 3.2 and ignored where a file still has them: Autopilot ("autopilot"), "Tasks at once"
 // (tasks.max_running), the add-ons' "off" and Notify; with SHEP-319, Instructions ("instructions", everywhere and per
@@ -20,7 +20,7 @@ const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_N
   WEB, CODEX_PERMS, CODEX_PERM, codexPermOf, LEFTOVERS, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, fromWord, LOADING_AGENTS, RESET, machineLabel } = C as any;
 const { HOLD } = M as any;
 const TEMPLATES = join(HOME, ".config", "herdr-core", "templates");
-// shepherdr-task's check of each machine's CLIs (installed, signed in), and its home round (each machine's home space)
+// ouroboros-task's check of each machine's CLIs (installed, signed in), and its home round (each machine's home space)
 const CLI_CHECK = where()["cli-check"];
 const HOME_ROUND = join(where().tasks, ".home.json");
 const LOCAL = "local";
@@ -63,9 +63,9 @@ const FIELDS = ["start_memory", "start_load", "start_disk", "low_priority", "wor
 const MACHINE_DEFAULTS: Record<string, unknown> = { ...HOLD, low_priority: true, worker_memory: 0 };
 const ON = (v: unknown) => (v ? "on" : "off");
 
-// the window's push to other machines (mods/shepherdr-settings): each gets Everywhere, its machine's and its spaces'
+// the window's push to other machines (mods/ouroboros-settings): each gets Everywhere, its machine's and its spaces'
 // (by their ids there), marked so it knows which machine it is; a file there without the mark is that machine's own
-// (its settings file wherever that machine keeps it: Shepherdr's folders, or ~/.herdr on an older one: core/paths.js SH)
+// (its settings file wherever that machine keeps it: Ouroboros's folders, or ~/.ouroboros on an older one: core/paths.js SH)
 export const PUSH = `${SH}f="$SHEP_SETTINGS"; mkdir -p "$(dirname "$f")" || exit 1
 if [ -f "$f" ] && ! grep -q '"pushed_from"' "$f"; then echo own; exit 0; fi
 if [ -f "$f" ] && [ "$(cat "$f")" = "$1" ]; then exit 0; fi
@@ -110,7 +110,7 @@ export class Settings {
 
   start() {
     this.read();
-    // the file by the name it has now (SHEP-263: this still waited for "shepherdr.json", its name before SHEP-141, so a
+    // the file by the name it has now (SHEP-263: this still waited for "ouroboros.json", its name before SHEP-141, so a
     // change made in the window's Settings never reached the service: an Assistant started from the web ran on what
     // Settings said when the service started). A writer renames a temporary file onto it, so any name that starts
     // with the file's counts, and one the watcher can't name too.
@@ -148,7 +148,7 @@ export class Settings {
 
   private layer(scope: string | null, section?: string) {
     if (!scope) return this.file.everywhere;
-    // a task section: the repo the space sits on (a file not moved yet: the space's own, as shepherdr-task reads it)
+    // a task section: the repo the space sits on (a file not moved yet: the space's own, as ouroboros-task reads it)
     if (section && REPO_SECTIONS.includes(section)) {
       const key = this.scopes.find((s) => s.id === scope)?.repo;
       if (key && this.file.repos?.[key]) return this.file.repos[key];
@@ -167,7 +167,7 @@ export class Settings {
   }
 
   /** The agent a role runs in a space (null: Everywhere's), as the window's chat starts it (lib/coordinator.js
-   *  shepherdrFor): { agent, model, effort, fast, perm }, or null when none is set (the template's own command). */
+   *  ouroborosFor): { agent, model, effort, fast, perm }, or null when none is set (the template's own command). */
   role(scope: string | null, role: string): any {
     this.fresh();
     const v = this.pick(scope, role, null).value;
@@ -188,7 +188,7 @@ export class Settings {
     this.host = host;
     this.scopes = spaces;
     this.machineNames = machines;
-    // shepherdr-task's CLI check and home round, read again at most every 10 s (the snapshot is built often)
+    // ouroboros-task's CLI check and home round, read again at most every 10 s (the snapshot is built often)
     if (Date.now() - this.readAt > 10_000) {
       this.readAt = Date.now();
       this.checks = readJson(CLI_CHECK)?.machines ?? {};
@@ -260,15 +260,15 @@ export class Settings {
     const problem = on ? backupProblem(this.checks, s ? b.machine : null, b.value && b.value !== "off" ? b.value : otherCli(worker)) : "";
     rows.push({ label: BACKUP.title, key: "backup.agent", value: ON(on), options: ["on", "off"], hint: problem ? `${BACKUP.about}\n${problem}` : BACKUP.about,
       ...this.follows(s, b, (v) => ON(v !== "off"), "backup", "agent") });
-    // Reactions, for every agent: each reacts to some of your messages with an emoji (shepherdr-task's reactions.py)
+    // Reactions, for every agent: each reacts to some of your messages with an emoji (ouroboros-task's reactions.py)
     const re = this.pick(scope, "agents", "reactions");
     rows.push({ label: REACTIONS.title, key: "agents.reactions", value: ON(re.value !== false), options: ["on", "off"], hint: REACTIONS.about,
       ...this.follows(s, re, (v) => ON(v !== false), "agents", "reactions") });
-    // Suggested replies: the agent's guesses at what you'd send next, bubbles above the box (SHEP-186; the agents' side is shepherdr-task's settings)
+    // Suggested replies: the agent's guesses at what you'd send next, bubbles above the box (SHEP-186; the agents' side is ouroboros-task's settings)
     const sg = this.pick(scope, "agents", "suggestions");
     rows.push({ label: SUGGESTIONS.title, key: "agents.suggestions", value: ON(sg.value !== false), options: ["on", "off"], hint: SUGGESTIONS.about,
       ...this.follows(s, sg, (v) => ON(v !== false), "agents", "suggestions") });
-    // Feedback offers: agents offer once to file a problem in Shepherdr itself, only on your yes (shepherdr-task's feedback.py);
+    // Feedback offers: agents offer once to file a problem in Ouroboros itself, only on your yes (ouroboros-task's feedback.py);
     // the repo it files to is Everywhere's only
     const fb = this.pick(scope, "agents", "feedback");
     rows.push({ label: FEEDBACK.title, key: "agents.feedback", value: ON(fb.value !== false), options: ["on", "off"], hint: FEEDBACK.about,
@@ -366,7 +366,7 @@ export class Settings {
       hint: MACHINES.old.about([...new Set(old.map((x) => OLD_NAMES[x] ?? x))]) } as SettingRow);
     if (m) rows.push(...this.leftoverRows(m, group));
     if (m) {
-      // Home Assistant: its line says what shepherdr-task's home round last found; a machine without a home space has
+      // Home Assistant: its line says what ouroboros-task's home round last found; a machine without a home space has
       // Make home space beside the switch
       const home = typeof layer.home === "boolean" ? layer.home : m === LOCAL;
       const st = this.homes?.[m];
@@ -377,7 +377,7 @@ export class Settings {
     return rows;
   }
 
-  /** SHEP-565: what shepherdr-task's leftover pass last saw on a machine (its probe's `tasks`), given by main.ts: null
+  /** SHEP-565: what ouroboros-task's leftover pass last saw on a machine (its probe's `tasks`), given by main.ts: null
    *  while not read yet. m: null for this computer. */
   usage: (m: string | null) => any = () => null;
 
@@ -413,7 +413,7 @@ export class Settings {
   }
 
   /** A row changed on the web, at a level ("all", a space's id, "m:<machine>"): its new words, written as the value
-   *  the file keeps. null: back to what it follows. scope: the space's name, machine and repo folder (shepherdr-task
+   *  the file keeps. null: back to what it follows. scope: the space's name, machine and repo folder (ouroboros-task
    *  finds a space's settings by its folder). */
   set(key: string, word: string | null, level = "all", scope?: Scope | null) {
     // a machine's own row on the Machines page: machine.<field>@<machine>
@@ -485,7 +485,7 @@ export class Settings {
       if (!space) throw new Error("A base branch is set per space.");
       put("tasks", "base", word?.trim() ? word.trim() : null);
     } else if (key === "tasks.claude_flags" || key === "tasks.codex_flags") {
-      // shepherdr-task's own list (service/main.ts asked `shepherdr-task flags` first); null: back to the level above
+      // ouroboros-task's own list (service/main.ts asked `ouroboros-task flags` first); null: back to the level above
       let v: unknown = null;
       if (word !== null && word.trim()) {
         try { v = JSON.parse(word); } catch { throw new Error("Not a list of flags."); }
@@ -493,7 +493,7 @@ export class Settings {
       }
       put("tasks", field, v);
     } else if (key === "tasks.branch") {
-      // a pattern shepherdr-task can fill in (core/settings.js branchPattern); empty: back to the level above
+      // a pattern ouroboros-task can fill in (core/settings.js branchPattern); empty: back to the level above
       const v = word?.trim() ?? "";
       const why = branchPattern(v);
       if (why) throw new Error(why);
@@ -530,13 +530,13 @@ export class Settings {
       const parent = space ? file.everywhere?.agents?.feedback ?? DEFAULTS.agents.feedback : DEFAULTS.agents.feedback;
       put("agents", "feedback", word === null || (word === "on") === parent ? null : word === "on");
     } else if (key === "agents.codex_perm") {
-      // Everywhere's only: one of Codex's modes in words; Auto (Shepherdr's default) unsets it
+      // Everywhere's only: one of Codex's modes in words; Auto (Ouroboros's default) unsets it
       if (space) throw new Error("The Codex permission is set for every space at once.");
       const id = word === null ? "auto" : CODEX_PERMS.find(([i, w]: string[]) => w === word || i === word)?.[0];
       if (!id) throw new Error("Not one of its choices.");
       put("agents", "codex_perm", id === "auto" ? null : id);
     } else if (key === "agents.feedback_repo") {
-      // Everywhere's only: owner/name (a github.com link is made one); empty goes back to Shepherdr's own repo
+      // Everywhere's only: owner/name (a github.com link is made one); empty goes back to Ouroboros's own repo
       if (space) throw new Error("The feedback repo is set for every space at once.");
       const repo = feedbackRepo(word ?? "");
       if (repo === null) throw new Error(FEEDBACK.bad);

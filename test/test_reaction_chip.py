@@ -1,6 +1,6 @@
 """The reaction chip, measured in a real layout (3.2.3 drew it as a wide empty bar under the bubble).
 
-It lays out the app's own stylesheets in a real headless Chrome (the one agent-browser keeps, or $SHEPHERDR_TEST_CHROME),
+It lays out the app's own stylesheets in a real headless Chrome (the one agent-browser keeps, or $OUROBOROS_TEST_CHROME),
 runs the plugin's own fit() (web/plugins/reactions/place.ts) and checks, on both sides, at phone, Fold, side-panel and
 desktop widths, in one-line, long and image bubbles, with one chip and two: placed as Claude Duet places it, the chip
 sits on the bubble's top corner that faces the middle of the chat (top right for the agent's, top left for yours),

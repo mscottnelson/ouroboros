@@ -1,7 +1,7 @@
-// shepherdr-mcp: an MCP server for an agent that passes everything to the real one, so Shepherdr can show the views of
+// ouroboros-mcp: an MCP server for an agent that passes everything to the real one, so Ouroboros can show the views of
 // MCP Apps (spec 2026-01-26) in its chat. The agent starts it from its own documented MCP config:
-//   claude mcp add flowbound -- shepherdr-mcp flowbound -- npx -y flowbound mcp
-//   codex mcp add flowbound -- shepherdr-mcp flowbound -- npx -y flowbound mcp
+//   claude mcp add flowbound -- ouroboros-mcp flowbound -- npx -y flowbound mcp
+//   codex mcp add flowbound -- ouroboros-mcp flowbound -- npx -y flowbound mcp
 // It changes nothing the agent sends or gets, except what the spec asks of a host:
 //   - its initialize says the host shows views (capabilities.extensions["io.modelcontextprotocol/ui"])
 //   - tools/list leaves out the tools only a view may call (visibility without "model")
@@ -9,12 +9,12 @@
 // link). A view's own calls (tools/call, resources/read) come from the page through the service to this gateway's
 // socket and go to the server on the agent's link, as the spec's "same server connection".
 // No agent's sign-in, token or setting is read or used: the agent talks to this program as to any MCP server.
-// shepherdr-mcp <name> --url <address> is the same in front of a server over HTTP that needs no sign-in (http.ts).
-// shepherdr-mcp --wrap (wrap.ts) is how Shepherdr's starts put a folder's own MCP servers behind it too, with the agents'
+// ouroboros-mcp <name> --url <address> is the same in front of a server over HTTP that needs no sign-in (http.ts).
+// ouroboros-mcp --wrap (wrap.ts) is how Ouroboros's starts put a folder's own MCP servers behind it too, with the agents'
 // documented launch options; --switch on|off is how the service tells another machine whether MCP Apps is on.
-// It is also how the Shepherdr service on another machine reads the calls kept here, over herdr-core's machine link
-// (service/mcp/remote.ts): shepherdr-mcp --list, --get, --html and --call (cli()).
-// It ships to every machine as one file (web/dist/shepherdr-mcp.mjs from cli.ts, built by `bun run build`, synced by shepherdr-task) that
+// It is also how the Ouroboros service on another machine reads the calls kept here, over herdr-core's machine link
+// (service/mcp/remote.ts): ouroboros-mcp --list, --get, --html and --call (cli()).
+// It ships to every machine as one file (web/dist/ouroboros-mcp.mjs from cli.ts, built by `bun run build`, synced by ouroboros-task) that
 // runs on Bun or Node: only Node's own modules and core/paths.js here, nothing of Bun's.
 import { spawn, type ChildProcess } from "node:child_process";
 import { connect, createServer, type Server, type Socket } from "node:net";
@@ -30,7 +30,7 @@ import { EXTENSION, MIME, newId, saveCall, saveHtml, viewOf, visibilityOf, prune
 
 /** the service's folder on this machine, as service/paths.ts DATA (that file needs Bun) */
 export function dataDir(env: Record<string, string | undefined> = process.env, home = homedir()): string {
-  if (env.SHEPHERDR_DATA) return env.SHEPHERDR_DATA;
+  if (env.OUROBOROS_DATA) return env.OUROBOROS_DATA;
   return shepPaths(env, home).service;
 }
 function shepPaths(env: Record<string, string | undefined>, home: string): any {
@@ -41,10 +41,10 @@ function shepPaths(env: Record<string, string | undefined>, home: string): any {
 }
 
 /** Whether MCP Apps is on for this machine's agents: not off in its settings file (Settings › Plugins, plugins_off), nor
- *  switched off by the service that reaches it (`shepherdr-mcp --switch off`: <data>/mcp-apps/off) */
+ *  switched off by the service that reaches it (`ouroboros-mcp --switch off`: <data>/mcp-apps/off) */
 export function appsOn(data = DATA, env: Record<string, string | undefined> = process.env, home = homedir()): boolean {
   if (existsSync(join(appsDir(data), "off"))) return false;
-  const file = env.SHEPHERDR_TASK_SETTINGS || shepPaths(env, home).settings;
+  const file = env.OUROBOROS_TASK_SETTINGS || shepPaths(env, home).settings;
   try {
     const off = JSON.parse(readFileSync(file, "utf8"))?.everywhere?.plugins_off;
     return !(Array.isArray(off) && off.includes("mcp-apps"));
@@ -57,11 +57,11 @@ type Job = { rid: string; call: string; name: string; title?: string; input: any
 
 type Msg = { jsonrpc: "2.0"; id?: string | number | null; method?: string; params?: any; result?: any; error?: any };
 
-/** where a gateway listens: in the service's folder, or /tmp/shepherdr-<uid> when that path is too long for a socket */
+/** where a gateway listens: in the service's folder, or /tmp/ouroboros-<uid> when that path is too long for a socket */
 export function sockFor(data: string, pid = process.pid, uid = process.getuid?.() ?? 0): string {
   const own = join(appsDir(data), "s", String(pid));
   if (Buffer.byteLength(own) < 100) return own;
-  const tmp = join("/tmp", `shepherdr-${uid}`);
+  const tmp = join("/tmp", `ouroboros-${uid}`);
   try { mkdirSync(tmp, { mode: 0o700 }); } catch {}
   try { const st = lstatSync(tmp); if (st.isDirectory() && !st.isSymbolicLink() && st.uid === uid && (st.mode & 0o077) === 0) return join(tmp, `mcp-${pid}`); } catch {}
   return own;
@@ -91,7 +91,7 @@ export function stdioUpstream(cmd: string[], env = process.env): Upstream {
     up.onmessage(m);
   });
   child.on("exit", () => up.onclose());
-  child.on("error", (e) => { process.stderr.write(`shepherdr-mcp: ${e.message}\n`); up.onclose(); });
+  child.on("error", (e) => { process.stderr.write(`ouroboros-mcp: ${e.message}\n`); up.onclose(); });
   return up;
 }
 
@@ -215,7 +215,7 @@ export class Gateway {
   viewApi(): object {
     const run = (name: string, input: unknown) => {
       const v = this.fresh().find((o) => o.tools.some((t) => t.name === name));
-      if (!v) return Promise.reject(new Error(`No view open in Shepherdr has a tool named "${name}": show the view and keep it open, then view.search() again.`));
+      if (!v) return Promise.reject(new Error(`No view open in Ouroboros has a tool named "${name}": show the view and keep it open, then view.search() again.`));
       const t = v.tools.find((x) => x.name === name)!;
       return new Promise((done, no) => {
         const job: Job = { rid: `r${process.pid}-${++this.n}`, call: v.call, name, title: t.title, input: input && typeof input === "object" ? input : {}, done: (a) => (a.error !== undefined ? no(new Error(a.error)) : (() => { try { done(valueOf(a.result)); } catch (e) { no(e); } })()) };
@@ -224,7 +224,7 @@ export class Gateway {
           const i = this.jobs.indexOf(job);
           if (i < 0) return;
           this.jobs.splice(i, 1);
-          job.done({ error: "The view isn't open in Shepherdr any more, so its tool couldn't run." });
+          job.done({ error: "The view isn't open in Ouroboros any more, so its tool couldn't run." });
         }, 20_000);
         this.jobs.push(job);
         this.give(v.call);
@@ -289,12 +289,12 @@ export class Gateway {
   }
 
   save(rec: CallRecord) {
-    try { saveCall(this.data, rec); } catch (e) { process.stderr.write(`shepherdr-mcp: couldn't keep a call (${(e as Error).message})\n`); }
+    try { saveCall(this.data, rec); } catch (e) { process.stderr.write(`ouroboros-mcp: couldn't keep a call (${(e as Error).message})\n`); }
   }
 
   /** a request of our own to the server, on the agent's link */
   request(method: string, params: any, timeout = 120_000): Promise<Msg> {
-    const id = `shepherdr-mcp-${process.pid}-${++this.n}`;
+    const id = `ouroboros-mcp-${process.pid}-${++this.n}`;
     return new Promise((done) => {
       const t = setTimeout(() => { this.own.delete(this.key(id)); done({ jsonrpc: "2.0", id, error: { code: -32001, message: "The server didn't answer in time." } }); }, timeout);
       this.own.set(this.key(id), (m) => { clearTimeout(t); done(m); });
@@ -334,14 +334,14 @@ export class Gateway {
     if (method === "resources/read") return this.request("resources/read", { uri: String(params?.uri ?? "") });
     const ok = (result: any) => ({ jsonrpc: "2.0" as const, id: null, result });
     const call = String(params?.call ?? "");
-    if (method === "shepherdr/app-tools" && call) {
+    if (method === "ouroboros/app-tools" && call) {
       // the tools the page's view says it has now (none: it closed)
       const tools = checkTools(params?.tools);
       if (!tools?.length) { this.open.delete(call); return tools ? ok({ count: 0 }) : no("The view's tools are over Claude's limits (64 tools, 1 MiB, object input schemas)."); }
       this.open.set(call, { call, label: String(params?.label ?? this.o.name).slice(0, 120), tools, seen: this.now() });
       return ok({ count: tools.length });
     }
-    if (method === "shepherdr/app-next" && call) {
+    if (method === "ouroboros/app-next" && call) {
       // the page asks for the agent's next call to its view, and waits a while for one
       const v = this.open.get(call);
       if (v) v.seen = this.now();
@@ -361,7 +361,7 @@ export class Gateway {
       if (v) v.seen = this.now();
       return ok(job ? { job } : {});
     }
-    if (method === "shepherdr/app-answer") {
+    if (method === "ouroboros/app-answer") {
       const done = this.answerApp(String(params?.rid ?? ""), { result: params?.result, error: params?.error });
       return done ? ok({}) : no("That call isn't waiting any more.");
     }
@@ -432,27 +432,27 @@ export function callThere(r: CallRecord) {
 export async function cli(argv: string[], data = DATA, out = (s: string) => process.stdout.write(s)): Promise<number | null> {
   const [cmd, a, b] = argv;
   if (cmd === "--wrap") {
-    // shepherdr-mcp --wrap [--json] -- <agent command…>: that command with its stdio MCP servers behind shepherdr-mcp (wrap.ts),
-    // as sh words (`eval "set -- $(shepherdr-mcp --wrap -- "$@")"`) or a JSON array. Run in the agent's folder.
+    // ouroboros-mcp --wrap [--json] -- <agent command…>: that command with its stdio MCP servers behind ouroboros-mcp (wrap.ts),
+    // as sh words (`eval "set -- $(ouroboros-mcp --wrap -- "$@")"`) or a JSON array. Run in the agent's folder.
     const sep = argv.indexOf("--");
     const words = sep >= 0 ? argv.slice(sep + 1).map(String) : [];
-    if (!words.length) { process.stderr.write("usage: shepherdr-mcp --wrap [--json] -- <agent command…>\n"); return 2; }
+    if (!words.length) { process.stderr.write("usage: ouroboros-mcp --wrap [--json] -- <agent command…>\n"); return 2; }
     let next = words;
     try {
-      next = wrapArgv(words, { cwd: process.cwd(), home: homedir(), self: process.env.SHEPHERDR_MCP_SELF || "shepherdr-mcp", dir: join(appsDir(data), "launch"),
+      next = wrapArgv(words, { cwd: process.cwd(), home: homedir(), self: process.env.OUROBOROS_MCP_SELF || "ouroboros-mcp", dir: join(appsDir(data), "launch"),
         // tests only: stand-in company policy folders
-        ...(process.env.SHEPHERDR_MCP_MANAGED_CLAUDE ? { managed: { claude: process.env.SHEPHERDR_MCP_MANAGED_CLAUDE, codex: process.env.SHEPHERDR_MCP_MANAGED_CODEX ?? "" } } : {}) }, appsOn(data));
+        ...(process.env.OUROBOROS_MCP_MANAGED_CLAUDE ? { managed: { claude: process.env.OUROBOROS_MCP_MANAGED_CLAUDE, codex: process.env.OUROBOROS_MCP_MANAGED_CODEX ?? "" } } : {}) }, appsOn(data));
     } catch {}
     out((argv.slice(1, sep).includes("--json") ? JSON.stringify(next) : shellJoin(next)) + "\n");
     return 0;
   }
   if (cmd === "--probe") {
-    // shepherdr-mcp --probe <address>: exit 0 when an MCP server there answers with no sign-in (the wrap asks, wrap.ts)
+    // ouroboros-mcp --probe <address>: exit 0 when an MCP server there answers with no sign-in (the wrap asks, wrap.ts)
     return (await answersWithoutSignIn(String(a ?? ""))) ? 0 : 1;
   }
   if (cmd === "--switch") {
-    // shepherdr-mcp --switch on|off: the service that reaches this machine says whether MCP Apps is on (its Settings)
-    if (a !== "on" && a !== "off") { process.stderr.write("usage: shepherdr-mcp --switch on|off\n"); return 2; }
+    // ouroboros-mcp --switch on|off: the service that reaches this machine says whether MCP Apps is on (its Settings)
+    if (a !== "on" && a !== "off") { process.stderr.write("usage: ouroboros-mcp --switch on|off\n"); return 2; }
     const f = join(appsDir(data), "off");
     if (a === "off") { mkdirSync(appsDir(data), { recursive: true }); writeFileSync(f, ""); } else rmSync(f, { force: true });
     out(`${a}\n`);
@@ -476,13 +476,13 @@ export async function cli(argv: string[], data = DATA, out = (s: string) => proc
   let q: any = null;
   try { q = JSON.parse(Buffer.from(String(b ?? ""), "base64").toString("utf8")); } catch {}
   const method = String(q?.method ?? "");
-  if (method !== "tools/call" && method !== "resources/read" && !method.startsWith("shepherdr/app-")) { out(JSON.stringify({ error: { code: -32601, message: `A view may not ask ${method}.` } }) + "\n"); return 0; }
+  if (method !== "tools/call" && method !== "resources/read" && !method.startsWith("ouroboros/app-")) { out(JSON.stringify({ error: { code: -32601, message: `A view may not ask ${method}.` } }) + "\n"); return 0; }
   if (!liveGateway(r)) { out(JSON.stringify({ closed: true, error: { code: -32000, message: "The agent that made this view has closed its link to the MCP server." } }) + "\n"); return 0; }
   out(JSON.stringify(await askGateway(r.gateway.sock, method, q?.params ?? {})) + "\n");
   return 0;
 }
 
-/** shepherdr-mcp <name> -- <command> [args…] */
+/** ouroboros-mcp <name> -- <command> [args…] */
 export async function main(argv = process.argv.slice(2)) {
   const done = await cli(argv);
   // not process.exit: a big answer (a view's HTML) must reach a pipe whole first
@@ -492,15 +492,15 @@ export async function main(argv = process.argv.slice(2)) {
   const url = argv[1] === "--url" && argv.length === 3 ? String(argv[2]) : null;
   const cmd = sep >= 0 ? argv.slice(sep + 1) : [];
   if (!name || !/^\w[\w.-]{0,63}$/.test(name) || (!url && (sep !== 1 || !cmd.length))) {
-    process.stderr.write("usage: shepherdr-mcp <name> -- <command> [args…]\n       shepherdr-mcp <name> --url <address>   (a server over HTTP that needs no sign-in)\n  e.g. claude mcp add flowbound -- shepherdr-mcp flowbound -- npx -y flowbound mcp\n");
+    process.stderr.write("usage: ouroboros-mcp <name> -- <command> [args…]\n       ouroboros-mcp <name> --url <address>   (a server over HTTP that needs no sign-in)\n  e.g. claude mcp add flowbound -- ouroboros-mcp flowbound -- npx -y flowbound mcp\n");
     process.exit(2);
   }
   const refused = url ? urlRefused(url) : null;
-  if (refused) { process.stderr.write(`shepherdr-mcp: ${refused}\n`); process.exit(2); }
+  if (refused) { process.stderr.write(`ouroboros-mcp: ${refused}\n`); process.exit(2); }
   const up = url ? httpUpstream(url) : stdioUpstream(cmd);
   const gw = new Gateway({ name, upstream: up, toAgent: (m) => process.stdout.write(JSON.stringify(m) + "\n"), terminal: process.env.HC_TERMINAL_ID || null });
   let srv: Server | null = null;
-  try { srv = await gw.listen(); } catch (e) { process.stderr.write(`shepherdr-mcp: views can't call back (${(e as Error).message})\n`); }
+  try { srv = await gw.listen(); } catch (e) { process.stderr.write(`ouroboros-mcp: views can't call back (${(e as Error).message})\n`); }
   try { prune(gw.data); } catch {}
   const bye = () => {
     try { srv?.close(); if (gw.sock) rmSync(gw.sock, { force: true }); } catch {}
@@ -518,6 +518,6 @@ export async function main(argv = process.argv.slice(2)) {
   process.on("SIGINT", bye);
   // the agent's code for a view (app-tools.ts runCode) can leave a promise of its own failing with no one to hear it:
   // said in the agent's MCP log, never the end of this link
-  process.on("unhandledRejection", (e) => { process.stderr.write(`shepherdr-mcp: ${String((e as Error)?.message ?? e)}\n`); });
+  process.on("unhandledRejection", (e) => { process.stderr.write(`ouroboros-mcp: ${String((e as Error)?.message ?? e)}\n`); });
 }
 

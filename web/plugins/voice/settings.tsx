@@ -66,7 +66,7 @@ export function VoiceSettings() {
     try {
       setC(await act<Check>({ type: 'voice-check' }))
     } catch (e) {
-      setC({ ok: false, state: 'unreachable', says: (e as Error).message || "Couldn't ask Shepherdr. Try again." })
+      setC({ ok: false, state: 'unreachable', says: (e as Error).message || "Couldn't ask Ouroboros. Try again." })
     }
     setChecking(false)
   }
@@ -98,7 +98,7 @@ export function VoiceSettings() {
         </div>
       )}
       {c?.state === 'works' && !checking && c.from === 'file' && (
-        <p className="hint">This key comes from an old file on the machine that serves Shepherdr (secrets/elevenlabs.env), which wins over the one here. Remove that file to use this one.</p>
+        <p className="hint">This key comes from an old file on the machine that serves Ouroboros (secrets/elevenlabs.env), which wins over the one here. Remove that file to use this one.</p>
       )}
       {has && (
         <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 8 }}>

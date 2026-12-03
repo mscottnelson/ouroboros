@@ -87,9 +87,9 @@ test("KEY_SCRIPT on the machine that keeps them: the vault's key, the agent only
   };
   try {
     expect(run()).toEqual({ key: "", agent: "" });
-    mkdirSync(join(home, ".herdr"));
+    mkdirSync(join(home, ".ouroboros"));
     mkdirSync(join(home, ".config", "herdr-app", "secrets"), { recursive: true });
-    writeFileSync(join(home, ".herdr", "vault.json"), vault([{ name: "ELEVENLABS_API_KEY", scope: "everywhere", value: KEY }]));
+    writeFileSync(join(home, ".ouroboros", "vault.json"), vault([{ name: "ELEVENLABS_API_KEY", scope: "everywhere", value: KEY }]));
     const agent = join(home, ".config", "herdr-app", "secrets", "elevenlabs-agent.env");
     writeFileSync(agent, "ELEVENLABS_AGENT_ID=agent_old\nELEVENLABS_KEY_TAG=0000000000000000\n");
     expect(run()).toEqual({ key: KEY, agent: "" });
@@ -97,7 +97,7 @@ test("KEY_SCRIPT on the machine that keeps them: the vault's key, the agent only
     writeFileSync(agent, `ELEVENLABS_AGENT_ID=agent_123\nELEVENLABS_KEY_TAG=${tag}\n`);
     expect(run()).toEqual({ key: KEY, agent: "agent_123" });
     // the old file there, when the vault has none
-    writeFileSync(join(home, ".herdr", "vault.json"), vault([]));
+    writeFileSync(join(home, ".ouroboros", "vault.json"), vault([]));
     writeFileSync(join(home, ".config", "herdr-app", "secrets", "elevenlabs.env"), `export ELEVENLABS_API_KEY="${KEY}"\n`);
     expect(run().key).toBe(KEY);
   } finally { rmSync(home, { recursive: true, force: true }); }
@@ -164,9 +164,9 @@ test("COUNT_SCRIPT: how many secrets a vault has, never a value", () => {
   const run = () => JSON.parse(Bun.spawnSync(["python3", "-c", COUNT_SCRIPT], { env: { PATH: process.env.PATH ?? "", HOME: home }, stdout: "pipe" }).stdout.toString());
   try {
     expect(run()).toEqual({ count: 0, remote: false });
-    mkdirSync(join(home, ".herdr"));
-    writeFileSync(join(home, ".herdr", "vault.json"), vault([{ name: "A", scope: "everywhere", value: KEY }, { name: "B", scope: "everywhere", value: "x" }]));
-    writeFileSync(join(home, ".herdr", "secret-remote"), "");
+    mkdirSync(join(home, ".ouroboros"));
+    writeFileSync(join(home, ".ouroboros", "vault.json"), vault([{ name: "A", scope: "everywhere", value: KEY }, { name: "B", scope: "everywhere", value: "x" }]));
+    writeFileSync(join(home, ".ouroboros", "secret-remote"), "");
     const out = Bun.spawnSync(["python3", "-c", COUNT_SCRIPT], { env: { PATH: process.env.PATH ?? "", HOME: home }, stdout: "pipe" }).stdout.toString();
     expect(JSON.parse(out)).toEqual({ count: 2, remote: true });
     expect(out).not.toContain(KEY);

@@ -1,4 +1,4 @@
-// 3.2.27's self-check (shepherdr-task's rename.py): an old herdr- name of ours still on this machine once the update moved
+// 3.2.27's self-check (ouroboros-task's rename.py): an old herdr- name of ours still on this machine once the update moved
 // it over. The service asks at its start, then every 10 minutes while any is left; the warnings line says so (next.ts
 // warningsOf). An agent started before the update, and the stand-in for the old commands it still uses, are no warning:
 // they go by themselves once it restarts.
@@ -26,9 +26,9 @@ async function check(bin: string) {
   return left;
 }
 
-/** Starts the check (none under test: SHEPHERDR_TASK_STORE or SHEPHERDR_NO_MIGRATE). */
-export function watchOldNames(bin = "shepherdr-task") {
-  if (process.env.SHEPHERDR_TASK_STORE || process.env.SHEPHERDR_NO_MIGRATE || timer) return;
+/** Starts the check (none under test: OUROBOROS_TASK_STORE or OUROBOROS_NO_MIGRATE). */
+export function watchOldNames(bin = "ouroboros-task") {
+  if (process.env.OUROBOROS_TASK_STORE || process.env.OUROBOROS_NO_MIGRATE || timer) return;
   const round = async () => {
     const got = await check(bin);
     // the update itself, and its agents' restarts, may still be finishing: look again while anything is left

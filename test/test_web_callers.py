@@ -29,8 +29,8 @@ NO_WEB_CALLER = {
     "machine-add": "dropped: add a machine by clicking",
     "machine-mac-open": "dropped: the Mac's Full Disk Access card",
     "/api/machines/find": "dropped: add a machine by clicking",
-    "serve-from": "dropped with Settings › Web: shepherdr web serve-from",
-    "secrets-move": "dropped with Settings › Web: shepherdr secrets move-to",
+    "serve-from": "dropped with Settings › Web: ouroboros web serve-from",
+    "secrets-move": "dropped with Settings › Web: ouroboros secrets move-to",
     # no caller and not on #1560's list: 3.1's, replaced in 3.2 or quietly gone
     "model-menu": "3.1's model menu; 3.2's picker reads the catalog",
     "model-pin": "3.1's model menu; 3.2's picker reads the catalog",
@@ -40,8 +40,8 @@ NO_WEB_CALLER = {
     "reopen": "reopen a Done task (3.1's voice and window)",
     "/api/push/test": "3.1's Send a test alert",
     # called from outside this repo
-    "/api/voice/wake": "Shepherdr Wake, the Android app",
-    "/api/voice/handoff": "Shepherdr Wake, the Android app",
+    "/api/voice/wake": "Ouroboros Wake, the Android app",
+    "/api/voice/handoff": "Ouroboros Wake, the Android app",
     "/api/state": "GET: people and agents reading the state with curl (AGENTS.md); POST: 3.1's store, no caller",
 }
 
@@ -80,7 +80,7 @@ def accepted():
 
 
 def callers():
-    """The text of everything that calls the service: the web app, the voice agent, the command line and shepherdr-task,
+    """The text of everything that calls the service: the web app, the voice agent, the command line and ouroboros-task,
     and the phone and watch apps' contract (docs/glance.md, docs/native-chat.md)."""
     web = [read(p) for p in files("web/src", "web/plugins", "web/shared", "web/public")]
     voice = [read(p) for p in files("service") if os.path.basename(p).startswith("voice-")]

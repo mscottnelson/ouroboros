@@ -1,12 +1,12 @@
 # The glance feed (phone and watch app)
 
-A small live feed for a phone app that keeps a link to Shepherdr all day (Shepherdr Wake on a Pixel and its watch:
+A small live feed for a phone app that keeps a link to Ouroboros all day (Ouroboros Wake on a Pixel and its watch:
 widgets, the lock screen card, the watch tile, notifications with buttons). The page socket (`/api/ws`) sends the whole
 snapshot (~720 KB) on every change, about 12.7 MB a minute: far too much for a phone. The glance doc is ~15 KB and goes
 out only when what the person sees changes, and calmly. Added in SHEP-246; the code is `service/glance.ts`.
 
 All three endpoints go through the app's gate like the page's own writes: from the tailnet, the machine owner's
-login, on the machine's tailnet name, with `Origin: https://<name>[:port]` and `x-shepherdr: 1`. Only the machine that
+login, on the machine's tailnet name, with `Origin: https://<name>[:port]` and `x-ouroboros: 1`. Only the machine that
 serves the app answers (another one redirects there).
 
 ## `GET /api/glance`
@@ -30,12 +30,12 @@ and again each time it changes, calmly:
 
 A comment line `: ping` comes every 240 s. The stream has no idle cut on the service's side.
 
-`native=1`: this device shows Shepherdr's alerts itself. While such a stream from a device is open, and for 2 minutes
-after it closes (a reconnect), Shepherdr sends no web push to that device's browser subscriptions, so one alert never
+`native=1`: this device shows Ouroboros's alerts itself. While such a stream from a device is open, and for 2 minutes
+after it closes (a reconnect), Ouroboros sends no web push to that device's browser subscriptions, so one alert never
 buzzes twice. If the native link stays down longer, web push takes over again. The device is the tailnet node the
 request comes from (the same id the wake word uses).
 
-The app on screen (SHEP-338): while a Shepherdr page is visible on a device (focused or not, or dropped less than 15 s
+The app on screen (SHEP-338): while a Ouroboros page is visible on a device (focused or not, or dropped less than 15 s
 ago), that device shows no system notification for a new alert. Its web push skips all its subscriptions, and its
 native stream (and `GET /api/glance?native=1`) carries each alert that came then with `"alert": false` (and an
 `urgent` to match) for as long as it lasts, so the phone app lists it but never notifies, then or after it leaves the
@@ -43,7 +43,7 @@ app. Alerts that came before, and new ones after it leaves, notify as before; ot
 
 ## `POST /api/open {"url": "…"}`
 
-Opens an item in the Shepherdr page already open on the asking device, in place, as a tap on that alert would, without
+Opens an item in the Ouroboros page already open on the asking device, in place, as a tap on that alert would, without
 the browser rebuilding the page. `url` is an item's `url`: `./?place=…[&task=…][&focus=…]` or `./#accept=<task>`;
 anything else is 400. The device's page on screen used last goes there; with none on screen yet, the first page of that
 device that shows up within 15 s does. Answer: `{"ok": true, "shown": true|false}` (false: held for that page). The
@@ -79,7 +79,7 @@ Unchanged from the web push buttons (SHEP-243): `POST /api/action` with
     {
       "key": "need:ELIA-53/worker:q1",   // one thing, stable while it lasts: a new key is a new alert
       "kind": "needs",                   // needs | working | ready | done
-      "type": "need",                    // need | alert (shepherdr-task alert) | task
+      "type": "need",                    // need | alert (ouroboros-task alert) | task
       "tag": "ELIA-53",                  // one notification per tag: a newer one takes its place
       "task": "ELIA-53",
       "title": "ELIA-53 · Needs you",    // <= 30 characters (a watch line)
@@ -159,7 +159,7 @@ Offer a firm "Mark as done" only when nothing is red: `review` isn't `changes` a
 
 The chats `unread` counts (an Assistant's chat with a new message, its space's Notify not Off, no card of its own
 waiting), in the sidebar's order, 10 at most. `text`: its newest words in plain text, at most 280 characters, cut at a
-word; absent while Shepherdr is still reading it (it comes in a later frame). Open it with `chat`
+word; absent while Ouroboros is still reading it (it comes in a later frame). Open it with `chat`
 ([native-chat.md](native-chat.md)), or reply to it with a `send`. A chat leaves once read.
 
 ### `events`: worth a buzz, but no task
@@ -176,13 +176,13 @@ word; absent while Shepherdr is still reading it (it comes in a later frame). Op
 
 - `schedule`: a schedule whose last run failed (it didn't run, didn't start its task, or the folder it watches on another
   machine stopped answering), as its row in Schedules says. `alert` is false when its space's Notify is Off.
-- `machine`: a machine Shepherdr can't reach, or one nearly out of memory (the warnings line's words), or the memory
+- `machine`: a machine Ouroboros can't reach, or one nearly out of memory (the warnings line's words), or the memory
   guard's own alert ("Memory at 93% · 2 agents stopped") while it stands, which then takes that machine's memory line's
   place.
 
 `key` stays while it lasts: a new key is a new alert, and one leaves when it's over (the schedule ran, the machine is
 back). Like items, an event with `alert` true notifies: a new one changes `urgent`, so it goes at once, and one that came
-while the device's Shepherdr page was on screen arrives with `alert: false` there.
+while the device's Ouroboros page was on screen arrives with `alert: false` there.
 
 ### `usage`: how much plan is left
 
@@ -195,13 +195,13 @@ The plan window with the least left, from Settings › Plans (the serving machin
 
 ## What it lists: what the app shows
 
-The feed never says more than Shepherdr's own screens, so phone, watch and app agree. Needs you is one rule
+The feed never says more than Ouroboros's own screens, so phone, watch and app agree. Needs you is one rule
 (SHEP-250, `web/shared/needs-you.ts` `needsYou`). One difference from the app: the feed keeps Ready as a section of
 its own, where the app lists "Ready for review" under Needs you.
 
 - Needs you lists only tasks (SHEP-255), oldest first, each once (its oldest card stands for it): a task's agent's
   card or wait (`type: "need"`), a task whose status says Needs you with no card (`type: "task"`), and a task's
-  agent's own `shepherdr-task alert` while it stands (`type: "alert"`; a helper labelled `shepherdr.task` counts as its task's).
+  agent's own `ouroboros-task alert` while it stands (`type: "alert"`; a helper labelled `ouroboros.task` counts as its task's).
 - What is no task's is not in it: a chat's own card, a helper's alert of no task (the VM sign-in helper's), a
   machine's memory alert, a schedule that failed to start. Their web pushes still go as before; a schedule that failed and
   a machine out of reach or memory come as `events` (SHEP-447).
@@ -221,5 +221,5 @@ its own, where the app lists "Ready for review" under Needs you.
   count 0.
 
 Titles and bodies are the web push's own words (`service/push.ts` `alertsOf`), so a native notification says exactly
-what a web push would. `answer.choices` follows Shepherdr's button rules: never on a plan, a form, a merge, a pick of
+what a web push would. `answer.choices` follows Ouroboros's button rules: never on a plan, a form, a merge, a pick of
 several or a terminal menu, never a choice that needs a note or grants for good; three at most (labels <= 24).

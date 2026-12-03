@@ -59,9 +59,9 @@ export interface Place {
   id: string
   /** nobody named it: Herdr names it after its folder (its Rename field starts empty, this name its placeholder) */
   unnamed?: boolean
-  /** Shepherdr 3: the space's icon, an emoji the person picked (none: #) */
+  /** Ouroboros 3: the space's icon, an emoji the person picked (none: #) */
   emoji?: string
-  /** Shepherdr 3: the space is a git worktree of another (Remove worktree) */
+  /** Ouroboros 3: the space is a git worktree of another (Remove worktree) */
   worktree?: boolean
   /** its name, Slack-channel style ("my-project"), unique on its machine: the slug its links and commands use */
   name: string
@@ -80,7 +80,7 @@ export interface Place {
   agent?: ChatAgent
   /** its machine can't be reached: when it went quiet, as shown ("14:02") */
   unreachableSince?: string
-  /** its machine hasn't been reached yet since Shepherdr started (an update): what it showed last, while it connects */
+  /** its machine hasn't been reached yet since Ouroboros started (an update): what it showed last, while it connects */
   connecting?: boolean
   /** does its repo have a GitHub remote */
   githubRemote?: boolean
@@ -122,7 +122,7 @@ export interface Section {
 }
 
 export interface Machine {
-  /** Core native display name, before a Shepherdr-only rename. */
+  /** Core native display name, before a Ouroboros-only rename. */
   ownName?: string
   /** m:<its key>: what its spaces' order and its fold are kept under */
   id: string
@@ -132,7 +132,7 @@ export interface Machine {
   name: string
   /** the emoji the human gave it, before its name as a Slack section's (none: a server icon) */
   emoji?: string
-  /** off: Shepherdr can't reach it */
+  /** off: Ouroboros can't reach it */
   status: 'idle' | 'off'
   unreachableSince?: string
   connecting?: boolean
@@ -144,7 +144,7 @@ export interface Machine {
   /** what is left of the plans its CLIs are signed in to: each machine has its own sign-ins */
   limits?: MachineLimits
   herdrDown?: string
-  /** the machine Shepherdr runs on ("This computer"): a monitor in the sidebar, the others a server */
+  /** the machine Ouroboros runs on ("This computer"): a monitor in the sidebar, the others a server */
   here?: boolean
   /** its reads as the window keeps them (shared "machines.stats"): its header's meter and red dot and its popup read
    *  them with core/machines.js, as the window's do */
@@ -172,7 +172,7 @@ export interface LimitWindow {
   used: number
   /** when it refills (ms) */
   resetsAt?: number
-  /** the CLI's own words, where they name no moment Shepherdr can read */
+  /** the CLI's own words, where they name no moment Ouroboros can read */
   resets?: string
 }
 
@@ -188,7 +188,7 @@ export interface MachineLimits {
   codex?: CliLimitsRead
 }
 
-/** what Shepherdr measures on a machine, as one level each: a share of what it has (CPU: its 1-minute load over its
+/** what Ouroboros measures on a machine, as one level each: a share of what it has (CPU: its 1-minute load over its
  *  cores, so over 100 means more work than cores) */
 export type HealthLevel = 'ok' | 'busy' | 'over'
 
@@ -213,7 +213,7 @@ export interface MachineHealth {
   /** tasks at work now, and how many may be (none: no limit by number) */
   working: number
   max?: number
-  /** tasks Shepherdr holds until there is room, and why the first one waits */
+  /** tasks Ouroboros holds until there is room, and why the first one waits */
   held: number
   heldWhy?: string
   /** when it was sampled ("08:41") */
@@ -238,7 +238,7 @@ export function splitFacts(said: string, facts?: string): { said: string; facts?
   return { said: said.slice(0, at).trim(), facts: facts?.trim() || tail || undefined }
 }
 
-/** What a task's agent last reported of its job (shepherdr status): a status line, how far through it is, the minutes left. */
+/** What a task's agent last reported of its job (ouroboros status): a status line, how far through it is, the minutes left. */
 export interface Report {
   /** at most STATUS_MAX characters: what it is doing right now */
   msg: string
@@ -252,7 +252,7 @@ export interface Report {
 
 /** need: its agent asks or waits for you; ready: finished, waits for you to merge it; merging: finished and on its way
  * into main, nothing for you to do (GitHub's checks run, it is rebased or merged); work: its agent is at it; queued:
- * it waits for other tasks to be done, then Shepherdr tells its agent to go; todo: its agent waits for a go, or is
+ * it waits for other tasks to be done, then Ouroboros tells its agent to go; todo: its agent waits for a go, or is
  * starting and not yet at work on its brief; done: merged */
 export type TaskStatus = 'need' | 'ready' | 'merging' | 'work' | 'queued' | 'scheduled' | 'todo' | 'done'
 
@@ -318,7 +318,7 @@ export interface Task {
   /** short name, as people say it: GTM-15 */
   id: string
   name: string
-  /** the folder whose tasks it is (shepherdr-task's --folder), on its machine: an @-mention names it (core/mentions.js) */
+  /** the folder whose tasks it is (ouroboros-task's --folder), on its machine: an @-mention names it (core/mentions.js) */
   taskFolder?: string
   status: TaskStatus
   /** project place id */
@@ -328,16 +328,16 @@ export interface Task {
   /** Working: the minutes left under its row's dot, in the window's words ("6m", "<1m", "2h"), once its agent gave them;
    *  Scheduled: the time until it starts ("6h", "2d") */
   left?: string
-  /** Scheduled (SHEP-38, shepherdr-task --at/--in): when it starts by itself (ms) */
+  /** Scheduled (SHEP-38, ouroboros-task --at/--in): when it starts by itself (ms) */
   startsAt?: number
   /** Ready, its accept under way from the window's Accept card: its row and header say "Accepting…" */
   accepting?: boolean
-  /** still Working, its turn over: what Shepherdr itself knows it waits for */
+  /** still Working, its turn over: what Ouroboros itself knows it waits for */
   waitsFor?: 'review'
   age: string
   /** when its first agent started (ms): a task that ran never says it hasn't started */
   started?: number
-  /** what its agent said when it was ready (shepherdr-task ready --summary, --details) */
+  /** what its agent said when it was ready (ouroboros-task ready --summary, --details) */
   summary?: string
   details?: string
   /** when a Done task finished (ms): the Done group shows newest first */
@@ -355,7 +355,7 @@ export interface Task {
   plannedAgent?: AgentPick
   /** the ids of the artifacts its agent and its helpers made or updated (SHEP-60): its proof first, then newest first */
   artifacts?: string[]
-  /** its proof artifact's id (shepherdr-task ready --proof) */
+  /** its proof artifact's id (ouroboros-task ready --proof) */
   proof?: string
   /** its last recorded review round: passed (or the agent's own round on its final commit), or changes asked; none: no
    *  round (Review off) */
@@ -455,7 +455,7 @@ export interface Choice {
   preview?: string
 }
 
-/** An agent needs signing in: the person runs `how` in its own terminal (Shepherdr never signs in for them). */
+/** An agent needs signing in: the person runs `how` in its own terminal (Ouroboros never signs in for them). */
 export interface SignIn {
   cli: string
   connector?: string
@@ -540,7 +540,7 @@ export interface Artifact {
   pinned?: boolean
   id: string
   title: string
-  /** Shepherdr 3.1: recipe (recipe.json, drawn here as HTML) or gpui (a custom panel only the Herdr window runs: the
+  /** Ouroboros 3.1: recipe (recipe.json, drawn here as HTML) or gpui (a custom panel only the Herdr window runs: the
    *  web shows its picture); none: 2.1's HTML page. Its latest version's; each version says its own. */
   kind?: 'recipe' | 'gpui'
   /** the place it lives in */
@@ -656,12 +656,12 @@ export interface Message {
   reply?: ReplyQuote
   /** a thin "New session" divider before this message */
   newSession?: boolean
-  /** Shepherdr's update card about a task, drawn as the card; its text ("SHE-4 is done: …") is what a reaction or a
+  /** Ouroboros's update card about a task, drawn as the card; its text ("SHE-4 is done: …") is what a reaction or a
    *  reply quotes */
   card?: UpdateCard
   /** a turn's tool steps, as a few rows in plain words, just before its last reply */
   activity?: TurnActivity
-  /** a secret the agent asked for (shepherdr secret ask): a masked box to give it in */
+  /** a secret the agent asked for (ouroboros secret ask): a masked box to give it in */
   secret?: SecretAsk
   /** 3.0's quiet row for a message the person didn't type: a launch brief ("New session", "Task brief") or one
    *  another agent sent ("Message from Reviewer"); its words (text) open under it. bare: no preview (a fresh start);
@@ -849,7 +849,7 @@ export interface ReplyQuote {
   task?: string
 }
 
-/** One small update card Shepherdr posts in a project's coordinator chat. */
+/** One small update card Ouroboros posts in a project's coordinator chat. */
 export interface UpdateCard {
   id: string
   /** the task it is about */
@@ -945,7 +945,7 @@ export interface Chat {
   key: string
   /** A change to a running chat's settings, while the agent applies it. */
   settingsUpdate?: string
-  /** the agent's and yours, and Shepherdr's update cards among them */
+  /** the agent's and yours, and Ouroboros's update cards among them */
   messages: Message[]
   /** herdr says the agent works: the CLI takes what you send at its next step */
   working?: boolean
@@ -1008,7 +1008,7 @@ export interface RestartHint {
   want: string
 }
 
-/** a CLI the restart sheet offers; models and efforts where Shepherdr passes them (none: it runs on its own) */
+/** a CLI the restart sheet offers; models and efforts where Ouroboros passes them (none: it runs on its own) */
 export interface RestartCli {
   kind: string
   name: string
@@ -1171,7 +1171,7 @@ export interface SettingSection {
   level?: string
   /** one for all machines and projects (alerts, voice): shown once, whatever level is picked */
   global?: boolean
-  /** only words in agents' prompts (What agents are told), not how Shepherdr runs */
+  /** only words in agents' prompts (What agents are told), not how Ouroboros runs */
   told?: boolean
   /** the secrets kept at its level, by name (Secrets): added, replaced and removed in masked boxes */
   secrets?: { name: string; at: number }[]
@@ -1207,7 +1207,7 @@ export interface Alert {
 /** A folder on a machine, for adding a space from the sidebar (home only) */
 export interface FolderEntry {
   name: string
-  /** as the human writes it: ~/dev/shepherdr */
+  /** as the human writes it: ~/dev/ouroboros */
   path: string
   /** has its own .git */
   repo: boolean
@@ -1349,12 +1349,12 @@ export interface Snapshot {
   demo?: boolean
   /** where the human's name in chat lines comes from */
   user: string
-  /** when each chat (by its key) last had something new from its agent or Shepherdr (ms): it shows bold until read */
+  /** when each chat (by its key) last had something new from its agent or Ouroboros (ms): it shows bold until read */
   last?: Record<string, number>
   /** how far you have read each chat (ms), the same on every device; '*': since when read marks are kept, so anything
    *  older counts as read */
   read?: Record<string, number>
-  /** the agents' own alerts (shepherdr-task alert), one per agent, as the window's toasts say them (service/push.ts
+  /** the agents' own alerts (ouroboros-task alert), one per agent, as the window's toasts say them (service/push.ts
    *  agentAlerts): "HERD-4 · <title>" over its body, its chat, and whether it reaches the person (its space's Notify) */
   alerts?: { id: string; at: number; title: string; /** its own words, without who sent it (#1561) */ what?: string; body: string; chat?: string; /** the task it is about (SHEP-255): its row shows it; none: no task's, not in Tasks */ task?: string; place?: string; notify: boolean; ended?: true; machine?: string | null; memory?: true; /** #1545: Restart all (the restart-all action) */ restart?: true }[]
   /** the sidebar's sections, as Slack's, each with its spaces in the human's order: the top ones first (Pinned, id
@@ -1420,16 +1420,16 @@ export type Action =
       Settings say for its role); save: as its space's Settings for its role too */
   /** speed: normal, fast or ultrafast, '' for the CLI's own; left out keeps what it was started on. It lasts as long as this chat, and save leaves it out of Settings. */
   | { type: 'restart'; chat: string; kind?: string; model?: string; effort?: string; speed?: string; save?: boolean }
-  /** mark a task done with nothing merged (shepherdr task close); refused (held) while it holds unmerged work, unless force */
+  /** mark a task done with nothing merged (ouroboros task close); refused (held) while it holds unmerged work, unless force */
   | { type: 'close'; chat: string; force?: boolean }
-  /** undo done or ready (shepherdr-task reopen): a voice call's act reopen */
+  /** undo done or ready (ouroboros-task reopen): a voice call's act reopen */
   | { type: 'reopen'; chat: string }
-  /** SHEP-38: start a task that hasn't started by itself later (shepherdr-task edit --at / --in, the words as typed), take that
+  /** SHEP-38: start a task that hasn't started by itself later (ouroboros-task edit --at / --in, the words as typed), take that
    *  back (off: back to To do) or start a scheduled one now */
   | { type: 'schedule'; chat: string; at?: string; in?: string; off?: boolean; now?: boolean }
   /** delete a task: its agent, herdr space, worktree, branch, chat and record; refused while it holds work, unless force */
   | { type: 'delete'; chat: string; force?: boolean }
-  /** forget a space (shepherdr space remove): its folder and code stay on disk, its coordinator closes, and its open
+  /** forget a space (ouroboros space remove): its folder and code stay on disk, its coordinator closes, and its open
       tasks and chat come back if it is added again; refused while one of its tasks is working */
   | { type: 'space-remove'; place: string }
   /** the sidebar's order, dragged by the human: the machines (under 'all'), or one machine's spaces
@@ -1475,14 +1475,14 @@ export type ServerEvent =
   | { type: 'update'; update: UpdateStatus | null }
   /** the answer to a screen's ping: its link still works */
   | { type: 'pong' }
-  /** an agent shows the person an artifact (shepherdr-artifact open): this screen, the one they used last, opens it */
+  /** an agent shows the person an artifact (ouroboros-artifact open): this screen, the one they used last, opens it */
   | { type: 'show'; artifact: string }
   /** a wake word was heard on this screen's device (SHEP-240): it starts a voice call, or shows the one on */
   | { type: 'voice' }
   /** a tap on the phone app's alert (POST /api/open, SHEP-246): this screen goes where it points, in place */
   | { type: 'go'; url: string }
 
-/** how Shepherdr's last update of itself went (update.json in its folder, written by the supervisor) */
+/** how Ouroboros's last update of itself went (update.json in its folder, written by the supervisor) */
 export interface UpdateStatus {
   /** ok: running the newest commit; failed: kept the running version; restarting: about to come back on a new one */
   state: 'ok' | 'failed' | 'restarting'
@@ -1497,7 +1497,7 @@ export interface UpdateStatus {
   at: number
 }
 
-/* ---------- 3.2: the picker's lists, read from each agent's own catalog on a machine, never written into Shepherdr ---------- */
+/* ---------- 3.2: the picker's lists, read from each agent's own catalog on a machine, never written into Ouroboros ---------- */
 
 /** a model an agent offers: its speeds (service tiers) where it has more than one, its provider where an agent has several */
 export interface CatalogModel {
@@ -1586,7 +1586,7 @@ export interface Config {
    *  single-letter keys work; the same on every device */
   shortcuts?: { keys: Record<string, string[]>; letters: boolean }
   /** SHEP-565: Settings › Agents › Codex permission (Everywhere's only): what a Codex with no mode picked starts in
-   *  ("auto": Shepherdr's default) */
+   *  ("auto": Ouroboros's default) */
   codexPerm?: string
 }
 

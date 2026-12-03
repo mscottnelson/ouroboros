@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <title>Shepherdr</title>
+    <title>Ouroboros</title>
     <meta name="description" content="Your agents, tasks and chats from a phone, tablet or desktop." />
     <meta name="color-scheme" content="light dark" />
     <!-- the browser's bar and, in a tab, the phone's: the device's light or dark with no script; the script below
@@ -19,15 +19,15 @@
       html[data-theme="night"]{color-scheme:dark;background:#000000}
     </style>
     <script>
-      /* GitHub #1261: opened as /shepherdr (no slash), the page's relative files (./assets/…) resolve against / and
+      /* GitHub #1261: opened as /ouroboros (no slash), the page's relative files (./assets/…) resolve against / and
          miss, so the page stays blank. Add the slash to the address before anything below is read: they then resolve
-         under /shepherdr/. A file's own address (…/index.html) is left alone. */
+         under /ouroboros/. A file's own address (…/index.html) is left alone. */
       (function () {
         var p = location.pathname
         if (!/\/$/.test(p) && !/\.[^/]*$/.test(p)) history.replaceState(history.state, '', p + '/' + location.search + location.hash)
       })()
     </script>
-    <!-- relative: under any path (/shepherdr/); with the login cookie: a browser fetches a manifest without one unless
+    <!-- relative: under any path (/ouroboros/); with the login cookie: a browser fetches a manifest without one unless
          told, and a login gate in front (Cloudflare Access, Authelia…) then answers with its sign-in page, so the app
          can't be added to the home screen (GitHub #494). Its colours are dark, the app's own: an installed Android app keeps
          the manifest it was installed with (no script swap reaches it) and paints the window under the gesture bar in
@@ -37,7 +37,7 @@
       /* the theme picked on this device (src/prefs.ts), on the page before the first paint: no flash of the other */
       (function () {
         var t = 'System'
-        try { t = (JSON.parse(localStorage.getItem('shepherdr.prefs') || '{}') || {}).theme || 'System' } catch (e) {}
+        try { t = (JSON.parse(localStorage.getItem('ouroboros.prefs') || '{}') || {}).theme || 'System' } catch (e) {}
         if (t !== 'System') document.documentElement.dataset.theme = t.toLowerCase()
         var night = t === 'Night'
         var dark = night || t === 'Dark' || (t === 'System' && matchMedia('(prefers-color-scheme: dark)').matches)
@@ -47,12 +47,12 @@
         if (!dark || night) document.querySelector('link[rel=manifest]').setAttribute('href', night ? 'manifest-night.webmanifest' : 'manifest-light.webmanifest')
       })()
       /* a link's #part (#accept=SHEP-7), kept before the app's own address takes the bar */
-      window.shepherdrLink = location.hash
+      window.ouroborosLink = location.hash
     </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="Shepherdr" />
+    <meta name="apple-mobile-web-app-title" content="Ouroboros" />
     <link rel="icon" href="icon.svg?v=2" type="image/svg+xml" />
     <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=2" />
     <!-- the launch screen on a home-screen iPhone, in its light or dark -->

@@ -3,7 +3,7 @@
 // when the app is hidden; it's asked again when the app comes back. A browser that can't do it shows no switch.
 import { useSyncExternalStore } from 'react'
 
-const KEY = 'shepherdr.awake'
+const KEY = 'ouroboros.awake'
 
 interface Lock { released: boolean; release(): Promise<void> }
 type WakeLock = { request(type: 'screen'): Promise<Lock> }

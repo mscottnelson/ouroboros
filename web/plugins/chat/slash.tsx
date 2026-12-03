@@ -20,7 +20,7 @@ const listeners = new Set<() => void>()
 function load(chatKey: string) {
   if (Date.now() - (asked.get(chatKey) ?? 0) < 60_000) return
   asked.set(chatKey, Date.now())
-  fetch(`api/commands?chat=${encodeURIComponent(chatKey)}`, { headers: { 'x-shepherdr': '1' } })
+  fetch(`api/commands?chat=${encodeURIComponent(chatKey)}`, { headers: { 'x-ouroboros': '1' } })
     .then((r) => r.json())
     .catch(() => ({ commands: [] }))
     .then((r: { commands?: Command[] }) => {

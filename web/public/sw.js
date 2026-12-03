@@ -1,4 +1,4 @@
-// Shepherdr's service worker: shows push alerts, keeps the app icon's count and opens the app on the card an alert is
+// Ouroboros's service worker: shows push alerts, keeps the app icon's count and opens the app on the card an alert is
 // about. With the app on screen, an alert shows nothing: the server already skips this device then, and this catches
 // the rest. One alert per task: a task's newer alert takes its old one's place (its tag), and alerts about what no
 // longer waits on you is replaced quietly. Where alerts have buttons (Android and so a Wear OS watch, desktop Chrome),
@@ -39,10 +39,10 @@ const fit = (actions) => {
   return kept.slice(0, 1)
 }
 
-/* Share into Shepherdr (SHEP-345): Android's Share sheet POSTs pictures, files, words and links to ./share (the
+/* Share into Ouroboros (SHEP-345): Android's Share sheet POSTs pictures, files, words and links to ./share (the
    manifest's share_target). They are kept here in Cache Storage under an id, and the app opens on ./?share=<id>, which
    puts them in the message box of the chat you had open last (web/plugins/chat/share.ts). */
-const SHARED = 'shepherdr-share'
+const SHARED = 'ouroboros-share'
 const word = (v) => (typeof v === 'string' ? v.slice(0, 20000) : '')
 
 const keepShared = async (req) => {
@@ -72,7 +72,7 @@ self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
 
 self.addEventListener('push', (e) => {
-  const a = e.data ? e.data.json() : { title: 'Shepherdr', body: '' }
+  const a = e.data ? e.data.json() : { title: 'Ouroboros', body: '' }
   e.waitUntil(
     Promise.all([badge(a.badge), tidy(a.open)])
       .catch(() => undefined)
@@ -101,11 +101,11 @@ self.addEventListener('push', (e) => {
   )
 })
 
-/** one of the app's actions, as its pages send them (the same gate: this origin, x-shepherdr): { ok } or { error } */
+/** one of the app's actions, as its pages send them (the same gate: this origin, x-ouroboros): { ok } or { error } */
 const act = (body) =>
   fetch(new URL('api/action', self.registration.scope), {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-shepherdr': '1' },
+    headers: { 'content-type': 'application/json', 'x-ouroboros': '1' },
     body: JSON.stringify(body),
   })
     .then(async (r) => {
@@ -113,7 +113,7 @@ const act = (body) =>
       const out = await r.json().catch(() => ({}))
       return out && out.ok === false ? { error: out.error || "It didn't go through." } : { ok: true }
     })
-    .catch(() => ({ error: "Shepherdr couldn't be reached." }))
+    .catch(() => ({ error: "Ouroboros couldn't be reached." }))
 
 /** a refusal that only means it was done already: accepted, answered or gone (web/shared/alerts.ts alreadyHandled) */
 const handled = (error) => /isn't ready|answered already|isn't here any more|no longer waiting|only a ready task/i.test(error || '')

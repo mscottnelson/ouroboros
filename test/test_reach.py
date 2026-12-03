@@ -1,7 +1,7 @@
 """#967: the reach map contacts only machines the person added. The scheduler's map is built from herdr-core's own
 links (`hc machine ls` on each machine, hops over those links): no ssh, no Tailscale, nothing else. With the Other
 machines add-on off it follows no link at all. Trying the ssh config's hosts and the online Tailscale peers happens
-only when the person asks (`shepherdr-task machines find`): once, rate-limited, after saying what it will contact.
+only when the person asks (`ouroboros-task machines find`): once, rate-limited, after saying what it will contact.
 
 Fake ssh, tailscale and hc on PATH log every call; the probe runs for real, hops included (the fake hc runs a hop's
 command here)."""
@@ -17,7 +17,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
-from shepherdr_task import base, machines  # noqa: E402
+from ouroboros_task import base, machines  # noqa: E402
 
 FAKE_HC = r"""#!/bin/sh
 echo "hc $*" >> "$FAKE_LOG"
@@ -39,7 +39,7 @@ case "$1" in
     exit 0 ;;
   get)
     if [ "$FAKE_VM" = remote ]; then space=foreign; elif [ "$2" = t1 ]; then space=home; else space=work; fi
-    echo '{"state": "live", "labels": {"shepherdr.role": "coordinator", "shepherdr.space": "'"$space"'"}}'
+    echo '{"state": "live", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "'"$space"'"}}'
     exit 0 ;;
   exec)
     if [ "$FAKE_VM" = yes ]; then export FAKE_VM=remote XDG_STATE_HOME="$HOME/vm-state"; fi
@@ -133,11 +133,11 @@ class Reach(unittest.TestCase):
 
     def write_spaces(self):
         home = os.environ["HOME"]
-        path = os.path.join(home, ".local/state/herdr-core", os.environ.get("HC_SESSION") or "shepherdr")
+        path = os.path.join(home, ".local/state/herdr-core", os.environ.get("HC_SESSION") or "ouroboros")
         os.makedirs(path)
         with open(os.path.join(path, "docs.json"), "w") as f:
             json.dump({
-                "shepherdr": {"value": {"spaces": [
+                "ouroboros": {"value": {"spaces": [
                     {"id": "home", "name": "Home", "folder": home},
                     {"id": "work", "name": "Named project", "folder": home + "/repo"},
                     {"id": "foreign", "name": "Other machine", "machine": "vm1", "folder": home},

@@ -14,7 +14,7 @@ import { forgetAll } from "./send-once.ts";
 REVIVE_WAIT.ms = 3000;
 REVIVE_WAIT.every = 10;
 
-const SPACE = { "shepherdr.role": "coordinator", "shepherdr.coordinator.space": "sp1", "shepherdr.space": "sp1" };
+const SPACE = { "ouroboros.role": "coordinator", "ouroboros.coordinator.space": "sp1", "ouroboros.space": "sp1" };
 const ended = () => ({ address: "t1", state: "finished", argv: ["claude", "--model", "haiku"], status: null, labels: { ...SPACE } });
 
 /** a hub whose old Assistant t1 finished; what went to each agent (hub.send) is kept */
@@ -97,11 +97,11 @@ test("a busy restarted Assistant gets the message at its turn, not typed over it
 // hc for the fresh start: records what it was asked to run, answers as herdr-core does
 const dir = mkdtempSync(join(tmpdir(), "shep-ended-")), ran = join(dir, "ran.txt"), hcFile = join(dir, "hc");
 writeFileSync(hcFile, `#!/bin/sh\nprintf '%s\\n' "$*" >> "${ran}"\n[ "$1" = run ] && echo '{"address":"t7","first_message":{"sent":true}}'\nexit 0\n`, { mode: 0o755 });
-const hcWas = process.env.SHEPHERDR_HC;
-afterAll(() => { if (hcWas === undefined) delete process.env.SHEPHERDR_HC; else process.env.SHEPHERDR_HC = hcWas; });
+const hcWas = process.env.OUROBOROS_HC;
+afterAll(() => { if (hcWas === undefined) delete process.env.OUROBOROS_HC; else process.env.OUROBOROS_HC = hcWas; });
 
 test("one that can't start again (its record gone) gives way to a fresh Assistant, the message its task, once", async () => {
-  process.env.SHEPHERDR_HC = hcFile;
+  process.env.OUROBOROS_HC = hcFile;
   writeFileSync(ran, "");
   const { hub, compat, sent } = world();
   compat.agents.revive = async () => { throw new Error("t1 isn't running here any more."); };
@@ -113,16 +113,16 @@ test("one that can't start again (its record gone) gives way to a fresh Assistan
   expect(b).toEqual(a);
   const runs = readFileSync(ran, "utf8").split("\n").filter((l) => l.startsWith("run "));
   expect(runs.length).toBe(1);
-  expect(runs[0]).toContain("shepherdr.coordinator.space=sp1");
+  expect(runs[0]).toContain("ouroboros.coordinator.space=sp1");
   expect(runs[0]).toMatch(/start over$/);
   expect(sent).toEqual([]);
 });
 
 test("Agents.revive restarts a finished Assistant from its record: its CLI, flags and conversation", async () => {
-  // what shepherdr-task's tick recorded while it ran (revive.py record_of); the terminal itself has no foreground left
+  // what ouroboros-task's tick recorded while it ran (revive.py record_of); the terminal itself has no foreground left
   const rec = { kind: "codex", session: "019a0000-0000-7000-8000-000000000001", log: "/home/me/.codex/sessions/rollout-019a0000-0000-7000-8000-000000000001.jsonl",
     argv: ["codex", "--no-daemon", "-m", "gpt-6.2-sol", "-c", 'model_reasoning_effort="high"'] };
-  const t = { ...ended(), argv: ["sh", "-c", "exec codex --no-daemon -m gpt-6.2-sol"], labels: { ...SPACE, "shepherdr.resume": JSON.stringify(rec) } };
+  const t = { ...ended(), argv: ["sh", "-c", "exec codex --no-daemon -m gpt-6.2-sol"], labels: { ...SPACE, "ouroboros.resume": JSON.stringify(rec) } };
   const hub: any = { terminals: new Map([["t1", t]]), call: async () => { throw new Error("offline"); } };
   const agents = new Agents(hub);
   const restart = spyOn(agents, "restart").mockImplementation((async () => "t2") as any);
@@ -137,7 +137,7 @@ test("Agents.revive restarts a finished Assistant from its record: its CLI, flag
 // was typed into that shell as a command. Now it counts as ended: it starts again and the message goes to the new one.
 test("an Assistant whose terminal is left a plain shell starts again; nothing is typed into the shell", async () => {
   const { hub, compat, sent, revives } = world();
-  const shell = { address: "t1", state: "live", status: { state: "idle", app: "claude-code" }, labels: { ...SPACE, "shepherdr.agent": "claude" },
+  const shell = { address: "t1", state: "live", status: { state: "idle", app: "claude-code" }, labels: { ...SPACE, "ouroboros.agent": "claude" },
     foreground: { name: "bash", argv: ["/bin/bash"], pid: 7 } };
   hub.terminals.set("t1", shell);
   hub.front = async (a: string) => (a === "t1" ? "shell" : "agent");

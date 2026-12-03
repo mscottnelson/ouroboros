@@ -351,7 +351,7 @@ function addMachineDialog(snap: Snapshot) {
     (close) => (
       <>
         <h2>Add a machine</h2>
-        <p>Run this on the machine that serves Shepherdr. The new machine shows here and in the list once it is linked.</p>
+        <p>Run this on the machine that serves Ouroboros. The new machine shows here and in the list once it is linked.</p>
         <div className="code">
           <code>{cmd}</code>
           <IB icon="copy" label="Copy" onClick={(e) => void copyText(cmd, e.currentTarget).then((ok) => ok && notice('Copied'))} />
@@ -372,7 +372,7 @@ const agentsOn = (snap: Snapshot, m: Mach) =>
   snap.tasks.filter((t) => (t.on || snap.host) === m.machine && (t.status === 'work' || t.status === 'need')).length +
   snap.places.filter((p) => p.machine === m.machine && (p.status === 'work' || p.status === 'need')).length
 
-/* ---------- #1547: a machine's start limits (shepherdr-task holds new tasks while it is busier) ---------- */
+/* ---------- #1547: a machine's start limits (ouroboros-task holds new tasks while it is busier) ---------- */
 
 const LIMITS: [string, string][] = [['start_load', 'Processor'], ['start_memory', 'Memory'], ['start_disk', 'Disk']]
 /** its three limit rows as the service keeps them (machine.<field>@<machine>, "local" for the one serving the app) */
@@ -514,7 +514,7 @@ function Machines({ snap }: { snap: Snapshot }) {
   )
 }
 
-/** The agents whose plan usage Shepherdr doesn't read, with where to see it ("Open Codex and run /status"). */
+/** The agents whose plan usage Ouroboros doesn't read, with where to see it ("Open Codex and run /status"). */
 const USAGE_NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' }
 function noUsageOf(limits: Snapshot['machines'][number]['limits']): [string, string][] {
   return Object.entries(limits ?? {}).filter(([, l]) => l?.state === 'no-access').map(([k, l]) => [USAGE_NAMES[k] ?? k, l.why ?? ''])
@@ -566,7 +566,7 @@ function About() {
   return (
     <>
       <SRow label="This device"><span className="val">{OWN_VERSION || 'Unknown'}</span></SRow>
-      <SRow label="Shepherdr serves"><span className="val">{served?.version || 'Unknown'}{newer && ' · newer'}</span></SRow>
+      <SRow label="Ouroboros serves"><span className="val">{served?.version || 'Unknown'}{newer && ' · newer'}</span></SRow>
       {newer && (
         <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 12 }}>
           <Btn small onClick={updateNow}>Update this device</Btn>

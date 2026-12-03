@@ -1,4 +1,4 @@
-// A secret ask nobody needs any more closes by itself (Secrets.sweep): its agent withdrew it (shepherdr-secret cancel), its
+// A secret ask nobody needs any more closes by itself (Secrets.sweep): its agent withdrew it (ouroboros-secret cancel), its
 // terminal is gone, or its task finished. It then shows as "No longer needed" where it was asked, never as a box that
 // still waits. One the person kept or declined closes without that line. A fake hub; hc is a stand-in that logs.
 import { afterAll, beforeAll, expect, test } from "bun:test";
@@ -14,19 +14,19 @@ beforeAll(() => {
   const fake = join(dir, "hc");
   writeFileSync(fake, `#!/bin/sh\necho "$@" >> ${JSON.stringify(log)}\n`);
   chmodSync(fake, 0o755);
-  was = process.env.SHEPHERDR_HC;
-  process.env.SHEPHERDR_HC = fake;
+  was = process.env.OUROBOROS_HC;
+  process.env.OUROBOROS_HC = fake;
 });
 afterAll(() => {
-  if (was === undefined) delete process.env.SHEPHERDR_HC; else process.env.SHEPHERDR_HC = was;
+  if (was === undefined) delete process.env.OUROBOROS_HC; else process.env.OUROBOROS_HC = was;
   rmSync(dir, { recursive: true, force: true });
 });
 
 const term = (address: string, labels: Record<string, string>, state = "live") => ({ address, state, labels });
 function world(file = join(dir, `${Math.random()}.json`)) {
   const hub: any = { terminals: new Map<string, any>(), sent: [] as string[], async send(a: string, t: string) { hub.sent.push(`${a}: ${t}`); } };
-  hub.terminals.set("t1", term("t1", { "shepherdr.secret.ask.SLACK_CLIENT_SECRET": "for the Slack app" }));
-  hub.terminals.set("t2", term("t2", { "shepherdr.secret.ask.API_KEY": "-" }));
+  hub.terminals.set("t1", term("t1", { "ouroboros.secret.ask.SLACK_CLIENT_SECRET": "for the Slack app" }));
+  hub.terminals.set("t2", term("t2", { "ouroboros.secret.ask.API_KEY": "-" }));
   return { hub, file, s: new Secrets(hub, () => ({ count: 0, remote: false }), file) };
 }
 const hcCalls = () => { try { return readFileSync(log, "utf8"); } catch { return ""; } };
@@ -36,8 +36,8 @@ test("an ask the agent withdrew ends as No longer needed, at the moment it was a
   const [a] = s.asks().filter((x) => x.name === "SLACK_CLIENT_SECRET");
   await s.sweep();
   expect(s.endsOf("t1")).toEqual([]);
-  // shepherdr-secret cancel clears the label
-  hub.terminals.set("t1", term("t1", { "shepherdr.secret.ask.SLACK_CLIENT_SECRET": "" }));
+  // ouroboros-secret cancel clears the label
+  hub.terminals.set("t1", term("t1", { "ouroboros.secret.ask.SLACK_CLIENT_SECRET": "" }));
   expect(await s.sweep()).toBe(true);
   expect(s.asks().map((x) => x.name)).toEqual(["API_KEY"]);
   expect(s.endsOf("t1")).toEqual([{ id: "secret:t1:SLACK_CLIENT_SECRET", address: "t1", name: "SLACK_CLIENT_SECRET", why: "for the Slack app", at: a!.at, how: NO_LONGER }]);
@@ -48,7 +48,7 @@ test("an ask the agent withdrew ends as No longer needed, at the moment it was a
 test("its agent's terminal ended or went away: No longer needed", async () => {
   const { hub, s } = world();
   await s.sweep();
-  hub.terminals.set("t1", term("t1", { "shepherdr.secret.ask.SLACK_CLIENT_SECRET": "x" }, "finished"));
+  hub.terminals.set("t1", term("t1", { "ouroboros.secret.ask.SLACK_CLIENT_SECRET": "x" }, "finished"));
   hub.terminals.delete("t2");
   await s.sweep();
   expect(s.endsOf("t1").map((e) => e.how)).toEqual([NO_LONGER]);
@@ -61,7 +61,7 @@ test("its task finished: the label is cleared and the ask ends", async () => {
   await s.sweep();
   const before = hcCalls();
   await s.sweep((addr) => addr === "t2");
-  expect(hcCalls().slice(before.length)).toContain("label t2 shepherdr.secret.ask.API_KEY=");
+  expect(hcCalls().slice(before.length)).toContain("label t2 ouroboros.secret.ask.API_KEY=");
   expect(s.endsOf("t2").map((e) => e.how)).toEqual([NO_LONGER]);
   expect(s.endsOf("t1")).toEqual([]);
 });

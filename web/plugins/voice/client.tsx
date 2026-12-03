@@ -1,4 +1,4 @@
-// Voice: a hands-free, interruptible voice for Shepherdr as a whole, run over the app (no call screen). It operates
+// Voice: a hands-free, interruptible voice for Ouroboros as a whole, run over the app (no call screen). It operates
 // the app through tools: it looks, opens things, sends and acts, with a yes before anything that deletes, merges or
 // stops. SHEP-363: its button sits in the message box, between the mic and Send, on every size (none in the header or
 // the phone's bottom bar: there it was out of the thumb's reach on an open Fold). In a call that button is End call and
@@ -27,7 +27,7 @@ function whereNow() {
 function screenHead(): Head {
   const { ui, snap } = getState()
   const bits: string[] = []
-  if (!snap) return { app: 'Shepherdr', shows: 'loading' }
+  if (!snap) return { app: 'Ouroboros', shows: 'loading' }
   if (ui.settings) bits.push(`Settings${ui.settings.sec ? `, ${ui.settings.sec}` : ''}`)
   const a = ui.art && snap.artifacts.find((x) => x.id === ui.art)
   if (a) bits.push(`the artifact "${a.title}"`)
@@ -36,7 +36,7 @@ function screenHead(): Head {
   const p = placeOf(snap, ui.at)
   if (p && !(ui.phone && ui.pane)) bits.push(isEverything(snap, p.id) ? "Everything's chat" : `the ${p.name} space's chat`)
   if (ui.pane && !t && !a) bits.push(`the ${ui.pane === 'screen' ? 'Screen' : ui.pane === 'terminal' ? 'Terminal' : ui.pane === 'tasks' ? 'Tasks' : 'Artifacts'} ${ui.phone ? 'view' : 'pane'}`)
-  return { app: `Shepherdr on a ${ui.phone ? 'phone' : 'computer'}`, shows: bits.join(', ') }
+  return { app: `Ouroboros on a ${ui.phone ? 'phone' : 'computer'}`, shows: bits.join(', ') }
 }
 
 /** close what is on top: a menu or dialog, search, the settings, the list, then an open task or pane */
@@ -151,7 +151,7 @@ export function toggleCall(resume: string | null = null) {
       notice('Talk needs your ElevenLabs key. Add it here.')
     } else notice(m, { tone: 'error' })
   }
-  void startCall(null, fail, voiceNav, () => getState().snap && sendWhere(whereNow()), (why) => { endCall(); if (why) notice(`Call ended: ${why}.`) }, { title: 'Shepherdr', hangUp: endCall, mute: (on) => { muteCall(on); setUI({ callMuted: on }) } }, () => endCall(), resume).catch(() => fail('Audio could not start on this device.'))
+  void startCall(null, fail, voiceNav, () => getState().snap && sendWhere(whereNow()), (why) => { endCall(); if (why) notice(`Call ended: ${why}.`) }, { title: 'Ouroboros', hangUp: endCall, mute: (on) => { muteCall(on); setUI({ callMuted: on }) } }, () => endCall(), resume).catch(() => fail('Audio could not start on this device.'))
 }
 
 function toggleMute() {
@@ -230,7 +230,7 @@ export default definePlugin({
     // T starts or ends a call (no text box has the keys); Cmd+Shift+Space dictates into the box in focus, and again
     // finishes, from inside the box too
     reg.commands.push(
-      { id: 'voice.talk', title: 'Talk to Shepherdr', area: 'Voice', icon: 'wave', keys: ['T'], words: 'voice call speak end hang up', run: () => toggleCall() },
+      { id: 'voice.talk', title: 'Talk to Ouroboros', area: 'Voice', icon: 'wave', keys: ['T'], words: 'voice call speak end hang up', run: () => toggleCall() },
       { id: 'voice.dictate', title: 'Dictate', area: 'Voice', icon: 'mic', keys: ['Mod+Shift+Space'], words: 'speech microphone voice typing', when: () => !!boxPart('[data-slot=mic]'), run: () => { const m = boxPart('[data-slot=mic]'); if (!m) return; const box = m.closest('.cbox')?.querySelector('textarea'); box?.focus(); m.click() } },
     )
     reg.overlays.push(CallWhere)

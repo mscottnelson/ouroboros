@@ -5,7 +5,7 @@
 import type { Hub } from "./hub.ts";
 import { hc } from "./actions.ts";
 
-export const SHELL_LABEL = "shepherdr.shell";
+export const SHELL_LABEL = "ouroboros.shell";
 
 export interface ShellAt {
   /** the folder it starts in, and the machine (null: this one) */

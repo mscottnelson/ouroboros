@@ -9,13 +9,13 @@ import { analyticsAction, howOf, noteVersion, record } from "./analytics.ts";
 let dir = "", old: Record<string, string | undefined> = {};
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "analytics-"));
-  old = { a: process.env.SHEPHERDR_ANALYTICS_DIR, s: process.env.SHEPHERDR_TASK_SETTINGS, h: process.env.SHEPHERDR_HOME };
-  process.env.SHEPHERDR_ANALYTICS_DIR = join(dir, "a");
-  process.env.SHEPHERDR_HOME = dir;
-  process.env.SHEPHERDR_TASK_SETTINGS = join(dir, "settings.json");
+  old = { a: process.env.OUROBOROS_ANALYTICS_DIR, s: process.env.OUROBOROS_TASK_SETTINGS, h: process.env.OUROBOROS_HOME };
+  process.env.OUROBOROS_ANALYTICS_DIR = join(dir, "a");
+  process.env.OUROBOROS_HOME = dir;
+  process.env.OUROBOROS_TASK_SETTINGS = join(dir, "settings.json");
 });
 afterEach(() => {
-  for (const [k, v] of [["SHEPHERDR_ANALYTICS_DIR", old.a], ["SHEPHERDR_HOME", old.h], ["SHEPHERDR_TASK_SETTINGS", old.s]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  for (const [k, v] of [["OUROBOROS_ANALYTICS_DIR", old.a], ["OUROBOROS_HOME", old.h], ["OUROBOROS_TASK_SETTINGS", old.s]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   rmSync(dir, { recursive: true, force: true });
 });
 const lines = () => readdirSync(join(dir, "a")).filter((f) => f.endsWith(".jsonl")).flatMap((f) => readFileSync(join(dir, "a", f), "utf8").trim().split("\n").map((l) => JSON.parse(l)));
@@ -45,5 +45,5 @@ test("an update is noticed once", () => {
   noteVersion("1.0.0");
   noteVersion("1.0.0");
   noteVersion("1.0.1");
-  expect(lines().map(({ t: _t, ...e }) => e)).toEqual([{ e: "shepherdr.updated", version: "1.0.1" }]);
+  expect(lines().map(({ t: _t, ...e }) => e)).toEqual([{ e: "ouroboros.updated", version: "1.0.1" }]);
 });

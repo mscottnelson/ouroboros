@@ -188,7 +188,7 @@ export class LocalPages {
     const https = portFor(this.pages, t, status);
     if (!https) return { error: "Every port for pages is taken." };
     const key = `${me.dns}:${https}`;
-    if (status?.AllowFunnel?.[key]) return { error: "Funnel is on for that port: Shepherdr won't share a page there." };
+    if (status?.AllowFunnel?.[key]) return { error: "Funnel is on for that port: Ouroboros won't share a page there." };
     const ours = `http://127.0.0.1:${listen}`;
     if (status?.Web?.[key]?.Handlers?.["/"]?.Proxy !== ours) {
       const r = await this.ts(["serve", "--bg", `--https=${https}`, String(listen)]);

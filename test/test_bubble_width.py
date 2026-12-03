@@ -3,7 +3,7 @@ wrapper grid whose one auto column grew to a quoted reply's full one-line width,
 reaction chips ran past the column's right edge and were cut off there).
 
 The layout check lays out the app's own stylesheets in a real headless Chrome (the one agent-browser keeps, or
-$SHEPHERDR_TEST_CHROME) and measures a long quoted reply with a reaction in a narrow column, on both sides; it skips
+$OUROBOROS_TEST_CHROME) and measures a long quoted reply with a reaction in a narrow column, on both sides; it skips
 where no Chrome is found. The rule check runs everywhere.
 """
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
@@ -21,8 +21,8 @@ REAL_HOME = os.path.expanduser("~" + os.environ.get("USER", ""))
 
 
 def chrome():
-    if os.environ.get("SHEPHERDR_TEST_CHROME"):
-        return os.environ["SHEPHERDR_TEST_CHROME"]
+    if os.environ.get("OUROBOROS_TEST_CHROME"):
+        return os.environ["OUROBOROS_TEST_CHROME"]
     found = sorted(glob.glob(os.path.join(REAL_HOME, ".agent-browser", "browsers", "chrome-*", "chrome")))
     return found[-1] if found else None
 

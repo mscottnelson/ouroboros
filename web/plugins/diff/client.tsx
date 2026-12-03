@@ -23,10 +23,10 @@ const query = (s: Src, what: string, path?: string) =>
 
 async function get<T>(url: string): Promise<T | { error: string }> {
   try {
-    const r = await fetch(url, { headers: { 'x-shepherdr': '1' } })
+    const r = await fetch(url, { headers: { 'x-ouroboros': '1' } })
     return (await r.json()) as T | { error: string }
   } catch {
-    return { error: "Shepherdr didn't answer. Try again." }
+    return { error: "Ouroboros didn't answer. Try again." }
   }
 }
 

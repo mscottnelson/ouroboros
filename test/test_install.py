@@ -17,34 +17,34 @@ import fake_ab
 from importlib.machinery import SourceFileLoader
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SHEPHERDR = os.path.join(ROOT, "bin", "shepherdr")
+OUROBOROS = os.path.join(ROOT, "bin", "ouroboros")
 APP = ".config/herdr-app"
-SHARE = ".local/share/shepherdr"
+SHARE = ".local/share/ouroboros"
 RECORD = f"{SHARE}/installed.json"
-OLD_RECORD = f"{APP}/data/shepherdr/installed.json"
+OLD_RECORD = f"{APP}/data/ouroboros/installed.json"
 CI = os.environ.get("CI") == "true"
-UNIT = "Library/LaunchAgents/dev.shepherdr.service.plist" if sys.platform == "darwin" else ".config/systemd/user/shepherdr.service"
+UNIT = "Library/LaunchAgents/dev.ouroboros.service.plist" if sys.platform == "darwin" else ".config/systemd/user/ouroboros.service"
 WINDOW_31 = SourceFileLoader("window_3_1_46", os.path.join(ROOT, "test", "fixtures", "window-3.1.46.py")).load_module()
 
 
 def installer():
-    return SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+    return SourceFileLoader("ouroboros_cli", OUROBOROS).load_module()
 
 
 def run(*args, ok=True, build=False):
     # the web app is built by its own test (a fresh clone); the others install this checkout's as it is
     if args and args[0] in ("install", "update") and not build:
         args = (*args, "--no-build")
-    p = subprocess.run([sys.executable, SHEPHERDR, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    p = subprocess.run([sys.executable, OUROBOROS, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if ok and p.returncode != 0:
-        raise AssertionError(f"shepherdr {' '.join(args)} failed:\n{p.stdout}\n{p.stderr}")
+        raise AssertionError(f"ouroboros {' '.join(args)} failed:\n{p.stdout}\n{p.stderr}")
     return p
 
 
 def tree(top):
     out = {}
     for d, dirs, files in os.walk(top):
-        dirs[:] = [x for x in dirs if x != ".shepherdr-backup"]
+        dirs[:] = [x for x in dirs if x != ".ouroboros-backup"]
         for f in files + [x for x in dirs if os.path.islink(os.path.join(d, x))]:
             p = os.path.join(d, f)
             if os.path.islink(p):
@@ -62,7 +62,7 @@ def copy_source(dest):
 
 
 def assert_notices(t, root, names):
-    """Each of 3.1's window views named is its notice (herdr/window-notice): the main chat says where Shepherdr went,
+    """Each of 3.1's window views named is its notice (herdr/window-notice): the main chat says where Ouroboros went,
     the rest draw nothing; none of 3.1's code is left in it."""
     for name in names:
         top = os.path.join(root, APP, "mods", name)
@@ -73,18 +73,18 @@ def assert_notices(t, root, names):
         t.assertEqual(json.load(open(os.path.join(top, "mod.json")))["place"], "none")
 
 
-# Shepherdr's own data (layout.py): an install makes its folders and the old paths' links; uninstall leaves the data.
-DATA_PLACES = (".config/shepherdr/", ".local/share/shepherdr/", ".local/state/shepherdr/", ".cache/shepherdr/", ".herdr/")
+# Ouroboros's own data (layout.py): an install makes its folders and the old paths' links; uninstall leaves the data.
+DATA_PLACES = (".config/ouroboros/", ".local/share/ouroboros/", ".local/state/ouroboros/", ".cache/ouroboros/", ".ouroboros/")
 
 
 class HelperOutput(unittest.TestCase):
     """#1429: a helper's output that isn't UTF-8 (agent-desktop's first download wrote a 0x80 byte) never stops the
-    install: shepherdr-desktop's and shepherdr-browser's --install and --status are read with what can't be decoded replaced."""
+    install: ouroboros-desktop's and ouroboros-browser's --install and --status are read with what can't be decoded replaced."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-bytes-")
+        self.root = tempfile.mkdtemp(prefix="ouroboros-bytes-")
         os.makedirs(os.path.join(self.root, SHARE, "bin"))
-        for name, ready in (("shepherdr-desktop", "agent-desktop is ready"), ("shepherdr-browser", "agent-browser is ready")):
+        for name, ready in (("ouroboros-desktop", "agent-desktop is ready"), ("ouroboros-browser", "agent-browser is ready")):
             with open(os.path.join(self.root, SHARE, "bin", name), "w") as f:
                 f.write(f"printf 'odd \\200 byte\\n' >&2\necho '{name}: {ready}'\n")
         self.sh = installer()
@@ -108,11 +108,11 @@ class HelperOutput(unittest.TestCase):
 
 
 class Install(unittest.TestCase):
-    """One kind of install (3.2): everything under .local/share/shepherdr, helper links in .local/bin, the role
-    instructions, the agents' hooks; in a Herdr app, only the Open Shepherdr button and its one key."""
+    """One kind of install (3.2): everything under .local/share/ouroboros, helper links in .local/bin, the role
+    instructions, the agents' hooks; in a Herdr app, only the Open Ouroboros button and its one key."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        self.root = tempfile.mkdtemp(prefix="ouroboros-test-")
         # a home with the Herdr app, a mod and keys of the person's own, and Claude Code
         os.makedirs(os.path.join(self.root, APP, "mods", "changes"))
         with open(os.path.join(self.root, APP, "mods", "changes", "main.js"), "w") as f:
@@ -137,21 +137,21 @@ class Install(unittest.TestCase):
         rec = json.load(open(self.p(RECORD)))
         self.assertEqual(rec["version"], "3.2.33")
         self.assertFalse(os.path.exists(self.p(OLD_RECORD)), "no record in the Herdr app any more")
-        self.assertTrue(os.path.isfile(self.p(SHARE, "mods/tasks/bin/shepherdr-task")))
-        self.assertEqual(os.path.realpath(self.p(".local/bin/shepherdr-task")), os.path.realpath(self.p(SHARE, "mods/tasks/bin/shepherdr-task")))
+        self.assertTrue(os.path.isfile(self.p(SHARE, "mods/tasks/bin/ouroboros-task")))
+        self.assertEqual(os.path.realpath(self.p(".local/bin/ouroboros-task")), os.path.realpath(self.p(SHARE, "mods/tasks/bin/ouroboros-task")))
         # the agents' browser and desktop (Screens): shipped in bin/, linked on the PATH, runnable
-        for name in ("shepherdr-browser", "shepherdr-desktop"):
+        for name in ("ouroboros-browser", "ouroboros-desktop"):
             self.assertTrue(os.access(self.p(SHARE, "bin", name), os.X_OK), name)
             self.assertEqual(os.path.realpath(self.p(".local/bin", name)), os.path.realpath(self.p(SHARE, "bin", name)))
             self.assertIn(f"{SHARE}/bin/{name}", rec["files"])
-        # In the Herdr app: the one button and nothing else of Shepherdr's (no layout, no lib/, core/, bin/).
-        self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), ["changes", "open-shepherdr"])
+        # In the Herdr app: the one button and nothing else of Ouroboros's (no layout, no lib/, core/, bin/).
+        self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), ["changes", "open-ouroboros"])
         self.assertEqual(sorted(os.listdir(self.p(APP))), ["keys.json", "mods"])
         # Its one key goes in because it was free; the person's keys stay as they were.
         keys = json.load(open(self.p(APP, "keys.json")))
-        self.assertEqual(keys, {"global": {"ctrl-k": "mine.open", "alt-1": "space.select:1", "ctrl-shift-o": "mod.open:open-shepherdr"}})
-        self.assertEqual(rec["keys"], {"global ctrl-shift-o": {"value": "mod.open:open-shepherdr", "was": None, "added": True}})
-        # The agents' hooks run from Shepherdr's own folder.
+        self.assertEqual(keys, {"global": {"ctrl-k": "mine.open", "alt-1": "space.select:1", "ctrl-shift-o": "mod.open:open-ouroboros"}})
+        self.assertEqual(rec["keys"], {"global ctrl-shift-o": {"value": "mod.open:open-ouroboros", "was": None, "added": True}})
+        # The agents' hooks run from Ouroboros's own folder.
         hooks = json.load(open(self.p(".claude/settings.json")))
         self.assertEqual(hooks["model"], "x")
         self.assertEqual(hooks["hooks"]["PermissionRequest"][0]["hooks"][0]["command"], f"sh '{self.p(SHARE)}/hooks/ask-hook.sh'")
@@ -165,7 +165,7 @@ class Install(unittest.TestCase):
         # its end, doctor or not (#1419)
         self.assertNotIn("is held until", out)
         self.assertIn("the install is whole: the sync to other machines may go again", out)
-        self.assertFalse(os.path.exists(self.p(".herdr/sync-hold")))
+        self.assertFalse(os.path.exists(self.p(".ouroboros/sync-hold")))
         self.assertIs(rec["whole"], True)
         d = run("doctor", "--root", self.root)
         self.assertIn("whole", d.stdout)
@@ -173,10 +173,10 @@ class Install(unittest.TestCase):
         # Again: nothing changes, no hold, no second hook.
         again = run("install", "--root", self.root, "--yes").stdout
         self.assertRegex(again, r"files: \d+ same\n", "a second run changes nothing")
-        self.assertFalse(os.path.exists(self.p(".herdr/sync-hold")))
+        self.assertFalse(os.path.exists(self.p(".ouroboros/sync-hold")))
         self.assertEqual(json.load(open(self.p(".claude/settings.json"))), hooks)
 
-        # A role instruction the person changed is kept, with the new one beside it; a file changed inside Shepherdr's
+        # A role instruction the person changed is kept, with the new one beside it; a file changed inside Ouroboros's
         # own folder is replaced (that folder is replaced whole), the changed copy backed up and said.
         tpl = self.p(".config/herdr-core/templates/worker.md")
         with open(tpl, "a") as f:
@@ -184,19 +184,19 @@ class Install(unittest.TestCase):
         own = self.p(SHARE, "hooks/session-note.sh")
         with open(own, "a") as f:
             f.write("# mine\n")
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        src = tempfile.mkdtemp(prefix="ouroboros-src-")
         try:
             s = copy_source(os.path.join(src, "s"))
-            for f_ in ("templates/worker.md", "hooks/session-note.sh", "herdr/open-shepherdr/main.js"):
+            for f_ in ("templates/worker.md", "hooks/session-note.sh", "herdr/open-ouroboros/main.js"):
                 with open(os.path.join(s, f_), "a") as f:
                     f.write("# release\n" if not f_.endswith(".js") else "// release\n")
             up = run("update", "--root", self.root, "--source", s).stdout
             self.assertTrue(open(tpl).read().endswith("mine\n"))
             self.assertTrue(open(tpl + ".new").read().endswith("release\n"))
             self.assertTrue(open(own).read().endswith("# release\n"))
-            backup = re.search(r"replaced \.local/share/shepherdr/hooks/session-note\.sh.*kept as (\S+)", up).group(1)
+            backup = re.search(r"replaced \.local/share/ouroboros/hooks/session-note\.sh.*kept as (\S+)", up).group(1)
             self.assertTrue(open(backup).read().endswith("# mine\n"), "the changed copy is in the backup")
-            self.assertTrue(open(self.p(APP, "mods/open-shepherdr/main.js")).read().endswith("// release\n"))
+            self.assertTrue(open(self.p(APP, "mods/open-ouroboros/main.js")).read().endswith("// release\n"))
             d = run("doctor", "--root", self.root, ok=False).stdout
             self.assertIn("worker.md.new: merge it in", d)
         finally:
@@ -212,17 +212,17 @@ class Install(unittest.TestCase):
                 self.assertEqual(json.loads(after[k]), json.loads(v), k)
             else:
                 self.assertEqual(after[k], v, k)
-        for name in ("shepherdr-task", "shepherdr-browser", "shepherdr-desktop"):
+        for name in ("ouroboros-task", "ouroboros-browser", "ouroboros-desktop"):
             self.assertFalse(os.path.lexists(self.p(".local/bin", name)), name)
-        self.assertFalse(os.path.exists(self.p(SHARE, "bin/shepherdr-desktop")))
-        self.assertFalse(os.path.exists(self.p(APP, "mods/open-shepherdr")))
+        self.assertFalse(os.path.exists(self.p(SHARE, "bin/ouroboros-desktop")))
+        self.assertFalse(os.path.exists(self.p(APP, "mods/open-ouroboros")))
         self.assertFalse(os.path.exists(self.p(".codex/hooks.json")), "a hooks file it made goes with its hooks")
         self.assertFalse(os.path.exists(self.p(SHARE, "service")))
 
     def test_no_herdr_app_no_button(self):
         """The Herdr app is optional: a home without it gets no folder there (not even for backups), and the hook's
         own data folder (data/chat-asks, on every machine) doesn't count as the app."""
-        root = tempfile.mkdtemp(prefix="shepherdr-fresh-")
+        root = tempfile.mkdtemp(prefix="ouroboros-fresh-")
         try:
             os.makedirs(os.path.join(root, APP, "data", "chat-asks"))
             out = run("install", "--root", root, "--yes").stdout
@@ -231,43 +231,43 @@ class Install(unittest.TestCase):
             rec = json.load(open(os.path.join(root, RECORD)))
             self.assertFalse(rec["button"])
             self.assertFalse(rec.get("keys"))
-            self.assertTrue(os.path.isfile(os.path.join(root, SHARE, "herdr/open-shepherdr/main.js")), "kept in the source for a machine that has Herdr")
-            self.assertTrue(os.path.islink(os.path.join(root, ".local/bin/shepherdr")))
+            self.assertTrue(os.path.isfile(os.path.join(root, SHARE, "herdr/open-ouroboros/main.js")), "kept in the source for a machine that has Herdr")
+            self.assertTrue(os.path.islink(os.path.join(root, ".local/bin/ouroboros")))
             self.assertIn("whole", run("doctor", "--root", root).stdout)
             run("uninstall", "--root", root)
             self.assertFalse(os.path.exists(os.path.join(root, SHARE, "service")))
-            self.assertFalse(os.path.lexists(os.path.join(root, ".local/bin/shepherdr-task")))
+            self.assertFalse(os.path.lexists(os.path.join(root, ".local/bin/ouroboros-task")))
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
     def test_the_button_never_takes_a_key_or_a_mod_that_is_someone_elses(self):
-        """Ctrl+Shift+O is only added when free; a mod already named open-shepherdr that isn't ours is left alone
+        """Ctrl+Shift+O is only added when free; a mod already named open-ouroboros that isn't ours is left alone
         (no button, no key) unless --adopt, which backs it up; uninstall puts it back."""
         with open(self.p(APP, "keys.json"), "w") as f:
             json.dump({"global": {"ctrl-shift-o": "mine.other"}}, f)
         out = run("install", "--root", self.root, "--yes").stdout
         self.assertEqual(json.load(open(self.p(APP, "keys.json"))), {"global": {"ctrl-shift-o": "mine.other"}})
         self.assertIn('kept your key ctrl-shift-o = "mine.other"', out)
-        self.assertTrue(os.path.isfile(self.p(APP, "mods/open-shepherdr/main.js")), "the button is there, opened with a key of their own")
+        self.assertTrue(os.path.isfile(self.p(APP, "mods/open-ouroboros/main.js")), "the button is there, opened with a key of their own")
         self.assertEqual(json.load(open(self.p(RECORD)))["keys"], {})
         run("uninstall", "--root", self.root)
         self.assertEqual(json.load(open(self.p(APP, "keys.json"))), {"global": {"ctrl-shift-o": "mine.other"}})
         # someone else's mod by the button's name
-        os.makedirs(self.p(APP, "mods/open-shepherdr"))
-        with open(self.p(APP, "mods/open-shepherdr/main.js"), "w") as f:
+        os.makedirs(self.p(APP, "mods/open-ouroboros"))
+        with open(self.p(APP, "mods/open-ouroboros/main.js"), "w") as f:
             f.write("// someone's own\n")
         with open(self.p(APP, "keys.json"), "w") as f:
             json.dump({}, f)
         out = run("install", "--root", self.root, "--yes").stdout
-        self.assertIn("mods/open-shepherdr isn't Shepherdr's: left alone", out)
-        self.assertEqual(open(self.p(APP, "mods/open-shepherdr/main.js")).read(), "// someone's own\n")
+        self.assertIn("mods/open-ouroboros isn't Ouroboros's: left alone", out)
+        self.assertEqual(open(self.p(APP, "mods/open-ouroboros/main.js")).read(), "// someone's own\n")
         self.assertEqual(json.load(open(self.p(APP, "keys.json"))), {})
         self.assertIn("whole", run("doctor", "--root", self.root).stdout)
         run("install", "--root", self.root, "--yes", "--adopt")
-        self.assertIn("Open Shepherdr", open(self.p(APP, "mods/open-shepherdr/main.js")).read())
-        self.assertEqual(json.load(open(self.p(APP, "keys.json")))["global"]["ctrl-shift-o"], "mod.open:open-shepherdr")
+        self.assertIn("Open Ouroboros", open(self.p(APP, "mods/open-ouroboros/main.js")).read())
+        self.assertEqual(json.load(open(self.p(APP, "keys.json")))["global"]["ctrl-shift-o"], "mod.open:open-ouroboros")
         run("uninstall", "--root", self.root)
-        self.assertEqual(open(self.p(APP, "mods/open-shepherdr/main.js")).read(), "// someone's own\n")
+        self.assertEqual(open(self.p(APP, "mods/open-ouroboros/main.js")).read(), "// someone's own\n")
         self.assertEqual(json.load(open(self.p(APP, "keys.json"))), {})
 
     def test_no_hooks(self):
@@ -281,39 +281,39 @@ class Install(unittest.TestCase):
         """`--web` (3.1's web-only install) is still accepted: every install is that one now."""
         out = run("install", "--web", "--root", self.root, "--yes").stdout
         self.assertNotIn("web-only", out)
-        self.assertTrue(os.path.isfile(self.p(APP, "mods/open-shepherdr/mod.json")))
+        self.assertTrue(os.path.isfile(self.p(APP, "mods/open-ouroboros/mod.json")))
         self.assertIn("whole", run("doctor", "--root", self.root).stdout)
         self.assertRegex(run("update", "--web", "--root", self.root, "--yes", "--source", ROOT).stdout, r"files: \d+ same\n")
 
-    def test_install_moves_the_data_into_shepherdrs_own_folders(self):
-        """SHEP-141: an install over a 3.1.26 home moves ~/.herdr's Shepherdr data into its own folders in one go, says
+    def test_install_moves_the_data_into_ouroboross_own_folders(self):
+        """SHEP-141: an install over a 3.1.26 home moves ~/.ouroboros's Ouroboros data into its own folders in one go, says
         so in one line, leaves links at the old paths, and doctor and where say where it all is. Again: nothing more."""
-        h = self.p(".herdr")
+        h = self.p(".ouroboros")
         os.makedirs(os.path.join(h, "tasks"))
         with open(os.path.join(h, "tasks", "dev-shop.json"), "w") as f:
             json.dump({"folder": "/x", "tasks": [], "prefix": "SHOP"}, f)
-        with open(os.path.join(h, "shepherdr.json"), "w") as f:
+        with open(os.path.join(h, "ouroboros.json"), "w") as f:
             json.dump({"version": 1, "everywhere": {}}, f)
         os.makedirs(os.path.join(h, "worktrees", "shop", "task-1"))
         dry = run("install", "--root", self.root, "--yes", "--dry-run").stdout
         self.assertIn("data: would move", dry)
-        self.assertFalse(os.path.exists(self.p(".local/share/shepherdr/tasks")))
+        self.assertFalse(os.path.exists(self.p(".local/share/ouroboros/tasks")))
         out = run("install", "--root", self.root, "--yes").stdout
-        self.assertIn("Shepherdr's data moved to its own folders", out)
-        self.assertTrue(os.path.isfile(self.p(".local/share/shepherdr/tasks/dev-shop.json")))
-        self.assertTrue(os.path.isfile(self.p(".config/shepherdr/settings.json")))
+        self.assertIn("Ouroboros's data moved to its own folders", out)
+        self.assertTrue(os.path.isfile(self.p(".local/share/ouroboros/tasks/dev-shop.json")))
+        self.assertTrue(os.path.isfile(self.p(".config/ouroboros/settings.json")))
         self.assertTrue(os.path.islink(os.path.join(h, "tasks")))
         self.assertTrue(os.path.isdir(os.path.join(h, "worktrees", "shop", "task-1")), "worktrees stay")
         where = run("where", "--root", self.root).stdout
         self.assertIn("layout 2", where)
-        self.assertIn(self.p(".local/share/shepherdr/tasks"), where)
+        self.assertIn(self.p(".local/share/ouroboros/tasks"), where)
         doc = run("doctor", "--root", self.root, ok=False).stdout
-        self.assertIn("data: Shepherdr's own folders (layout 2)", doc)
+        self.assertIn("data: Ouroboros's own folders (layout 2)", doc)
         self.assertIn("worktrees: 1 still in", doc)
-        self.assertNotIn("Shepherdr's data moved", run("update", "--root", self.root, "--yes", "--source", ROOT).stdout)
-        # rollback, then the next update leaves it on ~/.herdr until `shepherdr migrate`
+        self.assertNotIn("Ouroboros's data moved", run("update", "--root", self.root, "--yes", "--source", ROOT).stdout)
+        # rollback, then the next update leaves it on ~/.ouroboros until `ouroboros migrate`
         back = run("migrate", "--root", self.root, "--rollback").stdout
-        self.assertIn("back in ~/.herdr", back)
+        self.assertIn("back in ~/.ouroboros", back)
         self.assertFalse(os.path.islink(os.path.join(h, "tasks")))
         self.assertIn("rolled back", run("doctor", "--root", self.root, ok=False).stdout)
         self.assertTrue(os.path.isdir(os.path.join(h, "tasks")) and not os.path.islink(os.path.join(h, "tasks")))
@@ -321,7 +321,7 @@ class Install(unittest.TestCase):
         self.assertTrue(os.path.islink(os.path.join(h, "tasks")))
 
     def test_service_unit_and_files(self):
-        """The service and the shared core land in .local/share/shepherdr; a scratch root gets the unit file only
+        """The service and the shared core land in .local/share/ouroboros; a scratch root gets the unit file only
         (nothing is started), and uninstall takes both away. Nothing of the window or the recipe viewer is shipped."""
         out = run("install", "--root", self.root, "--yes").stdout
         if "needs bun" in out:
@@ -331,7 +331,7 @@ class Install(unittest.TestCase):
         self.assertFalse(any(f.endswith(".test.ts") for f in os.listdir(os.path.join(share, "service"))))
         rec = json.load(open(self.p(RECORD)))
         for gone in ("lib/addons.json", "mods/artifacts/recipe-view.js", "mods/artifacts/markup.js", "mods/artifacts/core/recipe.js",
-                     "mods/coordinator/restart.sh", "web/dist/artifact-viewer.html", "keys.json", "layouts/shepherdr.json"):
+                     "mods/coordinator/restart.sh", "web/dist/artifact-viewer.html", "keys.json", "layouts/ouroboros.json"):
             self.assertNotIn(f"{SHARE}/{gone}", rec["files"], gone)
         self.assertFalse([f for f in rec["files"] if f.startswith(f"{SHARE}/mods/") and "/bin/" not in f
                           and f != f"{SHARE}/mods/artifacts/ARTIFACTS.md"], "of mods/, only the helpers' bin folders and the artifact guide")
@@ -345,21 +345,21 @@ class Install(unittest.TestCase):
                 for m in re.finditer(r'^import (?!type )[^;]*?from ["\'](\.{1,2}/[^"\']+)["\']', open(os.path.join(d, f)).read(), re.M):
                     self.assertTrue(os.path.isfile(os.path.normpath(os.path.join(d, m.group(1)))), f"{os.path.relpath(os.path.join(d, f), share)} imports {m.group(1)}, not installed")
         text = open(self.p(UNIT)).read()
-        self.assertIn(self.p(".local/share/shepherdr/service/main.ts"), text)
+        self.assertIn(self.p(".local/share/ouroboros/service/main.ts"), text)
         self.assertNotIn("funnel", text)
         run("uninstall", "--root", self.root)
         self.assertFalse(os.path.exists(self.p(UNIT)))
-        self.assertFalse(os.path.exists(self.p(".local/share/shepherdr/service/main.ts")))
+        self.assertFalse(os.path.exists(self.p(".local/share/ouroboros/service/main.ts")))
 
-    def test_helpers_run_from_shepherdrs_folder(self):
-        """shepherdr-task and shepherdr-artifact run from where the links lead, the artifact guide comes along (#735), and the
+    def test_helpers_run_from_ouroboross_folder(self):
+        """ouroboros-task and ouroboros-artifact run from where the links lead, the artifact guide comes along (#735), and the
         installed folder's own sync-shared finds layout.py beside it (doctor runs it)."""
         run("install", "--root", self.root, "--yes")
         share = self.p(SHARE)
         env = {**os.environ, "HOME": self.root}
-        p = subprocess.run([sys.executable, os.path.join(share, "mods/tasks/bin/shepherdr-task"), "--help"], capture_output=True, text=True, env=env)
+        p = subprocess.run([sys.executable, os.path.join(share, "mods/tasks/bin/ouroboros-task"), "--help"], capture_output=True, text=True, env=env)
         self.assertEqual(p.returncode, 0, p.stderr)
-        p = subprocess.run([sys.executable, os.path.join(share, "mods/artifacts/bin/shepherdr-artifact"), "guide"], capture_output=True, text=True, env=env)
+        p = subprocess.run([sys.executable, os.path.join(share, "mods/artifacts/bin/ouroboros-artifact"), "guide"], capture_output=True, text=True, env=env)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertTrue(p.stdout.strip())
         p = subprocess.run([sys.executable, os.path.join(share, "bin/sync-shared"), "--check"], capture_output=True, text=True, env=env)
@@ -373,11 +373,11 @@ class Install(unittest.TestCase):
         if "needs bun" in out:
             self.skipTest("bun isn't installed here")
         self.assertIn("7795", open(unit).read())
-        self.assertIn("SHEPHERDR_PORT", open(unit).read())
+        self.assertIn("OUROBOROS_PORT", open(unit).read())
         run("update", "--root", self.root, "--yes", "--source", ROOT)
         self.assertIn("7795", open(unit).read(), "an update keeps the port")
         run("install", "--root", self.root, "--yes", "--port", "7788")
-        self.assertNotIn("SHEPHERDR_PORT", open(unit).read())
+        self.assertNotIn("OUROBOROS_PORT", open(unit).read())
         p = run("install", "--root", self.root, "--yes", "--port", "80", ok=False)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("1024", p.stdout + p.stderr)
@@ -401,11 +401,11 @@ class Install(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("65535", p.stdout + p.stderr)
 
-    def test_update_retires_what_shepherdr_no_longer_ships(self):
+    def test_update_retires_what_ouroboros_no_longer_ships(self):
         """#895: an older release shipped a helper and a role instruction that the next one drops. The update removes
         them (and the folder one leaves empty); what the person changed in them is in the backup, and said. Doctor
         passes and the record forgets them."""
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        src = tempfile.mkdtemp(prefix="ouroboros-src-")
         try:
             old = copy_source(os.path.join(src, "old"))
             with open(os.path.join(old, "bin", "old-tool"), "w") as f:
@@ -428,10 +428,10 @@ class Install(unittest.TestCase):
             self.assertFalse(os.path.exists(tool), "the retired helper is gone")
             self.assertFalse(os.path.exists(tpl))
             self.assertFalse(os.path.exists(self.p(SHARE, "hooks/older")), "and the folder a retired file left empty")
-            backup = re.search(r"removed \.local/share/shepherdr/bin/old-tool: Shepherdr no longer ships it; your changed copy is in (\S+)", up).group(1)
+            backup = re.search(r"removed \.local/share/ouroboros/bin/old-tool: Ouroboros no longer ships it; your changed copy is in (\S+)", up).group(1)
             with open(backup) as f:
                 self.assertTrue(f.read().endswith("echo mine\n"), "the person's change is in the backup")
-            backup = re.search(r"templates/retired\.md: Shepherdr no longer ships it; your changed copy is in (\S+)", up).group(1)
+            backup = re.search(r"templates/retired\.md: Ouroboros no longer ships it; your changed copy is in (\S+)", up).group(1)
             with open(backup) as f:
                 self.assertTrue(f.read().endswith("mine\n"))
             rec = json.load(open(self.p(RECORD)))
@@ -443,27 +443,27 @@ class Install(unittest.TestCase):
             shutil.rmtree(src, ignore_errors=True)
 
     def test_the_installed_copy_uninstalls_to_its_end(self):
-        """#1430: the installed shepherdr removes its own shepherdr_task, then still needs layout.py (the sync hold's and
+        """#1430: the installed ouroboros removes its own ouroboros_task, then still needs layout.py (the sync hold's and
         the data folders' paths): uninstall finishes and takes away everything it lists."""
         run("install", "--root", self.root, "--yes")
-        with open(self.p(".herdr/sync-hold"), "w") as f:
+        with open(self.p(".ouroboros/sync-hold"), "w") as f:
             f.write("held\n")
-        own = self.p(SHARE, "bin", "shepherdr")
+        own = self.p(SHARE, "bin", "ouroboros")
         p = subprocess.run([sys.executable, own, "uninstall", "--root", self.root], capture_output=True, text=True,
                            stdin=subprocess.DEVNULL)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertIn("Shepherdr uninstalled", p.stdout)
-        self.assertFalse(os.path.exists(self.p(".herdr/sync-hold")))
+        self.assertIn("Ouroboros uninstalled", p.stdout)
+        self.assertFalse(os.path.exists(self.p(".ouroboros/sync-hold")))
         self.assertFalse(os.path.exists(self.p(RECORD)))
         self.assertFalse(os.path.exists(self.p(SHARE, "mods")), "its emptied folders go too")
 
     def test_update_says_loudly_when_the_install_is_not_whole(self):
         """An update that goes in but leaves doctor failing says so at its end, with the ✗ lines and no 'done' (#905):
         here a helper whose SHEP block isn't layout.py's."""
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        src = tempfile.mkdtemp(prefix="ouroboros-src-")
         try:
             s = copy_source(os.path.join(src, "s"))
-            helper = os.path.join(s, "bin", "shepherdr-secret")
+            helper = os.path.join(s, "bin", "ouroboros-secret")
             text = open(helper).read()
             a = text.index("# ---- SHEP:")
             b = text.index("\n", text.index("# ---- end SHEP ----")) + 1
@@ -471,11 +471,11 @@ class Install(unittest.TestCase):
                 f.write(text[:a] + text[b:])
             up = run("install", "--root", self.root, "--yes", "--source", s).stdout
             self.assertIn("✗ the helpers' paths differ: ", up)
-            self.assertIn("bin/shepherdr-secret has no SHEP block", up)
+            self.assertIn("bin/ouroboros-secret has no SHEP block", up)
             self.assertIn("NOT DONE: the install isn't whole", up)
             self.assertNotIn("  done. Next:", up)
             self.assertIn("has no SHEP block", run("doctor", "--root", self.root, ok=False).stdout)
-            self.assertTrue(os.path.exists(self.p(".herdr/sync-hold")), "the sync stays held")
+            self.assertTrue(os.path.exists(self.p(".ouroboros/sync-hold")), "the sync stays held")
             self.assertIs(json.load(open(self.p(SHARE, "installed.json")))["whole"], False)
             # the fixed release goes in over it, and doctor passes
             up = run("update", "--root", self.root, "--yes", "--source", ROOT).stdout
@@ -603,9 +603,9 @@ class Install(unittest.TestCase):
         self.assertEqual(r.notes, [])
         with open(moved) as f:
             self.assertEqual(f.read(), kept)
-        # shepherdr-task reads the moved file: root's task in the shop repo merges right away
+        # ouroboros-task reads the moved file: root's task in the shop repo merges right away
         sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
-        from shepherdr_task import settings as hs
+        from ouroboros_task import settings as hs
         with mock.patch.object(hs, "SETTINGS", path):
             store = types.SimpleNamespace(loc={"folder": shop, "kind": "repo"})
             self.assertEqual(hs.merge_policy(store, {"space": "sproot"}), "auto")
@@ -629,21 +629,21 @@ class Install(unittest.TestCase):
         sh = installer()
         web = sh.service_file(self.root, "web.json")
         os.makedirs(os.path.dirname(web), exist_ok=True)
-        why = "Port 443 on this machine's tailnet name is taken (a TCP forward to 127.0.0.1:9000). Pick another port: `shepherdr web https-port 8443`."
+        why = "Port 443 on this machine's tailnet name is taken (a TCP forward to 127.0.0.1:9000). Pick another port: `ouroboros web https-port 8443`."
         with open(web, "w") as f:
-            json.dump({"on": True, "link": "https://box.tailnet.example/shepherdr/", "why": why, "share_error": why, "https_port": 443,
+            json.dump({"on": True, "link": "https://box.tailnet.example/ouroboros/", "why": why, "share_error": why, "https_port": 443,
                        "serve": {"host": None, "reachable": True}}, f)
         bad, notes = sh.serve_check(self.root)
         self.assertEqual(len(bad), 1)
         self.assertIn("TCP forward to 127.0.0.1:9000", bad[0])
-        self.assertIn("shepherdr web https-port 8443", bad[0])
+        self.assertIn("ouroboros web https-port 8443", bad[0])
         self.assertFalse(any("taken" in n for n in notes), "said once, as broken")
         with open(web, "w") as f:
-            json.dump({"on": True, "link": "https://box.tailnet.example:8443/shepherdr/", "why": None, "share_error": None, "https_port": 8443,
+            json.dump({"on": True, "link": "https://box.tailnet.example:8443/ouroboros/", "why": None, "share_error": None, "https_port": 8443,
                        "serve": {"host": None, "reachable": True}}, f)
         bad, notes = sh.serve_check(self.root)
         self.assertEqual(bad, [])
-        self.assertIn("https://box.tailnet.example:8443/shepherdr/", " ".join(notes))
+        self.assertIn("https://box.tailnet.example:8443/ouroboros/", " ".join(notes))
         self.assertIn("port 8443", " ".join(notes))
 
     def test_doctor_warns_when_github_checks_cant_be_read(self):
@@ -661,7 +661,7 @@ class Install(unittest.TestCase):
             f.write("#!/bin/sh\ncase \"$2\" in\n  repos/o/locked/*check-runs*) echo 'gh: Resource not accessible by personal access token (HTTP 403)' >&2; exit 1;;\n"
                     "  *) echo '{}';;\nesac\n")
         os.chmod(gh, 0o755)
-        with mock.patch.dict(os.environ, {"SHEPHERDR_TASK_GH": gh}):
+        with mock.patch.dict(os.environ, {"OUROBOROS_TASK_GH": gh}):
             out = sh.github_checks_check(self.root)
         self.assertEqual(len(out), 1, out)
         self.assertIn("o/locked", out[0])
@@ -687,10 +687,10 @@ class Install(unittest.TestCase):
     def test_worktrees_folder_gets_a_plain_package_json(self):
         """#1132: our package.json (type: module) sits above the task worktrees: an install puts a plain one in that
         folder so a worktree's repo with none of its own runs as CommonJS, as in its main checkout."""
-        wt = self.p(".local/share/shepherdr/worktrees")
+        wt = self.p(".local/share/ouroboros/worktrees")
         os.makedirs(os.path.join(wt, "repo", "task-1"))
         run("install", "--root", self.root, "--yes")
-        if not os.path.isfile(self.p(".local/share/shepherdr/package.json")):
+        if not os.path.isfile(self.p(".local/share/ouroboros/package.json")):
             self.skipTest("no service installed here")
         with open(os.path.join(wt, "package.json")) as f:
             self.assertNotIn("type", json.load(f))
@@ -701,7 +701,7 @@ class Install(unittest.TestCase):
             self.assertEqual(json.load(f), {"mine": 1})
 
     def test_service_answers(self):
-        """doctor and install trust only Shepherdr's own service on its port: the id it wrote in service.json, not
+        """doctor and install trust only Ouroboros's own service on its port: the id it wrote in service.json, not
         another app answering health there (GitHub #635)."""
         import threading
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -721,7 +721,7 @@ class Install(unittest.TestCase):
             return s
         ours, other = server({"ok": True, "id": "id-1"}), server({"ok": True})
         try:
-            data = self.p(".herdr", "shepherdr")
+            data = self.p(".ouroboros", "ouroboros")
             os.makedirs(data)
             ok, why = sh.service_answers(self.root)
             self.assertFalse(ok)
@@ -794,7 +794,7 @@ class Install(unittest.TestCase):
                 server.shutdown()
 
     def test_pack_installs_another_machine(self):
-        """Serve from: what `shepherdr web install-on` sends (pack) installs from itself, the installed folder is a
+        """Serve from: what `ouroboros web install-on` sends (pack) installs from itself, the installed folder is a
         whole source to send on again (the Herdr button and the hooks with it), and uninstall puts back the helper it
         replaced. The script it runs there no longer refuses a machine with 3.1's window install: it switches it."""
         import io
@@ -804,23 +804,23 @@ class Install(unittest.TestCase):
         self.assertNotIn("--web", sh.INSTALL_THERE)
         self.assertIn('install --yes --source "$d"', sh.INSTALL_THERE)
         self.assertEqual(subprocess.run(["bash", "-n"], input=sh.INSTALL_THERE, capture_output=True, text=True).returncode, 0)
-        root, src = tempfile.mkdtemp(prefix="shepherdr-there-"), tempfile.mkdtemp(prefix="shepherdr-src-")
+        root, src = tempfile.mkdtemp(prefix="ouroboros-there-"), tempfile.mkdtemp(prefix="ouroboros-src-")
         try:
             tarfile.open(fileobj=io.BytesIO(sh.pack(ROOT))).extractall(src)
             self.assertTrue(sh.is_source(src))
             os.makedirs(os.path.join(root, ".local/bin"))
-            with open(os.path.join(root, ".local/bin/shepherdr-task"), "w") as f:
+            with open(os.path.join(root, ".local/bin/ouroboros-task"), "w") as f:
                 f.write("#!/bin/sh\necho the old one\n")
             run("install", "--root", root, "--source", src, "--yes", "--force")
             share = os.path.join(root, SHARE)
-            for f in ("install.sh", "bin/shepherdr", "templates/worker.md", "service/serve-from.ts", "core/host.js",
-                      "mods/artifacts/ARTIFACTS.md", "hooks/ask-hook.sh", "herdr/open-shepherdr/mod.json", "service/restart.sh"):
+            for f in ("install.sh", "bin/ouroboros", "templates/worker.md", "service/serve-from.ts", "core/host.js",
+                      "mods/artifacts/ARTIFACTS.md", "hooks/ask-hook.sh", "herdr/open-ouroboros/mod.json", "service/restart.sh"):
                 self.assertTrue(os.path.isfile(os.path.join(share, f)), f)
             self.assertTrue(sh.is_source(share))
             names = lambda b: sorted(tarfile.open(fileobj=io.BytesIO(b)).getnames())
             self.assertEqual(names(sh.pack(share)), names(sh.pack(ROOT)))
             run("uninstall", "--root", root)
-            self.assertEqual(open(os.path.join(root, ".local/bin/shepherdr-task")).read(), "#!/bin/sh\necho the old one\n")
+            self.assertEqual(open(os.path.join(root, ".local/bin/ouroboros-task")).read(), "#!/bin/sh\necho the old one\n")
         finally:
             shutil.rmtree(root, ignore_errors=True)
             shutil.rmtree(src, ignore_errors=True)
@@ -830,7 +830,7 @@ class Install(unittest.TestCase):
         service under them. A call on: the unit stays, nothing restarts, and the service is told to start again once
         the call ends (restart-when-free). No call: it restarts as before."""
         sh = installer()
-        root = tempfile.mkdtemp(prefix="shepherdr-call-")
+        root = tempfile.mkdtemp(prefix="ouroboros-call-")
         ran = []
         saved = (sh.bun_path, sh.has_unit, sh.calls_on, sh.subprocess.run, sh.service_answers)
         try:
@@ -864,7 +864,7 @@ class Install(unittest.TestCase):
         sh = installer()
         if sys.platform == "darwin":
             self.skipTest("a systemd unit")
-        root = tempfile.mkdtemp(prefix="shepherdr-nix-")
+        root = tempfile.mkdtemp(prefix="ouroboros-nix-")
         ran = []
         saved = (sh.bun_path, sh.calls_on, sh.subprocess.run, sh.service_answers)
         try:
@@ -872,7 +872,7 @@ class Install(unittest.TestCase):
             sh.calls_on = lambda r: 0
             sh.service_answers = lambda r: (True, 7788)
             sh.subprocess.run = lambda argv, **k: ran.append(argv) or subprocess.CompletedProcess(argv, 0, b"", b"")
-            store = os.path.join(root, "store-unit.service")   # stands in for /nix/store/<hash>-shepherdr.service
+            store = os.path.join(root, "store-unit.service")   # stands in for /nix/store/<hash>-ouroboros.service
             with open(store, "w") as f:
                 f.write("[Service]\nExecStart=nix's own\n")
             unit = os.path.join(root, sh.UNIT)
@@ -884,47 +884,47 @@ class Install(unittest.TestCase):
             self.assertEqual(open(store).read(), "[Service]\nExecStart=nix's own\n")
             self.assertNotIn(sh.UNIT, rec["files"])
             self.assertTrue(any("links to " + store in n and "left as it is" in n for n in r.notes), r.notes)
-            self.assertIn(["systemctl", "--user", "restart", "shepherdr.service"], ran)
-            self.assertNotIn(["systemctl", "--user", "enable", "shepherdr.service"], ran)
+            self.assertIn(["systemctl", "--user", "restart", "ouroboros.service"], ran)
+            self.assertNotIn(["systemctl", "--user", "enable", "ouroboros.service"], ran)
             # a plain unit (ours) is still written and recorded as before
             os.remove(unit)
             r, rec, ran[:] = sh.Run(root, False), {}, []
             sh.install_service(r, rec, True)
             self.assertFalse(os.path.islink(unit))
             self.assertIn(sh.UNIT, rec["files"])
-            self.assertIn(["systemctl", "--user", "enable", "shepherdr.service"], ran)
+            self.assertIn(["systemctl", "--user", "enable", "ouroboros.service"], ran)
         finally:
             sh.bun_path, sh.calls_on, sh.subprocess.run, sh.service_answers = saved
             shutil.rmtree(root, ignore_errors=True)
 
-    def test_the_unit_puts_the_service_in_shepherdrs_session(self):
-        """SHEP-295: the service and every agent it starts land in Shepherdr's herdr-core session ("shepherdr"), never in
+    def test_the_unit_puts_the_service_in_ouroboross_session(self):
+        """SHEP-295: the service and every agent it starts land in Ouroboros's herdr-core session ("ouroboros"), never in
         the default one: the unit says HC_SESSION, an update writes it again (keeping a hand-added one the same), and
         doctor finds a unit without it."""
         sh = installer()
-        for platform, want in (("darwin", "<key>HC_SESSION</key><string>shepherdr</string>"), ("linux", "Environment=HC_SESSION=shepherdr\n")):
+        for platform, want in (("darwin", "<key>HC_SESSION</key><string>ouroboros</string>"), ("linux", "Environment=HC_SESSION=ouroboros\n")):
             with mock.patch.object(sh.sys, "platform", platform):
                 rel, text = sh.unit_text(self.root, "/usr/bin/bun")
                 self.assertIn(want, text, platform)
-                self.assertNotIn("SHEPHERDR_SESSION", text, "Shepherdr's own session needs no name of its own")
+                self.assertNotIn("OUROBOROS_SESSION", text, "Ouroboros's own session needs no name of its own")
         # the real home with another session named (a throwaway core): that one, both ways
-        with mock.patch.object(sh, "real_home", lambda: self.root), mock.patch.dict(os.environ, {"SHEPHERDR_SESSION": "try"}):
-            self.assertEqual(sh.session_env(self.root), {"HC_SESSION": "try", "SHEPHERDR_SESSION": "try"})
+        with mock.patch.object(sh, "real_home", lambda: self.root), mock.patch.dict(os.environ, {"OUROBOROS_SESSION": "try"}):
+            self.assertEqual(sh.session_env(self.root), {"HC_SESSION": "try", "OUROBOROS_SESSION": "try"})
         run("install", "--root", self.root, "--yes")
         unit = self.p(UNIT)
         self.assertIn("HC_SESSION", open(unit).read())
-        self.assertNotIn("HC_SESSION=shepherdr", run("doctor", "--root", self.root, ok=False).stdout)
+        self.assertNotIn("HC_SESSION=ouroboros", run("doctor", "--root", self.root, ok=False).stdout)
         # a unit an older install wrote: doctor says it, and the update writes it again
         with open(unit) as f:
-            old = "".join(line for line in f if "HC_SESSION" not in line).replace("<key>HC_SESSION</key><string>shepherdr</string>", "")
+            old = "".join(line for line in f if "HC_SESSION" not in line).replace("<key>HC_SESSION</key><string>ouroboros</string>", "")
         with open(unit, "w") as f:
             f.write(old)
         d = run("doctor", "--root", self.root, ok=False)
         self.assertEqual(d.returncode, 1, d.stdout)
-        self.assertIn("✗ the Shepherdr service's unit doesn't set HC_SESSION=shepherdr", d.stdout)
+        self.assertIn("✗ the Ouroboros service's unit doesn't set HC_SESSION=ouroboros", d.stdout)
         run("update", "--root", self.root)
         self.assertIn("HC_SESSION", open(unit).read())
-        self.assertNotIn("HC_SESSION=shepherdr", run("doctor", "--root", self.root, ok=False).stdout)
+        self.assertNotIn("HC_SESSION=ouroboros", run("doctor", "--root", self.root, ok=False).stdout)
 
     def install_in_place(self, platform="linux", fail_at=None, no_bun=False):
         """cmd_install as on the real home (this scratch root stands in for it), with fake systemctl/launchctl and
@@ -967,15 +967,15 @@ class Install(unittest.TestCase):
         the first file changes; install_service starts it again on the new files."""
         code, events = self.install_in_place()
         self.assertEqual(code, 0)
-        stop = events.index(("run", ["systemctl", "--user", "stop", "shepherdr.service"]))
-        first = next(i for i, e in enumerate(events) if e[0] == "write" and e[1].startswith(".local/share/shepherdr/"))
+        stop = events.index(("run", ["systemctl", "--user", "stop", "ouroboros.service"]))
+        first = next(i for i, e in enumerate(events) if e[0] == "write" and e[1].startswith(".local/share/ouroboros/"))
         self.assertLess(stop, first, "stopped before the first file changes")
         self.assertGreater(events.index(("install_service", True)), first)
-        self.assertNotIn(("run", ["systemctl", "--user", "start", "shepherdr.service"]), events, "install_service started it")
+        self.assertNotIn(("run", ["systemctl", "--user", "start", "ouroboros.service"]), events, "install_service started it")
 
     def test_an_update_failing_halfway_starts_the_service_again(self):
-        for platform, start in (("linux", ["systemctl", "--user", "start", "shepherdr.service"]),
-                                ("darwin", ["launchctl", "bootstrap", f"gui/{os.getuid()}", self.p("Library/LaunchAgents/dev.shepherdr.service.plist")])):
+        for platform, start in (("linux", ["systemctl", "--user", "start", "ouroboros.service"]),
+                                ("darwin", ["launchctl", "bootstrap", f"gui/{os.getuid()}", self.p("Library/LaunchAgents/dev.ouroboros.service.plist")])):
             with self.subTest(platform):
                 code, events = self.install_in_place(platform, fail_at="link_helpers")
                 self.assertEqual(code, 1)
@@ -986,7 +986,7 @@ class Install(unittest.TestCase):
                 self.assertNotIn(("install_service", True), events)
         # no bun: install_service writes no unit and starts nothing; the old one comes back
         code, events = self.install_in_place(no_bun=True)
-        self.assertIn(("run", ["systemctl", "--user", "start", "shepherdr.service"]), events)
+        self.assertIn(("run", ["systemctl", "--user", "start", "ouroboros.service"]), events)
 
     def test_a_service_that_wasnt_running_or_a_voice_call_isnt_stopped(self):
         sh = installer()
@@ -1000,9 +1000,9 @@ class Install(unittest.TestCase):
             self.assertFalse(sh.stop_service(r, False), "a scratch root runs no service")
 
     def test_the_new_installer_does_the_stopping(self):
-        """An update runs the installed copy, which hands over to the source's own bin/shepherdr (hand_over) before it
+        """An update runs the installed copy, which hands over to the source's own bin/ouroboros (hand_over) before it
         does anything: the stop is in cmd_install, which the new side runs."""
-        with open(SHEPHERDR) as f:
+        with open(OUROBOROS) as f:
             text = f.read()
         main = text[text.index("def main("):]
         self.assertLess(main.index("hand_over(a, argv)"), main.index("cmd_install(a, update="))
@@ -1013,7 +1013,7 @@ class Install(unittest.TestCase):
         """GitHub #1048: the unit's PATH holds the folder hc was found in, wherever that is (a Nix profile, not
         ~/.local/bin); a tool linked into the Nix store goes on by its profile's folder, which outlives an upgrade."""
         sh = installer()
-        tmp = tempfile.mkdtemp(prefix="shepherdr-path-")
+        tmp = tempfile.mkdtemp(prefix="ouroboros-path-")
         old = os.environ["PATH"]
         try:
             prof = os.path.join(tmp, "profile", "bin")
@@ -1036,7 +1036,7 @@ class Install(unittest.TestCase):
         import io
         import tarfile
         sh = installer()
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        src = tempfile.mkdtemp(prefix="ouroboros-src-")
         try:
             run("install", "--root", self.root, "--yes")
             os.remove(self.p(SHARE, "service/main.ts"))
@@ -1045,12 +1045,12 @@ class Install(unittest.TestCase):
             self.assertTrue(os.path.isfile(self.p(SHARE, "service/main.ts")))
             doc = run("doctor", "--root", self.root).stdout
             self.assertIn("to update:", doc)
-            self.assertIn("shepherdr update", doc)
+            self.assertIn("ouroboros update", doc)
             # installed from a copy that's gone since: no update from the installed folder itself
             tarfile.open(fileobj=io.BytesIO(sh.pack(ROOT))).extractall(src)
             run("install", "--root", self.root, "--source", src, "--yes")
             shutil.rmtree(src)
-            installed = self.p(SHARE, "bin/shepherdr")
+            installed = self.p(SHARE, "bin/ouroboros")
             p = subprocess.run([sys.executable, installed, "update", "--root", self.root, "--yes", "--no-build"],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL)
             self.assertEqual(p.returncode, 1)
@@ -1060,16 +1060,16 @@ class Install(unittest.TestCase):
             shutil.rmtree(src, ignore_errors=True)
 
     def test_update_runs_the_new_installer(self):
-        """`shepherdr update` is the installed (old) copy: after a release it hands over to the source's installer, so
+        """`ouroboros update` is the installed (old) copy: after a release it hands over to the source's installer, so
         one run records the new version (SHEP-28 had to run it twice)."""
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        src = tempfile.mkdtemp(prefix="ouroboros-src-")
         try:
             s = copy_source(os.path.join(src, "s"))
             run("install", "--root", self.root, "--source", s, "--yes")
-            installed = self.p(SHARE, "bin/shepherdr")
+            installed = self.p(SHARE, "bin/ouroboros")
             self.assertTrue(os.path.isfile(installed))
             # the release: a new version in the source, the installed copy still the old one
-            new = os.path.join(s, "bin/shepherdr")
+            new = os.path.join(s, "bin/ouroboros")
             with open(new) as f:
                 text = f.read()
             with open(new, "w") as f:
@@ -1077,7 +1077,7 @@ class Install(unittest.TestCase):
             p = subprocess.run([sys.executable, installed, "update", "--root", self.root, "--yes", "--no-build"],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL)
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-            self.assertIn("Shepherdr 9.9.9 update", p.stdout)
+            self.assertIn("Ouroboros 9.9.9 update", p.stdout)
             self.assertEqual(json.load(open(self.p(RECORD)))["version"], "9.9.9")
             # now the same installer: it runs itself
             p = subprocess.run([sys.executable, installed, "update", "--root", self.root, "--yes", "--no-build"],
@@ -1099,7 +1099,7 @@ class Install(unittest.TestCase):
         """When the installer builds the web app: missing, or older than anything it's built from (not its outputs);
         a source without web/src (an installed folder) never."""
         sh = installer()
-        src = tempfile.mkdtemp(prefix="shepherdr-stale-")
+        src = tempfile.mkdtemp(prefix="ouroboros-stale-")
         try:
             def put(rel, t):
                 os.makedirs(os.path.dirname(os.path.join(src, rel)), exist_ok=True)
@@ -1122,8 +1122,8 @@ class Install(unittest.TestCase):
         finally:
             shutil.rmtree(src, ignore_errors=True)
 
-    @unittest.skipUnless(CI or os.environ.get("SHEPHERDR_FRESH_CLONE") == "1",
-                         "on CI (or SHEPHERDR_FRESH_CLONE=1): it downloads the web app's packages and builds it")
+    @unittest.skipUnless(CI or os.environ.get("OUROBOROS_FRESH_CLONE") == "1",
+                         "on CI (or OUROBOROS_FRESH_CLONE=1): it downloads the web app's packages and builds it")
     def test_fresh_clone_builds_the_web_app(self):
         """A fresh clone (what git has, no web/dist, no node_modules) installs into a scratch root with a working page:
         the installer builds the web app, and every file the page loads is there."""
@@ -1132,7 +1132,7 @@ class Install(unittest.TestCase):
         from functools import partial
         from html.parser import HTMLParser
         from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-        clone, root = tempfile.mkdtemp(prefix="shepherdr-clone-"), tempfile.mkdtemp(prefix="shepherdr-root-")
+        clone, root = tempfile.mkdtemp(prefix="ouroboros-clone-"), tempfile.mkdtemp(prefix="ouroboros-root-")
         try:
             # a clone's files: what git tracks, and what it would (new files not committed yet), never what it ignores
             names = subprocess.run(["git", "-C", ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -1147,7 +1147,7 @@ class Install(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
             self.assertIn("the web app isn't built: building it", p.stdout)
             self.assertNotIn("serves no page", p.stdout)
-            dist = os.path.join(root, ".local/share/shepherdr/web/dist")
+            dist = os.path.join(root, ".local/share/ouroboros/web/dist")
             self.assertFalse(os.path.exists(os.path.join(dist, "artifact-viewer.html")), "3.1's recipe viewer is no longer built or shipped")
 
             class Refs(HTMLParser):
@@ -1187,7 +1187,7 @@ class Install(unittest.TestCase):
     def test_dry_run_writes_nothing(self):
         out = run("install", "--root", self.root, "--dry-run").stdout
         self.assertEqual(tree(self.root), self.before)
-        self.assertIn("ctrl-shift-o opens Shepherdr", out)
+        self.assertIn("ctrl-shift-o opens Ouroboros", out)
 
 
 class SwitchFromTheWindow(unittest.TestCase):
@@ -1196,16 +1196,16 @@ class SwitchFromTheWindow(unittest.TestCase):
     person's data and their own mods, keys and hooks, and goes on as the one install."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-31-")
+        self.root = tempfile.mkdtemp(prefix="ouroboros-31-")
         self.old = WINDOW_31.build(self.root)
-        # the person's data, in the Herdr app's data/ and in ~/.herdr (3.1.26's places): never touched
+        # the person's data, in the Herdr app's data/ and in ~/.ouroboros (3.1.26's places): never touched
         self.data = {f"{APP}/data/chat-asks/req/t1.json": "{}", f"{APP}/data/backups/1/sidebar.json": '{"spaces": []}',
-                     f"{APP}/shared.json": '{"mine": 1}', ".herdr/vault.json": '{"secret": "kept"}'}
+                     f"{APP}/shared.json": '{"mine": 1}', ".ouroboros/vault.json": '{"secret": "kept"}'}
         for rel, text in self.data.items():
             os.makedirs(os.path.dirname(self.p(rel)), exist_ok=True)
             with open(self.p(rel), "w") as f:
                 f.write(text)
-        self.tasks = self.p(".herdr/tasks/dev-shop.json")
+        self.tasks = self.p(".ouroboros/tasks/dev-shop.json")
         os.makedirs(os.path.dirname(self.tasks))
         self.set_tasks("running")
 
@@ -1228,11 +1228,11 @@ class SwitchFromTheWindow(unittest.TestCase):
             f.write("// mine\n")
         with open(self.p(APP, "mods/chat/notes.txt"), "w") as f:
             f.write("mine\n")
-        lay = json.load(open(self.p(APP, "layouts/shepherdr.json")))
+        lay = json.load(open(self.p(APP, "layouts/ouroboros.json")))
         lay["children"][0]["size"] = {"px": 312}                       # Herdr saved their sidebar width
-        with open(self.p(APP, "layouts/shepherdr.json"), "w") as f:
+        with open(self.p(APP, "layouts/ouroboros.json"), "w") as f:
             json.dump(lay, f)
-        os.makedirs(self.p(APP, "mods/art-abc123"))                    # an artifact's mod, as 3.1's shepherdr-artifact wrote it
+        os.makedirs(self.p(APP, "mods/art-abc123"))                    # an artifact's mod, as 3.1's ouroboros-artifact wrote it
         with open(self.p(APP, "mods/art-abc123/main.js"), "w") as f:
             f.write("export default {}\n")
         os.makedirs(self.p(APP, "bin/__pycache__"))
@@ -1257,35 +1257,35 @@ class SwitchFromTheWindow(unittest.TestCase):
         # the task finished: the same update switches
         self.set_tasks("done")
         out = run("update", "--root", self.root, "--yes", "--source", ROOT).stdout
-        self.assertIn("Shepherdr 3.2.33 update", out)
-        self.assertIn("switching from Shepherdr 3.1.46 (the Herdr-window install)", out)
+        self.assertIn("Ouroboros 3.2.33 update", out)
+        self.assertIn("switching from Ouroboros 3.1.46 (the Herdr-window install)", out)
         self.assertIn("removed what 3.1 put in the Herdr app: 28 mods, 1 artifact mod (kept in the backup)", out)
         self.assertIn("3 files you changed are in the backup", out)
         # (c) the last words: pick another layout
-        self.assertIn("pick another layout there (Ctrl+Shift+L) if Shepherdr's was selected", out)
+        self.assertIn("pick another layout there (Ctrl+Shift+L) if Ouroboros's was selected", out)
         backup = re.search(r"backup of what it replaced: (\S+)", out).group(1)
-        self.assertTrue(backup.startswith(self.p(SHARE, ".shepherdr-backup")))
+        self.assertTrue(backup.startswith(self.p(SHARE, ".ouroboros-backup")))
 
         # (b) what 3.1 put in the Herdr app is gone: only the person's mod, the button, their data, and in each old view's
         # place its notice (SHEP-355: a window still showing it would show red errors otherwise)
         sh = installer()
-        self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), sorted(["changes", "open-shepherdr", *sh.RETIRED]))
+        self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), sorted(["changes", "open-ouroboros", *sh.RETIRED]))
         assert_notices(self, self.root, sh.RETIRED)
         self.assertIn("a Herdr window showing them gets a notice in their place", out)
-        self.assertIn("the Herdr window: Shepherdr's old views there now say Shepherdr lives in the web app", out)
+        self.assertIn("the Herdr window: Ouroboros's old views there now say Ouroboros lives in the web app", out)
         self.assertEqual(open(self.p(APP, "mods/changes/main.js")).read(), "// Herdr's own mod\n")
-        for gone in ("layouts/shepherdr.json", "lib", "core", "bin", "data/shepherdr", ".shepherdr-stage"):
+        for gone in ("layouts/ouroboros.json", "lib", "core", "bin", "data/ouroboros", ".ouroboros-stage"):
             self.assertFalse(os.path.exists(self.p(APP, gone)), gone)
         # what the person changed is in the backup: their edit, their own file, the layout with their sizes, the artifact mod
         self.assertTrue(open(os.path.join(backup, APP, "mods/toasts/main.js")).read().endswith("// mine\n"))
         self.assertEqual(open(os.path.join(backup, APP, "mods/chat/notes.txt")).read(), "mine\n")
-        self.assertEqual(json.load(open(os.path.join(backup, APP, "layouts/shepherdr.json")))["children"][0]["size"], {"px": 312})
+        self.assertEqual(json.load(open(os.path.join(backup, APP, "layouts/ouroboros.json")))["children"][0]["size"], {"px": 312})
         self.assertTrue(os.path.isfile(os.path.join(backup, APP, "mods/art-abc123/main.js")))
-        self.assertFalse(os.path.exists(os.path.join(backup, APP, "mods/jump")), "a mod as Shepherdr shipped it isn't backed up")
+        self.assertFalse(os.path.exists(os.path.join(backup, APP, "mods/jump")), "a mod as Ouroboros shipped it isn't backed up")
         self.assertEqual(json.load(open(self.p(RECORD)))["notices"], list(sh.RETIRED))
         # the keys 3.1 merged are out, the person's from before back (alt-1), theirs kept (ctrl-k); our one key is in
         self.assertEqual(json.load(open(self.p(APP, "keys.json"))),
-                         {"global": {"ctrl-k": "mine.open", "alt-1": "space.select:1", "ctrl-shift-o": "mod.open:open-shepherdr"}})
+                         {"global": {"ctrl-k": "mine.open", "alt-1": "space.select:1", "ctrl-shift-o": "mod.open:open-ouroboros"}})
         # the old hook entries are replaced, not doubled; the person's own hook stays
         claude = json.load(open(self.p(".claude/settings.json")))
         self.assertEqual(claude["model"], "x")
@@ -1295,29 +1295,29 @@ class SwitchFromTheWindow(unittest.TestCase):
         codex = open(self.p(".codex/hooks.json")).read()
         self.assertNotIn("mods/chat", codex)
         self.assertEqual(codex.count("/hooks/ask-hook.sh"), 1)
-        # the --guard link is gone; the helpers' links lead into Shepherdr's own folder
+        # the --guard link is gone; the helpers' links lead into Ouroboros's own folder
         self.assertFalse(os.path.lexists(self.p(".local/bin/herdr-app")))
-        for name, target in (("shepherdr-task", "mods/tasks/bin/shepherdr-task"), ("shepherdr", "bin/shepherdr"), ("shepherdr-secret", "bin/shepherdr-secret"),
-                             ("shepherdr-browser", "bin/shepherdr-browser"), ("shepherdr-desktop", "bin/shepherdr-desktop")):
+        for name, target in (("ouroboros-task", "mods/tasks/bin/ouroboros-task"), ("ouroboros", "bin/ouroboros"), ("ouroboros-secret", "bin/ouroboros-secret"),
+                             ("ouroboros-browser", "bin/ouroboros-browser"), ("ouroboros-desktop", "bin/ouroboros-desktop")):
             self.assertEqual(os.path.realpath(self.p(".local/bin", name)), os.path.realpath(self.p(SHARE, target)))
-        # what 3.1 kept in Shepherdr's folder and no longer ships is retired with it
+        # what 3.1 kept in Ouroboros's folder and no longer ships is retired with it
         for gone in ("lib", "mods/coordinator", "mods/artifacts/recipe-view.js", "mods/artifacts/core", "service/layout-scripts.ts"):
             self.assertFalse(os.path.exists(self.p(SHARE, gone)), gone)
-        self.assertNotIn("3.1.46", open(self.p(SHARE, "bin/shepherdr")).read()[:200])
+        self.assertNotIn("3.1.46", open(self.p(SHARE, "bin/ouroboros")).read()[:200])
         # (e) the new record is written, the old one gone; nothing of the window is in it
         rec = json.load(open(self.p(RECORD)))
         self.assertEqual(rec["version"], "3.2.33")
         self.assertFalse(os.path.exists(self.p(OLD_RECORD)))
-        self.assertFalse([f for f in rec["files"] if f.startswith(APP) and "/mods/open-shepherdr/" not in f])
+        self.assertFalse([f for f in rec["files"] if f.startswith(APP) and "/mods/open-ouroboros/" not in f])
         self.assertNotIn("mods", rec)
         self.assertEqual(list(rec["keys"]), ["global ctrl-shift-o"])
-        # the person's data is as it was (moved into Shepherdr's own folders by the usual move, never lost)
+        # the person's data is as it was (moved into Ouroboros's own folders by the usual move, never lost)
         for rel in (f"{APP}/data/chat-asks/req/t1.json", f"{APP}/data/backups/1/sidebar.json", f"{APP}/shared.json"):
             self.assertEqual(open(self.p(rel)).read(), self.data[rel], rel)
-        self.assertEqual(json.load(open(self.p(".herdr/vault.json"))), {"secret": "kept"})
+        self.assertEqual(json.load(open(self.p(".ouroboros/vault.json"))), {"secret": "kept"})
         self.assertEqual(len(json.load(open(self.p(SHARE, "tasks/dev-shop.json")))["tasks"]), 4)
-        # (d) old artifacts are converted once, by the new shepherdr-artifact's own command when it has one
-        if b'"convert"' in open(self.p(SHARE, "mods/artifacts/bin/shepherdr-artifact"), "rb").read():
+        # (d) old artifacts are converted once, by the new ouroboros-artifact's own command when it has one
+        if b'"convert"' in open(self.p(SHARE, "mods/artifacts/bin/ouroboros-artifact"), "rb").read():
             self.assertRegex(out, r"  artifacts: |the old artifacts weren't turned into pages")
         self.assertIn("whole", run("doctor", "--root", self.root).stdout)
         # again: a plain update, no second switch
@@ -1326,7 +1326,7 @@ class SwitchFromTheWindow(unittest.TestCase):
         self.assertNotIn("artifacts:", again)
         self.assertRegex(again, r"files: \d+ same\n")
 
-        # uninstall: the helper 3.1 had set aside is back, the Herdr app as before Shepherdr
+        # uninstall: the helper 3.1 had set aside is back, the Herdr app as before Ouroboros
         run("uninstall", "--root", self.root)
         self.assertEqual(open(self.p(".local/bin/herdr-task")).read(), "#!/bin/sh\necho the old one\n")   # old name on purpose: 3.1 set aside this file of the person's
         self.assertEqual(json.load(open(self.p(APP, "keys.json"))), {"global": {"ctrl-k": "mine.open", "alt-1": "space.select:1"}})
@@ -1352,11 +1352,11 @@ class SwitchFromTheWindow(unittest.TestCase):
     def test_doctor_before_the_switch_says_to_update(self):
         p = run("doctor", "--root", self.root, ok=False)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("Shepherdr 3.1.46 (the Herdr-window install)", p.stderr)
+        self.assertIn("Ouroboros 3.1.46 (the Herdr-window install)", p.stderr)
         self.assertIn("one switch", p.stderr)
 
     def test_uninstall_straight_from_the_window_install(self):
-        """3.2's uninstall on a machine never switched takes 3.1 out whole: the Herdr app as before Shepherdr."""
+        """3.2's uninstall on a machine never switched takes 3.1 out whole: the Herdr app as before Ouroboros."""
         run("uninstall", "--root", self.root)
         self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), ["changes"])
         self.assertEqual(json.load(open(self.p(APP, "keys.json"))), {"global": {"ctrl-k": "mine.open", "alt-1": "space.select:1"}})
@@ -1369,17 +1369,17 @@ class SwitchFromTheWindow(unittest.TestCase):
         self.assertEqual(open(self.p(f"{APP}/data/chat-asks/req/t1.json")).read(), "{}")
 
     def test_a_3_1_update_command_finds_this_checkout(self):
-        """3.1's installed `shepherdr update` only hands over to a checkout its own is_source() accepts: install.sh and
+        """3.1's installed `ouroboros update` only hands over to a checkout its own is_source() accepts: install.sh and
         lib/addons.json. That marker stays in the repo (nothing reads it) so the documented update, git pull then
-        `shepherdr update`, reaches the 3.2 installer; and 3.2's own test no longer needs it."""
+        `ouroboros update`, reaches the 3.2 installer; and 3.2's own test no longer needs it."""
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "install.sh")))
         self.assertEqual(json.load(open(os.path.join(ROOT, "lib", "addons.json")))["addons"], [])
         self.assertEqual(sorted(os.listdir(os.path.join(ROOT, "lib"))), ["addons.json"])
         sh = installer()
         self.assertTrue(sh.is_source(ROOT))
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        src = tempfile.mkdtemp(prefix="ouroboros-src-")
         try:
-            for f in ("install.sh", "bin/shepherdr", "service/main.ts"):
+            for f in ("install.sh", "bin/ouroboros", "service/main.ts"):
                 os.makedirs(os.path.dirname(os.path.join(src, f)), exist_ok=True)
                 open(os.path.join(src, f), "w").close()
             self.assertTrue(sh.is_source(src), "no lib/addons.json needed")
@@ -1387,30 +1387,30 @@ class SwitchFromTheWindow(unittest.TestCase):
             shutil.rmtree(src, ignore_errors=True)
 
     def test_a_3_1_web_only_install_switches_too(self):
-        """3.1's `install --web` (its record already in Shepherdr's folder): the same wait for working tasks, then a
+        """3.1's `install --web` (its record already in Ouroboros's folder): the same wait for working tasks, then a
         plain update that retires what 3.2 no longer ships and keeps the helper it had set aside for uninstall."""
-        root = tempfile.mkdtemp(prefix="shepherdr-web31-")
+        root = tempfile.mkdtemp(prefix="ouroboros-web31-")
         try:
             sh = installer()
             P = lambda *rel: os.path.join(root, *rel)
             files = {}
             for rel in (f"{SHARE}/lib/addons.json", f"{SHARE}/mods/coordinator/restart.sh", f"{SHARE}/mods/artifacts/recipe-view.js",
-                        f"{SHARE}/service/main.ts", f"{SHARE}/bin/shepherdr"):
+                        f"{SHARE}/service/main.ts", f"{SHARE}/bin/ouroboros"):
                 os.makedirs(os.path.dirname(P(rel)), exist_ok=True)
                 with open(P(rel), "w") as f:
                     f.write(f"// 3.1.46 {rel}\n")
                 files[rel] = sh.sha_bytes(f"// 3.1.46 {rel}\n".encode())
-            backup = P(APP, ".shepherdr-backup", "20260101-120000")
+            backup = P(APP, ".ouroboros-backup", "20260101-120000")
             os.makedirs(os.path.join(backup, ".local/bin"))
-            with open(os.path.join(backup, ".local/bin/shepherdr-task"), "w") as f:
+            with open(os.path.join(backup, ".local/bin/ouroboros-task"), "w") as f:
                 f.write("#!/bin/sh\necho the old one\n")
             os.makedirs(P(".local/bin"))
-            os.symlink(P(SHARE, "mods/tasks/bin/shepherdr-task"), P(".local/bin/shepherdr-task"))
+            os.symlink(P(SHARE, "mods/tasks/bin/ouroboros-task"), P(".local/bin/ouroboros-task"))
             with open(P(RECORD), "w") as f:
                 json.dump({"version": "3.1.46", "web": True, "files": files, "source": ROOT, "root": root, "backups": [backup],
-                           "links": {"shepherdr-task": P(SHARE, "mods/tasks/bin/shepherdr-task")}}, f)
-            os.makedirs(P(".herdr/tasks"))
-            with open(P(".herdr/tasks/a.json"), "w") as f:
+                           "links": {"ouroboros-task": P(SHARE, "mods/tasks/bin/ouroboros-task")}}, f)
+            os.makedirs(P(".ouroboros/tasks"))
+            with open(P(".ouroboros/tasks/a.json"), "w") as f:
                 json.dump({"folder": "/x", "prefix": "WEB", "tasks": [{"id": 1, "title": "Busy", "state": "running"}]}, f)
             p = run("update", "--root", root, "--yes", ok=False)
             self.assertIn("WEB-1 Busy", p.stderr)
@@ -1424,7 +1424,7 @@ class SwitchFromTheWindow(unittest.TestCase):
             self.assertNotIn("backups", rec)
             self.assertFalse(os.path.exists(P(APP, "mods")), "no Herdr app here: no button")
             run("uninstall", "--root", root)
-            self.assertEqual(open(P(".local/bin/shepherdr-task")).read(), "#!/bin/sh\necho the old one\n")
+            self.assertEqual(open(P(".local/bin/ouroboros-task")).read(), "#!/bin/sh\necho the old one\n")
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
@@ -1441,14 +1441,14 @@ PLATFORMS = ("darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "linux-mu
 
 
 class WindowNotices(unittest.TestCase):
-    """SHEP-355: a Herdr window that ran 3.1's Shepherdr views and was updated by 3.2.0-3.2.2 (which took the views out
+    """SHEP-355: a Herdr window that ran 3.1's Ouroboros views and was updated by 3.2.0-3.2.2 (which took the views out
     under it) showed red "could not be re-rendered" banners, and each space's Assistant tab "chat did not load", also
     after a restart. The next update puts a notice in each view's place: no throw, no endless "Opening the
     conversation", one calm notice with the web app's link. Offered to remove, never forced; nothing of the person's
     is touched."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-notices-")
+        self.root = tempfile.mkdtemp(prefix="ouroboros-notices-")
         self.sh = installer()
 
     def tearDown(self):
@@ -1458,7 +1458,7 @@ class WindowNotices(unittest.TestCase):
         return os.path.join(self.root, *rel)
 
     def window_32(self):
-        """A machine switched by 3.2.2: Shepherdr 3.2 installed, the Herdr app with Herdr's storage of 3.1's views
+        """A machine switched by 3.2.2: Ouroboros 3.2 installed, the Herdr app with Herdr's storage of 3.1's views
         (data/spaces-chat, data/chat) but none of their mods any more, and the person's data."""
         os.makedirs(self.p(APP, "mods/changes"))   # the Herdr app is here: its own mods
         with open(self.p(APP, "mods/changes/main.js"), "w") as f:
@@ -1466,7 +1466,7 @@ class WindowNotices(unittest.TestCase):
         run("install", "--root", self.root, "--yes", "--source", ROOT)
         rec = json.load(open(self.p(RECORD)))
         for rel, text in ((f"{APP}/data/spaces-chat/state.json", "{}"), (f"{APP}/data/chat/drafts.json", '{"sp1": "half a message"}'),
-                          (f"{APP}/shared.json", '{"layout": "shepherdr"}')):
+                          (f"{APP}/shared.json", '{"layout": "ouroboros"}')):
             os.makedirs(os.path.dirname(self.p(rel)), exist_ok=True)
             with open(self.p(rel), "w") as f:
                 f.write(text)
@@ -1478,15 +1478,15 @@ class WindowNotices(unittest.TestCase):
         self.window_32()
         self.assertIn("has no notices in their place", run("doctor", "--root", self.root).stdout)
         out = run("update", "--root", self.root, "--yes", "--source", ROOT).stdout
-        self.assertIn("the Herdr window: Shepherdr's old views there now say Shepherdr lives in the web app", out)
-        self.assertIn("`shepherdr window --remove` takes them out", out)
+        self.assertIn("the Herdr window: Ouroboros's old views there now say Ouroboros lives in the web app", out)
+        self.assertIn("`ouroboros window --remove` takes them out", out)
         assert_notices(self, self.root, self.sh.RETIRED)
         self.assertEqual(json.load(open(self.p(RECORD)))["notices"], list(self.sh.RETIRED))
         # the person's data in Herdr's storage is as it was
         self.assertEqual(open(self.p(APP, "data/chat/drafts.json")).read(), '{"sp1": "half a message"}')
-        self.assertEqual(open(self.p(APP, "shared.json")).read(), '{"layout": "shepherdr"}')
+        self.assertEqual(open(self.p(APP, "shared.json")).read(), '{"layout": "ouroboros"}')
         doctor = run("doctor", "--root", self.root).stdout
-        self.assertIn("30 of Shepherdr 3.1's old views show a notice that Shepherdr lives in the web app", doctor)
+        self.assertIn("30 of Ouroboros 3.1's old views show a notice that Ouroboros lives in the web app", doctor)
         self.assertIn("whole", doctor)
         # again: said once, nothing rewritten
         before = tree(self.p(APP))
@@ -1502,15 +1502,15 @@ class WindowNotices(unittest.TestCase):
     def test_remove_is_offered_and_sticks(self):
         self.window_32()
         run("update", "--root", self.root, "--yes", "--source", ROOT)
-        self.assertIn("30 of Shepherdr 3.1's old views", run("window", "--root", self.root).stdout)
+        self.assertIn("30 of Ouroboros 3.1's old views", run("window", "--root", self.root).stdout)
         out = run("window", "--remove", "--root", self.root).stdout
         self.assertIn("took out 30 notices from the Herdr window; updates won't put them back", out)
         self.assertIn("An old Assistant tab still open in Herdr now says it can't load: close it", out)
-        self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), ["changes", "open-shepherdr"])
+        self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), ["changes", "open-ouroboros"])
         run("update", "--root", self.root, "--yes", "--source", ROOT)
-        self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), ["changes", "open-shepherdr"])
+        self.assertEqual(sorted(os.listdir(self.p(APP, "mods"))), ["changes", "open-ouroboros"])
         self.assertNotIn("the Herdr window", run("doctor", "--root", self.root).stdout)
-        self.assertIn("no Shepherdr notices", run("window", "--root", self.root).stdout)
+        self.assertIn("no Ouroboros notices", run("window", "--root", self.root).stdout)
 
     def test_someone_elses_mod_by_that_name_stays(self):
         self.window_32()
@@ -1545,16 +1545,16 @@ class WindowNotices(unittest.TestCase):
         self.window_32()
         before = tree(self.root)
         out = run("update", "--root", self.root, "--yes", "--source", ROOT, "--dry-run").stdout
-        self.assertIn("would now say Shepherdr lives in the web app", out)
+        self.assertIn("would now say Ouroboros lives in the web app", out)
         self.assertEqual(tree(self.root), before)
 
 
 class AgentBrowser(unittest.TestCase):
-    """shepherdr-browser finds a usable agent-browser (0.41.1 up to 0.41.x) or installs Shepherdr's own (SHEP-156): the
+    """ouroboros-browser finds a usable agent-browser (0.41.1 up to 0.41.x) or installs Ouroboros's own (SHEP-156): the
     release's binary, checked against the pin's checksum, from a local folder standing in for GitHub."""
 
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="shepherdr-ab-")
+        self.tmp = tempfile.mkdtemp(prefix="ouroboros-ab-")
         self.home = os.path.join(self.tmp, "home")
         self.rel = os.path.join(self.tmp, "release")
         os.makedirs(self.home)
@@ -1564,8 +1564,8 @@ class AgentBrowser(unittest.TestCase):
                 f.write(FAKE_RELEASE)
         import hashlib
         self.sha = hashlib.sha256(FAKE_RELEASE.encode()).hexdigest()
-        self.mine = os.path.join(self.home, ".local/share/shepherdr/agent-browser/0.41.1/agent-browser")
-        self.hb = os.path.join(ROOT, "bin", "shepherdr-browser")
+        self.mine = os.path.join(self.home, ".local/share/ouroboros/agent-browser/0.41.1/agent-browser")
+        self.hb = os.path.join(ROOT, "bin", "ouroboros-browser")
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -1582,7 +1582,7 @@ class AgentBrowser(unittest.TestCase):
 
     def hbr(self, *args, path=None, url=None, sha=None, **extra):
         env = {"HOME": self.home, "PATH": f"{path or self.on_path(None)}:/usr/bin:/bin",
-               "SHEPHERDR_BROWSER_URL": url or "file://" + self.rel, "SHEPHERDR_BROWSER_SHA256": sha or self.sha, **fake_ab.ENV, **extra}
+               "OUROBOROS_BROWSER_URL": url or "file://" + self.rel, "OUROBOROS_BROWSER_SHA256": sha or self.sha, **fake_ab.ENV, **extra}
         return subprocess.run(["sh", self.hb, *args], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
 
     def status(self, **kw):
@@ -1592,11 +1592,11 @@ class AgentBrowser(unittest.TestCase):
         p = self.hbr("--task", "a#1", "open", "x")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("installing agent-browser 0.41.1", p.stderr)
-        self.assertIn("mine --session shepherdr-a-1", p.stdout)
+        self.assertIn("mine --session ouroboros-a-1", p.stdout)
         self.assertTrue(os.access(self.mine, os.X_OK))
         self.assertTrue(os.path.exists(os.path.join(self.home, "chrome")), "Chrome: agent-browser install ran")
         st = self.status()
-        self.assertEqual((st["ok"], st["from"], st["version"]), (True, "shepherdr", "0.41.1"))
+        self.assertEqual((st["ok"], st["from"], st["version"]), (True, "ouroboros", "0.41.1"))
         # next time: no install
         p = self.hbr("--task", "a#1", "snapshot")
         self.assertNotIn("installing", p.stderr)
@@ -1623,7 +1623,7 @@ class AgentBrowser(unittest.TestCase):
             f.write('#!/bin/sh\nout=; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done\n'
                     'head -c 2097152 /dev/zero > "$out"; sleep 3; cp "%s" "$out"\n' % os.path.join(self.rel, "agent-browser-linux-x64"))
         os.chmod(os.path.join(slow, "curl"), 0o755)
-        p = self.hbr("--install", path=slow, SHEPHERDR_BROWSER_PROGRESS_EVERY="1")
+        p = self.hbr("--install", path=slow, OUROBOROS_BROWSER_PROGRESS_EVERY="1")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("downloading agent-browser 0.41.1: 2.0 MB after", p.stderr)
         self.assertIn("is ready", p.stdout)
@@ -1644,7 +1644,7 @@ class AgentBrowser(unittest.TestCase):
         p = self.hbr("--task", "a#1", "open", "x", path=old)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("mine ", p.stdout)
-        self.assertEqual(self.status(path=old)["from"], "shepherdr")
+        self.assertEqual(self.status(path=old)["from"], "ouroboros")
 
     def test_compatible_newer_is_used_as_it_is(self):
         for v, ok in (("0.41.1", True), ("0.41.2", True), ("0.41.12", True), ("0.41.3-beta.1", True), ("0.41.0", False),
@@ -1653,7 +1653,7 @@ class AgentBrowser(unittest.TestCase):
         newer = self.on_path("0.41.2")
         p = self.hbr("--task", "a#1", "open", "x", path=newer)
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("path --session shepherdr-a-1", p.stdout)
+        self.assertIn("path --session ouroboros-a-1", p.stdout)
         self.assertNotIn("installing", p.stderr)
         self.assertFalse(os.path.exists(self.mine))
         self.assertEqual(self.hbr("--bin", path=newer).stdout.strip(), os.path.join(newer, "agent-browser"))
@@ -1687,7 +1687,7 @@ class AgentBrowser(unittest.TestCase):
         self.assertIn("couldn't download Chrome (Chrome CDN unreachable)", p.stderr)
 
     def test_a_new_pin_replaces_the_old_copy(self):
-        old = os.path.join(self.home, ".local/share/shepherdr/agent-browser/0.40.9")
+        old = os.path.join(self.home, ".local/share/ouroboros/agent-browser/0.40.9")
         os.makedirs(old)
         with open(os.path.join(old, "agent-browser"), "w") as f:
             f.write("#!/bin/sh\necho agent-browser 0.40.9\n")
@@ -1702,23 +1702,23 @@ class AgentBrowser(unittest.TestCase):
         os.makedirs(os.path.join(root, APP))
         # the PATH without this machine's own agent-browser
         path = ":".join(d for d in os.environ["PATH"].split(":") if not os.path.exists(os.path.join(d, "agent-browser")))
-        env = {**os.environ, "PATH": path, "SHEPHERDR_BROWSER_URL": "file://" + self.rel,
-               "SHEPHERDR_BROWSER_SHA256": self.sha}
-        env.pop("SHEPHERDR_AGENT_BROWSER", None)
-        sh = lambda *a, **e: subprocess.run([sys.executable, SHEPHERDR, *a], capture_output=True, text=True,
+        env = {**os.environ, "PATH": path, "OUROBOROS_BROWSER_URL": "file://" + self.rel,
+               "OUROBOROS_BROWSER_SHA256": self.sha}
+        env.pop("OUROBOROS_AGENT_BROWSER", None)
+        sh = lambda *a, **e: subprocess.run([sys.executable, OUROBOROS, *a], capture_output=True, text=True,
                                             stdin=subprocess.DEVNULL, env={**env, **e})
         p = sh("install", "--root", root, "--yes", "--no-build")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        mine = os.path.join(root, ".local/share/shepherdr/agent-browser/0.41.1/agent-browser")
+        mine = os.path.join(root, ".local/share/ouroboros/agent-browser/0.41.1/agent-browser")
         self.assertFalse(os.path.exists(mine), "a scratch root downloads nothing unless asked")
         self.assertIn("the task browser: agent-browser isn't installed here. Fix it: ", sh("doctor", "--root", root).stdout)
-        p = sh("update", "--root", root, "--yes", "--no-build", SHEPHERDR_AGENT_BROWSER="1")
+        p = sh("update", "--root", root, "--yes", "--no-build", OUROBOROS_AGENT_BROWSER="1")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("agent-browser 0.41.1 is ready", p.stdout)
         self.assertTrue(os.path.exists(mine))
-        self.assertIn("agent-browser 0.41.1 for the task browser (Shepherdr's own copy)", sh("doctor", "--root", root).stdout)
+        self.assertIn("agent-browser 0.41.1 for the task browser (Ouroboros's own copy)", sh("doctor", "--root", root).stdout)
         self.assertEqual(sh("uninstall", "--root", root).returncode, 0)
-        self.assertFalse(os.path.exists(os.path.dirname(mine)), "uninstall takes Shepherdr's agent-browser away")
+        self.assertFalse(os.path.exists(os.path.dirname(mine)), "uninstall takes Ouroboros's agent-browser away")
 
 
 if __name__ == "__main__":
@@ -1788,4 +1788,4 @@ class DoctorSyncedMachines(unittest.TestCase):
                                     "laptop": {"state": "current", "details": []}}}, f)
         got = mod.machines_needing_fix(root)
         self.assertEqual(got, ["vm-demo needs a fix (its last sync): its link leads to 'default'. "
-                               "`shepherdr-task machines sync vm-demo` checks again"])
+                               "`ouroboros-task machines sync vm-demo` checks again"])

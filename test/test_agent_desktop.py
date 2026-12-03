@@ -1,4 +1,4 @@
-"""SHEP-346: shepherdr-desktop finds a usable agent-desktop (1.3.1 up to 1.3.x) or installs Shepherdr's own: the release's
+"""SHEP-346: ouroboros-desktop finds a usable agent-desktop (1.3.1 up to 1.3.x) or installs Ouroboros's own: the release's
 archive for this machine, checked against the pin's checksum, from a local folder standing in for GitHub. Its --status
 says what is missing and the one fix; on a Mac also agent-desktop's permissions and Screen Sharing; doctor says it,
 install and update put it in place, machines sync carries it, the Assistant's template offers a desktop only when ok.
@@ -23,12 +23,12 @@ from importlib.machinery import SourceFileLoader
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HD = os.path.join(ROOT, "bin", "shepherdr-desktop")
-SHEPHERDR = os.path.join(ROOT, "bin", "shepherdr")
+HD = os.path.join(ROOT, "bin", "ouroboros-desktop")
+OUROBOROS = os.path.join(ROOT, "bin", "ouroboros")
 TASK_BIN = os.path.join(ROOT, "mods", "tasks", "bin")
 sys.path.insert(0, TASK_BIN)
 sys.dont_write_bytecode = True
-from shepherdr_task import machines  # noqa: E402
+from ouroboros_task import machines  # noqa: E402
 
 DARWIN = platform.system() == "Darwin"
 HELPER = "agent-desktop-macos-helper" if DARWIN else "agent-desktop-linux-clipboard-owner"
@@ -102,9 +102,9 @@ def free_port():
     return p
 
 
-class ShepherdrDesktop(unittest.TestCase):
+class OuroborosDesktop(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="shepherdr-ad-")
+        self.tmp = tempfile.mkdtemp(prefix="ouroboros-ad-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.home = os.path.join(self.tmp, "home")
         self.rel = os.path.join(self.tmp, "release")
@@ -112,7 +112,7 @@ class ShepherdrDesktop(unittest.TestCase):
         os.makedirs(self.rel)
         self.sha = archive(os.path.join(self.rel, f"agent-desktop-v1.3.1-{TARGET}.tar.gz"),
                            {"agent-desktop": fake("1.3.1", "mine"), HELPER: "#!/bin/sh\n"})
-        self.mine = os.path.join(self.home, ".local/share/shepherdr/agent-desktop/1.3.1/agent-desktop")
+        self.mine = os.path.join(self.home, ".local/share/ouroboros/agent-desktop/1.3.1/agent-desktop")
         self.empty = os.path.join(self.tmp, "nothing")
         os.makedirs(self.empty)
 
@@ -125,9 +125,9 @@ class ShepherdrDesktop(unittest.TestCase):
         return d
 
     def hd(self, *args, path=None, url=None, sha=None, **extra):
-        env = {"HOME": self.home, "PATH": f"{path or self.empty}:/usr/bin:/bin", "SHEPHERDR_DESKTOP_URL": url or "file://" + self.rel,
-               "SHEPHERDR_DESKTOP_SHA256": sha or self.sha, "SHEPHERDR_DESKTOP_DRIVER": "shared", "SHEPHERDR_DESKTOP_WAIT": "0",
-               "SHEPHERDR_DESKTOP_PORT": str(free_port()), **extra}
+        env = {"HOME": self.home, "PATH": f"{path or self.empty}:/usr/bin:/bin", "OUROBOROS_DESKTOP_URL": url or "file://" + self.rel,
+               "OUROBOROS_DESKTOP_SHA256": sha or self.sha, "OUROBOROS_DESKTOP_DRIVER": "shared", "OUROBOROS_DESKTOP_WAIT": "0",
+               "OUROBOROS_DESKTOP_PORT": str(free_port()), **extra}
         return subprocess.run(["sh", HD, *args], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=60)
 
     def status(self, **kw):
@@ -135,7 +135,7 @@ class ShepherdrDesktop(unittest.TestCase):
         return json.loads(p.stdout)
 
     def test_missing_says_so_and_the_fix(self):
-        st = self.status(SHEPHERDR_DESKTOP_DRIVER="own")
+        st = self.status(OUROBOROS_DESKTOP_DRIVER="own")
         self.assertFalse(st["ok"])
         self.assertEqual((st["bin"], st["from"], st["pin"]), ("", "", "1.3.1"))
         self.assertIn("agent-desktop isn't installed here. Fix it: ", st["problem"])
@@ -192,8 +192,8 @@ class ShepherdrDesktop(unittest.TestCase):
 
     def test_compatible_one_on_the_path_is_used_as_it_is(self):
         for v, ok in (("1.3.1", True), ("1.3.2", True), ("1.3.12", True), ("1.3.0", False), ("1.4.0", False), ("2.3.1", False), ("1.3", False)):
-            st = self.status(path=self.on_path(v), SHEPHERDR_DESKTOP_DRIVER="own")
-            self.assertEqual(st["problem"].startswith("shepherdr-desktop: Shepherdr runs agent-desktop 1.3.1"), not ok, (v, st))
+            st = self.status(path=self.on_path(v), OUROBOROS_DESKTOP_DRIVER="own")
+            self.assertEqual(st["problem"].startswith("ouroboros-desktop: Ouroboros runs agent-desktop 1.3.1"), not ok, (v, st))
         p = self.hd("--task", "a#1", "--space", "s1", "list-apps", path=self.on_path("1.3.2"))
         self.assertIn("path list-apps", p.stdout)
         self.assertFalse(os.path.exists(self.mine))
@@ -202,7 +202,7 @@ class ShepherdrDesktop(unittest.TestCase):
         self.assertIn("mine list-apps", p.stdout)
 
     def test_a_new_pin_replaces_the_old_copy(self):
-        old = os.path.join(self.home, ".local/share/shepherdr/agent-desktop/1.2.0")
+        old = os.path.join(self.home, ".local/share/ouroboros/agent-desktop/1.2.0")
         os.makedirs(old)
         self.assertEqual(self.hd("--install").returncode, 0)
         self.assertTrue(os.path.exists(self.mine))
@@ -220,11 +220,11 @@ class ShepherdrDesktop(unittest.TestCase):
         self.assertIn("System Settings › Privacy & Security › Screen Recording", st["needs"][1])
         self.assertIn("System Settings › General › Sharing › Screen Sharing", st["needs"][2])
         self.assertIn("Accessibility is off", st["problem"])
-        self.assertEqual(st["fix"], "shepherdr-desktop permissions --guide")
+        self.assertEqual(st["fix"], "ouroboros-desktop permissions --guide")
         # Screen Sharing on, but no VNC password sign-in: says where to switch it on
         srv = Rfb([30, 35])
         self.addCleanup(srv.close)
-        st = self.status(SHEPHERDR_DESKTOP_PORT=str(srv.port))
+        st = self.status(OUROBOROS_DESKTOP_PORT=str(srv.port))
         self.assertTrue(st["ok"], st)
         self.assertEqual(st["screen_sharing"], "nopw")
         self.assertEqual(len(st["needs"]), 1)
@@ -232,14 +232,14 @@ class ShepherdrDesktop(unittest.TestCase):
         # all on: nothing to do
         srv2 = Rfb([30, 2])
         self.addCleanup(srv2.close)
-        st = self.status(SHEPHERDR_DESKTOP_PORT=str(srv2.port))
+        st = self.status(OUROBOROS_DESKTOP_PORT=str(srv2.port))
         self.assertEqual((st["ok"], st["screen_sharing"], st["needs"], st["problem"]), (True, "on", [], ""))
         # permissions --guide is agent-desktop's own, at the Mac: it runs as it is
         self.assertIn('"command":"permissions"', self.hd("--task", "a#1", "--space", "s1", "permissions", "--guide").stdout)
         # an answer it can't read: said, not taken as granted
         with open(self.mine, "w") as f:
             f.write(fake("1.3.1", "mine").replace("permissions)", "permissions) echo nonsense; exit 0 ;;\n  never)"))
-        st = self.status(SHEPHERDR_DESKTOP_PORT=str(srv2.port))
+        st = self.status(OUROBOROS_DESKTOP_PORT=str(srv2.port))
         self.assertFalse(st["ok"])
         self.assertIn("could not say which Mac permissions", st["problem"])
 
@@ -252,13 +252,13 @@ class ShepherdrDesktop(unittest.TestCase):
             for n in os.listdir(d):
                 if n not in ("Xvnc", "Xvfb", "x11vnc") and not os.path.lexists(os.path.join(nox, n)):
                     os.symlink(os.path.join(d, n), os.path.join(nox, n))
-        st = self.status(SHEPHERDR_DESKTOP_DRIVER="own", PATH=nox)
+        st = self.status(OUROBOROS_DESKTOP_DRIVER="own", PATH=nox)
         self.assertFalse(st["ok"])
         self.assertIn("agent-desktop is here, but this machine still needs a virtual display with a screen server: Xvnc", st["problem"])
 
     def test_linux_needs_no_mac_permissions(self):
         self.assertEqual(self.hd("--install").returncode, 0)
-        st = self.status(SHEPHERDR_DESKTOP_DRIVER="own", FAKE_AD_PERMS="denied denied denied")
+        st = self.status(OUROBOROS_DESKTOP_DRIVER="own", FAKE_AD_PERMS="denied denied denied")
         self.assertEqual((st["permissions"], st["needs"], st["screen_sharing"]), (None, [], ""))
 
 
@@ -267,7 +267,7 @@ class InstallAndDoctor(unittest.TestCase):
     stands, with the fix; uninstall takes it away."""
 
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="shepherdr-ad-i-")
+        self.tmp = tempfile.mkdtemp(prefix="ouroboros-ad-i-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.rel = os.path.join(self.tmp, "release")
         os.makedirs(self.rel)
@@ -282,42 +282,42 @@ class InstallAndDoctor(unittest.TestCase):
             f.write("#!/bin/sh\n")
         os.chmod(os.path.join(xbin, "Xvnc"), 0o755)
         path = ":".join([xbin] + [d for d in os.environ["PATH"].split(":") if not os.path.exists(os.path.join(d, "agent-desktop"))])
-        self.env = {**os.environ, "PATH": path, "SHEPHERDR_DESKTOP_URL": "file://" + self.rel, "SHEPHERDR_DESKTOP_SHA256": self.sha,
-                    "SHEPHERDR_DESKTOP_DRIVER": "own"}
-        for k in ("SHEPHERDR_AGENT_DESKTOP", "SHEPHERDR_AGENT_BROWSER", "SHEPHERDR_DESKTOP_BIN"):
+        self.env = {**os.environ, "PATH": path, "OUROBOROS_DESKTOP_URL": "file://" + self.rel, "OUROBOROS_DESKTOP_SHA256": self.sha,
+                    "OUROBOROS_DESKTOP_DRIVER": "own"}
+        for k in ("OUROBOROS_AGENT_DESKTOP", "OUROBOROS_AGENT_BROWSER", "OUROBOROS_DESKTOP_BIN"):
             self.env.pop(k, None)
 
     def sh(self, *a, **e):
-        return subprocess.run([sys.executable, SHEPHERDR, *a], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        return subprocess.run([sys.executable, OUROBOROS, *a], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                               env={**self.env, **e}, timeout=600)
 
     def test_install_doctor_uninstall(self):
         p = self.sh("install", "--root", self.root, "--yes", "--no-build")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        mine = os.path.join(self.root, ".local/share/shepherdr/agent-desktop/1.3.1/agent-desktop")
+        mine = os.path.join(self.root, ".local/share/ouroboros/agent-desktop/1.3.1/agent-desktop")
         self.assertFalse(os.path.exists(mine), "a scratch root downloads nothing unless asked")
         self.assertIn("the agents' desktop: agent-desktop isn't installed here. Fix it: ", self.sh("doctor", "--root", self.root).stdout)
-        p = self.sh("update", "--root", self.root, "--yes", "--no-build", SHEPHERDR_AGENT_DESKTOP="1")
+        p = self.sh("update", "--root", self.root, "--yes", "--no-build", OUROBOROS_AGENT_DESKTOP="1")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("agent-desktop 1.3.1 is ready", p.stdout)
         self.assertTrue(os.path.exists(mine))
-        self.assertIn("agent-desktop 1.3.1 for the agents' desktop (Shepherdr's own copy)", self.sh("doctor", "--root", self.root).stdout)
+        self.assertIn("agent-desktop 1.3.1 for the agents' desktop (Ouroboros's own copy)", self.sh("doctor", "--root", self.root).stdout)
         self.assertEqual(self.sh("uninstall", "--root", self.root).returncode, 0)
-        self.assertFalse(os.path.exists(os.path.dirname(mine)), "uninstall takes Shepherdr's agent-desktop away")
+        self.assertFalse(os.path.exists(os.path.dirname(mine)), "uninstall takes Ouroboros's agent-desktop away")
 
     def test_doctor_on_a_mac_names_each_thing_and_the_password_secret(self):
-        mod = SourceFileLoader("shepherdr_ad", SHEPHERDR).load_module()
+        mod = SourceFileLoader("ouroboros_ad", OUROBOROS).load_module()
         share = os.path.join(self.root, mod.SHARE, "bin")
         os.makedirs(share)
-        shutil.copy(HD, os.path.join(share, "shepherdr-desktop"))
+        shutil.copy(HD, os.path.join(share, "ouroboros-desktop"))
         bin_ = os.path.join(self.root, ".local/bin")
         os.makedirs(bin_)
         names = os.path.join(self.tmp, "names.json")
-        with open(os.path.join(bin_, "shepherdr-secret"), "w") as f:
+        with open(os.path.join(bin_, "ouroboros-secret"), "w") as f:
             f.write(f"import sys\nprint(open({names!r}).read())\n")
         with open(names, "w") as f:
             json.dump([{"name": "OPENAI_API_KEY"}], f)
-        env = {**self.env, "SHEPHERDR_DESKTOP_DRIVER": "shared", "SHEPHERDR_DESKTOP_PORT": str(free_port()), "FAKE_AD_PERMS": "denied unknown not_required"}
+        env = {**self.env, "OUROBOROS_DESKTOP_DRIVER": "shared", "OUROBOROS_DESKTOP_PORT": str(free_port()), "FAKE_AD_PERMS": "denied unknown not_required"}
         with mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(subprocess.run(["sh", HD, "--install"], env={**env, "HOME": self.root}, capture_output=True).returncode, 0)
             lines = mod.agent_desktop_state(self.root, True)
@@ -332,19 +332,19 @@ class InstallAndDoctor(unittest.TestCase):
             json.dump([{"name": "SCREEN_SHARING_PASSWORD"}], f)
         srv = Rfb([30, 2])
         self.addCleanup(srv.close)
-        with mock.patch.dict(os.environ, {**env, "SHEPHERDR_DESKTOP_PORT": str(srv.port), "FAKE_AD_PERMS": ""}, clear=True):
+        with mock.patch.dict(os.environ, {**env, "OUROBOROS_DESKTOP_PORT": str(srv.port), "FAKE_AD_PERMS": ""}, clear=True):
             lines = mod.agent_desktop_state(self.root, True)
         self.assertEqual(len(lines), 1, lines)
-        self.assertIn("agent-desktop 1.3.1 for the agents' desktop (Shepherdr's own copy)", lines[0])
+        self.assertIn("agent-desktop 1.3.1 for the agents' desktop (Ouroboros's own copy)", lines[0])
 
 
 class MachinesSync(unittest.TestCase):
-    """shepherdr-task machines sync carries shepherdr-desktop, and runs its --install there when agent-desktop is missing."""
+    """ouroboros-task machines sync carries ouroboros-desktop, and runs its --install there when agent-desktop is missing."""
 
     def run_install(self, home, op, helper):
-        rel = ".local/bin/shepherdr-desktop"
+        rel = ".local/bin/ouroboros-desktop"
         data = helper.encode()
-        payload = {"op": op, "stamp": ".herdr/tools.json", "version": "t", "from": "test", "links": [], "touch": [],
+        payload = {"op": op, "stamp": ".ouroboros/tools.json", "version": "t", "from": "test", "links": [], "touch": [],
                    "ensure": [rel], "files": [{"path": rel, "data": base64.b64encode(data).decode(),
                                                "sha": hashlib.sha256(data).hexdigest(), "mode": 0o755, "at": 1}]}
         r = subprocess.run([sys.executable, "-c", machines.INSTALL], input=json.dumps(payload), capture_output=True, text=True,
@@ -353,43 +353,43 @@ class MachinesSync(unittest.TestCase):
         return json.loads(r.stdout.splitlines()[-1])
 
     def test_check_says_missing_and_install_installs_it(self):
-        home = tempfile.mkdtemp(prefix="shepherdr-ad-sync-")
+        home = tempfile.mkdtemp(prefix="ouroboros-ad-sync-")
         self.addCleanup(shutil.rmtree, home, True)
-        # a stand-in shepherdr-desktop: --bin fails until --install made its mark
+        # a stand-in ouroboros-desktop: --bin fails until --install made its mark
         helper = ('#!/bin/sh\nm="$HOME/ad-installed"\ncase "$1" in\n  --bin) [ -f "$m" ] ;;\n'
-                  '  --install) [ -f "$HOME/offline" ] && { echo "shepherdr-desktop: agent-desktop isn\'t installed here, and Shepherdr '
-                  'couldn\'t install it: offline. Fix it: shepherdr-desktop --install" >&2; exit 1; }; touch "$m"; echo ready ;;\nesac\n')
+                  '  --install) [ -f "$HOME/offline" ] && { echo "ouroboros-desktop: agent-desktop isn\'t installed here, and Ouroboros '
+                  'couldn\'t install it: offline. Fix it: ouroboros-desktop --install" >&2; exit 1; }; touch "$m"; echo ready ;;\nesac\n')
         res = self.run_install(home, "check", helper)
         self.assertEqual(res["ensure"], {})   # not there yet: nothing to ask
         open(os.path.join(home, "offline"), "w").close()
         res = self.run_install(home, "install", helper)
-        self.assertEqual(res["files"][".local/bin/shepherdr-desktop"], "installed")
-        self.assertTrue(res["ensure"][".local/bin/shepherdr-desktop"].startswith("failed: agent-desktop isn't installed here"), res)
+        self.assertEqual(res["files"][".local/bin/ouroboros-desktop"], "installed")
+        self.assertTrue(res["ensure"][".local/bin/ouroboros-desktop"].startswith("failed: agent-desktop isn't installed here"), res)
         res = self.run_install(home, "check", helper)
-        self.assertEqual(res["ensure"], {".local/bin/shepherdr-desktop": "missing"})
+        self.assertEqual(res["ensure"], {".local/bin/ouroboros-desktop": "missing"})
         os.remove(os.path.join(home, "offline"))
         res = self.run_install(home, "install", helper)
-        self.assertEqual(res["ensure"], {".local/bin/shepherdr-desktop": "installed"})
-        self.assertEqual(self.run_install(home, "check", helper)["ensure"], {".local/bin/shepherdr-desktop": "ready"})
+        self.assertEqual(res["ensure"], {".local/bin/ouroboros-desktop": "installed"})
+        self.assertEqual(self.run_install(home, "check", helper)["ensure"], {".local/bin/ouroboros-desktop": "ready"})
 
     def test_sync_machine_installs_when_only_agent_desktop_is_missing(self):
         calls = []
-        answers = [{"files": {"x": "current"}, "links": {}, "ensure": {".local/bin/shepherdr-desktop": "missing"}},
-                   {"files": {"x": "current"}, "links": {}, "ensure": {".local/bin/shepherdr-desktop": "installed"}}]
+        answers = [{"files": {"x": "current"}, "links": {}, "ensure": {".local/bin/ouroboros-desktop": "missing"}},
+                   {"files": {"x": "current"}, "links": {}, "ensure": {".local/bin/ouroboros-desktop": "installed"}}]
 
         def remote(machine, script, payload, timeout=120):
             calls.append((payload["op"], payload["ensure"], timeout))
             return answers[len(calls) - 1]
         m = {"version": "v", "files": [{"path": "x", "data": b"", "sha": "", "mode": 0o644, "at": 1}], "links": [], "touch": [],
-             "ensure": [".local/bin/shepherdr-desktop"]}
+             "ensure": [".local/bin/ouroboros-desktop"]}
         with mock.patch.object(machines, "_remote_python", remote), mock.patch.object(machines, "core_name", lambda: "here"):
             r = machines.sync_machine("vm", m)
         self.assertEqual([c[0] for c in calls], ["check", "install"])
-        self.assertEqual(calls[1][1], [".local/bin/shepherdr-desktop"])
+        self.assertEqual(calls[1][1], [".local/bin/ouroboros-desktop"])
         self.assertEqual((r["state"], r["changed"], r["details"]), ("current", ["agent-desktop"], []))
         # it couldn't: said, the machine still current
         calls.clear()
-        answers[1] = {"files": {"x": "current"}, "links": {}, "ensure": {".local/bin/shepherdr-desktop": "failed: offline"}}
+        answers[1] = {"files": {"x": "current"}, "links": {}, "ensure": {".local/bin/ouroboros-desktop": "failed: offline"}}
         with mock.patch.object(machines, "_remote_python", remote), mock.patch.object(machines, "core_name", lambda: "here"):
             r = machines.sync_machine("vm", m)
         self.assertEqual((r["state"], r["details"]), ("current", ["agent-desktop: failed: offline"]))
@@ -401,10 +401,10 @@ class MachinesSync(unittest.TestCase):
 
         def run(argv, **kw):
             seen.append(int(argv[argv.index("--timeout") + 1]))
-            out = {"files": {"x": "current"}, "links": {}, "ensure": {".local/bin/shepherdr-desktop": "missing" if len(seen) == 1 else "installed"}}
+            out = {"files": {"x": "current"}, "links": {}, "ensure": {".local/bin/ouroboros-desktop": "missing" if len(seen) == 1 else "installed"}}
             return subprocess.CompletedProcess(argv, 0, json.dumps(out) + "\n", "")
         m = {"version": "v", "files": [{"path": "x", "data": b"", "sha": "", "mode": 0o644, "at": 1}], "links": [], "touch": [],
-             "ensure": [".local/bin/shepherdr-desktop"]}
+             "ensure": [".local/bin/ouroboros-desktop"]}
         with mock.patch.object(machines.subprocess, "run", run), mock.patch.object(machines, "guard", lambda a: None), \
                 mock.patch.object(machines, "core_name", lambda: "here"):
             r = machines.sync_machine("vm", m)
@@ -446,13 +446,13 @@ class MachinesSync(unittest.TestCase):
             self.assertEqual(r["state"], "unreachable")
 
     def test_manifest_asks_for_it_where_herdr_desktop_goes(self):
-        here = tempfile.mkdtemp(prefix="shepherdr-ad-m-")
+        here = tempfile.mkdtemp(prefix="ouroboros-ad-m-")
         self.addCleanup(shutil.rmtree, here, True)
-        with open(os.path.join(here, "shepherdr-desktop"), "w") as f:
+        with open(os.path.join(here, "ouroboros-desktop"), "w") as f:
             f.write("#!/bin/sh\n")
-        real = lambda rel: os.path.join(here, "shepherdr-desktop") if rel.endswith("/shepherdr-desktop") else None  # noqa: E731
+        real = lambda rel: os.path.join(here, "ouroboros-desktop") if rel.endswith("/ouroboros-desktop") else None  # noqa: E731
         with mock.patch.object(machines, "_real", real):
-            self.assertEqual(machines.manifest()["ensure"], [".local/bin/shepherdr-desktop"])
+            self.assertEqual(machines.manifest()["ensure"], [".local/bin/ouroboros-desktop"])
         with mock.patch.object(machines, "_real", lambda rel: None):
             self.assertEqual(machines.manifest()["ensure"], [])
 
@@ -463,13 +463,13 @@ class Template(unittest.TestCase):
             text = f.read()
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        line = next(l for l in text.splitlines() if "shepherdr-desktop <agent-desktop command>" in l)
-        self.assertIn('`shepherdr-desktop --status` says `"ok": true`', line)
+        line = next(l for l in text.splitlines() if "ouroboros-desktop <agent-desktop command>" in l)
+        self.assertIn('`ouroboros-desktop --status` says `"ok": true`', line)
         self.assertIn("don't offer the desktop", line)
         self.assertIn("A brief that needs the desktop says", line)
-        self.assertIn("shepherdr-desktop --install", line)
-        self.assertNotIn("and a desktop: `shepherdr-desktop", text, "no unconditional desktop any more")
-        self.assertIn("`shepherdr-desktop --status` says what is missing", worker)
+        self.assertIn("ouroboros-desktop --install", line)
+        self.assertNotIn("and a desktop: `ouroboros-desktop", text, "no unconditional desktop any more")
+        self.assertIn("`ouroboros-desktop --status` says what is missing", worker)
 
 
 if __name__ == "__main__":

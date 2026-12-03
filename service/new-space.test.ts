@@ -19,12 +19,12 @@ const VMB = join(APP, "vmb");
 mkdirSync(join(VMB, "crescendo"), { recursive: true });
 
 let SP: typeof import("./spaces.ts");
-const was = process.env.SHEPHERDR_HC;
+const was = process.env.OUROBOROS_HC;
 beforeAll(async () => {
-  process.env.SHEPHERDR_HC = join(BIN, "hc");
+  process.env.OUROBOROS_HC = join(BIN, "hc");
   SP = await import("./spaces.ts");
 });
-afterAll(() => { if (was === undefined) delete process.env.SHEPHERDR_HC; else process.env.SHEPHERDR_HC = was; });
+afterAll(() => { if (was === undefined) delete process.env.OUROBOROS_HC; else process.env.OUROBOROS_HC = was; });
 
 // herdr-core with a linked "vmb": machine.exec runs the command here, with vmb's HOME
 const hub: any = {
@@ -49,9 +49,9 @@ test("a space made on another machine joins the list of spaces, named after its 
   expect(s.d["spaces-chat"].icons).toEqual({ [place]: "🎵" });
   // its Assistant, on its machine, in its folder, labelled for it
   const call = readFileSync(CALLS, "utf8");
-  expect(call).toContain(`run --bg --keep --no-parent --on vmb --cwd ${VMB}/crescendo --label shepherdr.role=coordinator --label shepherdr.coordinator.space=${id} --label shepherdr.space=${id}`);
+  expect(call).toContain(`run --bg --keep --no-parent --on vmb --cwd ${VMB}/crescendo --label ouroboros.role=coordinator --label ouroboros.coordinator.space=${id} --label ouroboros.space=${id}`);
   expect(existsSync(join(APP, "herdr-app-calls"))).toBe(false);
-  // in Shepherdr's own session, not herdr-core's default one (SHEP-294)
+  // in Ouroboros's own session, not herdr-core's default one (SHEP-294)
   const { SESSION } = await import("./session.ts");
   expect(call).toContain(`session=${SESSION}\n`);
 });

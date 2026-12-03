@@ -1,5 +1,5 @@
 // Messages held for the agent's turn (#1560): sent with Ctrl/Cmd+Enter, or a long press on Send on a phone, while it
-// works. Shepherdr keeps them (service/actions.ts `held`) and sends them once it is free; until then each is a row over
+// works. Ouroboros keeps them (service/actions.ts `held`) and sends them once it is free; until then each is a row over
 // the box with Send now, Edit and Remove, so a wrong one can still be fixed or taken back.
 import type { Chat, Question } from '@shared/types.ts'
 import type { Outgoing } from '@client/outbox.ts'

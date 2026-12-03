@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // a throwaway settings file
-const file = join(mkdtempSync(join(tmpdir(), "shep-plugins-")), "shepherdr.json");
+const file = join(mkdtempSync(join(tmpdir(), "shep-plugins-")), "ouroboros.json");
 writeFileSync(file, JSON.stringify({ everywhere: { plugins_off: ["voice"] } }));
-process.env.SHEPHERDR_TASK_SETTINGS = file;
+process.env.OUROBOROS_TASK_SETTINGS = file;
 const { offPlugins: all, setConfig } = await import("./next.ts");
 // only the two this test switches (other plugins off by default, like the Diff viewer, stay out of it)
 const offPlugins = () => all().filter((id) => id === "files" || id === "voice");

@@ -14,12 +14,12 @@ const CALLS = join(DIR, "hc-calls");
 mkdirSync(join(DIR, "bin"));
 writeFileSync(join(DIR, "bin", "hc"), `#!/bin/sh\necho "$*" >> "${CALLS}"\n`, { mode: 0o755 });
 let act: typeof import("./actions.ts").act;
-const was = process.env.SHEPHERDR_HC;
+const was = process.env.OUROBOROS_HC;
 beforeAll(async () => {
-  process.env.SHEPHERDR_HC = join(DIR, "bin", "hc");
+  process.env.OUROBOROS_HC = join(DIR, "bin", "hc");
   ({ act } = await import("./actions.ts"));
 });
-afterAll(() => { if (was === undefined) delete process.env.SHEPHERDR_HC; else process.env.SHEPHERDR_HC = was; });
+afterAll(() => { if (was === undefined) delete process.env.OUROBOROS_HC; else process.env.OUROBOROS_HC = was; });
 
 const live = (address: string, labels: Record<string, string> = {}, more: Record<string, unknown> = {}) => [address, { address, state: "live", labels, ...more }] as const;
 function world() {
@@ -29,10 +29,10 @@ function world() {
     "spaces-chat": { icons: { spA: "🏠", "vm/sp1": "📦" }, sections: [{ id: "g1", name: "Work", spaces: ["spB", "vm/sp1"] }], order: { vm: ["vm/sp2", "vm/sp1"] } },
   };
   const hub: any = { terminals: new Map<string, any>([
-    live("t1", { "shepherdr.role": "coordinator", "shepherdr.coordinator.space": "spA" }), live("t2", { "shepherdr.role": "coordinator", "shepherdr.coordinator.space": "spB" }),
-    live("vm/t1", { "shepherdr.role": "coordinator", "shepherdr.coordinator.space": "sp1" }), live("vm/t7", { "shepherdr.task": "api#4" }, { parent: "vm/t1" }),
+    live("t1", { "ouroboros.role": "coordinator", "ouroboros.coordinator.space": "spA" }), live("t2", { "ouroboros.role": "coordinator", "ouroboros.coordinator.space": "spB" }),
+    live("vm/t1", { "ouroboros.role": "coordinator", "ouroboros.coordinator.space": "sp1" }), live("vm/t7", { "ouroboros.task": "api#4" }, { parent: "vm/t1" }),
     // another machine's space with the same bare id as one here: never mixed up
-    live("box/t1", { "shepherdr.role": "coordinator", "shepherdr.coordinator.space": "sp1" }),
+    live("box/t1", { "ouroboros.role": "coordinator", "ouroboros.coordinator.space": "sp1" }),
   ]) };
   const ids = () => shared.spaces.map((x: any) => (x.machine ? `${x.machine}/${x.id}` : x.id));
   const compat: any = {
@@ -100,7 +100,7 @@ test("Everything can't be removed: refused in plain words, nothing changed, its 
   const w = world();
   // this computer's home folder, written with a trailing slash: still Everything
   w.shared.spaces = [{ id: "home", name: "Home", folder: `${HOME}/`, machine: null }, ...w.shared.spaces];
-  w.hub.terminals.set("t0", { address: "t0", state: "live", labels: { "shepherdr.role": "coordinator", "shepherdr.coordinator.space": "home" } });
+  w.hub.terminals.set("t0", { address: "t0", state: "live", labels: { "ouroboros.role": "coordinator", "ouroboros.coordinator.space": "home" } });
   const before = structuredClone(w.shared);
   await expect(act(w.hub, { type: "space-remove", place: "home", stop: true }, w.compat)).rejects.toThrow("Everything is the root chat, so it can't be removed or archived.");
   expect(w.shared).toEqual(before);
@@ -132,7 +132,7 @@ test("what the window offered and 3.2 has not (tabs, a fork, worktree spaces, Au
   const w = world();
   for (const b of [{ type: "tab-new", place: "spA" }, { type: "tab-close", tab: "tb1" }, { type: "fork", chat: "p:spA" }, { type: "worktree", place: "spA", op: "info" },
     { type: "mode", place: "spA", mode: "autopilot" }])
-    await expect(act(w.hub, b, w.compat)).rejects.toThrow("Shepherdr can't do that yet.");
+    await expect(act(w.hub, b, w.compat)).rejects.toThrow("Ouroboros can't do that yet.");
   expect(w.calls()).toEqual([]);
 });
 

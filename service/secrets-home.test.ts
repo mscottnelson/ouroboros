@@ -5,7 +5,7 @@
 import { expect, test } from "bun:test";
 import { SecretsHome } from "./secrets.ts";
 
-const SECRETS = "shepherdr.secrets", HOST = "shepherdr.host";
+const SECRETS = "ouroboros.secrets", HOST = "ouroboros.host";
 
 function world(vaults: Record<string, { count: number; remote: boolean } | null>) {
   const docs: Record<string, Map<string, { value: any; version: number }>> = { S: new Map(), L: new Map(), V: new Map() };
@@ -43,7 +43,7 @@ test("the service publishes its vault path to its own core only", async () => {
   const w = world({ S: { count: 0, remote: false }, L: { count: 0, remote: true }, V: null });
   const home = new SecretsHome(w.hub("S") as any, () => ({ count: 0, remote: false }));
   await home.poll();
-  const doc = "shepherdr.secret-vault";
+  const doc = "ouroboros.secret-vault";
   expect(w.docs.S.get(doc)?.value).toEndWith("vault.json");
   expect(w.docs.L.has(doc)).toBe(false);
   await home.poll();

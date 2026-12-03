@@ -13,7 +13,7 @@ const TOPICS: Record<Exclude<Tell, 'Off'>, PushTopic[]> = { 'Needs me': ['needs'
 type Server = { on: boolean; topics: PushTopic[]; muted: string[]; devices: number }
 
 const post = (path: string, body: unknown) =>
-  fetch(`api/push/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-shepherdr': '1' }, body: JSON.stringify(body) }).then(async (r) => {
+  fetch(`api/push/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ouroboros': '1' }, body: JSON.stringify(body) }).then(async (r) => {
     const j = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(j.error ?? 'That did not work. Try again.')
     return j
@@ -50,7 +50,7 @@ export async function readNow(): Promise<DeviceNow> {
 }
 
 /** the choice made before alerts were turned on in this browser, kept until they are */
-const KEY = 'shepherdr.tell'
+const KEY = 'ouroboros.tell'
 function wanted(): Tell | null {
   try {
     const v = localStorage.getItem(KEY) as Tell | null
@@ -96,8 +96,8 @@ export async function choose(tell: Tell, now: DeviceNow): Promise<string | void>
 
 /** why alerts can't be on here, when they can't */
 export const WHY: Partial<Record<DeviceState, string>> = {
-  blocked: "This device's settings block Shepherdr's alerts",
-  install: 'On an iPhone, add Shepherdr to the Home Screen first',
+  blocked: "This device's settings block Ouroboros's alerts",
+  install: 'On an iPhone, add Ouroboros to the Home Screen first',
   unsupported: 'This browser has no alerts',
 }
 

@@ -11,7 +11,7 @@
 .app:not(.phone) .device{padding-bottom:env(safe-area-inset-bottom)}
 .shell>.side,.shell>.col{grid-row:1}
 
-/* a thin line at the very top: the link to Shepherdr is gone */
+/* a thin line at the very top: the link to Ouroboros is gone */
 .tline{flex:none;padding:4px 16px;background:var(--raised);color:var(--sub);font-size:13px;line-height:18px;text-align:center}
 .app.phone .tline:first-child{padding-top:calc(4px + env(safe-area-inset-top))}
 

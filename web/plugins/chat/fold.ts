@@ -38,7 +38,7 @@ export function joined(typed: string, pastes: string[]): string {
 /* ---------- a box's pastes, kept with its draft across reloads ---------- */
 
 export type Paste = { id: string; text: string }
-const KEY = 'shepherdr.pastes'
+const KEY = 'ouroboros.pastes'
 let all: Record<string, Paste[]> = (() => {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}

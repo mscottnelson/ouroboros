@@ -8,9 +8,9 @@
 
 ### Updating
 
-On a machine with a checkout, run `git pull --ff-only` in the checkout Shepherdr was installed from, then run
-`shepherdr update`. For machines installed from another machine, update that machine first, then run
-`shepherdr web install-on <machine>` from it.
+On a machine with a checkout, run `git pull --ff-only` in the checkout Ouroboros was installed from, then run
+`ouroboros update`. For machines installed from another machine, update that machine first, then run
+`ouroboros web install-on <machine>` from it.
 
 ## 3.2.32
 
@@ -28,7 +28,7 @@ On a machine with a checkout, run `git pull --ff-only` in the checkout Shepherdr
 
 ### Updating
 
-Run `shepherdr update`. Nothing else to do.
+Run `ouroboros update`. Nothing else to do.
 
 ## 3.2.31
 
@@ -39,7 +39,7 @@ Run `shepherdr update`. Nothing else to do.
 
 ### Updating
 
-Run `shepherdr update`. Nothing else to do.
+Run `ouroboros update`. Nothing else to do.
 
 ## 3.2.30
 
@@ -50,7 +50,7 @@ Run `shepherdr update`. Nothing else to do.
 
 ### Updating
 
-Run `shepherdr update`. Nothing else to do.
+Run `ouroboros update`. Nothing else to do.
 
 ## 3.2.29
 
@@ -66,7 +66,7 @@ Run `shepherdr update`. Nothing else to do.
 
 ### Updating
 
-Run `shepherdr update`. Nothing else to do.
+Run `ouroboros update`. Nothing else to do.
 
 ## 3.2.28
 
@@ -74,7 +74,7 @@ Run `shepherdr update`. Nothing else to do.
 
 - After 3.2.27, agents no longer restart over and over: each task or Assistant restarts at most once for the rename,
   and a done, accepted, stopped or archived task's agent is never restarted, so finished tasks stay finished.
-- On a phone, Open as page works for a view that links to a server on its agent's machine: it opens through Shepherdr,
+- On a phone, Open as page works for a view that links to a server on its agent's machine: it opens through Ouroboros,
   privately on your tailnet, and says so plainly when nothing answers there. A view in full screen keeps a solid
   header.
 
@@ -86,16 +86,16 @@ Run `shepherdr update`. Nothing else to do.
 
 ### Updating
 
-Run `shepherdr update`. Nothing else to do.
+Run `ouroboros update`. Nothing else to do.
 
 ## 3.2.27
 
 ### What you will notice first
 
-- Shepherdr's own tools are renamed from `herdr-` to `shepherdr-`: `shepherdr-task`, `shepherdr-artifact`,
-  `shepherdr-secret`, `shepherdr-browser`, `shepherdr-desktop` and `shepherdr-mcp`, and their tags and labels with them.
+- Ouroboros's own tools are renamed from `herdr-` to `ouroboros-`: `ouroboros-task`, `ouroboros-artifact`,
+  `ouroboros-secret`, `ouroboros-browser`, `ouroboros-desktop` and `ouroboros-mcp`, and their tags and labels with them.
   herdr-core, `hc` and the Herdr app keep their names. **Updating does the rename for you on every machine, and backs
-  up everything it changes first**, in `~/.local/state/shepherdr/rename-backup/`, with a log beside it. Agents already
+  up everything it changes first**, in `~/.local/state/ouroboros/rename-backup/`, with a log beside it. Agents already
   running keep working and switch to the new names on their own once they are idle.
   [Upgrading](https://github.com/eliasstravik/shepherdr/blob/v3.2.27/docs/upgrading.md#from-3226-to-3227-herdr--becomes-shepherdr-)
   lists everything that moves.
@@ -107,14 +107,14 @@ Run `shepherdr update`. Nothing else to do.
 
 ### Also
 
-- An MCP server you put behind the old `herdr-mcp` in Claude Code or Codex is registered again behind `shepherdr-mcp`
+- An MCP server you put behind the old `herdr-mcp` in Claude Code or Codex is registered again behind `ouroboros-mcp`
   with their own `claude mcp` and `codex mcp` commands. A folder's `.mcp.json` or `.codex/config.toml` gets the one
   word changed: commit it in that repo.
-- `shepherdr-task rename --check` and `shepherdr doctor` say if anything old is left on a machine.
+- `ouroboros-task rename --check` and `ouroboros doctor` say if anything old is left on a machine.
 
 ### Updating
 
-Run `shepherdr update`. It renames the tools and backs everything up first; nothing else to do.
+Run `ouroboros update`. It renames the tools and backs everything up first; nothing else to do.
 
 ## 3.2.26
 
@@ -136,14 +136,14 @@ Run `shepherdr update`. It renames the tools and backs everything up first; noth
 
 ### Updating
 
-Run `shepherdr update`.
+Run `ouroboros update`.
 
 ## 3.2.25
 
 ### What you will notice first
 
 - MCP tool views now show even when a folder brings its own MCP setup (like Flowbound's `.mcp.json` or
-  `.codex/config.toml`). Nothing to set up per folder: while MCP Apps is on, every agent Shepherdr starts, Claude Code
+  `.codex/config.toml`). Nothing to set up per folder: while MCP Apps is on, every agent Ouroboros starts, Claude Code
   and Codex, here and on your other machines, gets its MCP servers behind `herdr-mcp` by itself, and nothing in the
   folder changes. [MCP Apps](https://github.com/eliasstravik/shepherdr/blob/v3.2.25/docs/mcp-apps.md) says more.
 
@@ -155,7 +155,7 @@ Run `shepherdr update`.
 
 ### Updating
 
-Run `shepherdr update`.
+Run `ouroboros update`.
 
 ## 3.2.24
 
@@ -174,7 +174,7 @@ Run `shepherdr update`.
 
 ### Updating
 
-Run `shepherdr update`.
+Run `ouroboros update`.
 
 ## 3.2.23
 
@@ -190,11 +190,11 @@ Run `shepherdr update`.
 
 ### Fixes
 
-- `shepherdr doctor` signs in to the service when it checks it, so it no longer calls a running service broken.
+- `ouroboros doctor` signs in to the service when it checks it, so it no longer calls a running service broken.
 
 ### Updating
 
-Run `shepherdr update`.
+Run `ouroboros update`.
 
 ## 3.2.22
 
@@ -213,7 +213,7 @@ Run `shepherdr update`.
 - Find Everything by name and tag it in chat. Kept artifacts stay in their space, and Back from an artifact
   takes you to the chat, task or list you came from. The task pane opens at the newest reply.
 - Task names in messages open the right task on the right machine. You can send a reply to a task's own chat.
-- Codex keeps its reviewer when signed in with an API key. If Shepherdr needs to change the reviewer, the
+- Codex keeps its reviewer when signed in with an API key. If Ouroboros needs to change the reviewer, the
   review card says why. The Codex permission choices explain what each one lets the agent do.
 - Secret requests show which vault will keep the secret. The terminal warns you if it and the app use different
   vaults.
@@ -227,7 +227,7 @@ Run `shepherdr update`.
 
 ### Updating
 
-Run `shepherdr update`. Codex may ask you to review Shepherdr's permission hook once after this update. If it does,
+Run `ouroboros update`. Codex may ask you to review Ouroboros's permission hook once after this update. If it does,
 review it in the Codex terminal before starting work.
 
 ## 3.2.21
@@ -247,12 +247,12 @@ review it in the Codex terminal before starting work.
 
 ### Changes that protect your agent account
 
-- Shepherdr no longer reads Claude Code or Codex login files, asks private services for usage or model lists, or
+- Ouroboros no longer reads Claude Code or Codex login files, asks private services for usage or model lists, or
   shows their plan meters and limit alerts. For plan usage, run `/usage` in Claude Code or `/status` in Codex.
   Model menus use the providers' published lists. ElevenLabs usage still uses its official API with your own key.
-- Shepherdr leaves the agent's settings files and menus alone. Update applies your choices when the agent
+- Ouroboros leaves the agent's settings files and menus alone. Update applies your choices when the agent
   reopens, through its own supported options. For sign-in, enter any codes or keys in the agent's own sign-in
-  flow. Shepherdr does not run the sign-in or keep the key.
+  flow. Ouroboros does not run the sign-in or keep the key.
 - The app no longer presses keys to answer Codex questions or accept an agent's start or folder-trust prompt.
   Answer those in the terminal, including for reviewers. Claude Code's question and permission cards still take
   answers in chat. For Rewind, use the agent's own command in its terminal where available.
@@ -264,7 +264,7 @@ review it in the Codex terminal before starting work.
 
 ### Updating
 
-Run `shepherdr update`. There is no one-time setup.
+Run `ouroboros update`. There is no one-time setup.
 
 ## 3.2.20
 
@@ -339,7 +339,7 @@ Find in chat (ask the Assistant, or use the browser's find), Rewind and Fork (as
 
 ### Nothing to do
 
-Updating is enough: `shepherdr update`. Nothing needs doing once.
+Updating is enough: `ouroboros update`. Nothing needs doing once.
 
 ## 3.2.19
 
@@ -388,13 +388,13 @@ fixes to the chat, the web terminal, tasks and the install.
 ### Machines
 
 - On a synced machine whose herdr-core pins one socket for every session, task agents' status and ready work again;
-  sync and `shepherdr doctor` say what to fix.
+  sync and `ouroboros doctor` say what to fix.
 - Open tabs and machine lists send only changes, and a tab in the background pauses: far less traffic.
 - On macOS 27 the web app lets your tailnet in again (it no longer needs netstat).
 
 ### Install and update
 
-- An update lets the sync to other machines go by itself, without a `shepherdr doctor` first.
+- An update lets the sync to other machines go by itself, without a `ouroboros doctor` first.
 - An odd byte from a helper no longer stops the install, and uninstall finishes when run from the installed copy.
 
 ## 3.2.18
@@ -460,21 +460,21 @@ microphone" when it is already allowed.
 
 - The "allow the microphone" hint no longer flashes, or stays up, when the microphone is already allowed (seen in the
   installed Android app). It shows only while a prompt is really waiting and goes the moment the microphone is ready.
-- When the microphone is blocked in the Android app, Shepherdr says to turn it on in the phone's settings for the app.
+- When the microphone is blocked in the Android app, Ouroboros says to turn it on in the phone's settings for the app.
 
 ## 3.2.15
 
-Shepherdr now keeps a private record of how you use it, for you and your agents, and messages you send quickly to an
+Ouroboros now keeps a private record of how you use it, for you and your agents, and messages you send quickly to an
 agent arrive one by one.
 
 ### Personal analytics
 
-- Shepherdr keeps a record of how you use it: messages sent and how (typed, dictated, a suggested reply or Talk),
+- Ouroboros keeps a record of how you use it: messages sent and how (typed, dictated, a suggested reply or Talk),
   tasks and how long they waited, schedules, failures. Never what was said: no message text, titles or secrets.
-- It stays on your machines and is never sent to anyone, not to Shepherdr's makers either.
+- It stays on your machines and is never sent to anyone, not to Ouroboros's makers either.
 - Settings › Personal analytics shows the main numbers for a day, week or month, lists every event as kept, and can
   export, switch it off or delete it all on every machine. It is on by default; a quiet note says so once.
-- Ask your Assistant "how do I use Shepherdr, and what should I change?": it reads the record and answers. Agents use
+- Ask your Assistant "how do I use Ouroboros, and what should I change?": it reads the record and answers. Agents use
   `herdr-task analytics`.
 
 ### Sending to agents
@@ -634,7 +634,7 @@ stuck tasks.
   message shows the task you replied to; tap it to open it.
 - Question cards, secret asks and review cards sit in the chat where they were asked, not stuck at the end. While one
   waits out of view, a line above the message box takes you to it.
-- The app opens even when its address has no slash at the end (…/shepherdr), instead of a blank page.
+- The app opens even when its address has no slash at the end (…/ouroboros), instead of a blank page.
 - While an agent works, its step line wraps up to three lines instead of being cut, and Stop stays put.
 - Reactions sit on the bubble's top corner, facing the middle of the chat.
 - Chat rows: a task's time no longer runs into its title, a closed question says what closed it and shows once, and
@@ -680,7 +680,7 @@ Full screen Browser and Desktop on a phone, a sidebar that's easier to use, and 
 
 ### On a Mac
 
-- Every Chrome Shepherdr starts (the desktop, artifact pictures) skips the macOS keychain, so the "Chromium Safe
+- Every Chrome Ouroboros starts (the desktop, artifact pictures) skips the macOS keychain, so the "Chromium Safe
   Storage" question no longer pops up again and again.
 
 ## 3.2.4
@@ -689,16 +689,16 @@ Fixes for 3.2.3 so updating every machine works again, and a tidier message box 
 
 ### Once, after updating
 
-- The "Update Shepherdr everywhere" schedule (or any schedule of yours that runs `shepherdr update`) needs your yes
-  once: `herdr-task auto edit <schedule> --may-update-shepherdr on`, from your own terminal or your Assistant (a task's
-  agent can't set it). Its runs then update Shepherdr outside their own terminal and say how it went; the schedule's
+- The "Update Ouroboros everywhere" schedule (or any schedule of yours that runs `ouroboros update`) needs your yes
+  once: `herdr-task auto edit <schedule> --may-update-ouroboros on`, from your own terminal or your Assistant (a task's
+  agent can't set it). Its runs then update Ouroboros outside their own terminal and say how it went; the schedule's
   own words can stay as they are.
 - On Android, reinstall the app once to get the dark bottom bar: remove the installed app and add it to the home
   screen again.
 
 ### Updating machines
 
-- A schedule you allow can update Shepherdr again: 3.2.3's guard refused the update inside its run, so that machine
+- A schedule you allow can update Ouroboros again: 3.2.3's guard refused the update inside its run, so that machine
   stayed on the old version. The next run is told how the last update went.
 - Machines sync works again: every machine read "can't reach" because one install step asked for more time than
   herdr-core allows. A call that is refused now shows as failed with the reason.
@@ -712,7 +712,7 @@ Fixes for 3.2.3 so updating every machine works again, and a tidier message box 
 - Chat rows share one even spacing and one left edge; on a touch screen each row stays big enough to tap.
 - Reaction chips are small pills that hug their emoji, tucked over the bubble's corner.
 - The header's count badge sits on its icon's corner, inside the header.
-- Links in an artifact to other sites open in a new tab; a link to Shepherdr opens in the app. A page the artifact
+- Links in an artifact to other sites open in a new tab; a link to Ouroboros opens in the app. A page the artifact
   can't show says so, with Back to the artifact.
 
 ## 3.2.3
@@ -722,18 +722,18 @@ calmer, roomier app on a phone and tablet.
 
 ### Once, after updating
 
-- Shepherdr's own Instructions setting is gone: agents follow the repo's or folder's `AGENTS.md` / `CLAUDE.md` and
-  their own global file. Anything you wrote there is saved in `~/.config/shepherdr/old-instructions.md`, and the
+- Ouroboros's own Instructions setting is gone: agents follow the repo's or folder's `AGENTS.md` / `CLAUDE.md` and
+  their own global file. Anything you wrote there is saved in `~/.config/ouroboros/old-instructions.md`, and the
   update says so once: move what you still want into an `AGENTS.md`.
 - Task settings (agent, reviewer, review, merge, proof) now follow the repo a task works in, whichever space started
   it. The update moves each space's task settings to its repo and lists anything it put elsewhere in
   `settings-moved.md` beside the settings file. Look at Settings › Tasks › Applies to, once.
-- Pages already open update themselves after this release (see below). On Android, Shepherdr becomes a place to share
+- Pages already open update themselves after this release (see below). On Android, Ouroboros becomes a place to share
   into: if it doesn't show in the share sheet after a day, remove the installed app and add it to the home screen again.
 - On Android, reinstall the app once to get the dark bottom bar: remove the installed app and add it to the home
   screen again.
-- On a Mac, an agent's desktop needs Screen Sharing on, with its password given to Shepherdr as the secret
-  `SCREEN_SHARING_PASSWORD`; `shepherdr doctor` says what is still missing.
+- On a Mac, an agent's desktop needs Screen Sharing on, with its password given to Ouroboros as the secret
+  `SCREEN_SHARING_PASSWORD`; `ouroboros doctor` says what is still missing.
 
 ### Tasks
 
@@ -757,7 +757,7 @@ calmer, roomier app on a phone and tablet.
 
 - It updates itself after a release: a page on an older version reloads when nothing would be lost, else shows a
   New version · Update chip. Settings › About shows both versions.
-- Share pictures, words and links into Shepherdr on Android; paste a picture from the + menu, or pick photos with the
+- Share pictures, words and links into Ouroboros on Android; paste a picture from the + menu, or pick photos with the
   new photo button.
 - A link to this app (a task, artifact or space) opens inside it, and Back returns.
 - The message box's round button starts a voice call while it's empty and sends once it has words. A call shows no
@@ -772,7 +772,7 @@ calmer, roomier app on a phone and tablet.
 - Terminal and Screen moved into the space's and the task's menus. The terminal fits the screen, opens at its last
   line and has its keys on every touch screen.
 - The Desktop tab starts the desktop by itself, says why when it can't show one, and shows another machine's too.
-  `shepherdr install`, `update` and `doctor` now look after the desktop tool on every machine.
+  `ouroboros install`, `update` and `doctor` now look after the desktop tool on every machine.
 - Comfortable tap sizes on phones and tablets; names and titles wrap to two lines before they're cut.
 - Dark by default even before the page loads; artifacts fill their panel and never show a broken picture; sent
   pictures don't jump; bubbles never run past the chat.
@@ -780,8 +780,8 @@ calmer, roomier app on a phone and tablet.
 
 ### The Herdr window
 
-- After 3.2, the old Shepherdr views in an open Herdr window show a notice with an Open Shepherdr button instead of
-  red error banners. `shepherdr window --remove` takes the notices out.
+- After 3.2, the old Ouroboros views in an open Herdr window show a notice with an Open Ouroboros button instead of
+  red error banners. `ouroboros window --remove` takes the notices out.
 
 ## 3.2.2
 
@@ -792,7 +792,7 @@ an agent at work and of dictation.
 
 - A link to another machine that herdr-core refused for good ("a different core answers there") is linked again by
   carry-over, in the update or by hand, when it's safe: same address, name and session.
-  The records naming the old id follow it. When it can't, `shepherdr doctor`, the home page's health, the sync report
+  The records naming the old id follow it. When it can't, `ouroboros doctor`, the home page's health, the sync report
   and the Machines page say why, in full, and what to run.
 
 ### The web app
@@ -814,8 +814,8 @@ phone.
 
 ### Agents and spaces
 
-- Everything Shepherdr starts (Assistants, tasks, helpers) lands in Shepherdr's own session, not herdr-core's
-  default one. The service's launchd plist or systemd unit says which session, an update writes it, and `shepherdr
+- Everything Ouroboros starts (Assistants, tasks, helpers) lands in Ouroboros's own session, not herdr-core's
+  default one. The service's launchd plist or systemd unit says which session, an update writes it, and `ouroboros
   doctor` fails a unit without it.
 - A new space whose Assistant didn't start still opens, with a notice saying why.
 - A message to a space whose Assistant ended starts it again on its own conversation and delivers the message once.
@@ -828,13 +828,13 @@ phone.
 
 ### The update and carry-over
 
-- `shepherdr update` stops the running service before any file changes and starts it again after, also when the
+- `ouroboros update` stops the running service before any file changes and starts it again after, also when the
   install fails halfway.
-- Carry-over moves Shepherdr's agents left in the default session (an Assistant, a task's agent) into Shepherdr's,
+- Carry-over moves Ouroboros's agents left in the default session (an Assistant, a task's agent) into Ouroboros's,
   each on its own conversation once it's idle; a busy one waits and is named. The update runs it until none is left,
-  and `shepherdr doctor` names any still there.
+  and `ouroboros doctor` names any still there.
 - Carry-over changes the records of who keeps the secrets and who serves the web app to each machine's id in the new
-  session, here and on linked machines, and repairs the ones 3.2.0 left naming old ids. `shepherdr doctor` says when
+  session, here and on linked machines, and repairs the ones 3.2.0 left naming old ids. `ouroboros doctor` says when
   one names a machine none knows, and how to fix it.
 
 ### The web app
@@ -854,8 +854,8 @@ phone.
 
 ## 3.2.0
 
-Shepherdr is now one web app, on phone, tablet and desktop, private on your tailnet. The Herdr-window layout and its
-mods are gone; the Herdr app gets one "Open Shepherdr" button.
+Ouroboros is now one web app, on phone, tablet and desktop, private on your tailnet. The Herdr-window layout and its
+mods are gone; the Herdr app gets one "Open Ouroboros" button.
 
 ### The new app
 
@@ -898,27 +898,27 @@ mods are gone; the Herdr app gets one "Open Shepherdr" button.
 
 ### The update
 
-- `git pull --ff-only`, then `shepherdr update`. It waits while tasks are working and names them; `--force` switches
+- `git pull --ff-only`, then `ouroboros update`. It waits while tasks are working and names them; `--force` switches
   anyway.
 - It takes out what 3.1 put in the Herdr app. A file you changed there is backed up first.
-- If Shepherdr's layout was selected in Herdr, pick another one there.
-- Shepherdr's agents now run in their own herdr-core session. They no longer show in the Herdr app, and terminals
-  opened in the Herdr app don't show in Shepherdr.
+- If Ouroboros's layout was selected in Herdr, pick another one there.
+- Ouroboros's agents now run in their own herdr-core session. They no longer show in the Herdr app, and terminals
+  opened in the Herdr app don't show in Ouroboros.
 - Settings from 3.1 with no row in the new window still apply. [Settings](docs/settings.md) lists them.
 
 ### For people who changed the window
 
 - Mods removed (28): accept-card, artifacts, chat, chat-call, chat-image, chat-models, chat-react, confirm-chat,
   coordinator, jump, keybinds, machine-add-chat, menu-tasks, new-menu-tasks, newspace, pane-chat, prompt-chat,
-  shepherdr-settings, spaces-chat, tabs-tasks, task-artifacts, task-browser, task-pr, tasks, tasks-menu, toasts,
-  workspace-chrome-shepherdr, workspace-status-chat.
-- Layout `shepherdr` removed, with its node ids (33): root, sidebar, brand, sidebar-lists, spaces, sidebar-footer,
+  ouroboros-settings, spaces-chat, tabs-tasks, task-artifacts, task-browser, task-pr, tasks, tasks-menu, toasts,
+  workspace-chrome-ouroboros, workspace-status-chat.
+- Layout `ouroboros` removed, with its node ids (33): root, sidebar, brand, sidebar-lists, spaces, sidebar-footer,
   work, tabs, work-body, main, panel, panel-body, files, changes, tasks, tasks-list, tasks-thread, tasks-thread-head,
   tasks-thread-body, tasks-thread-chat, tasks-thread-term, tasks-thread-pr, tasks-thread-browser,
   tasks-thread-browser-host, tasks-thread-artifacts, artifacts, artifacts-list, artifacts-view, artifacts-view-head,
   artifacts-view-body, chat-call, toasts, status.
-- `keys.json` contexts removed: global (24 keys), terminal (ctrl-v), mod:chat (3), layout:shepherdr (4).
-- New: one Herdr mod, `open-shepherdr`, and the key `global ctrl-shift-o` (only if that key is free).
+- `keys.json` contexts removed: global (24 keys), terminal (ctrl-v), mod:chat (3), layout:ouroboros (4).
+- New: one Herdr mod, `open-ouroboros`, and the key `global ctrl-shift-o` (only if that key is free).
 
 ## 3.1.46
 
@@ -956,7 +956,7 @@ and many fixes.
 ### Assistants and other machines
 
 - A task's news goes only to its own space's Assistant; the home overview keeps only what needs you.
-- Autopilot takes a space by name, and Shepherdr says when Other machines or Autopilot is switched off.
+- Autopilot takes a space by name, and Ouroboros says when Other machines or Autopilot is switched off.
 - Helpers find their tools on a bare PATH, Windows machines say they're unsupported, and the web app works with
   macOS 15.
 
@@ -1078,7 +1078,7 @@ A small release: what needs you is the same everywhere, and a call keeps going w
 
 ### Voice
 
-- A call can carry on in your pocket: hand it from the web page to the Shepherdr Wake app and keep talking with the
+- A call can carry on in your pocket: hand it from the web page to the Ouroboros Wake app and keep talking with the
   phone locked. The page shows Carrying on in your pocket, with Take it back.
 - On a locked phone the call is for talking only: the agent can still pass on messages for you, but it takes no actions
   and shows no secrets or settings. Unlock the phone for those.
@@ -1101,9 +1101,9 @@ A small release for the phone and watch app: it stays up to date with little dat
 
 - The phone and watch app gets a small live feed of what needs you, what's ready and what's working, sent only when
   that changes. It uses a tiny part of the data the full web page needs.
-- A device that shows Shepherdr's alerts itself no longer also gets the web page's notification, so one alert buzzes
+- A device that shows Ouroboros's alerts itself no longer also gets the web page's notification, so one alert buzzes
   once. If that app loses its link for more than 2 minutes, the web notifications take over again.
-- Tapping an alert in the app can open it right in the Shepherdr page you already have open on that device.
+- Tapping an alert in the app can open it right in the Ouroboros page you already have open on that device.
 
 ### Alerts
 
@@ -1133,33 +1133,33 @@ automations that watch another machine.
 
 ## 3.1.37
 
-A small release: your phone's wake word now starts the call in the Shepherdr page you already have open on it.
+A small release: your phone's wake word now starts the call in the Ouroboros page you already have open on it.
 
 ### Voice
 
-- Saying your phone's wake word starts a voice call with your Assistant in the Shepherdr page already open on that
+- Saying your phone's wake word starts a voice call with your Assistant in the Ouroboros page already open on that
   phone, instead of opening a new one. If no page is open yet, the call starts in the one you open within 15 seconds.
-- Only the phone you spoke to starts the call: Shepherdr open on your other devices stays as it was.
+- Only the phone you spoke to starts the call: Ouroboros open on your other devices stays as it was.
 
 ## 3.1.36
 
-A small release: your phone's wake word can open Shepherdr straight into a voice call.
+A small release: your phone's wake word can open Ouroboros straight into a voice call.
 
 ### Voice
 
-- Saying your phone's wake word (or opening the web app's link with `?voice=1`) opens Shepherdr straight into a voice
+- Saying your phone's wake word (or opening the web app's link with `?voice=1`) opens Ouroboros straight into a voice
   call with your Assistant. If a call is already on, it shows that one.
-- If Shepherdr is already open, it reuses that window instead of opening a second one.
+- If Ouroboros is already open, it reuses that window instead of opening a second one.
 - When the browser wants a tap before it can use the microphone, a big Start voice call button asks for it.
 
 ## 3.1.35
 
-The 15 November fixes from GitHub: Shepherdr no longer tries SSH to machines you never linked, tasks stop getting stuck
+The 15 November fixes from GitHub: Ouroboros no longer tries SSH to machines you never linked, tasks stop getting stuck
 on Working, Accept and merge behave, and updates finish again.
 
 ### Privacy and other machines
 
-- Shepherdr no longer tries SSH to hosts you never linked, in the background or otherwise. Finding new machines is now a
+- Ouroboros no longer tries SSH to hosts you never linked, in the background or otherwise. Finding new machines is now a
   Find machines button in Settings → Machines that runs only when you press it and says first what it will try. If you
   reached an Assistant on a plain-SSH machine, link it with Add machine.
 - Accept, start, merge and other actions on another machine finish even if the link drops for a moment, and say plainly
@@ -1171,11 +1171,11 @@ on Working, Accept and merge behave, and updates finish again.
 
 ### Updates and install
 
-- Updates and `shepherdr doctor` finish again when you have published artifacts; they used to end Not done and hold
+- Updates and `ouroboros doctor` finish again when you have published artifacts; they used to end Not done and hold
   settings sync.
 - An update leaves a Nix home-manager service file alone, and the web service finds `hc` and `herdr-app` wherever they
   live.
-- Shepherdr checks on its agents with far less work: one read of the process list instead of a command per process.
+- Ouroboros checks on its agents with far less work: one read of the process list instead of a command per process.
 
 ### Tasks
 
@@ -1219,7 +1219,7 @@ on Working, Accept and merge behave, and updates finish again.
 
 ### Window and web
 
-- The Enjoying Shepherdr star prompt is gone.
+- The Enjoying Ouroboros star prompt is gone.
 - Coming back to a space puts the keyboard in its chat box again.
 - The voice call button sits beside Search in the top bar.
 - Settings menus (level picker, Secrets) are no longer painted over by the rows under them.
@@ -1317,7 +1317,7 @@ lagging, Codex tasks stop saying Working after they finish, and the Tasks rows s
 
 ### Install and the task browser
 
-- An update removes mods and helper files Shepherdr no longer ships, backs up what it changed and says so. An install
+- An update removes mods and helper files Ouroboros no longer ships, backs up what it changed and says so. An install
   that leaves a problem says NOT DONE (GitHub #895, #905).
 - A Linux machine missing a system library for Chrome gets the library names and the install command, before the task
   browser starts Chrome (GitHub #918).
@@ -1334,7 +1334,7 @@ restart, and the Tasks panel is simpler.
 - A pull request whose checks GitHub won't show no longer leaves its task stuck: a Ready task waits at most 20 minutes
   while GitHub blocks the merge, then shows Ready, and its Accept card says the checks can't be read. Accept still
   merges, and GitHub still refuses what its checks block.
-- `shepherdr doctor` warns per repo that has tasks when its token can't read checks, and names the permission to add.
+- `ouroboros doctor` warns per repo that has tasks when its token can't read checks, and names the permission to add.
 - The Tasks panel has one toggle under its search box: group by status (the default: Needs you and Ready first, Done
   at the end) or by place (each machine with its spaces). The status chips and the folder headers are gone.
 
@@ -1423,13 +1423,13 @@ unattended, and many small window, web and Mac bugs are gone.
 
 ### Setup, machines and sharing
 
-- `shepherdr web https-port 8443` (or `./install.sh --https-port 8443`) shares the web app on another port; every link
+- `ouroboros web https-port 8443` (or `./install.sh --https-port 8443`) shares the web app on another port; every link
   follows. Installs that never set one stay on 443. When tailscale won't share it, doctor, the installer and Settings →
   Web say tailscale's own reason, naming a port held by another app (GitHub #754, #778).
-- The task browser works out of the box: Shepherdr installs agent-browser itself (no npm, no sudo), and when it can't,
+- The task browser works out of the box: Ouroboros installs agent-browser itself (no npm, no sudo), and when it can't,
   the Browser tab, `herdr-browser` and doctor show the whole message with its one fix, `herdr-browser --install`
   (GitHub #739, #799). Long task folders get short browser session names.
-- An update replaces a mod file Shepherdr changed too, keeping your copy in the backup, so the new mod always loads
+- An update replaces a mod file Ouroboros changed too, keeping your copy in the backup, so the new mod always loads
   (GitHub #766).
 - An Assistant on another machine finds claude, and one that fails to start says why and keeps your message
   (GitHub #839).
@@ -1451,23 +1451,23 @@ Tasks say Ready only when they are truly done, and every machine can open its ow
   runs. A question card or a permission still needs you at once.
 - `herdr-artifact preview <id>` opens a machine's own artifact on that machine, even one that can't reach the
   machine serving the web app. It starts when asked and stops after 30 minutes unused.
-- Shepherdr's own tests can no longer touch the real home's settings or hooks.
+- Ouroboros's own tests can no longer touch the real home's settings or hooks.
 
 ## 3.1.27
 
-Shepherdr keeps your tasks, settings and secrets in folders of its own now, and moves them there for you. Chats show
+Ouroboros keeps your tasks, settings and secrets in folders of its own now, and moves them there for you. Chats show
 pictures and artifact previews, and you can answer task agents' questions right in the chat.
 
-- Updating moves Shepherdr's data out of `~/.herdr` into its own folders, once per machine: `~/.config/shepherdr`
-  (settings), `~/.local/share/shepherdr` (tasks, artifacts, secrets, new tasks' worktrees) and
-  `~/.local/state/shepherdr` (task browsers, the web service's files). Nothing to do: it says so in one line, and
-  `shepherdr where` shows every path. `SHEPHERDR_HOME` or the `XDG_*` folders move them elsewhere.
+- Updating moves Ouroboros's data out of `~/.ouroboros` into its own folders, once per machine: `~/.config/ouroboros`
+  (settings), `~/.local/share/ouroboros` (tasks, artifacts, secrets, new tasks' worktrees) and
+  `~/.local/state/ouroboros` (task browsers, the web service's files). Nothing to do: it says so in one line, and
+  `ouroboros where` shows every path. `OUROBOROS_HOME` or the `XDG_*` folders move them elsewhere.
 - Nothing stops working: the old paths link to the new ones, so a machine not updated yet, an older helper or a path
   in an old brief still finds everything. Running tasks keep their worktrees where they are; new ones go to the new
   folder (or the one `tasks.worktree_root` names).
 - Safe to stop halfway and run again; it doesn't move by itself on a network disk. To roll back:
-  `shepherdr migrate --rollback` puts everything back in `~/.herdr`. Once every machine is updated,
-  `shepherdr migrate --cleanup-legacy --yes` removes the old links.
+  `ouroboros migrate --rollback` puts everything back in `~/.ouroboros`. Once every machine is updated,
+  `ouroboros migrate --cleanup-legacy --yes` removes the old links.
 - A repo's tasks now follow it when you rename or move its folder.
 - Agents' pictures and videos show in the chat, and an artifact's card shows a preview that opens in place.
 - A task agent's question shows as a card in the chat on every machine, with each option's preview and room for a
@@ -1540,15 +1540,15 @@ A voice call can see everything you can, and lets you know when it's busy.
 On a phone, the voice call lives in the bottom bar, and a chat's round button only sends.
 
 - A phone's voice button sits at the end of its bottom bar; search is in the ☰ menu's magnifier.
-- A chat's round button is always Send: grey until there is something to send. Calls start from Talk to Shepherdr.
+- A chat's round button is always Send: grey until there is something to send. Calls start from Talk to Ouroboros.
 - During a call, a phone's bottom bar has Mute and a red hang-up that asks before it ends the call.
 - The call card is one tidy row: who, what it is doing and how long, with Mute and hang-up.
 
 ## 3.1.18
 
-One voice call now talks to all of Shepherdr, and model choice works on every machine.
+One voice call now talks to all of Ouroboros, and model choice works on every machine.
 
-- A voice call is with Shepherdr itself, not one chat: start it from Talk to Shepherdr at the top of the sidebar or a
+- A voice call is with Ouroboros itself, not one chat: start it from Talk to Ouroboros at the top of the sidebar or a
   phone's voice button. It hears every chat it sent to, the one on screen and anything new that needs you, and says it
   when you're both quiet.
 - What a call opens for you shows an Opened by voice tag for a few seconds.
@@ -1566,7 +1566,7 @@ Voice calls go on with the phone locked, and agents can show you an artifact whe
 - The Tasks list shows what needs you first, then each space's tasks.
 - A task that changed no code (research, a report) waits for your Accept instead of finishing on its own, and its
   Accept card links its artifacts.
-- Usage insights, a new add-on you can switch off: a private log on your own machine of how you use Shepherdr, that
+- Usage insights, a new add-on you can switch off: a private log on your own machine of how you use Ouroboros, that
   your agents can read.
 
 ## 3.1.16
@@ -1587,7 +1587,7 @@ Agents keep their chat history, a stuck web chat recovers on its own, and the se
 - Agents started from inside Claude Code keep their chat history and folder-trust prompt again.
 - The web chat follows an Assistant that was restarted, instead of showing "not a chat agent" until the service
   restarts.
-- Macs: the note Shepherdr adds when a Claude Code session starts no longer breaks it (#731).
+- Macs: the note Ouroboros adds when a Claude Code session starts no longer breaks it (#731).
 
 ## 3.1.14
 
@@ -1616,9 +1616,9 @@ Dictation that writes while you speak, Tasks grouped by space, calmer voice call
   home screen behind login proxies.
 - Alerts on this device show whether they really work, can be turned off, send a test, and let each device choose
   what it hears.
-- Agents can offer feedback about Shepherdr itself; an issue is filed only after you say yes (switch in Settings ›
+- Agents can offer feedback about Ouroboros itself; an issue is filed only after you say yes (switch in Settings ›
   Agents).
-- A one-time "Enjoying Shepherdr?" card with a plain link to star it on GitHub (switch in Settings › Agents).
+- A one-time "Enjoying Ouroboros?" card with a plain link to star it on GitHub (switch in Settings › Agents).
 - The Autopilot switch stays put: its status and Run now open to its left.
 
 ## 3.1.12
@@ -1678,7 +1678,7 @@ Tasks that start at a time you pick, an Assistant that never stops quietly, and 
 - The Fast switch is back in the model menu for Codex, and turning it off really runs at standard speed.
 - Settings › Agents › Reactions: the Assistant reacts with an emoji where it fits (on by default), or never.
 - Automations say which machine and space they belong to.
-- Voice calls can look around Shepherdr: read a chat, open a space, task or artifact, and send or act for you.
+- Voice calls can look around Ouroboros: read a chat, open a space, task or artifact, and send or act for you.
 
 ## 3.1.7
 
@@ -1686,7 +1686,7 @@ A space's chat says which space it is, and the README shows how to install with 
 
 - A space's chat header, in the window and on the web, shows the space's name and its folder (and its machine when
   it's another one), not "Assistant · Claude Code". The composer's model menu still says which agent runs.
-- README and the install guide: what to tell your coding agent so it installs Shepherdr for you, in the Herdr app or
+- README and the install guide: what to tell your coding agent so it installs Ouroboros for you, in the Herdr app or
   without it (the web app in a browser on your tailnet is then your window).
 
 ## 3.1.6
@@ -1715,7 +1715,7 @@ Autopilot now pushes the project forward on its own.
 
 - Autopilot: each wake, after unblocking and checking what's open, the Assistant looks at the project and adds and
   starts the next most valuable tasks (at most 2 a wake). It stays quiet only when nothing is worth doing.
-- Each space can set a one-line Direction for Autopilot to follow, in Shepherdr settings → Autopilot (window and web)
+- Each space can set a one-line Direction for Autopilot to follow, in Ouroboros settings → Autopilot (window and web)
   or with `herdr-task autopilot set --direction`. With none, it works out what matters from the project itself.
 - The old starter heartbeat, if you never edited it, is upgraded to the new one on its own, with the old one kept
   beside it as a `.bak`. Your own words are never touched.
@@ -1734,7 +1734,7 @@ Mentions in chat, Autopilot you can see, and more done from the web without the 
 - The web can close, rename and reorder a space with no Herdr window open.
 - New space: pick the machine to make it on, and the folder list follows the path you type, as a shell completes one.
 - Secrets can be kept on one chosen main machine, and voice calls use its ElevenLabs key everywhere
-  (`shepherdr secrets move-to`).
+  (`ouroboros secrets move-to`).
 - Tasks: a task whose agent is fixing its failing checks shows Working, not Needs you. Buttons that open the Accept
   card say Review.
 - Web: tidier Assistant header with Autopilot as one group; a phone task view with a calm one-line header and tab
@@ -1758,7 +1758,7 @@ Autopilot everywhere, settings per space, and agents that survive a crash.
   themselves, resuming their exact session with its history.
 - Web: on a phone the chat's rows over the box sit evenly with Stop on its edge, and no key hints show on touch. A
   task's Ready news line loses its Accept once the task moves on. The sidebar's foot is a gear and Settings.
-- `shepherdr update` records the new version in one run.
+- `ouroboros update` records the new version in one run.
 
 ## 3.1.2
 
@@ -1785,15 +1785,15 @@ Fixes and small wishes on top of 3.1.0.
 - Workers always say about how long is left, from their first status on (worker.md); the Tasks panel shows it at
   once. `herdr-task ready` and Accept adopt a pull request the agent already opened for its branch.
 - `./install.sh` from a fresh clone builds the web app first (Bun from bun.sh when it's missing; `--no-build` skips
-  it). `shepherdr update` on a web-only install updates the web app alone, from where it came; doctor says how.
+  it). `ouroboros update` on a web-only install updates the web app alone, from where it came; doctor says how.
 - The chat shows the shells and watchers an agent left running in the background, over the box, with their output
   and Stop, in the window and on the web. The status bar renders again: every view reads Herdr's live lists once.
 
 ## 3.1.0
 
-Shepherdr is also a web app again: phone first, tablet and desktop too, on the same data as the window.
+Ouroboros is also a web app again: phone first, tablet and desktop too, on the same data as the window.
 
-- The web app, at `https://<this machine>/shepherdr/` on your tailnet only (Tailscale identity, never funnel): 2.1's
+- The web app, at `https://<this machine>/ouroboros/` on your tailnet only (Tailscale identity, never funnel): 2.1's
   design with 3.0's features. Spaces and sections, each space's Assistant and other tabs, chats with cards (several
   questions on one card too), Needs you, Tasks and a task's view (chat, terminal, changes, browser), the Accept card,
   artifacts with markup, reactions, dictation and voice calls, search, push alerts, 3.0's keys, and every Settings
@@ -1807,8 +1807,8 @@ Shepherdr is also a web app again: phone first, tablet and desktop too, on the s
 - Add-ons switch both sides: an off add-on is left out of the web app too. Web is an add-on of its own.
 - `./install.sh` installs the layout and the web app; `./install.sh --web` the web app alone, without the window.
 - Serve from: the web app can be served from any linked machine that stays on (a Mac mini, a cloud VM), picked in
-  Shepherdr settings → Web or with `shepherdr web serve-from <machine>`; the background work and alerts follow it,
-  once. `shepherdr doctor` says where it's served.
+  Ouroboros settings → Web or with `ouroboros web serve-from <machine>`; the background work and alerts follow it,
+  once. `ouroboros doctor` says where it's served.
 - Every space gets its Assistant, on other machines too: a new space there opens on its Assistant's chat, started on
   that machine with its CLI. A space with none offers Start Assistant in its menu; an offline machine is said
   plainly, and its Assistant starts once it's back.
@@ -1818,17 +1818,17 @@ Shepherdr is also a web app again: phone first, tablet and desktop too, on the s
 
 ## 3.0.0
 
-Shepherdr becomes a layout for the Herdr desktop app.
+Ouroboros becomes a layout for the Herdr desktop app.
 
-- Everything built in Herdr comes as one install: the Shepherdr layout, 29 mods (spaces sidebar, tab bar, chat pane,
+- Everything built in Herdr comes as one install: the Ouroboros layout, 29 mods (spaces sidebar, tab bar, chat pane,
   Tasks panel and task view, Accept card, Assistants, artifacts, voice and dictation, reactions, task browser, Jump,
   keys, settings), herdr-task, herdr-artifact, herdr-secret, herdr-browser, the role instructions and the hooks.
 - Everything is an add-on (`lib/addons.json`); Artifacts, Voice and dictation, Reactions, Task browser, Autopilot
-  and Other machines switch off in Shepherdr settings → Window, here and on every machine.
-- `./install.sh` and `shepherdr install|update|uninstall|doctor|whisper`: backs up what it replaces, refuses to
+  and Other machines switch off in Ouroboros settings → Window, here and on every machine.
+- `./install.sh` and `ouroboros install|update|uninstall|doctor|whisper`: backs up what it replaces, refuses to
   overwrite someone's own mods, keeps files you changed (`.new` beside them), asks before replacing a key, records
   every file, `--root` for a scratch try, `--dry-run`. While it replaces a helper, the sync to other machines waits
-  until `shepherdr doctor` passes.
+  until `ouroboros doctor` passes.
 - Listed on herdr.dev as a layout (RECIPE.md, preview.png, topic herdr-layout). The terminal-plugin listing
   (herdr-plugin.toml) is gone from main.
 - 2.1's web app is off main: it stays on branch `v2.1` (2.0 on `v2.0`). A web app for phone and tablet returns in 3.1.

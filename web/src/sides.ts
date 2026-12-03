@@ -10,7 +10,7 @@ export type Layout = 'phone' | 'tablet' | 'desktop'
 export type Side = 'left' | 'right'
 type Kept = Partial<Record<Exclude<Layout, 'phone'>, Side>>
 
-const KEY = 'shepherdr.sides'
+const KEY = 'ouroboros.sides'
 const COARSE = '(pointer: coarse)'
 const coarseQ = typeof matchMedia === 'function' ? matchMedia(COARSE) : null
 

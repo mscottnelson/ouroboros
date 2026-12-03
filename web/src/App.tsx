@@ -27,10 +27,10 @@ export function middleThread(snap: Snapshot, ui: { at: string; max: string | nul
   return t ? { chat: t.agent?.chat ?? `${t.id}/worker`, place: t.place, task: t, where: 'chat' } : { chat: p.chat, place: p.id, where: 'chat' }
 }
 
-/** the message box's placeholder: "Message Shepherdr", "Message #shop", "Add a reply" in a task */
+/** the message box's placeholder: "Message Ouroboros", "Message #shop", "Add a reply" in a task */
 export function placeholderOf(snap: Snapshot, thread: Thread): string {
   if (thread.task) return 'Add a reply'
-  return isEverything(snap, thread.place) ? 'Message Shepherdr' : `Message ${spaceLabel(snap, thread.place)}`
+  return isEverything(snap, thread.place) ? 'Message Ouroboros' : `Message ${spaceLabel(snap, thread.place)}`
 }
 
 function ChatHeader({ snap, thread, place, scrolled }: { snap: Snapshot; thread: Thread; place: Space; scrolled: boolean }) {
@@ -75,7 +75,7 @@ function ChatColumn({ snap }: { snap: Snapshot }) {
   const scrolled = useScrolled(scroll)
   const thread = middleThread(snap, ui)
   const place = placeOf(snap, ui.at)
-  if (!thread || !place) return <section className="col chat"><Empty title="Welcome to Shepherdr">Add a space to start: New space, at the foot of the list.</Empty></section>
+  if (!thread || !place) return <section className="col chat"><Empty title="Welcome to Ouroboros">Add a space to start: New space, at the foot of the list.</Empty></section>
   const down = placeDown(snap, thread.place)
   const Body = registry.chatBody.find((b) => b.when(ui, thread))?.View
   const Messages = registry.views.messages
