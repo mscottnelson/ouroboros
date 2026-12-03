@@ -4671,6 +4671,36 @@ class CleanEnv(unittest.TestCase):
         self.assertEqual(seen(role="reviewer"), "reviewer|unset")
         self.assertEqual(seen(), "worker|unset")
 
+    def test_a_task_agent_whose_archetype_gives_the_managed_set_says_so_in_a_label(self):
+        """launch() asks this machine's ouroboros-mcp --wrap, in the task's folder, and starts what it says, the first
+        message still last (service/mcp/wrap.ts does the wrapping; its tests are wrap.test.ts)."""
+        from types import SimpleNamespace
+        from unittest import mock
+        sys.path.insert(0, BIN)
+        import ouroboros_task.launch as L
+        d, exe = self._fake_mcp('echo "$OUROBOROS_ROLE|${OUROBOROS_MCP_SET-unset}" > "$(dirname "$0")/env"\n'
+                                'echo \'["claude","--mcp-config","/x/launch/a.json","--model","opus"]\'\n')
+        folder = tempfile.mkdtemp()
+        ran = []
+
+        def run(argv, *a, **k):
+            ran.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
+        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        task = {"id": 6, "title": "fake", "agents": [], "archetype": "every"}
+        with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
+                mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
+                mock.patch.object(L, "track", lambda *a: None), mock.patch.object(L, "coordinator_tab", lambda a: None), \
+                mock.patch.object(L, "own_argv", lambda a, *_, **__: a), mock.patch.object(L, "in_shell", lambda a: a), \
+                mock.patch.object(L, "low_priority", lambda a, n: a), mock.patch.object(L, "clean_env", lambda a: a), \
+                mock.patch.object(L, "guard_argv", lambda a: a), mock.patch.object(L.ouro, "hooks_argv", lambda a, f=None: a), \
+                mock.patch.object(L.archetypes, "mcp_policy_or_default", lambda n: "all"):
+            L.launch(s, task, ["claude", "--model", "opus"], "sp1", message="do the thing")
+        hc = ran[0]
+        self.assertIn("ouroboros.mcp=all", hc)
+        with open(os.path.join(d, "env")) as f:
+            self.assertEqual(f.read().strip(), "worker|all")
+
     def test_mcp_wrap_falls_back_to_the_command_as_it_was(self):
         sys.path.insert(0, BIN)
         import ouroboros_task.launch as L
@@ -11955,9 +11985,12 @@ class Archetypes(unittest.TestCase):
         self.write("nameless", "extends: worker\nkind: worker\nmcp: { a: 1 }", "x")
         self.write("odd", "extends: worker\nkind: worker\nmcp: sometimes", "x")
         self.write("badname", "extends: worker\nkind: worker\nmcp: [\"bad name\"]", "x")
+        self.write("dotted", "extends: worker\nkind: worker\nmcp: [\"a.b\"]", "x")   # a dot splits Codex's -c key
+        self.write("empty", "extends: worker\nkind: worker\nmcp: []", "x")
         pol = self.arch.mcp_policy
         self.assertEqual([pol(n) for n in ("worker", "plain", "every", "some", "one")], ["guides", "guides", "all", "notes,docs", "none"])
-        for bad in ("nameless", "odd", "badname"):
+        self.assertEqual(pol("empty"), "none")
+        for bad in ("nameless", "odd", "badname", "dotted"):
             with self.assertRaisesRegex(self.Fail, r"mcp"):
                 pol(bad)
         # a start never stops on it: an archetype that can't be read says nothing, so the guides' default
@@ -11965,6 +11998,12 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(self.arch.mcp_policy_or_default("nope"), "guides")
         self.assertEqual(self.arch.mcp_policy_or_default(None), "guides")
         self.assertEqual(self.arch.mcp_policy_or_default("every"), "all")
+
+    def test_a_bad_mcp_is_said_in_the_listing_and_means_guides(self):
+        self.write("odd", "extends: worker\nkind: worker\nmcp: sometimes\nstatus: active", "x")
+        row = next(r for r in self.arch.listing() if r["name"] == "odd")
+        self.assertIn("mcp", row["warning"])
+        self.assertIn("guides", row["warning"])
 
     def test_a_guide_archetype_that_names_mcp_is_told_it_is_ignored(self):
         self.write("lead", "extends: guide\nkind: guide\nmcp: none\nstatus: active", "x")

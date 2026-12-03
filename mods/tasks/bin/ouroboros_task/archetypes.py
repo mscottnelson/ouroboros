@@ -22,8 +22,8 @@ from .shipped_archetypes import ARCHETYPES as SHIPPED
 BASES = {"guide": ("assistant", "guide"), "worker": ("worker", "worker"), "reviewer": ("reviewer", "helper")}
 KINDS = ("guide", "worker", "helper")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
-# an MCP server's name in the managed set (service/mcp/wrap.ts NAME)
-MCP_NAME = re.compile(r"\w[\w.-]{0,63}")
+# an MCP server's name in the managed set (service/mcp/wrap.ts MNAME): no dot, which splits Codex's -c key
+MCP_NAME = re.compile(r"[\w-]{1,64}")
 MCP_WORDS = ("guides", "all", "none")
 # Not settings: each level's own
 OWN_KEYS = ("name", "extends", "status")
@@ -181,7 +181,9 @@ def mcp_policy(name):
         return v
     if isinstance(v, str) and v.startswith("[") and v.endswith("]"):   # bare words in a flow list: [notes, docs]
         v = [x.strip().strip("\"'") for x in v[1:-1].split(",") if x.strip()]
-    if isinstance(v, list) and v and all(isinstance(x, str) and MCP_NAME.fullmatch(x) for x in v):
+    if isinstance(v, list) and not v:
+        return "none"
+    if isinstance(v, list) and all(isinstance(x, str) and MCP_NAME.fullmatch(x) for x in v):
         return ",".join(v)
     raise Fail(f"{name}'s mcp is {v!r}: it's guides, all, none or a list of the managed servers' names.")
 
@@ -332,6 +334,11 @@ def listing():
             why = f"no agent: names the CLI {'it is' if len(lost) == 1 else 'they are'} for"
         if lost:
             row["warning"] = f"{', '.join(lost[:-1]) + ' and ' if len(lost) > 1 else ''}{lost[-1]} {'is' if len(lost) == 1 else 'are'} ignored: {why}"
+        if a["kind"] != "guide" and st.get("mcp"):
+            try:
+                mcp_policy(name)
+            except Fail as e:
+                row["warning"] = "; ".join(filter(None, [row.get("warning"), f"{e} It is treated as guides."]))
         if a["kind"] == "guide" and st.get("mcp"):   # a Guide gets the managed set whatever its archetype says
             row["warning"] = "; ".join(filter(None, [row.get("warning"), "mcp is ignored: a Guide always gets the managed MCP set"]))
         out.append(row)

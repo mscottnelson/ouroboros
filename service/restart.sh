@@ -60,9 +60,13 @@ space=$(get '.labels["ouroboros.space"]') tab=$(get '.labels["ouroboros.tab"]') 
 case $(get .template) in assistant|coordinator) role=coordinator ;; esac
 # Who it is for ouroboros-mcp --wrap (the managed MCP set; core/clean-env.js GUIDE_ROLE is the Guide's): a coordinator is a Guide,
 # a task's agent a worker, a reviewer or helper itself; any other agent is none, so it gets no set.
+# A task agent's archetype `mcp` (launch.py's ouroboros.mcp label) goes to the wrap again: names, all or none, nothing else.
+mset=$(get '.labels["ouroboros.mcp"]')
+case $mset in *[!A-Za-z0-9_,-]*) mset= ;; esac
 orole=
-case $role in coordinator) orole=guide ;; helper|reviewer) orole=$role ;; *) [ -n "$(get '.labels["ouroboros.task"]')" ] && orole=worker ;; esac
+case $role in coordinator) orole=guide ;; helper|reviewer) orole=$role ;; *) { [ -n "$(get '.labels["ouroboros.task"]')" ] || [ -n "$mset" ]; } && orole=worker ;; esac
 rolewrap="OUROBOROS_ROLE=$orole; export OUROBOROS_ROLE;"
+[ "$orole" = worker ] && [ -n "$mset" ] && rolewrap+=" OUROBOROS_MCP_SET=$mset; export OUROBOROS_MCP_SET;"
 cwd=$(get .cwd) app=$(get .status.app) pid=$(get .foreground.pid) created=$(get .created_ms)
 # A parked agent (behind a chat) has no tab labels: the chat names where it goes instead.
 # A coordinator in Chat mode says where it lives in its own labels (its workers name that tab).
@@ -123,6 +127,7 @@ else
   v=$(get '.labels["ouroboros.coordinator.space"]'); [ -n "$v" ] && labels+=(--label "ouroboros.coordinator.space=$v")
 fi
 [ "$role" = coordinator ] && labels+=(--label ouroboros.role=coordinator)
+[ "$orole" = worker ] && [ -n "$mset" ] && labels+=(--label "ouroboros.mcp=$mset")
 # An agent in Chat mode (parked behind a chat pane) restarts parked behind the same chat.
 chat=${OUROBOROS_RESTART_CHAT:-$(get '.labels["ouroboros.chat"]')}
 # The label holds the pane as its own machine names it, never a window's "<machine>/<pane>" (#761).

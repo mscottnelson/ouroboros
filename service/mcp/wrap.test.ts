@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, readlinkSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { wrapArgv, shellJoin, unwrap, alreadyWrapped, pluginServerName } from "./wrap.ts";
@@ -401,7 +401,7 @@ test("managed set, Codex: -c pairs for each server, stdio behind ouroboros-mcp, 
   const out = wrapArgv(["codex", "do it"], { ...o, role: "guide", mcpSet: SET, run: codexRun([]) });
   expect(out).toEqual(["codex",
     "-c", `mcp_servers.notes.command="${SELF}"`, "-c", `mcp_servers.notes.args=["notes","--","npx","-y","notes-mcp"]`,
-    "-c", `mcp_servers.notes.env={ NOTES_KEY = "\${NOTES_KEY}" }`, "-c", `mcp_servers.notes.${MARK}`,
+    "-c", `mcp_servers.notes.env_vars=["NOTES_KEY"]`, "-c", `mcp_servers.notes.${MARK}`,
     "-c", `mcp_servers.raw.command="node"`, "-c", `mcp_servers.raw.args=["raw.js"]`, "-c", `mcp_servers.raw.${MARK}`,
     "-c", `mcp_servers.inplace.command="${SELF}"`, "-c", `mcp_servers.inplace.args=["inplace","--","sh","-c","cd \\"$0\\" && exec \\"$@\\"","/srv/x","node","x.js"]`, "-c", `mcp_servers.inplace.${MARK}`,
     "-c", `mcp_servers.docs.url="https://docs.example.com/mcp"`, "-c", `mcp_servers.docs.${MARK}`,
@@ -409,11 +409,82 @@ test("managed set, Codex: -c pairs for each server, stdio behind ouroboros-mcp, 
     "do it"]);
 });
 
-test("managed set, Codex: with Codex's own list failing the set still goes; a server on the person's own -c is left", () => {
+test("managed set, Codex: a server on the person's own -c is left", () => {
   const { o } = place();
-  const out = wrapArgv(["codex", "-c", 'mcp_servers.docs.url="https://mine.example.com"'], { ...o, role: "guide", mcpSet: SET, run: () => ({ code: 1, stdout: "" }) });
+  const out = wrapArgv(["codex", "-c", 'mcp_servers.docs.url="https://mine.example.com"'], { ...o, role: "guide", mcpSet: SET, run: codexRun([]) });
   expect(out.filter((a) => a.startsWith("mcp_servers.docs.")).length).toBe(1);
   expect(out.some((a) => a.startsWith("mcp_servers.notes.command="))).toBe(true);
+});
+
+test("managed set, Codex: a name Codex's own config already has is never given again (another transport is a refused start); Codex failing to list gives nothing", () => {
+  const { o } = place();
+  const notes: string[] = [];
+  // the config has notes as a url server, docs as a stdio one: the other transport, whichever way round
+  const own = [{ name: "notes", enabled: true, transport: { type: "streamable_http", url: "https://x.example/mcp" } },
+    { name: "docs", enabled: true, transport: { type: "stdio", command: "node", args: ["d.js"], env: {}, cwd: "/z" } }];
+  for (const apps of [true, false]) {
+    const seen: { argv?: string[]; cwd?: string } = {};
+    const out = wrapArgv(["codex", "-C", "/work", "-c", 'model="x"', "hi"], { ...o, role: "guide", mcpSet: SET, run: codexRun(own, seen), note: (s: string) => notes.push(s) }, apps);
+    expect(seen.argv).toEqual(["codex", "-c", 'model="x"', "mcp", "list", "--json"]);   // with the person's flags, as for the wrap
+    expect(seen.cwd).toBe("/work");
+    // (with the apps on, Codex's own stdio server docs is wrapped as any config server is: that is not ours, and has no marker)
+    expect(out.some((a) => /^mcp_servers\.(notes|docs)\./.test(a) && (a.includes(".url=") || a.includes(MARK)))).toBe(false);
+    expect(out.some((a) => a.startsWith("mcp_servers.raw.command="))).toBe(true);
+  }
+  expect(notes.some((n) => n.includes("notes") && n.includes("Codex"))).toBe(true);
+  expect(wrapArgv(["codex"], { ...o, role: "guide", mcpSet: SET, run: () => ({ code: 1, stdout: "" }), note: () => {} })).toEqual(["codex"]);
+});
+
+test("managed set: a secret never travels in argv or a synced file: env values are ${NAME} references only, a url has no query or userinfo", () => {
+  const { o } = place();
+  const notes: string[] = [];
+  const set = { servers: {
+    refd: { command: "x", env: { A: "${A}", B: "plain-secret", C: "pre-${C}" } },
+    leaky: { url: "https://u:p@h.example/mcp" },
+    query: { url: "https://h.example/mcp?key=abc" },
+    clean: { url: "https://h.example/mcp" },
+  } };
+  const note = (s: string) => notes.push(s);
+  const claude = configOf(wrapArgv(["claude"], { ...o, role: "guide", mcpSet: set, note }));
+  expect(Object.keys(claude)).toEqual(["refd", "clean"]);
+  expect(claude.refd.env).toEqual({ A: "${A}" });
+  const codex = wrapArgv(["codex"], { ...o, role: "guide", mcpSet: set, run: codexRun([]), note });
+  expect(codex.join(" ")).not.toContain("plain-secret");
+  expect(codex).toContain(`mcp_servers.refd.env_vars=["A"]`);
+  expect(codex.some((a) => a.includes("abc") || a.includes("u:p"))).toBe(false);
+  expect(notes.some((n) => n.includes("refd") && n.includes("B"))).toBe(true);
+  expect(notes.some((n) => n.includes("leaky"))).toBe(true);
+  expect(notes.some((n) => n.includes("query"))).toBe(true);
+});
+
+test("managed set: a name is word characters and dashes only (a dot splits Codex's -c key); a leading ~/ in a cwd is the home folder", () => {
+  const { o, home } = place();
+  const set = { servers: { "a.b": { command: "x" }, "ok-1": { command: "y", cwd: "~/proj" } } };
+  const out = configOf(wrapArgv(["claude"], { ...o, role: "guide", mcpSet: set, note: () => {} }));
+  expect(Object.keys(out)).toEqual(["ok-1"]);
+  expect(out["ok-1"].args).toEqual(["ok-1", "--", "sh", "-c", 'cd "$0" && exec "$@"', join(home, "proj"), "y"]);
+  expect(wrapArgv(["codex"], { ...o, role: "guide", mcpSet: { servers: { "a.b": { command: "x" } } }, run: codexRun([]), note: () => {} })).toEqual(["codex"]);
+});
+
+test("managed set, Codex: a restart takes out only the block it put in, never a server of the person's with the same timeout", () => {
+  const { o } = place();
+  const own = ["-c", "mcp_servers.mine.command=\"x\"", "-c", "mcp_servers.mine.startup_timeout_sec=5", "-c", "mcp_servers.alone." + MARK];
+  const out = wrapArgv(["codex", ...own, "hi"], { ...o, role: "guide", mcpSet: { servers: { docs: { url: "https://d.example/mcp" } } }, run: codexRun([]), note: () => {} });
+  expect(out.filter((a) => a.startsWith("mcp_servers.docs.")).length).toBe(2);
+  expect(unwrap(out, o.dir)).toEqual(["codex", ...own, "hi"]);
+});
+
+test("managed set, Claude: a new generated file prunes old ones a day past, so what an old set held doesn't stay", () => {
+  const { o, dir } = place();
+  const first = wrapArgv(["claude"], { ...o, role: "guide", mcpSet: SET });
+  const old = first[first.indexOf("--mcp-config") + 1];
+  const aged = new Date(Date.now() - 3 * 86400_000);
+  utimesSync(old, aged, aged);
+  const next = wrapArgv(["claude"], { ...o, role: "guide", mcpSet: { servers: { docs: SET.servers.docs } } });
+  const file = next[next.indexOf("--mcp-config") + 1];
+  expect(existsSync(file)).toBe(true);
+  expect(existsSync(old)).toBe(false);
+  expect(readdirSync(dir).filter((f) => f.endsWith(".json")).length).toBe(1);
 });
 
 test("managed set: who gets it. A Guide, yes; a worker or helper only by its archetype; scope guides keeps it to Guides; none for no role or a reviewer", () => {
@@ -421,8 +492,9 @@ test("managed set: who gets it. A Guide, yes; a worker or helper only by its arc
   const names = (extra: Record<string, unknown>) => { const out = wrapArgv(["claude"], { ...o, mcpSet: SET, ...extra }); return out.includes("--mcp-config") ? Object.keys(configOf(out)) : []; };
   const all = Object.keys(SET.servers);
   expect(names({ role: "guide" })).toEqual(all);
-  expect(names({ role: "guide", mcpPolicy: "none" })).toEqual([]);
-  expect(names({ role: "guide", mcpPolicy: "notes,docs" })).toEqual(["notes", "docs"]);
+  // a Guide's own archetype says nothing of it, and an OUROBOROS_MCP_SET it inherited is not read
+  expect(names({ role: "guide", mcpPolicy: "none" })).toEqual(all);
+  expect(names({ role: "guide", mcpPolicy: "notes,docs" })).toEqual(all);
   expect(names({ role: "worker" })).toEqual([]);
   expect(names({ role: "worker", mcpPolicy: "guides" })).toEqual([]);
   expect(names({ role: "worker", mcpPolicy: "none" })).toEqual([]);

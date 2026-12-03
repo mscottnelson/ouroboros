@@ -136,17 +136,25 @@ them in the settings file (`~/.config/ouroboros/settings.json`, which the machin
 
 - A stdio server (`command`, and optionally `args`, `env`, `cwd`) goes behind `ouroboros-mcp` by default, so its views show;
   `"wrap": false` starts it as it is. An HTTP server (`url`) is given as it is: the agent signs in itself, and a token goes
-  only as the name of an environment variable (`bearerEnv`), never its value. `${VAR}` in a stdio `env` value is expanded
-  by Claude Code and passed literally to Codex.
+  only as the name of an environment variable (`bearerEnv`), never its value. A secret never goes in the settings file or an
+  argument: a stdio `env` value must be exactly `"NAME": "${NAME}"` (Claude Code gets it as that reference, Codex as
+  `env_vars=["NAME"]`), any other value is skipped, and so is a url with a user, password or query; a skipped entry is said on
+  stderr. A name is letters, digits, `_` and `-` (a dot splits Codex's `-c` key). A leading `~/` in `cwd` is your home folder.
 - Each start gets the set through the agent's own launch options, in the same `ouroboros-mcp --wrap` step as the rest: for
   Claude Code one generated `--mcp-config` file (0600, with the folder's wrapped servers; a managed server wins over a folder
   server of the same name, never over a `--mcp-config` of the person's); for Codex `-c mcp_servers.<name>.…` (`command`,
-  `args`, `env`, or `url` and `bearer_token_env_var`). A restart takes the old ones out first, so they never pile up. With
-  MCP Apps off the set still goes, without the gateway. Under a company policy nothing is added.
-- Who gets it: every Guide. A worker or helper only when its archetype says `mcp: all`, or `mcp: [notes, docs]` for some of
-  the servers; `mcp: none` or nothing (the default, `guides`) is none. `"scope": "guides"` keeps it to Guides whatever an
-  archetype says. A Guide's own archetype `mcp:` is ignored (`ouroboros-task archetypes` says so). A reviewer starts with
-  `--strict-mcp-config` and gets none. A restarted task agent (`restart.sh`) keeps its role but not its archetype's `mcp`.
+  `args`, `env_vars`, or `url` and `bearer_token_env_var`). A restart takes the old ones out first (for Codex the block of
+  flags ending in `startup_timeout_sec=30.25`), so they never pile up, and generated files a day old are pruned. With MCP
+  Apps off the set still goes, without the gateway. Under a company policy nothing is added. A server whose name Codex's own
+  config already has is not given again (another transport there is a refused start), and if `codex mcp list` doesn't
+  answer, nothing is given.
+- Who gets it: every Guide, whatever its archetype or an inherited `OUROBOROS_MCP_SET` says. A worker only when its
+  archetype says `mcp: all`, or `mcp: [notes, docs]` for some of the servers; `mcp: none`, `mcp: []` or nothing (the default,
+  `guides`) is none, and a value that is none of these is treated as `guides` and said in `ouroboros-task archetypes`.
+  `"scope": "guides"` keeps it to Guides whatever an archetype says. A Guide's own archetype `mcp:` is ignored (the listing
+  says so). A reviewer starts with `--strict-mcp-config` and gets none. Helpers start from their worker's own `hc run`, not
+  through `--wrap`, so they get none whatever their archetype says (the wrap would honour `helper`, nothing launches it
+  so). A restarted task agent (`restart.sh`) keeps its role and its archetype's `mcp` (the `ouroboros.mcp` label).
 - A missing `mcp` section changes nothing.
 
 The launchers say who the agent is with `OUROBOROS_ROLE` (`guide` in `core/clean-env.js` and `service/restart.sh`;

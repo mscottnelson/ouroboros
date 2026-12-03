@@ -1164,8 +1164,8 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
     if not role:
         cmd = own_argv(cmd, folder_for(s, task), also=ouro.add_claude_hooks)
     # who it is for, and what the archetype says of the managed MCP set; a reviewer's strict start takes none
-    cmd = mcp_wrap(ouro.hooks_argv(cmd, folder_for(s, task)), folder_for(s, task), role or "worker",
-                   None if role == "reviewer" else archetypes.mcp_policy_or_default(task.get("archetype") or "worker"))   # Claude: as it was; Codex: its -c
+    mcp = None if role == "reviewer" else archetypes.mcp_policy_or_default(task.get("archetype") or "worker")
+    cmd = mcp_wrap(ouro.hooks_argv(cmd, folder_for(s, task)), folder_for(s, task), role or "worker", mcp)   # Claude: as it was; Codex: its -c
     if message:
         cmd = cmd + [message]
     if setup and not role:
@@ -1177,6 +1177,8 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
         labels += ["--label", f"ouroboros.coordinator={ctab}"]
     if role:
         labels += ["--label", f"ouroboros.role={role}"]
+    elif mcp and mcp != "guides":   # a restart (service/restart.sh) passes it on to the wrap again
+        labels += ["--label", f"ouroboros.mcp={mcp}"]
     rel = ["--parent", parent, "--outlive-parent"] if parent else ["--no-parent"]
     name = agent_name(s, task, "review" if role else None)
     # OUROBOROS_BROWSER_TASK and OUROBOROS_BROWSER_SPACE: whose tab ouroboros-browser drives in which space's browser, and whose

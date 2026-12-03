@@ -39,3 +39,8 @@ test("a Guide's wrapped command says OUROBOROS_ROLE=guide to the wrap, whatever 
   const r = Bun.spawnSync(["sh", "-c", wrappedCommand("env").replace(" exec \"$@\"", ' exec "$@"')], { env: { PATH: "/usr/bin:/bin", HOME: "/nonexistent", OUROBOROS_ROLE: "worker" } });
   expect(r.stdout.toString().split("\n")).toContain("OUROBOROS_ROLE=guide");
 });
+
+test("a Guide's role is exported to what it runs, also when the holder had none", () => {
+  const r = Bun.spawnSync(["sh", "-c", wrappedCommand("env")], { env: { PATH: "/usr/bin:/bin", HOME: "/nonexistent" } });
+  expect(r.stdout.toString().split("\n")).toContain("OUROBOROS_ROLE=guide");
+});
