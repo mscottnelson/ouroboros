@@ -583,9 +583,11 @@ def _read_spaces():
 def spaces_state():
     """(spaces, current, serving). spaces: this computer's own ([{id, folder, ...}], none with a `machine`): its
     "shepherdr" document's list, else (a machine before 3.2) the window's old "herdr-app" one, which nothing writes now.
-    current: the "shepherdr" document has a list. serving: no host record, or it names this machine (service/host.ts
-    serving(); the service being up or down never counts). The probe in machines.py (the "3.2 keeps spaces" block)
-    reads the same facts; test_reach pins where the two differ on purpose (entries it keeps that this drops)."""
+    current: the "shepherdr" document has a list. serving: no host record, or it names this machine; the service being
+    up or down never counts. Like service/host.ts serving() except its sane(): there a record naming a machine no longer
+    linked (hc machine rm), with no finite `at` or over 60 s ahead, is ignored; here it still names the host. The probe
+    in machines.py (the "3.2 keeps spaces" block) reads the same facts; test_reach pins where the two differ on purpose
+    (the probe lists folderless entries; it takes this machine's core id from hc, this from core.json)."""
     return _read_spaces()[:3]
 
 

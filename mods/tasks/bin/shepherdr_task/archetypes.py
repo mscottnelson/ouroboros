@@ -208,9 +208,10 @@ def root_here():
     """Yggdrasil's space id, read only on the machine that serves the spaces (its host record names it; the service may be down): of 3.2's own list
     (herdr-core document "shepherdr" -> "spaces", this computer's), as core/spaces.js everythingOf. None anywhere
     else: a machine that only runs tasks, or one another machine serves, never guesses."""
-    from .launch import everything_of, spaces_state
+    from .launch import everything_of, spaces_state, tilde_of
     spaces, current, serving = spaces_state()
-    return everything_of(spaces) if current and serving else None
+    # before 3.2 only where a ~ space sits beside it in the home folder (what machines.py's probe names Everything)
+    return everything_of(spaces) if serving and (current or tilde_of(spaces)) else None
 
 
 def guide_name(space, root=None):

@@ -12179,6 +12179,17 @@ class Archetypes(unittest.TestCase):
                 json.dump({"shepherdr": odd, "herdr-app": "x"}, f)
             self.assertEqual(launch.core_spaces(), [], odd)
 
+    def test_a_linked_machines_home_space_is_its_own_not_yggdrasil(self):
+        """local_report names the home space from this machine's own list when the asker lists none (#1029): on a
+        machine another serves, that is its own home-folder space (home_spaces would give none)."""
+        import shepherdr_task.home as home
+        import shepherdr_task.machines as machines
+        self.guide_spaces({}, serving=False)
+        with self.mock.patch.object(machines, "connected_machines", lambda: []), self.mock.patch.object(home, "read_settings", lambda: {}), \
+                self.mock.patch.object(home, "assistant_in", lambda sp: f"asst-{sp}"):
+            rep = home.local_report([["sp1", "/w"]], news_only=True)
+        self.assertEqual((rep.get("space"), rep.get("assistant")), ("home", "asst-home"))
+
     def test_yggdrasil_is_the_serving_machines_and_the_caller_may_say_so(self):
         """Review #1: Yggdrasil comes from 3.2's own list of spaces, on the machine that serves it; a pre-3.2 window's
         list never names it, and another machine never guesses. The service, which knows, says it (root)."""

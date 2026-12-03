@@ -954,15 +954,21 @@ if hc:
     # 3.2 keeps spaces in the shared Shepherdr document. A machine still on 3.1 has only the window's copy.
     spaces, current, serving = [], False, True
     docs = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(H, ".local/state"), "herdr-core", SESSION_THERE, "docs.json")
+    def dg(d, *keys):
+        for k in keys:
+            d = d.get(k) if isinstance(d, dict) else None
+        return d if isinstance(d, dict) else {}
     try:
         with open(docs) as f:
             data = json.load(f)
-        local = ((data.get("shepherdr") or {}).get("value") or {}).get("spaces")
+        local = dg(data, "shepherdr", "value").get("spaces")
         current = isinstance(local, list)
         if not current:
-            local = ((data.get("herdr-app") or {}).get("value") or {}).get("spaces") or []
-        spaces = [s for s in local if isinstance(s, dict) and s.get("id") and not s.get("machine")]
-        host_id = ((data.get("shepherdr.host") or {}).get("value") or {}).get("id")
+            local = dg(data, "herdr-app", "value").get("spaces")
+        local = local if isinstance(local, list) else []
+        # the old window's list names another machine's space "vm/x": not this machine's
+        spaces = [s for s in local if isinstance(s, dict) and s.get("id") and not s.get("machine") and (current or "/" not in str(s["id"]))]
+        host_id = dg(data, "shepherdr.host", "value").get("id")
         serving = not host_id or host_id == (core or {}).get("id")
     except (OSError, ValueError, TypeError, AttributeError):
         pass

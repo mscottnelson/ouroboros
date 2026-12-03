@@ -220,6 +220,13 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
             ("linked, its own list", {**self.listed(), **host("c-other")}, own, None, none, none),
             ("linked, no list", {**old, **host("c-other")}, ["home", "old"], None, none, none),
             ("serving, before 3.2", old, ["home", "old"], None, ["home", "old"], ["home", "old"]),
+            ("malformed shepherdr beside the old list", {"shepherdr": "x", **old}, ["home", "old"], None, ["home", "old"], ["home", "old"]),
+            ("malformed shepherdr value beside the old list", {"shepherdr": {"value": "x"}, **old}, ["home", "old"], None, ["home", "old"], ["home", "old"]),
+            # a ~ space beside it: the probe names Everything, so does root_here (Yggdrasil is the root Guide over everything)
+            ("serving, before 3.2, a ~ space beside Everything", {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "tilde", "folder": h}]}}},
+             ["home", "tilde"], "home", ["home", "tilde"], ["home", "tilde"]),
+            ("the old list names another machine's space", {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "vm/x", "folder": "/x"}]}}},
+             ["home"], None, ["home"], ["home"]),
             ("no docs.json", None, none, None, none, none),
             ("docs.json not a dict", ["x"], none, None, none, none),
             ("odd shepherdr, foreign host", {"shepherdr": "x", **host("c-other")}, none, None, none, none),
