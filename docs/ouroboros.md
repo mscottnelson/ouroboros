@@ -288,6 +288,7 @@ commands).
    columns in analytics, the person's archetypes synced with the serving machine, a Guide's archetype by space.
    Settings' three role editors stay as they are.
 3. The hook dispatcher, context rules and sidecars.
-4. Streams and Dreamers in the space model and the sidebar.
+4. Streams and Dreamers in the space model and the sidebar. Built so far: the name (the sidebar's groups are
+   streams, display only); nesting and Dreamers are not.
 5. Token counts, scorecards and routing.
 6. Dreaming: the policy checker, cadence, the six dreamers, the journal.
