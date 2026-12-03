@@ -29,7 +29,7 @@ Everything on a desktop, Messages on a phone until you pick.
   opens to its words when the agent's log keeps them. A Claude Code helper (its Agent tool) opens to the helper's own
   turns: its brief, its steps and its report, read again every few seconds while open.
 
-What each agent's log gives (checked with Claude Code 2.1.331 and Codex 0.172.0):
+What each agent's log gives (checked with Claude Code 2.1.335 and Codex 0.173.0):
 
 | | Claude Code | Codex |
 | --- | --- | --- |
