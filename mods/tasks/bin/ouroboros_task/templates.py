@@ -321,6 +321,7 @@ def guide_instructions():
                 text = f.read()
         except OSError:
             continue
+        text = text.removeprefix("\ufeff")
         m = FRONT.match(text)
         return (text[m.end():] if m else text).strip()
     return ""
@@ -340,7 +341,7 @@ def instructions(role):
             text = f.read()
         bare = text.removeprefix("\ufeff")   # an editor's byte order mark would hide the frontmatter from FRONT
         m = FRONT.match(bare)
-        head, body = (m.group(0), bare[m.end():]) if m else (head, text)
+        head, body = (m.group(0), bare[m.end():]) if m else (head, bare)
     except OSError:
         try:
             with open(os.path.join(OLD_INSTRUCTIONS, f"{role}.md")) as f:

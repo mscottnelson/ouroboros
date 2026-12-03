@@ -9,6 +9,7 @@ import * as T from "../core/toasts.js";
 import { alertUrl, ACCEPT, ACCEPT_MERGE, RESTART_ALL, choiceButtons, DEFAULT_TOPICS, notifies, notifyOf, pushTopics, REPLY, taskWho, WATCH_BODY, WATCH_TITLE, watchTitle, type PushAction, type PushTopic } from "../web/shared/alerts.ts";
 import { excerpt } from "../web/shared/excerpt.ts";
 import { unread } from "../web/shared/needs-you.ts";
+import { isTilde, spaceLabel } from "../web/shared/view.ts";
 
 /** a push alert; its buttons (SHEP-243) and what each does: answer a card, accept a task, reply in its chat */
 type Out = {
@@ -21,17 +22,25 @@ type Recipient = Pick<Out, "topic" | "place">;
 
 /**
  * What each push alert says, as the window's toasts (core/toasts.js): an agent that needs you, "Fix login · Needs you" (a task by its title, SHEP-322) or
- * "tt-repo Assistant · Needs you", why under it (an Assistant only by its space's Notify); a task whose agent finished,
- * ready to accept, "Fix login · Finished", a tap opening its Accept card; a task done; an Assistant's new
+ * "#tt-repo · Needs you", why under it (a Guide only by its space's Notify); a task whose agent finished,
+ * ready to accept, "Fix login · Finished", a tap opening its Accept card; a task done; a Guide's new
  * message ("New message").
  * Keyed so each goes once; each with its topic and space, which every device chooses by (Settings › Notifications).
  */
+/** A Guide by its place, as the composer names it ("Yggdrasil", "~ on vm", "#shop"): by id, since the snapshot names the
+ *  root and every unnamed home space "home". This computer's own ~ is plain "~" (the sidebar's), which fits a watch's
+ *  line. A place the snapshot doesn't list: "Guide". */
+const guideWho = (snap: any, place?: string | null) => {
+  const p = place ? snap.places?.find((x: any) => x.id === place) : null;
+  return p && isTilde(snap, p) && p.machine === snap.host ? "~" : (place && spaceLabel(snap, place)) || "Guide";
+};
+
 /** a need's alert key: one per card or wait */
 export const needKey = (n: any) => `need:${n.chat}:${n.id}`;
 
 /** what a need's alert says (whether it is sent or not: its space's Notify decides), in words that fit a watch */
 export function needAlert(snap: any, n: any): Out {
-  const who = n.task ? taskWho(snap, n.task) : T.assistantWho(snap.places?.find((p: any) => p.id === n.place)?.name);
+  const who = n.task ? taskWho(snap, n.task) : guideWho(snap, n.place);
   const go = alertUrl({ place: n.place, ...(n.task ? { task: n.task } : {}), ...(n.question?.id ? { focus: n.question.id } : {}) });
   // its card's choices as buttons; a question with none a button may send opens the app; no card: a reply
   const buttons = n.question ? choiceButtons(n.question) : [];
@@ -64,7 +73,7 @@ export function alertsOf(snap: any, said: (chat: string) => string | undefined =
     // its question already says so (Needs you)
     if ((snap.needs ?? []).some((n: any) => n.chat === p.chat)) continue;
     if (snap.settings && notifyOf(snap, p.id) === "Off") continue;
-    now.set(`msg:${p.chat}:${last}`, { title: T.toastTitle(T.assistantWho(p.name), "New message"), body: said(p.chat) || "Tap to read it.", tag: `msg:${p.chat}`, topic: "assistant", place: p.id, url: alertUrl({ place: p.id }), actions: [REPLY], reply: { chat: p.chat } });
+    now.set(`msg:${p.chat}:${last}`, { title: T.toastTitle(guideWho(snap, p.id), "New message"), body: said(p.chat) || "Tap to read it.", tag: `msg:${p.chat}`, topic: "assistant", place: p.id, url: alertUrl({ place: p.id }), actions: [REPLY], reply: { chat: p.chat } });
   }
   // an agent's own alert (ouroboros-task alert), as its toast: a task's always, an Assistant's by its space's Notify
   for (const a of snap.alerts ?? []) if (a.notify) now.set(`alert:${a.id}`, { title: a.title, body: a.body, tag: `alert:${a.id}`, topic: "needs", ...(a.place ? { place: a.place, url: alertUrl({ place: a.place, task: a.task }) } : {}),
@@ -120,7 +129,7 @@ export function agentAlerts(terminals: Iterable<any>, snap: any, chatOf: (addres
     // SHEP-322: a task's agent by its task's title, never its key
     // #1545: the Assistants a restart of a machine left stopped (ouroboros-task revive.py cut_alert_pass), from that machine
     const restart = Array.isArray(a.restart) && a.restart.length > 0;
-    const who = (of ? taskWho(snap, of.id) : "") || (restart ? String(a.task || "This computer") : k.labels?.["ouroboros.role"] === "coordinator" || coord ? T.assistantWho(coord?.name) : k.program?.name ?? "Agent");
+    const who = (of ? taskWho(snap, of.id) : "") || (restart ? String(a.task || "This computer") : k.labels?.["ouroboros.role"] === "coordinator" || coord ? guideWho(snap, coord?.id) : k.program?.name ?? "Agent");
     const place = of?.place ?? coord?.id;
     const notify = Boolean(a.about || task || k.labels?.["ouroboros.task"] || !place || notifies(snap, { go: { place } }));
     // SHEP-246: what the glance feed needs to keep only what is still true: its terminal finished, its machine, and a
@@ -140,7 +149,7 @@ export function agentAlerts(terminals: Iterable<any>, snap: any, chatOf: (addres
     if (r?.role !== "coordinator" || !r.over || !r.reason || r.stale || live.get(r.address)?.state !== "live") continue;
     const chat = chatOf(r.address) ?? undefined;
     const coord = chat ? snap.places?.find((p: any) => p.chat === chat) : null;
-    out.push({ id: `provider:${r.address}:${r.cut}`, at: Number(r.at) || 0, title: T.toastTitle(T.assistantWho(coord?.name), String(r.reason)), body: PROVIDER_BODY, ...(chat ? { chat } : {}), ...(coord ? { place: coord.id } : {}), notify: true });
+    out.push({ id: `provider:${r.address}:${r.cut}`, at: Number(r.at) || 0, title: T.toastTitle(guideWho(snap, coord?.id), String(r.reason)), body: PROVIDER_BODY, ...(chat ? { chat } : {}), ...(coord ? { place: coord.id } : {}), notify: true });
   }
   return out;
 }

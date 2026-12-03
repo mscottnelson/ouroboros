@@ -6,7 +6,7 @@
 import type { Automation, Catalog, CatalogAgent, Config, LevelConfig, Place, Snapshot, Task, AgentPick } from "../web/shared/types.ts";
 import { HOME } from "./paths.ts";
 import { oldNamesLeft } from "./old-names.ts";
-import { everythingOf, sameFolder } from "../core/spaces.js";
+import { everythingOf, ROOT, sameFolder } from "../core/spaces.js";
 import { readSettings, repoLayer, REPO_SECTIONS, writeSettings } from "./settings.ts";
 import { repoKey, repoOf } from "../core/host.js";
 import * as SC from "../core/settings.js";
@@ -403,7 +403,7 @@ export function enrich(snap: Snapshot, f: Facts): Snapshot {
       ...(blocked ? { blocked } : {}),
       ...(x.merged ? { merged: true } : {}),
       ...(x.quiet === "nothing" || x.quiet === "told" ? { quiet: x.quiet } : {}),
-      ...(x.told && x.quiet === "told" ? { doneNote: `told you in ${t.place === everything ? "Yggdrasil" : `#${places.find((p) => p.id === t.place)?.name ?? "its space"}`}` } : {}),
+      ...(x.told && x.quiet === "told" ? { doneNote: `told you in ${t.place === everything ? ROOT : `#${places.find((p) => p.id === t.place)?.name ?? "its space"}`}` } : {}),
       ...(x.automation ? { schedule: String(x.automation) } : {}),
       ...(t.status === "need" || t.status === "ready" || stopped ? { needsAt: x.attention_at ?? r.ready_at ?? r.started ?? undefined } : {}),
       ...(t.status === "done" && r.ready_at ? { needsAtWas: r.ready_at } : {}),

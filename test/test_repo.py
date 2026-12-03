@@ -562,6 +562,18 @@ class ReleasedTemplates(unittest.TestCase):
                 out = f.read()
             self.assertIn("command: codex\n", out)
             self.assertEqual(out.count("name: worker"), 1, "a second frontmatter was put above the person's")
+            # no frontmatter after the mark: an unedited old default is still recognised, and the mark goes nowhere
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\ufeff" + t.WORKER_MD_BEFORE_NEWS)
+            t.instructions("worker")
+            with open(path, encoding="utf-8") as f:
+                out = f.read()
+            self.assertNotIn("\ufeff", out)
+            self.assertEqual(out, t.TEMPLATE_HEADS["worker"] + t.WORKER_MD.strip() + "\n")
+            # and the Guide's words start without it
+            with open(os.path.join(t.TEMPLATES, "assistant.md"), "w", encoding="utf-8") as f:
+                f.write("\ufeff---\nname: assistant\n---\nGuide words\n")
+            self.assertEqual(t.guide_instructions(), "Guide words")
         finally:
             t.TEMPLATES, t.OLD_INSTRUCTIONS = saved
 

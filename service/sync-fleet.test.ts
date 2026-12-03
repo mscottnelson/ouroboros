@@ -201,8 +201,8 @@ test("G: Serve from to a machine overwrites its role files with the old host's; 
   serveFrom(T);
   await settle([L, S]);
   same([L, S, T], "V2");
-  // KNOWN GAP (not fixed here): T's edit went nowhere. serve-from.ts writes the three role files (:144-150) and every
-  // archetype (:151-161) over it directly, with no .conflict- copy, so the loss is certain while the target is held
+  // KNOWN GAP (not fixed here): T's edit went nowhere. serve-from.ts's role-file copy loop and its archetype copy
+  // loop write over it directly, with no .conflict- copy, so the loss is certain while the target is held
   // (the sync is waiting, and the write does not look at the hold) and likewise when it is not.
   expect(readdirSync(T.dir).concat(readdirSync(S.dir), readdirSync(L.dir)).filter((f) => f.includes("conflict"))).toEqual([]);
   expect([L, S, T].map((m) => file(m)).includes("T-EDIT")).toBe(false);
