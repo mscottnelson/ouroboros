@@ -50,6 +50,11 @@ class UpstreamCheckin(unittest.TestCase):
         self.assertIn("1.0.0 -> 1.0.2", out)
         self.assertEqual(self.hook(), "", "a second session the same week stays quiet")
 
+    def test_one_commit_is_one_commit(self):
+        git(self.fork, "fetch", "-q", "upstream")
+        git(self.fork, "merge", "-q", "--ff-only", "upstream/main~1")
+        self.assertIn("has 1 commit this fork", self.hook())
+
     def test_quiet_once_main_has_taken_everything(self):
         git(self.fork, "fetch", "-q", "upstream")
         git(self.fork, "merge", "-q", "--ff-only", "upstream/main")

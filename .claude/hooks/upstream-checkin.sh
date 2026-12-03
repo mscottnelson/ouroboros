@@ -16,4 +16,4 @@ wait "$pid" || retry
 echo "$now" > "$stamp"
 n=$(git rev-list --count main..upstream/main 2>/dev/null) && [ "$n" -gt 0 ] || exit 0
 ver() { git show "$1:package.json" 2>/dev/null | sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p'; }
-echo "Shepherdr check-in (weekly): upstream/main has $n commits this fork's main hasn't taken, Shepherdr $(ver main) -> $(ver upstream/main). At a natural pause, tell Michael in one line and offer to go through them for what is worth taking (\`git log --oneline main..upstream/main\`, upstream's CHANGELOG.md). Taking them is his call."
+echo "Shepherdr check-in (weekly): upstream/main has $n commit$([ "$n" = 1 ] || echo s) this fork's main hasn't taken, Shepherdr $(ver main) -> $(ver upstream/main). At a natural pause, tell Michael in one line and offer to go through them for what is worth taking (\`git log --oneline main..upstream/main\`, upstream's CHANGELOG.md). Taking them is his call."
