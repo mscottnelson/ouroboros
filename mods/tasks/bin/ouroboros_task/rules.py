@@ -402,13 +402,13 @@ def _same(t, head, p):
 
 
 def _seen(folders):
-    """{path: [size, mtime]} of every file in the folders, to tell at Stop what a shell changed there."""
+    """{real path: [size, mtime]} of every file in the folders, to tell at Stop what a shell changed there."""
     out = {}
-    for d in folders:
+    for d in map(os.path.realpath, folders):
         if os.path.isfile(d):
             s = os.stat(d)
             out[d] = [s.st_size, s.st_mtime_ns]
-        for dirpath, _, files in os.walk(d):
+        for dirpath, _, files in os.walk(d, followlinks=True):   # skills are often links; the cap ends a loop
             for f in files:
                 p = os.path.join(dirpath, f)
                 try:
@@ -434,17 +434,29 @@ def git_start(cwd):
     content (another agent's, not this one's, unless they change again)."""
     t = top(cwd)
     head = (_git(t, "rev-parse", "HEAD") or "").strip() if t else ""
-    seen = {"own": _seen(own())}
     if not head:
-        return seen
-    return {**seen, "top": t, "head": head, "hooks": _hooks(t),
+        return {}
+    return {"top": t, "head": head, "hooks": _hooks(t),
             "dirty": {p: _digest(t, p) for p in _changed(t, head) if is_workflow(p, t)}}
 
 
-def swept(start):
+def _own_file(sid):
+    return _state("sessions", _key(sid) + ".own.json")
+
+
+def own_start(sid):
+    """own() as a session found it, kept beside its state (hundreds of files: not read on every tool call)."""
+    with _Locked(_own_file(sid) if sid else None) as seen:
+        if "files" not in seen:
+            seen["files"] = _seen(own())
+
+
+def swept(start, sid):
     """Agent-workflow files changed since the session's start (committed, changed, new, in own()) and "git hooks"."""
-    now, was = _seen(own()), start.get("own") or {}
-    mine = sorted(p.replace(base.HOME, "~", 1) for p in set(now) | set(was) if now.get(p) != was.get(p))
+    with _Locked(_own_file(sid) if sid else None) as seen:
+        was = seen.get("files")
+    now = _seen(own()) if was is not None else {}
+    mine = sorted(p for p in set(now) | set(was or {}) if now.get(p) != was.get(p))
     t, dirty = start.get("top"), start.get("dirty") or {}
     if not t:
         return mine

@@ -412,6 +412,7 @@ def session_start(data, harness="claude"):
                 del st[k]
         if w.get("kind") in WORKERS and data.get("cwd") and "start" not in st:   # a Claude reviewer has Bash: not read-only
             st["start"] = rules.git_start(data["cwd"])
+            rules.own_start(data.get("session_id"))
     with rules.task(w.get("key") if w.get("kind") == "helper" else None) as t:
         changed = t.get("workflow") or []
     pieces = [("bearings", bearings(w)), ("pinned", PINNED if w.get("kind") in WORKERS else ""),
@@ -468,7 +469,7 @@ def stop(data, harness):
         notes = st.setdefault("notes", [])
         if not state:
             notes.append(MISSING)
-        new = _flag(st, w, rules.swept(st["start"])) if st.get("start") else []
+        new = _flag(st, w, rules.swept(st["start"], data.get("session_id"))) if "start" in st else []
         if new:
             rules.log("workflow", hook="Stop", n=len(new), session=data.get("session_id"), task=w.get("task"),
                       kind=w.get("kind"), agent=harness)

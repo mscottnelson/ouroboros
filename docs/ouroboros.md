@@ -100,8 +100,9 @@ arrives through hooks at the moment it becomes relevant.
   The person's are in `~/.config/ouroboros/rules/` (a space's in `rules/spaces/<id>/`), a sidecar's in its `rules/`, a
   repo's are its `.claude/rules` with `paths:` (given to Codex; Claude Code reads them itself), an archetype's are the
   ones its `rules:` names (from `archetypes/rules/` beside the person's archetypes, then the shipped ones), and the
-  shipped ones travel inside ouroboros-task. A stream's wait for streams. A rule fires once a session, and again
-  after compaction.
+  shipped ones travel inside ouroboros-task. A stream's wait for streams. A repo's rules fire by path only. Rules are
+  matched first and their ids settled among those that fire, so a rule that doesn't fire never silences another. A
+  rule fires once per agent a session (a subagent has its own), and again after compaction.
 - Every injection is logged by rule, layer and session in the context log (`context-log/` in the data folder: ids and
   numbers only, kept whether or not personal analytics is on), so the Dreamers see which rules fire and whether firing
   goes with good outcomes. One that never fires, or never helps, is pruned.
@@ -109,8 +110,10 @@ arrives through hooks at the moment it becomes relevant.
   Status line into the context log; a message without one counts as partial, and the agent hears so with its next
   prompt. Stop never makes the agent go on: holding a finish is a policy a dream may tune (Dreamers, below).
 - An agent-workflow file (`.claude/`, `CLAUDE.md`, `AGENTS.md`, `.codex/`, git hooks; in any case, since macOS's disk
-  ignores it, or by a link to one) that a worker or a helper changes is flagged, never reverted: at once after an edit
-  tool, and at Stop for what the turn's commands, commits and git's hooks changed. What was already changed when the
+  ignores it, or by a link to one; Ouroboros's rules and archetypes; the CLIs' instructions, settings, rules, skills
+  and hooks in the home) that a worker or a helper changes, renames or deletes is flagged, never reverted: at once after
+  an edit tool, and at Stop for what the turn's commands, commits and git's hooks changed. The sweep's git reads write
+  nothing under `.git`. What was already changed when the
   session started counts only if it changes again. The agent is told, and its task's helpers hear of it at their
   start.
 - Each hook's output stays well under the caps in [agents-and-terms](agents-and-terms.md): Claude Code 10,000
