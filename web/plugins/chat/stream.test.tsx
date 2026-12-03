@@ -6,7 +6,7 @@ const store = new Map<string, string>()
 ;(globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) }
 const { densityOf, setDensity, toolsOnly, Stream, DensitySwitch } = await import('./stream.tsx')
 
-// The chat's Everything view: a line per thought and step; Messages keeps one folded row per turn.
+// The chat's Steps view: a line per thought and step; Messages keeps one folded row per turn.
 
 const turn: TurnActivity = { id: 't1', at: 1, steps: 2, summary: 'Ran a command, asked a helper', rows: [
   { key: 'th1', kind: 'think', text: 'Thought for 4s', steps: ['th1'] },
@@ -14,13 +14,13 @@ const turn: TurnActivity = { id: 't1', at: 1, steps: 2, summary: 'Ran a command,
   { key: 'toolu_2', kind: 'agent', text: 'Asked a helper: Review the diff', steps: ['toolu_2'], helper: 'toolu_2' },
 ] }
 
-test('Everything on a desktop, Messages on a phone, until one is chosen for that chat; remembered', () => {
-  expect(densityOf('t:t1', false)).toBe('everything')
+test('Steps on a desktop, Messages on a phone, until one is chosen for that chat; remembered', () => {
+  expect(densityOf('t:t1', false)).toBe('steps')
   expect(densityOf('t:t1', true)).toBe('messages')
   setDensity('t:t1', 'messages')
   expect(densityOf('t:t1', false)).toBe('messages')
   expect(JSON.parse(store.get('ouroboros.density')!)).toEqual({ 't:t1': 'messages' })
-  expect(densityOf('p:sp1', false)).toBe('everything')
+  expect(densityOf('p:sp1', false)).toBe('steps')
 })
 
 test('Messages drops thoughts from a turn, and a turn of only thoughts entirely', () => {
@@ -28,7 +28,7 @@ test('Messages drops thoughts from a turn, and a turn of only thoughts entirely'
   expect(toolsOnly({ ...turn, rows: [turn.rows[0]!] })).toBeNull()
 })
 
-test('Everything draws each thought and step as its own line, in order; a thought with no words does not open', () => {
+test('Steps draws each thought and step as its own line, in order; a thought with no words does not open', () => {
   const html = renderToStaticMarkup(<Stream a={turn} chat="t:t1" />)
   const lines = [...html.matchAll(/data-step="([^"]+)"/g)].map((m) => m[1])
   expect(lines).toEqual(['th1', 'toolu_1', 'toolu_2'])
@@ -44,9 +44,9 @@ test("a thought whose words the log kept opens to them", () => {
 })
 
 test('the switch says which is on', () => {
-  setDensity('t:t2', 'everything')
+  setDensity('t:t2', 'steps')
   const html = renderToStaticMarkup(<DensitySwitch chat="t:t2" />)
   expect(html).toContain('role="radiogroup"')
-  expect(html).toMatch(/aria-checked="true" class="on">Everything/)
+  expect(html).toMatch(/aria-checked="true" class="on">Steps/)
   expect(html).toMatch(/aria-checked="false" class="">Messages|aria-checked="false">Messages/)
 })

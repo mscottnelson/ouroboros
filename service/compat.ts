@@ -107,7 +107,7 @@ function reactionsOf(list?: { emoji: string; by: string }[]) {
   return { reactions: [...by].map(([emoji, s]) => ({ emoji, by: s.size > 1 ? "both" : s.has("you") ? "me" : "them" })) as any[] };
 }
 const STEP: Record<string, StepKind> = { run: "run", read: "read", edit: "edit", search: "search", web: "web", agent: "agent", think: "think" };
-/** a step as a row: its line, and for the Everything view when it ran, what it ran whole, a thought's words, a helper's
+/** a step as a row: its line, and for the Steps view when it ran, what it ran whole, a thought's words, a helper's
  *  call (its own turns, helperTurns()) */
 const stepRow = (s: any, i: number): StepRow => ({ key: `${s.id ?? i}`, kind: STEP[s.kind] ?? "other", text: s.count > 1 ? `${s.line} ×${s.count}` : s.line, steps: [`${s.id ?? i}`],
   ...(s.at ? { at: s.at } : {}), ...(s.detail ? { detail: s.detail } : {}), ...(s.kind === "think" && s.text ? { thought: s.text } : {}),

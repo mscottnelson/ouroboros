@@ -295,7 +295,7 @@ Bun.serve<Sock['data'], never>({
       return server.upgrade(req, { data: { mode: c === 'empty' || c === 'down' || c === 'more' || c === 'long' || c === 'one' || c === 'five' ? c : 'normal', watch: [], app } }) ? undefined : new Response('no', { status: 400 })
     }
     if (path === '/api/screen/shot') return new Response(Bun.file(shotFile(url.searchParams.get('key') ?? '')), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } })
-    // the Everything view's demo turn (data.ts stream): what a step printed, a helper's own turns
+    // the Steps view's demo turn (data.ts stream): what a step printed, a helper's own turns
     if (path === '/api/activity' && url.searchParams.get('what') === 'turn' && url.searchParams.get('id') === 'demo-turn')
       return Response.json({ steps: [{ id: 'st4', kind: 'run', tool: 'Bash', at: 0, title: 'Run the checkout tests', doing: '', target: '', out: 'bun test v1.3.4\n\nweb/checkout.test.ts:\n✓ the button is full width under 480 px\n✓ the total stays above the fold at 360 px\n\n 2 pass\n 0 fail' },
         { id: 'st1', kind: 'read', tool: 'Read', at: 0, title: 'Read web/checkout.css', doing: '', target: '', out: '.checkout{display:flex;gap:12px}\n.checkout .total{flex:1}\n.checkout button{min-width:160px}' }] })

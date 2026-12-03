@@ -157,8 +157,14 @@ case "$mode" in
 side)
   # a helper's own transcript (Claude Code's subagents/agent-<id>.jsonl, every line a sidechain one), from byte $3
   side=1; o="$3"; [ -n "$o" ] || o=0; [ "$s" -lt "$o" ] && o=0
-  echo "T $s $o $s"
-  [ "$s" -gt "$o" ] && range "$o" "$s" 0 0
+  # a last line still being written waits for the next look, as tail's does
+  part=0
+  if [ "$s" -gt "$o" ] && [ "$(tail -c +"$s" "$f" | head -c 1 | wc -l | tr -d ' ')" = 0 ]; then
+    part=$(tail -c +$((o + 1)) "$f" | head -c $((s - o)) | LC_ALL=C awk 'END { print length($0) }')
+  fi
+  e=$((s - part))
+  echo "T $s $o $e"
+  [ "$e" -gt "$o" ] && range "$o" "$e" 0 0
   ;;
 tail)
   o="$3"; [ "$s" -lt "$o" ] && o=0
@@ -413,11 +419,12 @@ const short = (p) => {
 };
 // "5s", "1m 20s": how long a thought took
 const took = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ""}`; };
-// A step's whole target as it opens: the command, file, pattern, address or question, at most 2000 characters.
-const clipDetail = (v) => { const s = String(v ?? "").trim(); return s.length > 2000 ? s.slice(0, 1999) + "…" : s; };
+// A step's whole target as it opens: the command, file, pattern, address or question, at most 600 characters (it rides
+// every update of the chat).
+const clipDetail = (v) => { const s = String(v ?? "").trim(); return s.length > 600 ? s.slice(0, 599) + "…" : s; };
 function claudeDetail(input) {
   const i = input && typeof input === "object" ? input : {};
-  const v = i.command ?? i.file_path ?? i.notebook_path ?? i.pattern ?? i.url ?? i.query ?? i.prompt ?? i.description;
+  const v = i.command ?? i.file_path ?? i.notebook_path ?? i.pattern ?? i.url ?? i.query ?? i.description;
   return typeof v === "string" ? clipDetail(v) : "";
 }
 const clip = (s, n = 90) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
@@ -1367,7 +1374,8 @@ export class Conversation {
         if (st) { st.at = time(l.timestamp) || undefined; st.detail = clipDetail(codexCommand(p.arguments ?? p.input ?? p.action) || (typeof p.input === "string" ? p.input : "")); }
         // Codex's helpers count as running until its turn ends (its log says no more).
         if (st?.spawn) this.helpers.set(cid, { desc: st.spawn, done: false, untilTurn: true });
-        this.step(cid, off, st, st?.spawn ? cid : null);
+        // (its helpers write rollouts of their own that its log doesn't name: no helper whose own turns can be read)
+        this.step(cid, off, st);
         if (ARTIFACT.test(JSON.stringify(p.arguments ?? p.input ?? p.action ?? ""))) this.push({ kind: "artifact", id: `art${off}`, at: time(l.timestamp) });
         this.sent(codexCommand(p.arguments ?? p.input ?? p.action), off, time(l.timestamp), cid);
       } else if (p.type === "function_call_output" || p.type === "custom_tool_call_output") {

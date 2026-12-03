@@ -177,9 +177,20 @@ export class ChatReader {
   // The own turns of a helper a call of this chat started (Claude Code's in-process subagent), from its transcript
   // beside the session log, read on from where the last look stopped: -> its Conversation, or null when it has none
   // (Codex: its helpers have rollouts of their own, not named by the call).
-  async helper(callId) {
+  helper(callId) {
     const id = String(callId ?? "");
-    if (this.kind !== "claude" || !this.path || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) return null;
+    if (this.kind !== "claude" || !this.path || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) return Promise.resolve(null);
+    // one look at a time per helper: two at once would feed the same lines twice
+    this.looking ??= new Map();
+    let p = this.looking.get(id);
+    if (!p) {
+      p = this.lookHelper(id).finally(() => this.looking.delete(id));
+      this.looking.set(id, p);
+    }
+    return p;
+  }
+
+  async lookHelper(id) {
     this.helpers ??= new Map();
     let h = this.helpers.get(id);
     if (!h) {

@@ -252,7 +252,7 @@ export function snapshot(mode: 'normal' | 'empty' | 'down' | 'more' | 'long' | '
 let n = 0
 const a = (text: string, x: Partial<Message> = {}): Message => ({ id: `m${++n}`, who: 'agent', text, ...x })
 const me = (text: string, x: Partial<Message> = {}): Message => ({ id: `m${++n}`, who: 'you', text, ...x })
-// a turn as the Everything view shows it: thoughts, each step with what it ran, a helper (serve.ts answers its opening)
+// a turn as the Steps view shows it: thoughts, each step with what it ran, a helper (serve.ts answers its opening)
 const stream = (at: number): Message => {
   const s = (key: string, kind: string, text: string, t: number, more: object = {}) => ({ key, kind: kind as 'run', text, steps: [key], at: at + t * 1000, ...more })
   return { id: `m${++n}`, who: 'agent', activity: { id: 'demo-turn', at, end: at + 90_000, steps: 5, summary: 'Read a file, edited 2 files, ran a command, asked a helper', rows: [

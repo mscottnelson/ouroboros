@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { LOG, Conversation, records, summary } from "./chat-log.js";
 import { ChatReader } from "./chat-reader.js";
 
-// The chat's Everything view: an agent's process as it happens. Thinking, each tool step with what it ran, and its
+// The chat's Steps view: an agent's process as it happens. Thinking, each tool step with what it ran, and its
 // in-process helpers' own turns, in order with its messages.
 
 const lines = (ls) => ls.map((l) => JSON.stringify(l)).join("\n") + "\n";
@@ -66,10 +66,10 @@ test("a turn of only thinking makes no row of its own that the summary counts", 
 });
 
 test("each step keeps what it ran in full and when", async () => {
-  const long = "git log --oneline main..HEAD && " + "x".repeat(200);
+  const long = "git log --oneline main..HEAD && " + "x".repeat(700);
   const c = await read([person(0, "go"), reply(3, [bash("toolu_1", long, "List commits"), { type: "tool_use", id: "toolu_2", name: "Read", input: { file_path: "/a/b/c/d.ts" } }])]);
   const [a, b] = steps(c);
-  expect(a.detail).toBe(long);
+  expect(a.detail).toBe(long.slice(0, 599) + "…");
   expect(a.at).toBe(Date.parse(ts(3)));
   expect(b.detail).toBe("/a/b/c/d.ts");
 });
@@ -123,4 +123,31 @@ test("no transcript for that call: nothing, not an error", async () => {
   const io = { sh: async () => ({ code: 0, stdout: "" }) };
   const r = new ChatReader(io, "t1").fixed("/nowhere/x.jsonl", "claude");
   expect(await r.helper("toolu_none")).toBeNull();
+});
+
+test("two looks at a helper at once feed its lines once; a line still being written waits", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "chat-helper2-"));
+  const sid = "aaaaaaaa-2222-3333-4444-555555555555";
+  const log = join(dir, `${sid}.jsonl`);
+  writeFileSync(log, lines([person(0, "go")]));
+  mkdirSync(join(dir, sid, "subagents"), { recursive: true });
+  const side = (l) => ({ ...l, isSidechain: true });
+  const t = join(dir, sid, "subagents", "agent-b1.jsonl");
+  const done = lines([side(person(1, "Look")), side(reply(2, [bash("toolu_y", "ls")]))]);
+  const next = JSON.stringify(side(reply(3, [bash("toolu_z", "pwd")])));
+  writeFileSync(t, done + next.slice(0, 40));
+  writeFileSync(join(dir, sid, "subagents", "agent-b1.meta.json"), JSON.stringify({ toolUseId: "toolu_b" }));
+  const io = { sh: async (script, args) => {
+    const p = Bun.spawn(["sh", "-c", script, ...args], { stdout: "pipe", stderr: "ignore" });
+    return { code: 0, stdout: await new Response(p.stdout).text() };
+  } };
+  const r = new ChatReader(io, "t1").fixed(log, "claude");
+  await r.pull();
+  const [a, b] = await Promise.all([r.helper("toolu_b"), r.helper("toolu_b")]);
+  expect(a).toBe(b);
+  expect(steps(a).map((s) => s.line)).toEqual(["Ran ls"]);
+  writeFileSync(t, done + next + "\n");
+  const c = await r.helper("toolu_b");
+  rmSync(dir, { recursive: true });
+  expect(steps(c).map((s) => s.line)).toEqual(["Ran ls", "Ran pwd"]);
 });

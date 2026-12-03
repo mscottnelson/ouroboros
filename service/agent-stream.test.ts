@@ -1,4 +1,4 @@
-// The chat's Everything view, service side: any live agent opens as a chat by its terminal, a turn's rows carry its
+// The chat's Steps view, service side: any live agent opens as a chat by its terminal, a turn's rows carry its
 // thoughts and what each step ran, and a helper's own turns come on asking. Fake data.
 import { expect, test } from "bun:test";
 import { Compat, helperTurns } from "./compat.ts";

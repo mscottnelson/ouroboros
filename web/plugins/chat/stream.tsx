@@ -1,4 +1,4 @@
-// The chat's two densities (Everything, Messages) and the Everything view of a turn: each thought and tool step as its
+// The chat's two densities (Steps, Messages) and the Steps view of a turn: each thought and tool step as its
 // own quiet line, in order with the messages, opening to what it ran and the head of what it printed; a helper's step
 // opens to the helper's own turns, read again while open. Remembered per chat on this device.
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -6,7 +6,7 @@ import { I, cx } from '@client/ui.tsx'
 import type { IconName } from '@client/icons.ts'
 import type { ActivityAnswer, HelperEntry, StepKind, StepRow, TurnActivity } from '@shared/types.ts'
 
-export type Density = 'everything' | 'messages'
+export type Density = 'steps' | 'messages'
 
 const KEY = 'ouroboros.density'
 const PHONE = '(max-width:767px)'
@@ -15,10 +15,10 @@ let chosen: Record<string, Density> = (() => {
 })()
 const subs = new Set<() => void>()
 
-/** a chat's density: the one chosen for it here, else Everything on a desktop and Messages on a phone (its newest step
+/** a chat's density: the one chosen for it here, else Steps on a desktop and Messages on a phone (its newest step
  *  still shows on the working line) */
 export function densityOf(chat: string, phone = typeof matchMedia === 'function' && matchMedia(PHONE).matches): Density {
-  return chosen[chat] ?? (phone ? 'messages' : 'everything')
+  return chosen[chat] ?? (phone ? 'messages' : 'steps')
 }
 
 export function setDensity(chat: string, d: Density) {
@@ -41,7 +41,7 @@ const listen = (f: () => void) => {
 }
 export const useDensity = (chat: string) => useSyncExternalStore(listen, () => densityOf(chat), () => densityOf(chat, false))
 
-/** Messages | Everything, at the top of the chat (it stays there while the chat scrolls) */
+/** Messages | Steps, at the top of the chat (it stays there while the chat scrolls) */
 export function DensitySwitch({ chat }: { chat: string }) {
   const d = useDensity(chat)
   const opt = (v: Density, label: string) => (
@@ -51,7 +51,7 @@ export function DensitySwitch({ chat }: { chat: string }) {
     <div className="densityrow">
       <div className="density" role="radiogroup" aria-label="Show">
         {opt('messages', 'Messages')}
-        {opt('everything', 'Everything')}
+        {opt('steps', 'Steps')}
       </div>
     </div>
   )
@@ -69,7 +69,7 @@ const clock = (at: number) => {
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
 }
 
-/** a turn in the Everything view: a line per thought and step */
+/** a turn in the Steps view: a line per thought and step */
 export function Stream({ a, chat }: { a: TurnActivity; chat: string }) {
   return <>{a.rows.map((r) => <StepLine key={r.key} r={r} chat={chat} turn={a.id} />)}</>
 }

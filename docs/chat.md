@@ -17,14 +17,14 @@ types a sign-in command, pastes a code or keeps a key for you.
 [Codex authentication](https://learn.chatgpt.com/docs/auth) ·
 [Codex connector login](https://github.com/openai/codex/blob/main/codex-rs/cli/src/mcp_cmd.rs)
 
-## Messages or Everything
+## Messages or Steps
 
 The switch at the top right of a chat picks how much of the agent's work it shows. It is kept per chat on each device:
-Everything on a desktop, Messages on a phone until you pick.
+Steps on a desktop, Messages on a phone until you pick.
 
 - **Messages**: what you and the agent said, one folded row per turn ("Ran 4 commands · edited 2 files"), and the
   working line with the step it is on now.
-- **Everything**: each step on a line of its own as it happens, in order with the messages. A step opens to what it
+- **Steps**: each step on a line of its own as it happens, in order with the messages. A step opens to what it
   ran (the command, file, pattern or address) and the first lines it printed. A thought shows how long it took and
   opens to its words when the agent's log keeps them. A Claude Code helper (its Agent tool) opens to the helper's own
   turns: its brief, its steps and its report, read again every few seconds while open.

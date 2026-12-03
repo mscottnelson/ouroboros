@@ -595,7 +595,7 @@ function Messages({ thread }: { thread: Thread }) {
   const snap = useSnap()
   const outbox = useStore((s) => s.outbox)
   const rows = useMemo(() => shownOf(chat, thread.chat, outbox), [chat, thread.chat, outbox])
-  // Everything: each thought and step on its own line; Messages: one folded row per turn (stream.tsx)
+  // Steps: each thought and step on its own line; Messages: one folded row per turn (stream.tsx)
   const density = useDensity(thread.chat)
   const end = useRef<HTMLDivElement>(null)
   const stuck = useRef(true)
@@ -789,7 +789,7 @@ function Messages({ thread }: { thread: Thread }) {
     }
     if (m.taskBrief) out.push(<BriefMessage key={k} msg={m} b={m.taskBrief} space={placeOf(snap, thread.place)?.name} />)
     else if (m.activity) {
-      if (density === 'everything') out.push(<Stream key={k} a={m.activity} chat={thread.chat} />)
+      if (density === 'steps') out.push(<Stream key={k} a={m.activity} chat={thread.chat} />)
       else {
         const a = toolsOnly(m.activity)
         if (a) out.push(<Did key={k} a={a} />)

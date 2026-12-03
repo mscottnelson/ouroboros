@@ -729,7 +729,7 @@ const voiceIO: VoiceIO = {
         try {
           await Promise.race([f.ready, Bun.sleep(8000)]);
           const r: any = compat.reader?.(addr);
-          const turns = ((r?.conv?.items ?? []) as any[]).filter((i) => i.kind === "tools").slice(-3);
+          const turns = ((r?.conv?.items ?? []) as any[]).filter((i) => i.kind === "tools" && i.steps.some((x: any) => x.kind !== "think")).slice(-3);
           return Promise.all(turns.map((x) => activity(r, x.id)));
         } finally { f.stop(); }
       }

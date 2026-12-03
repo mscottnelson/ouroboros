@@ -727,7 +727,7 @@ export interface SecretAsk {
 }
 
 /** what kind of step a tool call is, for its icon and its row */
-/** think: a thought (a thinking block, Codex's reasoning), not a tool call: only the Everything view shows it */
+/** think: a thought (a thinking block, Codex's reasoning), not a tool call: only the Steps view shows it */
 export type StepKind = 'run' | 'read' | 'edit' | 'search' | 'web' | 'agent' | 'think' | 'other'
 
 /** What a tool call did, in plain words, from its tool and input (the agent's own short description where it gave one) */
@@ -785,7 +785,7 @@ export interface StepRow {
   steps: string[]
   /** when it started */
   at?: number
-  /** the raw thing it ran or read, whole: the command, a file's path, the pattern (the Everything view opens to it) */
+  /** the raw thing it ran or read, whole: the command, a file's path, the pattern (the Steps view opens to it) */
   detail?: string
   /** a thought's words, when its log keeps them (Claude Code keeps none; Codex its summary when that is on) */
   thought?: string
