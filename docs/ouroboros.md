@@ -8,7 +8,7 @@ well it all works and changes it. This page is the design. Nothing on it is buil
 
 | Upstream | Ouroboros | What it is |
 |---|---|---|
-| Everything | **Yggdrasil** | The root Guide: every stream, space and machine, from one chat |
+| Everything | **Yggdrasil** (ygg) | The root Guide: every stream, space and machine, from one chat |
 | a space's Assistant | **Guide** | A long-lived team member of a stream or space |
 | (none) | **Stream** | A named group of spaces by what they are tasked with; streams nest |
 | (none) | **Dreamers** | The permanent stream that arranges the others and dreams |
