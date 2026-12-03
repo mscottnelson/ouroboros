@@ -55,6 +55,22 @@ test("the Tasks panel's order: needs first, then ready, working, done today; nev
   expect(g.items[2]).toMatchObject({ alert: false, title: "Tidy the docs · Working", line: "Designing the per-hop timing logs" });
 });
 
+// Needs you counts honestly: each needs item says why it waits, and the doc tallies them (counts.needs stays the total)
+test("each Needs you item says why it waits: asks you, stopped, or your reply", () => {
+  const inferred = (id: string) => ({ id: "attention", chat: `${id}/worker`, place: "sp1", task: id, at: NOW - 4000, text: "x", assistantFirst: true });
+  const base = snapOf();
+  const g = doc(snapOf({
+    tasks: [...base.tasks,
+      { id: "HERD-6", name: "Felix", status: "need", place: "sp1", at: NOW - 3000, stopped: { by: "error", why: "Its agent is no longer running." } },
+      { id: "HERD-7", name: "Unknown code note", status: "need", place: "sp1", at: NOW - 2000, sub: "Done; note gone, can close", wait: "reply" }],
+    needs: [...base.needs, inferred("HERD-6"), inferred("HERD-7")],
+  }));
+  expect(g.items.filter((i) => i.kind === "needs").map((i) => [i.task, i.wait])).toEqual([["HERD-5", "asks"], ["HERD-6", "stopped"], ["HERD-7", "reply"]]);
+  expect(g.counts.needs).toBe(3);
+  expect(g.waits).toEqual({ asks: 1, stopped: 1, reply: 1 });
+  expect(g.items.find((i) => i.kind === "ready")!.wait).toBeUndefined();
+});
+
 test("a 3-choice question gives 3 buttons; a plan, a menu, a merge, a pick of several give none", () => {
   expect(doc(snapOf()).items[0].answer).toEqual({ chat: "HERD-5/worker", question: "q1", choices: [{ i: 0, label: "Yes" }, { i: 1, label: "No" }, { i: 2, label: "Later" }] });
   for (const over of [{ kind: "Plan" }, { id: "menu:1" }, { title: "Merge it now?" }, { multi: true }, { parts: [{}, {}] }])

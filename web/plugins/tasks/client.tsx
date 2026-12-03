@@ -16,7 +16,7 @@ import { alertWhat, taskAlerts, type Alert } from '@shared/needs-you.ts'
 import { focusBox, focusChat, focusTask } from '@client/commands.ts'
 import { SpaceIcon } from '@client/space-icon.tsx'
 import type { MergeEvidence, Message, Snapshot, Task } from '@shared/types.ts'
-import { askedWords, isEverything, machineLabel, nowGroups, onBranch, placeDown, reposOf, spaceLabel, spaceOnFolder, spacesOf, etaOf, headLine, leftWords, statusWord, taskChat, taskLine, taskWhen, tasksIn, tstate, workKey, workName, workWords, type Repo } from '@shared/view.ts'
+import { askedWords, isEverything, machineLabel, nowGroups, onBranch, placeDown, reposOf, spaceLabel, spaceOnFolder, spacesOf, etaOf, headLine, leftWords, statusWord, taskChat, taskLine, taskWhen, tasksIn, tstate, waitGroups, workKey, workName, workWords, type Repo } from '@shared/view.ts'
 import { DoneRow } from '@plugins/chat/cards.tsx'
 import { Markdown } from '@plugins/chat/markdown.tsx'
 import { readable, words as saidWords } from '@core/accept.js'
@@ -544,7 +544,9 @@ function TaskPane({ t }: { t: Task }) {
 
 /* ---------- the list ---------- */
 
-function TaskRow({ snap, t, tag, alert }: { snap: Snapshot; t: Task; tag: boolean; alert?: Alert }) {
+/** close: a Done button beside its menu, for a task that only waits to be closed (stopped, or its turn ended on words
+ *  to you: often a finished thread), so closing it is one tap and its confirm rather than a trip through the menu */
+function TaskRow({ snap, t, tag, alert, close }: { snap: Snapshot; t: Task; tag: boolean; alert?: Alert; close?: boolean }) {
   const cur = useUI((u) => u.task === t.id)
   const down = placeDown(snap, t.place)
   const s = tstate(t)
@@ -570,6 +572,7 @@ function TaskRow({ snap, t, tag, alert }: { snap: Snapshot; t: Task; tag: boolea
         </span>
         {when && <span className="v">{when}</span>}
       </button>
+      {close && <IB icon="check" label={`Mark ${t.name} as done`} className={moving.className} style={moving.style} onClick={() => markDone(t)} />}
       <IB icon="dots" label={`More for ${t.name}`} aria-haspopup="menu" className={moving.className} style={moving.style} onClick={(e) => taskMenu(e.currentTarget, t, 'row')} />
     </div>
   )
@@ -610,6 +613,8 @@ function Now({ snap, place }: { snap: Snapshot; place: string }) {
     const task = n.task ? byId.get(n.task) : undefined
     return n.question?.queued && task ? [{ task, question: n.question }] : []
   })
+  // Needs you's parts; queued questions (a Working task's) ask you, so an Asks you part holds them even with no task
+  const parts = (ts: Task[]) => { const p = waitGroups(ts, snap); return queued.length && p[0]?.name !== 'Asks you' ? [{ name: 'Asks you' as const, tasks: [] }, ...p] : p }
   const groups = nowGroups(filtered, alerts).filter((g) => g.tasks.length || (g.name === 'Needs you' && queued.length))
   if (!groups.length)
     return snap.tasks.length ? (
@@ -636,9 +641,16 @@ function Now({ snap, place }: { snap: Snapshot; place: string }) {
               {g.name} · {g.tasks.length + questions.length}
               <I n="down" c="s16" />
             </button>
-            {o && shown.map((t) => <TaskRow key={t.id} snap={snap} t={t} tag={!repo} alert={alerts.get(t.id)} />)}
-            {o && questions.map(({ task, question }) => <Row key={question.id} icon="chat"
-              label={question.title} sub={task.name} onClick={() => { openTask(task.id); setUI({ jump: question.id }) }} />)}
+            {o && g.name === 'Needs you'
+              ? parts(shown).map((w) => (
+                  <div key={w.name} style={{ display: 'contents' }}>
+                    <div className="wsub">{w.name} · {w.tasks.length + (w.name === 'Asks you' ? questions.length : 0)}</div>
+                    {w.tasks.map((t) => <TaskRow key={t.id} snap={snap} t={t} tag={!repo} alert={alerts.get(t.id)} close={w.name === 'Stopped' || w.name === 'Your reply'} />)}
+                    {w.name === 'Asks you' && questions.map(({ task, question }) => <Row key={question.id} icon="chat"
+                      label={question.title} sub={task.name} onClick={() => { openTask(task.id); setUI({ jump: question.id }) }} />)}
+                  </div>
+                ))
+              : o && shown.map((t) => <TaskRow key={t.id} snap={snap} t={t} tag={!repo} alert={alerts.get(t.id)} />)}
             {o && shown.length < g.tasks.length && (
               <button type="button" className="grp" onClick={() => setUI({ doneShown: ui.doneShown + 20 })}>Show more</button>
             )}
