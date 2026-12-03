@@ -259,30 +259,33 @@ def guide(space, root=None):
 
 
 def guide_template(space):
-    """A one-off herdr-core template for a space's Guide: the assistant template's command, its archetype's words.
-    -> its name (remove it once started: templates.TEMPLATES/<name>.md), or None to start from the assistant
-    template as it is (no archetype, a broken one, or no assistant template with a command)."""
+    """A one-off herdr-core template for a space's Guide: the assistant template's command with the context hooks on
+    (ouro.command_line), its archetype's words, else the template's own. -> its name (remove it once started:
+    templates.TEMPLATES/<name>.md), or None to start from the assistant template as it is (no assistant template with a
+    command: nothing to put the hooks on)."""
     try:
         g = guide(space)
     except Fail:
-        return None
-    if not g:
-        return None
+        g = None
+    text = None
     for role in ("assistant", "coordinator"):
         try:
             with open(os.path.join(templates.TEMPLATES, f"{role}.md")) as f:
-                head = templates.FRONT.match(f.read())
+                text = f.read()
             break
         except OSError:
-            head = None
+            continue
+    head = templates.FRONT.match(text) if text else None
     cmd = re.search(r"^command:[ \t]*(.+)$", head.group(0), re.M) if head else None
     if not cmd:
         return None
     from .ouro import command_line
     one = f"ouroboros-guide-{os.getpid()}"
+    words = g["text"] if g else text[head.end():].strip()
+    why = f"as the {g['name']} archetype" if g else "from the assistant template"
     with open(os.path.join(templates.TEMPLATES, f"{one}.md"), "w") as f:
-        f.write(f"---\nname: {one}\ndescription: A one-off Guide start as the {g['name']} archetype, removed after use.\n"
-                f"command: {command_line(cmd.group(1).strip())}\n---\n{g['text']}\n")
+        f.write(f"---\nname: {one}\ndescription: A one-off Guide start {why}, removed after use.\n"
+                f"command: {command_line(cmd.group(1).strip())}\n---\n{words}\n")
     return one
 
 

@@ -23,7 +23,7 @@ type Recipient = Pick<Out, "topic" | "place">;
 /**
  * What each push alert says, as the window's toasts (core/toasts.js): an agent that needs you, "Fix login · Needs you" (a task by its title, SHEP-322) or
  * "#tt-repo · Needs you", why under it (a Guide only by its space's Notify); a task whose agent finished,
- * ready to accept, "Fix login · Finished", a tap opening its Accept card; a task done; a Guide's new
+ * ready to accept, "Fix login · Ready for review", a tap opening its Accept card; a task done; a Guide's new
  * message ("New message").
  * Keyed so each goes once; each with its topic and space, which every device chooses by (Settings › Notifications).
  */
