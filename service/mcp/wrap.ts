@@ -23,6 +23,13 @@
 // A folder's HTTP server for Claude Code goes behind `ouroboros-mcp <name> --url <address>` only when it needs no sign-in
 // (openHttp): one that does stays the agent's. Codex can't: a -c can't take a server's url away (Codex 0.172 refuses a
 // stdio server with a url), so its HTTP servers stay as they are.
+// The managed set (docs/mcp-apps.md): the settings file's `mcp` section, MCP servers Ouroboros itself gives agents, the
+// same on every machine (the settings sync carries it). Given by the same launch options: Claude Code's generated
+// --mcp-config file (beside the folder's wrapped servers; one of the same name loses to it, never to the person's own
+// --mcp-config), Codex's -c mcp_servers.<name>.*. Who gets it: a Guide (OUROBOROS_ROLE=guide), a worker or helper only
+// when its archetype's `mcp:` says (OUROBOROS_MCP_SET) and the section's scope isn't "guides"; a reviewer never. stdio
+// servers go behind ouroboros-mcp unless `wrap: false`; an HTTP one is given as it is (the agent signs in; a token only
+// ever by its environment variable's name). Nothing under a company policy, as for the rest.
 // Never twice (a server already behind ouroboros-mcp stays), never an SSE server, the same name (the same tools),
 // the same command, args and env behind ouroboros-mcp. A wrap from an earlier start (a restart keeps the old flags) is
 // taken out first. Off (Settings › Plugins › MCP Apps, or `ouroboros-mcp --switch off` the service sends to other
@@ -48,6 +55,14 @@ export type WrapOpts = {
   /** where the company's own agent policy lives (Claude Code's managed-mcp.json and managed-settings.json, Codex's
    *  requirements.toml): tests point it elsewhere */
   managed?: { claude: string; codex: string };
+  /** who this start is for (OUROBOROS_ROLE): guide, worker, helper or reviewer; none given: no managed set */
+  role?: string;
+  /** the archetype's `mcp:` for a worker or helper (OUROBOROS_MCP_SET): all, none, guides or names joined by commas */
+  mcpPolicy?: string;
+  /** the settings file's `mcp` section */
+  mcpSet?: unknown;
+  /** whether MCP Apps is on here: off, the folder's servers and plugins stay as they are and the set goes without ouroboros-mcp */
+  apps?: boolean;
 };
 
 /** The company-wide policy folders: Claude Code's managed settings and Codex's system config */
@@ -69,6 +84,9 @@ export function companyRules(agent: "claude" | "codex", o: WrapOpts): boolean {
   }
   try { return /^\s*\[\s*mcp_servers\b/m.test(readFileSync(join(m.codex, "requirements.toml"), "utf8")); } catch { return false; }
 }
+
+/** A managed-set server's startup_timeout_sec in Codex: a value of its own, so a restart takes the server's flags out again */
+const MANAGED_MARK = "30.25";
 
 const NAME = /^\w[\w.-]{0,63}$/;   // ouroboros-mcp's own rule for a server's name (gateway.ts main)
 const isOuroborosMcp = (w: unknown) => typeof w === "string" && /^ouroboros-mcp(\.mjs)?$/.test(basename(w));
@@ -106,11 +124,12 @@ export function unwrap(argv: string[], dir: string): string[] {
     return [...head, ...out];
   }
   // codex: -c mcp_servers.<name>.command="…ouroboros-mcp…" and that name's -c mcp_servers.<name>.args=[…]
-  const key = (v: string) => v.match(/^mcp_servers\.("[^"]*"|[\w-]+)\.(command|args|env|env_vars|cwd|startup_timeout_sec|tool_timeout_sec)=/);
+  // and a managed-set server's, which carries MANAGED_MARK
+  const key = (v: string) => v.match(/^mcp_servers\.("[^"]*"|[\w-]+)\.(command|args|env|env_vars|cwd|url|bearer_token_env_var|startup_timeout_sec|tool_timeout_sec)=/);
   const names = new Set<string>();
   for (let i = 0; i < rest.length - 1; i++) {
     const m = (rest[i] === "-c" || rest[i] === "--config") ? key(rest[i + 1]) : null;
-    if (m && m[2] === "command" && /ouroboros-mcp/.test(rest[i + 1])) names.add(m[1]);
+    if (m && ((m[2] === "command" && /ouroboros-mcp/.test(rest[i + 1])) || (m[2] === "startup_timeout_sec" && rest[i + 1].endsWith(`=${MANAGED_MARK}`)))) names.add(m[1]);
   }
   if (!names.size) return argv;
   const out: string[] = [];
@@ -278,18 +297,62 @@ function openHttp(s: any, o: WrapOpts): boolean {
   try { return probe(s.url); } catch { return false; }
 }
 
+type Managed = { name: string; words: string[]; env?: Record<string, string>; url?: string; bearer?: string };
+
+/** The managed set this start gets (see the top of this file): [] for none. Entries that can't be used are skipped. */
+export function managedServers(o: WrapOpts): Managed[] {
+  const set = o.mcpSet as any, servers = set && typeof set === "object" ? set.servers : null;
+  if (!servers || typeof servers !== "object" || Array.isArray(servers)) return [];
+  const pol = (o.mcpPolicy ?? "").trim();
+  let only: Set<string> | null = null;   // null: every server
+  const names = () => { only = new Set(pol.split(",").map((x) => x.trim()).filter(Boolean)); };
+  if (o.role === "guide") {
+    if (pol === "none") return [];
+    if (pol && pol !== "all" && pol !== "guides") names();
+  } else if (o.role === "worker" || o.role === "helper") {
+    if (set.scope === "guides" || !pol || pol === "none" || pol === "guides") return [];
+    if (pol !== "all") names();
+  } else return [];
+  const gateway = o.apps !== false;
+  const out: Managed[] = [];
+  for (const [name, s] of Object.entries<any>(servers)) {
+    if (!NAME.test(name) || !s || typeof s !== "object" || (only && !(only as Set<string>).has(name))) continue;
+    if (typeof s.url === "string" && s.url && !s.command) {
+      if (/\$\{/.test(s.url)) continue;
+      out.push({ name, words: [], url: s.url, ...(typeof s.bearerEnv === "string" && /^[A-Za-z_]\w*$/.test(s.bearerEnv) ? { bearer: s.bearerEnv } : {}) });
+      continue;
+    }
+    if (typeof s.command !== "string" || !s.command) continue;
+    // a folder to run in is `cd` first: neither agent's config is relied on for it
+    let words = [s.command, ...strings(s.args)];
+    if (typeof s.cwd === "string" && s.cwd) words = ["sh", "-c", 'cd "$0" && exec "$@"', s.cwd, ...words];
+    const env = s.env && typeof s.env === "object" ? Object.fromEntries(Object.entries<any>(s.env).filter(([, v]) => typeof v === "string")) : {};
+    const behind = gateway && s.wrap !== false && !alreadyWrapped(words[0], words.slice(1));
+    out.push({ name, words: behind ? [o.self, name, "--", ...words] : words, ...(Object.keys(env).length ? { env } : {}) });
+  }
+  return out;
+}
+
 function wrapClaude(argv: string[], at: number, o: WrapOpts): string[] {
   if (argv.includes("--strict-mcp-config")) return argv;   // only the servers it was given (a reviewer)
   if (companyRules("claude", o)) return argv;
-  const plugins = pluginDirs(argv, at, o);
+  const apps = o.apps !== false;
+  const plugins = apps ? pluginDirs(argv, at, o) : [];
   const mine = ownConfigNames(argv, o.cwd), ok = approval(o.cwd, o.home, argv);
   const servers: Record<string, any> = {};
-  for (const [name, s] of Object.entries(projectServers(o.cwd))) {
-    if (!s || typeof s !== "object" || !NAME.test(name) || mine.has(name) || !ok(name)) continue;
+  const given = managedServers(o).filter((m) => !mine.has(m.name));
+  const givenNames = new Set(given.map((m) => m.name));
+  for (const [name, s] of apps ? Object.entries(projectServers(o.cwd)) : []) {
+    if (!s || typeof s !== "object" || !NAME.test(name) || mine.has(name) || givenNames.has(name) || !ok(name)) continue;
     if (s.type === "http" && openHttp(s, o)) { servers[name] = { type: "stdio", command: o.self, args: [name, "--url", s.url] }; continue; }
     if ((s.type ?? "stdio") !== "stdio" || typeof s.command !== "string" || !s.command) continue;
     if (alreadyWrapped(s.command, s.args)) continue;
     servers[name] = { ...s, command: o.self, args: [name, "--", s.command, ...strings(s.args)] };
+  }
+  for (const m of given) {
+    servers[m.name] = m.url !== undefined
+      ? { type: "http", url: m.url, ...(m.bearer ? { headers: { Authorization: `Bearer \${${m.bearer}}` } } : {}) }
+      : { type: "stdio", command: m.words[0], args: m.words.slice(1), ...(m.env ? { env: m.env } : {}) };
   }
   if (!Object.keys(servers).length) return plugins.length ? [...argv.slice(0, at + 1), ...plugins, ...argv.slice(at + 1)] : argv;
   const text = JSON.stringify({ mcpServers: servers }, null, 2) + "\n";
@@ -306,6 +369,26 @@ const tomlKey = (k: string) => (/^[\w-]+$/.test(k) ? k : JSON.stringify(k));
 function wrapCodex(argv: string[], at: number, o: WrapOpts): string[] {
   if (companyRules("codex", o)) return argv;
   const rest = argv.slice(at + 1);
+  // the managed set, but not a server the person gave with their own -c
+  const theirs = new Set<string>();
+  for (let i = 0; i < rest.length - 1; i++) {
+    const m = (rest[i] === "-c" || rest[i] === "--config") && rest[i + 1].match(/^mcp_servers\.("[^"]*"|[\w-]+)\./);
+    if (m) theirs.add(m[1].replace(/^"|"$/g, ""));
+  }
+  const given: string[] = [], givenNames = new Set<string>();
+  for (const m of managedServers(o)) {
+    if (theirs.has(m.name)) continue;
+    const k = `mcp_servers.${tomlKey(m.name)}`;
+    givenNames.add(m.name);
+    if (m.url !== undefined) given.push("-c", `${k}.url=${JSON.stringify(m.url)}`, ...(m.bearer ? ["-c", `${k}.bearer_token_env_var=${JSON.stringify(m.bearer)}`] : []));
+    else {
+      given.push("-c", `${k}.command=${JSON.stringify(m.words[0])}`, "-c", `${k}.args=${JSON.stringify(m.words.slice(1))}`);
+      if (m.env) given.push("-c", `${k}.env={ ${Object.entries(m.env).map(([e, v]) => `${tomlKey(e)} = ${JSON.stringify(v)}`).join(", ")} }`);
+    }
+    given.push("-c", `${k}.startup_timeout_sec=${MANAGED_MARK}`);
+  }
+  const withGiven = (more: string[]) => (given.length || more.length ? [...argv.slice(0, at + 1), ...more, ...given, ...argv.slice(at + 1)] : argv);
+  if (o.apps === false) return withGiven([]);
   // the config it starts with: its own -c and --profile, and -C's folder
   const flags: string[] = [];
   let cwd = o.cwd;
@@ -319,7 +402,7 @@ function wrapCodex(argv: string[], at: number, o: WrapOpts): string[] {
     try { const l = JSON.parse(r.stdout); return Array.isArray(l) ? l : null; } catch { return null; }
   };
   const list = listed([]);
-  if (!list) return argv;
+  if (!list) return withGiven([]);
   // a plugin's servers (Codex plugins can carry them): the ones Codex lists only with its plugins on (`--disable
   // plugins`, a documented feature switch). -c for such a name is a new server in the config that replaces the
   // plugin's (one server, the same name), so it gets the plugin's env, env_vars and cwd too; one whose words hold a
@@ -329,7 +412,7 @@ function wrapCodex(argv: string[], at: number, o: WrapOpts): string[] {
   const add: string[] = [];
   for (const s of list) {
     const name = s?.name, t = s?.transport;
-    if (typeof name !== "string" || !NAME.test(name) || s.enabled === false || t?.type !== "stdio" || typeof t.command !== "string" || !t.command) continue;
+    if (typeof name !== "string" || !NAME.test(name) || givenNames.has(name) || s.enabled === false || t?.type !== "stdio" || typeof t.command !== "string" || !t.command) continue;
     if (alreadyWrapped(t.command, t.args)) continue;
     const plugin = own !== null && fromConfig.get(name) !== JSON.stringify(t);
     if (plugin && JSON.stringify(t).includes("${")) continue;
@@ -342,17 +425,17 @@ function wrapCodex(argv: string[], at: number, o: WrapOpts): string[] {
     if (typeof t.cwd === "string" && t.cwd) add.push("-c", `${k}.cwd=${JSON.stringify(t.cwd)}`);
     for (const f of ["startup_timeout_sec", "tool_timeout_sec"]) if (typeof s[f] === "number") add.push("-c", `${k}.${f}=${s[f]}`);
   }
-  return add.length ? [...argv.slice(0, at + 1), ...add, ...argv.slice(at + 1)] : argv;
+  return withGiven(add);
 }
 
 /** The agent's start command with its stdio MCP servers behind ouroboros-mcp (on: true), or without an earlier wrap (off) */
 export function wrapArgv(argv: string[], o: WrapOpts, on = true): string[] {
   const clean = unwrap(argv, o.dir);
-  if (!on) return clean;
   const at = agentAt(clean);
   if (at < 0) return clean;
   try {
-    return basename(clean[at]) === "claude" ? wrapClaude(clean, at, o) : wrapCodex(clean, at, o);
+    const p = { ...o, apps: on };
+    return basename(clean[at]) === "claude" ? wrapClaude(clean, at, p) : wrapCodex(clean, at, p);
   } catch {
     return clean;
   }

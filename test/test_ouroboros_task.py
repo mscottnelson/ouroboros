@@ -4654,6 +4654,23 @@ class CleanEnv(unittest.TestCase):
         with open(os.path.join(d, "cwd")) as f:
             self.assertEqual(os.path.realpath(f.read().strip()), os.path.realpath(folder))
 
+    def test_mcp_wrap_tells_ouroboros_mcp_who_the_agent_is_for(self):
+        """The managed MCP set (docs/mcp-apps.md): OUROBOROS_ROLE and the archetype's mcp reach the wrap, nothing else of the
+        environment is made up, and a start with no policy leaves an inherited one out."""
+        sys.path.insert(0, BIN)
+        import ouroboros_task.launch as L
+        from unittest import mock
+        d, exe = self._fake_mcp('echo "$OUROBOROS_ROLE|${OUROBOROS_MCP_SET-unset}" > "$(dirname "$0")/env"\necho \'["claude"]\'\n')
+        def seen(**k):
+            with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe, "OUROBOROS_MCP_SET": "stale", "OUROBOROS_ROLE": "guide"}):
+                L.mcp_wrap(["claude"], "/tmp", **k)
+            with open(os.path.join(d, "env")) as f:
+                return f.read().strip()
+        self.assertEqual(seen(role="worker", policy="all"), "worker|all")
+        self.assertEqual(seen(role="helper", policy="notes,docs"), "helper|notes,docs")
+        self.assertEqual(seen(role="reviewer"), "reviewer|unset")
+        self.assertEqual(seen(), "worker|unset")
+
     def test_mcp_wrap_falls_back_to_the_command_as_it_was(self):
         sys.path.insert(0, BIN)
         import ouroboros_task.launch as L
@@ -11928,6 +11945,32 @@ class Archetypes(unittest.TestCase):
         with open(os.path.join(self.own, f"{name}.md"), "w") as f:
             f.write(f"---\nname: {name}\n{head}\n---\n{body}\n")
 
+    def test_mcp_says_which_servers_of_the_managed_set_an_agent_gets(self):
+        """`mcp: guides | all | none | [names]` (docs/mcp-apps.md, the managed set): what ouroboros-mcp --wrap is told for a
+        worker or helper that starts as the archetype. Nothing says guides; a child's word wins; a list is names."""
+        self.write("plain", "extends: worker\nkind: worker", "x")
+        self.write("every", "extends: worker\nkind: worker\nmcp: all", "x")
+        self.write("some", "extends: worker\nkind: worker\nmcp: [notes, docs]", "x")
+        self.write("one", "extends: some\nmcp: none", "x")
+        self.write("nameless", "extends: worker\nkind: worker\nmcp: { a: 1 }", "x")
+        self.write("odd", "extends: worker\nkind: worker\nmcp: sometimes", "x")
+        self.write("badname", "extends: worker\nkind: worker\nmcp: [\"bad name\"]", "x")
+        pol = self.arch.mcp_policy
+        self.assertEqual([pol(n) for n in ("worker", "plain", "every", "some", "one")], ["guides", "guides", "all", "notes,docs", "none"])
+        for bad in ("nameless", "odd", "badname"):
+            with self.assertRaisesRegex(self.Fail, r"mcp"):
+                pol(bad)
+        # a start never stops on it: an archetype that can't be read says nothing, so the guides' default
+        self.assertEqual(self.arch.mcp_policy_or_default("odd"), "guides")
+        self.assertEqual(self.arch.mcp_policy_or_default("nope"), "guides")
+        self.assertEqual(self.arch.mcp_policy_or_default(None), "guides")
+        self.assertEqual(self.arch.mcp_policy_or_default("every"), "all")
+
+    def test_a_guide_archetype_that_names_mcp_is_told_it_is_ignored(self):
+        self.write("lead", "extends: guide\nkind: guide\nmcp: none\nstatus: active", "x")
+        row = next(r for r in self.arch.listing() if r["name"] == "lead")
+        self.assertIn("mcp is ignored", row["warning"])
+
     def test_a_chain_composes_from_the_base_up_and_the_child_wins(self):
         import hashlib
         self.write("schema", "extends: worker   # its parent\nkind: worker\nmodel: opus\neffort: high\n"
@@ -12653,7 +12696,7 @@ class ContextHooks(unittest.TestCase):
                 self.mock.patch.object(L, "agent_name", lambda *a: "shop-2-fix"), self.mock.patch.object(L, "track", lambda *a: None), \
                 self.mock.patch.object(L, "coordinator_tab", lambda a: None), self.mock.patch.object(L, "in_shell", lambda a: a), \
                 self.mock.patch.object(L, "low_priority", lambda a, n: a), self.mock.patch.object(L, "clean_env", lambda a: a), \
-                self.mock.patch.object(L, "guard_argv", lambda a: a), self.mock.patch.object(L, "mcp_wrap", lambda a, f: a):
+                self.mock.patch.object(L, "guard_argv", lambda a: a), self.mock.patch.object(L, "mcp_wrap", lambda a, f, *r, **k: a):
             L.launch(s, {"id": 2, "title": "Fix login", "agents": []}, ["claude", "--model", "opus"], "sp1", message="go")
             L.launch(s, {"id": 3, "title": "Other", "agents": []}, ["codex", "-s", "workspace-write"], "sp1", message="go")
             # a person's settings file: its card hook, our hooks and its words in one private file, written once

@@ -58,6 +58,11 @@ fi
 space=$(get '.labels["ouroboros.space"]') tab=$(get '.labels["ouroboros.tab"]') role=$(get '.labels["ouroboros.role"]')
 # Assistants start from the assistant template (earlier ones from "coordinator").
 case $(get .template) in assistant|coordinator) role=coordinator ;; esac
+# Who it is for ouroboros-mcp --wrap (the managed MCP set; core/clean-env.js GUIDE_ROLE is the Guide's): a coordinator is a Guide,
+# a task's agent a worker, a reviewer or helper itself; any other agent is none, so it gets no set.
+orole=
+case $role in coordinator) orole=guide ;; helper|reviewer) orole=$role ;; *) [ -n "$(get '.labels["ouroboros.task"]')" ] && orole=worker ;; esac
+rolewrap="OUROBOROS_ROLE=$orole; export OUROBOROS_ROLE;"
 cwd=$(get .cwd) app=$(get .status.app) pid=$(get .foreground.pid) created=$(get .created_ms)
 # A parked agent (behind a chat) has no tab labels: the chat names where it goes instead.
 # A coordinator in Chat mode says where it lives in its own labels (its workers name that tab).
@@ -151,7 +156,7 @@ argv_cmd() { local a; cmd=(); while IFS= read -r a; do cmd+=("$a"); done < <(jq 
 if [ -n "${OUROBOROS_RESTART_RESUME:-}" ] && [ -n "$argv" ]; then
   argv_cmd
   [ ${#cmd[@]} -gt 0 ] || exit 1
-  new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$(basename "${cmd[0]}")" -- sh -c "$clean $apath $hookwrap $mcpwrap"' exec "$@"' ouroboros-clean "${cmd[@]}" | jq -r '.address // empty')
+  new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$(basename "${cmd[0]}")" -- sh -c "$clean $apath $rolewrap $hookwrap $mcpwrap"' exec "$@"' ouroboros-clean "${cmd[@]}" | jq -r '.address // empty')
 elif [ -z "$argv" ] && [ "$role" = coordinator ] && [ -z "$own" ]; then
   new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" assistant ${handoff:+"$handoff"} | jq -r .address)
 else
@@ -181,7 +186,7 @@ else
   # a reset's is no handoff: its chat says "New session" (core/chat-view.js briefLabel)
   [ -n "${OUROBOROS_RESTART_FRESH:-}" ] && one=ouroboros-reset-$$
   file=$tdir/$one.md
-  case $key in claude|codex) start="$clean $apath set -- $line; $hookwrap $mcpwrap exec \"\$@\"" ;; *) start="$clean $apath exec $line" ;; esac
+  case $key in claude|codex) start="$clean $apath $rolewrap set -- $line; $hookwrap $mcpwrap exec \"\$@\"" ;; *) start="$clean $apath exec $line" ;; esac
   { printf -- '---\nname: %s\ndescription: A one-off Ouroboros handoff, removed after use.\ncommand: %s\n---\n' "$one" "$start"
     printf '%s\n' "$msg"; } >"$file"
   out=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$key" "$one")

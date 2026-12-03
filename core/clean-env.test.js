@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { AGENT_PATH, CLEAN_ENV, cleanCommand } from "./clean-env.js";
+import { AGENT_PATH, CLEAN_ENV, GUIDE_ROLE, cleanCommand, wrappedCommand } from "./clean-env.js";
 
 // SHEP-86: an Assistant's one-off template command runs under sh -c in the holder's environment. Fake values only.
 const parent = { PATH: process.env.PATH, CLAUDECODE: "1", CLAUDE_PID: "4242", CLAUDE_CODE_CHILD_SESSION: "1", CLAUDE_CODE_SESSION_ID: "fake-session",
@@ -32,4 +32,10 @@ test("a holder started over ssh (PATH only /usr/bin:/bin) still finds an agent i
     writeFileSync(`${own}/fake-agent`, "#!/bin/sh\necho own\n", { mode: 0o755 });
     expect(Bun.spawnSync(["/bin/sh", "-c", cleanCommand("fake-agent")], { env: { HOME: home, PATH: `${own}:/usr/bin:/bin` } }).stdout.toString().trim()).toBe("own");
   } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("a Guide's wrapped command says OUROBOROS_ROLE=guide to the wrap, whatever the holder had", () => {
+  expect(wrappedCommand("claude")).toContain(`${AGENT_PATH} ${GUIDE_ROLE} set -- claude;`);
+  const r = Bun.spawnSync(["sh", "-c", wrappedCommand("env").replace(" exec \"$@\"", ' exec "$@"')], { env: { PATH: "/usr/bin:/bin", HOME: "/nonexistent", OUROBOROS_ROLE: "worker" } });
+  expect(r.stdout.toString().split("\n")).toContain("OUROBOROS_ROLE=guide");
 });

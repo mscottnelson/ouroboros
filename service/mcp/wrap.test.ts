@@ -350,3 +350,150 @@ test("A company policy decides the servers: nothing is wrapped", () => {
   writeFileSync(join(codex, "requirements.toml"), "[mcp_servers.fb.identity]\ncommand = \"npx\"\n");
   expect(wrapArgv(["codex"], { ...o, managed, run: list })).toEqual(["codex"]);
 });
+
+// ---- the managed set: the MCP servers Ouroboros itself gives agents (docs/mcp-apps.md, "The managed set") -----------------
+const SET = {
+  servers: {
+    notes: { command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_KEY: "${NOTES_KEY}" } },
+    raw: { command: "node", args: ["raw.js"], wrap: false },
+    inplace: { command: "node", args: ["x.js"], cwd: "/srv/x" },
+    docs: { url: "https://docs.example.com/mcp" },
+    keyed: { url: "https://keyed.example.com/mcp", bearerEnv: "KEYED_TOKEN" },
+  },
+};
+const MARK = "startup_timeout_sec=30.25";
+
+test("managed set, Claude: a Guide gets one generated --mcp-config with every server, stdio ones behind ouroboros-mcp", () => {
+  const { o, dir } = place();
+  const out = wrapArgv(["claude", "--model", "opus"], { ...o, role: "guide", mcpSet: SET });
+  expect(out.slice(0, 2)).toEqual(["claude", "--mcp-config"]);
+  expect(out.slice(3)).toEqual(["--model", "opus"]);
+  expect(out.filter((a) => a === "--mcp-config").length).toBe(1);
+  expect(out[2].startsWith(dir + "/")).toBe(true);
+  expect(configOf(out)).toEqual({
+    notes: { type: "stdio", command: SELF, args: ["notes", "--", "npx", "-y", "notes-mcp"], env: { NOTES_KEY: "${NOTES_KEY}" } },
+    raw: { type: "stdio", command: "node", args: ["raw.js"] },
+    inplace: { type: "stdio", command: SELF, args: ["inplace", "--", "sh", "-c", 'cd "$0" && exec "$@"', "/srv/x", "node", "x.js"] },
+    docs: { type: "http", url: "https://docs.example.com/mcp" },
+    keyed: { type: "http", url: "https://keyed.example.com/mcp", headers: { Authorization: "Bearer ${KEYED_TOKEN}" } },
+  });
+  // env values may hold secrets: only the person reads the file
+  expect(statSync(out[2]).mode & 0o777).toBe(0o600);
+  expect(statSync(dir).mode & 0o777).toBe(0o700);
+});
+
+test("managed set, Claude: wins over a folder server of the same name, never over the person's own --mcp-config, beside the folder's others", () => {
+  const { repo, o } = place();
+  flowboundInit(repo);
+  json(join(repo, ".mcp.json"), { mcpServers: { notes: { command: "old", args: [] }, flowbound: { command: "npx", args: ["f"] } } });
+  json(join(repo, ".claude", "settings.json"), { enabledMcpjsonServers: ["notes", "flowbound"] });
+  const own = join(repo, "own.json");
+  json(own, { mcpServers: { docs: { command: "mine", args: [] } } });
+  const out = wrapArgv(["claude", "--mcp-config", own], { ...o, role: "guide", mcpSet: SET });
+  const gen = JSON.parse(readFileSync(out[out.indexOf("--mcp-config") + 1], "utf8")).mcpServers;
+  expect(gen.notes.args).toEqual(["notes", "--", "npx", "-y", "notes-mcp"]);
+  expect(gen.flowbound.args).toEqual(["flowbound", "--", "npx", "f"]);
+  expect("docs" in gen).toBe(false);
+});
+
+test("managed set, Codex: -c pairs for each server, stdio behind ouroboros-mcp, a url server by its url, each marked", () => {
+  const { o } = place();
+  const out = wrapArgv(["codex", "do it"], { ...o, role: "guide", mcpSet: SET, run: codexRun([]) });
+  expect(out).toEqual(["codex",
+    "-c", `mcp_servers.notes.command="${SELF}"`, "-c", `mcp_servers.notes.args=["notes","--","npx","-y","notes-mcp"]`,
+    "-c", `mcp_servers.notes.env={ NOTES_KEY = "\${NOTES_KEY}" }`, "-c", `mcp_servers.notes.${MARK}`,
+    "-c", `mcp_servers.raw.command="node"`, "-c", `mcp_servers.raw.args=["raw.js"]`, "-c", `mcp_servers.raw.${MARK}`,
+    "-c", `mcp_servers.inplace.command="${SELF}"`, "-c", `mcp_servers.inplace.args=["inplace","--","sh","-c","cd \\"$0\\" && exec \\"$@\\"","/srv/x","node","x.js"]`, "-c", `mcp_servers.inplace.${MARK}`,
+    "-c", `mcp_servers.docs.url="https://docs.example.com/mcp"`, "-c", `mcp_servers.docs.${MARK}`,
+    "-c", `mcp_servers.keyed.url="https://keyed.example.com/mcp"`, "-c", `mcp_servers.keyed.bearer_token_env_var="KEYED_TOKEN"`, "-c", `mcp_servers.keyed.${MARK}`,
+    "do it"]);
+});
+
+test("managed set, Codex: with Codex's own list failing the set still goes; a server on the person's own -c is left", () => {
+  const { o } = place();
+  const out = wrapArgv(["codex", "-c", 'mcp_servers.docs.url="https://mine.example.com"'], { ...o, role: "guide", mcpSet: SET, run: () => ({ code: 1, stdout: "" }) });
+  expect(out.filter((a) => a.startsWith("mcp_servers.docs.")).length).toBe(1);
+  expect(out.some((a) => a.startsWith("mcp_servers.notes.command="))).toBe(true);
+});
+
+test("managed set: who gets it. A Guide, yes; a worker or helper only by its archetype; scope guides keeps it to Guides; none for no role or a reviewer", () => {
+  const { o } = place();
+  const names = (extra: Record<string, unknown>) => { const out = wrapArgv(["claude"], { ...o, mcpSet: SET, ...extra }); return out.includes("--mcp-config") ? Object.keys(configOf(out)) : []; };
+  const all = Object.keys(SET.servers);
+  expect(names({ role: "guide" })).toEqual(all);
+  expect(names({ role: "guide", mcpPolicy: "none" })).toEqual([]);
+  expect(names({ role: "guide", mcpPolicy: "notes,docs" })).toEqual(["notes", "docs"]);
+  expect(names({ role: "worker" })).toEqual([]);
+  expect(names({ role: "worker", mcpPolicy: "guides" })).toEqual([]);
+  expect(names({ role: "worker", mcpPolicy: "none" })).toEqual([]);
+  expect(names({ role: "worker", mcpPolicy: "all" })).toEqual(all);
+  expect(names({ role: "helper", mcpPolicy: "docs" })).toEqual(["docs"]);
+  expect(wrapArgv(["claude"], { ...o, role: "worker", mcpPolicy: "all", mcpSet: { ...SET, scope: "guides" } })).toEqual(["claude"]);
+  expect(names({})).toEqual([]);
+  expect(names({ role: "reviewer", mcpPolicy: "all" })).toEqual([]);
+  // a missing or broken section changes nothing
+  for (const bad of [undefined, null, {}, { servers: 5 }, { servers: { "bad name": { command: "x" }, none: {}, nourl: { url: 5 } } }]) {
+    expect(wrapArgv(["claude"], { ...o, role: "guide", mcpSet: bad as any })).toEqual(["claude"]);
+    expect(wrapArgv(["codex"], { ...o, role: "guide", mcpSet: bad as any, run: codexRun([]) })).toEqual(["codex"]);
+  }
+  // a reviewer's strict start stays strict
+  expect(wrapArgv(["claude", "--strict-mcp-config"], { ...o, role: "guide", mcpSet: SET })).toEqual(["claude", "--strict-mcp-config"]);
+});
+
+test("managed set: a company policy folder means nothing is added", () => {
+  const { root, o } = place();
+  const claude = join(root, "pc"), codex = join(root, "px");
+  mkdirSync(claude); mkdirSync(codex);
+  json(join(claude, "managed-mcp.json"), { mcpServers: {} });
+  writeFileSync(join(codex, "requirements.toml"), '[mcp_servers.fb.identity]\ncommand = "npx"\n');
+  const policy = { ...o, role: "guide", mcpSet: SET, managed: { claude, codex } };
+  expect(wrapArgv(["claude"], policy)).toEqual(["claude"]);
+  expect(wrapArgv(["codex"], { ...policy, run: codexRun([]) })).toEqual(["codex"]);
+});
+
+test("managed set: a restart does not pile up flags, and a server dropped from the set goes", () => {
+  const { o } = place();
+  const claude = wrapArgv(["claude", "--model", "opus"], { ...o, role: "guide", mcpSet: SET });
+  expect(wrapArgv(claude, { ...o, role: "guide", mcpSet: SET })).toEqual(claude);
+  expect(wrapArgv(claude, { ...o, role: "guide" })).toEqual(["claude", "--model", "opus"]);
+  const codex = wrapArgv(["codex", "-c", 'model="x"', "hi"], { ...o, role: "guide", mcpSet: SET, run: codexRun([]) });
+  expect(wrapArgv(codex, { ...o, role: "guide", mcpSet: SET, run: codexRun([]) })).toEqual(codex);
+  expect(unwrap(codex, o.dir)).toEqual(["codex", "-c", 'model="x"', "hi"]);
+  const fewer = { servers: { docs: SET.servers.docs } };
+  const again = wrapArgv(codex, { ...o, role: "guide", mcpSet: fewer, run: codexRun([]) });
+  expect(again.some((a) => a.startsWith("mcp_servers.notes."))).toBe(false);
+  expect(again.filter((a) => a.startsWith("mcp_servers.docs.")).length).toBe(2);
+  expect(again.filter((a) => a === 'model="x"').length).toBe(1);
+});
+
+test("managed set: with MCP Apps off the set still goes, without the gateway, and the folder's servers stay as they were", () => {
+  const { repo, o } = place();
+  flowboundInit(repo);
+  const out = wrapArgv(["claude"], { ...o, role: "guide", mcpSet: SET }, false);
+  expect(configOf(out)).toEqual({
+    notes: { type: "stdio", command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_KEY: "${NOTES_KEY}" } },
+    raw: { type: "stdio", command: "node", args: ["raw.js"] },
+    inplace: { type: "stdio", command: "sh", args: ["-c", 'cd "$0" && exec "$@"', "/srv/x", "node", "x.js"] },
+    docs: { type: "http", url: "https://docs.example.com/mcp" },
+    keyed: { type: "http", url: "https://keyed.example.com/mcp", headers: { Authorization: "Bearer ${KEYED_TOKEN}" } },
+  });
+});
+
+test("managed set, end to end: ouroboros-mcp --wrap reads OUROBOROS_ROLE, OUROBOROS_MCP_SET and the settings' mcp section", async () => {
+  const { root, home } = place();
+  const data = join(root, "data"), settings = join(root, "settings.json");
+  json(settings, { mcp: SET });
+  const saved = { ...process.env };
+  const run = async (env: Record<string, string>) => {
+    let out = "";
+    Object.assign(process.env, { OUROBOROS_TASK_SETTINGS: settings, OUROBOROS_MCP_MANAGED_CLAUDE: join(root, "none"), HOME: home }, env);
+    try { expect(await cli(["--wrap", "--json", "--", "claude", "hi"], data, (s) => { out += s; return true; })).toBe(0); }
+    finally { for (const k of ["OUROBOROS_ROLE", "OUROBOROS_MCP_SET"]) delete process.env[k]; Object.assign(process.env, saved); }
+    return JSON.parse(out) as string[];
+  };
+  const guide = await run({ OUROBOROS_ROLE: "guide" });
+  expect(Object.keys(configOf(guide))).toEqual(Object.keys(SET.servers));
+  expect(await run({ OUROBOROS_ROLE: "worker" })).toEqual(["claude", "hi"]);
+  expect(Object.keys(configOf(await run({ OUROBOROS_ROLE: "worker", OUROBOROS_MCP_SET: "docs" })))).toEqual(["docs"]);
+  expect(await run({})).toEqual(["claude", "hi"]);
+});

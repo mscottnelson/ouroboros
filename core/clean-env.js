@@ -26,6 +26,11 @@ export const cleanCommand = (cmd) => `${CLEAN_ENV} ${AGENT_PATH} exec ${String(c
 // keeps them equal); ouroboros-task runs `ouroboros-mcp --wrap --json` itself (launch.py mcp_wrap).
 export const MCP_WRAP = `w=$(ouroboros-mcp --wrap -- "$@" 2>/dev/null) && [ -n "$w" ] && eval "set -- $w";`;
 
+// Who the agent is for ouroboros-mcp --wrap (the managed MCP set, docs/mcp-apps.md): a template's command runs for a Guide,
+// so it says so; the same words are in service/restart.sh (rolewrap, with the role there; test/test_restart.py keeps
+// them equal), and ouroboros-task sets OUROBOROS_ROLE=worker|helper|reviewer itself (launch.py mcp_wrap).
+export const GUIDE_ROLE = `OUROBOROS_ROLE=guide; export OUROBOROS_ROLE;`;
+
 // Context hooks (docs/ouroboros.md): `ouroboros-task _ouro-wrap` puts the dispatcher on the agent's own launch flags
 // (--settings, -c), never in its config files. Run after AGENT_PATH, with the command in "$@"; no ouroboros-task, or any
 // failure: the command as it was. The same line is in service/restart.sh (test/test_restart.py keeps them equal);
@@ -33,5 +38,5 @@ export const MCP_WRAP = `w=$(ouroboros-mcp --wrap -- "$@" 2>/dev/null) && [ -n "
 export const HOOK_WRAP = `w=$(ouroboros-task _ouro-wrap -- "$@" 2>/dev/null) && [ -n "$w" ] && eval "set -- $w";`;
 
 /** cleanCommand with the context hooks and the agent's MCP servers behind ouroboros-mcp: its words go to "$@" first
- *  (HOOK_WRAP, MCP_WRAP) */
-export const wrappedCommand = (cmd) => `${CLEAN_ENV} ${AGENT_PATH} set -- ${String(cmd).trim().replace(/^exec\s+/, "")}; ${HOOK_WRAP} ${MCP_WRAP} exec "$@"`;
+ *  (HOOK_WRAP, MCP_WRAP), after the Guide's role (GUIDE_ROLE) */
+export const wrappedCommand = (cmd) => `${CLEAN_ENV} ${AGENT_PATH} ${GUIDE_ROLE} set -- ${String(cmd).trim().replace(/^exec\s+/, "")}; ${HOOK_WRAP} ${MCP_WRAP} exec "$@"`;

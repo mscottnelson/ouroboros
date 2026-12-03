@@ -267,6 +267,17 @@ class BarePath(unittest.TestCase):
         sh = re.search(r"^mcpwrap='(.*)'$", read(SCRIPT), re.M).group(1)
         self.assertEqual(sh, js)
 
+    def test_same_role_as_a_fresh_start(self):
+        """The managed MCP set (docs/mcp-apps.md): a restarted Guide says it is one, as a fresh start does."""
+        js = re.search(r"export const GUIDE_ROLE = `(.*)`;", read(os.path.join(ROOT, "core", "clean-env.js"))).group(1)
+        sh = re.search(r'^rolewrap="(.*)"$', read(SCRIPT), re.M).group(1)
+        self.assertEqual(sh.replace("$orole", "guide"), js)
+        # every start that wraps the MCP servers says who it is for first
+        uses = read(SCRIPT).count("$hookwrap $mcpwrap")
+        self.assertGreater(uses, 0)
+        self.assertEqual(read(SCRIPT).count("$rolewrap"), uses)
+        self.assertIn("coordinator) orole=guide", read(SCRIPT))
+
     def test_same_hooks_as_a_fresh_start(self):
         """The context hooks (docs/ouroboros.md): restart.sh puts the dispatcher on the agent's flags as a fresh start does."""
         js = re.search(r"export const HOOK_WRAP = `(.*)`;", read(os.path.join(ROOT, "core", "clean-env.js"))).group(1)
