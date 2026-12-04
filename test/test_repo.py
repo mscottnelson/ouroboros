@@ -643,7 +643,7 @@ class NoTaskNumbers(unittest.TestCase):
         self.assertIn("name a task by its title, never by a key or a number", a)
         self.assertIn("Every `ouroboros-task` command takes a task by its title", a)
         self.assertIn("never write it in anything the person reads", a)
-        self.assertIn("which wait, by title.", a)
+        self.assertIn("which wait, by title.", _read("archetypes", "rules", "task-start.md"))   # with `start` (T5)
         # the news it gets: the title in its words, the key only in the tag
         for line in re.findall(r"<ouroboros-news task=\"[A-Z]+-\d+\" event=\"[a-z-]+\">([^<]*)</ouroboros-news>", a):
             self.assertNotRegex(line, r"\b[A-Z]{2,}-\d+\b", line)

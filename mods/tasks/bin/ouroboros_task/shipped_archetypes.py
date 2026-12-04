@@ -170,6 +170,13 @@ ARCHETYPES = {
 }
 
 RULES = {
+    'archetypes': (
+        '---\n'
+        'id: archetypes\n'
+        'commands: ["ouroboros-task add", "ouroboros-task edit", "ouroboros-task archetypes"]\n'
+        '---\n'
+        "A task's agent starts as `worker` unless `--archetype <name>`; `ouroboros-task archetypes [show <name>]` says what each is for and favours (the task's own `--agent`, `--model`, `--effort` win). Work a person reads (Slack, docs, a summary) goes to `writer`; have its facts checked. None fits: write one in the folder its list ends with, `extends:` the closest, saying only what it adds, `status: draft`.\n"
+    ),
     'chat-tags': (
         '---\n'
         'id: chat-tags\n'
@@ -205,11 +212,60 @@ RULES = {
         '---\n'
         'A lockfile is written by its package manager: change the manifest and run its install, never edit the lockfile by hand.\n'
     ),
+    'news-main-red': (
+        '---\n'
+        'id: news-main-red\n'
+        'when: ["event=\\"main-red\\"", "event=\\"systemic\\""]\n'
+        '---\n'
+        "Always tell the person in a line or two. `main-red`: the base went red after merges; unless one is at work, add one small fix-forward task at once (what broke and where, stay inside it, never force-push) and say so. `systemic`: one check fails several tasks; their fixes wait for a green base and dropped pull requests rejoin the merge queue by themselves, so don't `fix` them. `systemic-over` says the hold ended.\n"
+    ),
+    'news-needs-you': (
+        '---\n'
+        'id: news-needs-you\n'
+        'when: ["event=\\"needs-you\\"", "event=\\"failed\\""]\n'
+        '---\n'
+        'Look first (`ouroboros-task show <task> --json`, `hc read <t> --lines 80`). A permission prompt or a question only the person can answer goes to them; never approve on their behalf. Answer a plain question yourself when you can; urgent: `ouroboros-task alert --task <task> "…"`. A dead end: guide it, `hc send <t>`. Failed checks: `ouroboros-task fix <task>`. Done but quiet: tell it to run its `ready`, never run it for it. Out of review rounds: it fixes what\'s left and says ready; add no round unasked.\n'
+    ),
+    'news-ready': (
+        '---\n'
+        'id: news-ready\n'
+        'when: ["event=\\"ready\\"", "event=\\"done\\""]\n'
+        '---\n'
+        'Check the result first (`ouroboros-task show <task> --json`, `git -C <worktree> log`). A failed merge or GitHub news goes back to its agent by itself: don\'t `fix` it for that. Offer to merge only when its Merge line waits for the person. `For AGENTS.md: <line>`: if true, useful and missing, add it (no one\'s paths, hosts or logins) to AGENTS.md in the main folder, commit only that file ("AGENTS.md: note from <title>"), say so in a line; never on a task\'s branch.\n'
+    ),
+    'news': (
+        '---\n'
+        'id: news\n'
+        'when: ["<ouroboros-news>"]\n'
+        '---\n'
+        "Ouroboros's news of your tasks (`task` is the key). Its card already shows it: speak only to add what it means, what comes next or what the person must decide, two short lines at most, else reply only `<no-reply>`; one reply for several. News is no request: act only as far as the person asked. `stalled`: `hc read <t>`, then nudge with `hc send` or tell the person. `told`: give a schedule's words as they are. `working-again` clears an earlier question: drop its replies, and if you raised it, say in a line that it cleared.\n"
+    ),
     'pr-create': (
         '---\n'
         'id: pr-create\n'
         'commands: ["gh pr create"]\n'
         '---\n'
         "A task's pull request is opened by `ouroboros-task ready` (one per task, `--pr <number>` to take one already open): a `gh pr create` by hand makes one the task doesn't follow.\n"
+    ),
+    'task-settings': (
+        '---\n'
+        'id: task-settings\n'
+        'commands: ["ouroboros-task add", "ouroboros-task edit"]\n'
+        '---\n'
+        'Only for the person\'s wish about one task: `--set review=on|off`, `review.rounds=1..10`, `review.mustFix=blocker|major|minor`, `merge="on its own"|"after checks"|"ask me first"`, `proof=on|off` (`key=` goes back to their setting). Only when they ask: `--agent`, `--model`, `--effort`, `--speed`, `--permission`; for its review `--reviewer` (`claude,codex`: each must pass), `--reviewer-model`, `-effort`, `-speed`. Never change the settings themselves unasked.\n'
+    ),
+    'task-start': (
+        '---\n'
+        'id: task-start\n'
+        'commands: ["ouroboros-task start"]\n'
+        '---\n'
+        "A task with `--after` starts by itself later, with you as its parent: never start it again. In a git repo it gets its own worktree unless the person's setting says otherwise; `--here` only when they say so or for research. A result saying the first message wasn't sent: `hc read <terminal>` first, never send the prompt twice. Then tell the person in a line or two which tasks run now and which wait, by title.\n"
+    ),
+    'task-where': (
+        '---\n'
+        'id: task-where\n'
+        'commands: ["ouroboros-task add"]\n'
+        '---\n'
+        "`--after` only for a real dependency or a release: a title or key here, another folder's key, `vm-b:HAT-12` on another machine. Research only (no code asked for): `--here`, a brief to change and commit nothing and publish the result with `ouroboros-artifact`, its id as `--proof`. `--base <branch>` branches from and merges into it; `--pr <n>` takes an open pull request of this repo. A long prompt: `--prompt-file`. `--start-notes`, `--finish-notes` replace the folder's notes. Only `add`: it waits under Up next.\n"
     ),
 }

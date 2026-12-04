@@ -949,7 +949,8 @@ class BackToWork(unittest.TestCase):
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             assistant = f.read()
         self.assertIn("never the whole suite; the full suite belongs to main", assistant)
-        self.assertIn("add one small fix-forward task at once", assistant)
+        with open(os.path.join(ROOT, "archetypes", "rules", "news-main-red.md")) as f:   # with the news (T5)
+            self.assertIn("add one small fix-forward task at once", f.read())
         with open(ghnews.__file__) as f:
             self.assertIn("add one small fix-forward task at once", f.read())
 
@@ -11442,7 +11443,8 @@ class ParallelCollisions(unittest.TestCase):
         self.assertIn("`--after` is only for a task that needs another's result first", words)
         self.assertIn("it can't begin without that finished code (it extends it), or it is a release", words)  # #1551
         self.assertIn("Needing a small piece from another task (a function's name and exit codes, a file format, a route's shape) is no reason to wait", words)
-        self.assertIn("with `--after` only for a real dependency or a release", words)
+        with open(os.path.join(ROOT, "archetypes", "rules", "task-where.md")) as f:   # with `add` (T5)
+            self.assertIn("`--after` only for a real dependency or a release", f.read())
         self.assertNotIn('--prompt "<the full prompt>" --after "$A" --folder', words)  # the example no longer chains a small need
         self.assertIn("that fix round is the accepted price", words)
         self.assertNotIn("as parallel edits there conflict at merge", words)
@@ -12651,7 +12653,7 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(one["favours"], {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
 
     def test_the_guide_is_told_to_pick_writer_for_work_a_person_reads(self):
-        for f in (("templates", "assistant.md"), ("archetypes", "lead.md")):
+        for f in (("archetypes", "rules", "archetypes.md"), ("archetypes", "lead.md")):   # the Guide's: with `add` (T5)
             with open(os.path.join(ROOT, *f)) as fh:
                 text = fh.read()
             self.assertRegex(text, r"`writer`[^\n]*person|person[^\n]*`writer`", f)
@@ -13713,6 +13715,31 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(prompt("the hc command fails on a task", "e"), "")
         self.assertIn("--details", self.run_cmd('ouroboros-task feedback "the board froze"'))
 
+    def test_the_guides_workers_and_news_arrive_with_their_command_and_tag(self):
+        """docs/ouroboros.md T5: starting workers comes with `ouroboros-task add` and `start`, task news with its tag
+        and event; assistant.md keeps neither."""
+        prompt = lambda text, sid: self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        news = lambda e, sid: prompt(f'<ouroboros-news task="HAT-4" event="{e}">"Sticker book" {e}</ouroboros-news>', sid)  # noqa: E731
+        add = self.run_cmd('A=$(ouroboros-task add "Fix login" --prompt "…" --json | jq -r .ref)')
+        for words in ("review.mustFix=", "--archetype", "--after", "--here"):
+            self.assertIn(words, add)
+        self.assertNotIn("left out", add)   # all of it under the cap
+        self.assertIn("never start it again", self.run_cmd("ouroboros-task start HAT-4 --space sp1", session="s-2"))
+        ready = news("ready", "a")
+        self.assertIn("<no-reply>", ready)
+        self.assertIn("For AGENTS.md", ready)
+        self.assertIn("never approve on their behalf", news("needs-you", "b"))
+        self.assertIn("fix-forward", prompt('<ouroboros-news event="main-red" branch="main">red</ouroboros-news>', "c"))
+        self.assertEqual(prompt("is the sticker book ready?", "d"), "")
+        with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
+            guide = f.read()
+        for gone in ("review.mustFix=", "never approve on their behalf", "fix-forward", "For AGENTS.md: <a line>"):
+            self.assertNotIn(gone, guide)
+        # the Guide's first message is its template: it must not spend the news rules' one firing
+        prompt(guide, "e")
+        self.assertIn("For AGENTS.md", news("ready", "e"))
+        self.assertIn("never approve on their behalf", news("needs-you", "e"))
+
     def test_a_when_rule_fires_on_the_words_of_a_message(self):
         self.rule(self.ruledir, "release", 'when: ["release", "cut a version"]', "Releases go through the person.")
         prompt = lambda text, sid="s-1": self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
@@ -14051,7 +14078,7 @@ class ContextRules(unittest.TestCase):
     def test_a_message_tag_rule_fires_once_on_the_tag_with_its_attributes(self):
         self.rule(self.ruledir, "gh-news", 'when: ["<ouroboros-github>"]', "A failure your change caused: fix it.")
         prompt = lambda text: self.context("UserPromptSubmit", {"session_id": "s-1", "cwd": self.folder, "prompt": text})  # noqa: E731
-        self.assertEqual(prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'), "")
+        self.assertNotIn("fix it", prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'))
         self.assertIn("fix it", prompt('<ouroboros-github task="SHOP-2" pr="7">Check failed</ouroboros-github>'))
         self.assertEqual(prompt('<ouroboros-github task="SHOP-2" pr="7">Review</ouroboros-github>'), "")   # once
 
@@ -14163,6 +14190,125 @@ class ContextRules(unittest.TestCase):
             # the record of the start lost (pruned, unreadable): said, never a silent pass
             os.remove(self.rules._own_file("s-1"))
             self.assertIn("record", self.stop_note(repo))
+
+
+class Sidecars(unittest.TestCase):
+    """snakeherdr unit 3.5 (docs/ouroboros.md "Sidecars: personal and work"): a session in a work-scoped folder (by a
+    path glob or a git remote's owner) gets the work sidecar's rules and identity, never the personal one's; anywhere
+    else, the personal one's. ContextRules' world, with throwaway sidecars."""
+
+    hook, context, rule = ContextHooks.hook, ContextHooks.context, ContextRules.rule
+
+    def setUp(self):
+        ContextRules.setUp(self)
+        self.cars = os.path.join(self.tmp, "sidecars")
+        p = self.mock.patch.dict(os.environ, {"OUROBOROS_TASK_SIDECARS": self.cars})
+        p.start()
+        self.addCleanup(p.stop)
+        self.car("personal", {"identity": {"name": "Ada", "email": "ada@home.example", "gh": "ada"}}, "Personal style.")
+        self.car("work", {"scope": {"paths": [os.path.join(self.tmp, "work")], "owners": ["Acme"]},
+                          "identity": {"name": "Ada L", "email": "ada@acme.example", "gh": "ada-acme"}}, "Work style.")
+
+    def car(self, name, conf, style):
+        os.makedirs(os.path.join(self.cars, name), exist_ok=True)
+        with open(os.path.join(self.cars, name, "sidecar.json"), "w") as f:
+            json.dump(conf, f)
+        self.rule(os.path.join(self.cars, name, "rules"), "style", 'paths: ["**/*.py"]', style)
+
+    def git(self, cwd, *args):
+        subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True)
+
+    def tool(self, cwd, session, tool_input, tool="Read"):
+        return self.context("PreToolUse", {"session_id": session, "cwd": cwd, "tool_name": tool, "tool_input": tool_input})
+
+    def assertWork(self, cwd, session):
+        text = self.tool(cwd, session, {"file_path": os.path.join(cwd, "src", "a.py")})
+        self.assertIn("Work style.", text)
+        self.assertNotIn("Personal style", text)
+        self.assertNotIn("personal", text)   # not even named as another layer's rule
+        who = self.tool(cwd, session, {"command": "git commit -m x"}, "Bash")
+        self.assertIn("ada@acme.example", who)
+        self.assertIn("ada-acme", who)
+        self.assertNotIn("ada@home.example", who)
+
+    def test_a_folder_of_a_work_owners_repo_gets_the_work_sidecar(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "git@github.com:acme/app.git")
+        self.assertWork(self.folder, "s-1")
+
+    def test_a_folder_under_a_work_path_and_a_worktree_of_one_get_the_work_sidecar(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        self.assertWork(repo, "s-1")
+        self.git(repo, "init", "-q")
+        self.git(repo, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "--allow-empty", "-m", "x")
+        tree = os.path.join(self.tmp, "trees", "api-1")
+        self.git(repo, "worktree", "add", "-q", tree)
+        self.assertWork(tree, "s-2")
+
+    def test_a_git_file_naming_a_work_repo_is_not_its_worktree(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        self.git(repo, "init", "-q")
+        with open(os.path.join(self.folder, ".git"), "w") as f:   # what a cloned repo could carry
+            f.write("gitdir: " + os.path.join(repo, ".git") + "\n")
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"))
+
+    def test_an_owner_with_its_host_matches_only_that_host(self):
+        self.car("work", {"scope": {"owners": ["github.com/acme"]}, "identity": {"email": "ada@acme.example"}}, "Work style.")
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "https://evil.example/acme/app.git")
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"))
+        self.git(self.folder, "remote", "add", "up", "ssh://git@github.com:22/Acme/app.git")
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-2", {"command": "git commit -m x"}, "Bash"))
+
+    def test_anywhere_else_gets_the_personal_sidecar_and_never_the_work_one(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "https://github.com/someone/app.git")
+        text = self.tool(self.folder, "s-1", {"file_path": os.path.join(self.folder, "a.py")})
+        self.assertIn("Personal style.", text)
+        self.assertNotIn("Work style", text)
+        who = self.tool(self.folder, "s-1", {"command": "gh pr list"}, "Bash")
+        self.assertIn("ada@home.example", who)
+        self.assertNotIn("acme", who)
+
+    def test_a_broken_or_ambiguous_sidecar_gives_none_and_says_so(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        commit = lambda sid: self.tool(repo, sid, {"command": "git commit -m x"}, "Bash")  # noqa: E731
+        with open(os.path.join(self.cars, "work", "sidecar.json"), "w") as f:
+            f.write('{"scope": {"paths": ["x"],}}')   # a typo
+        got = commit("s-1")
+        self.assertIn("work can't be read", got)
+        self.assertNotIn("ada@", got)
+        self.car("work", {"scope": {"paths": repo}}, "Work style.")   # a scope that isn't a list
+        self.assertIn("work can't be read", commit("s-2"))
+        self.car("work", {"identity": {"email": "ada@acme.example"}}, "Work style.")   # two with no scope
+        got = commit("s-3")
+        self.assertIn("personal, work all have no scope", got)
+        self.assertNotIn("ada@", got)
+
+    def test_the_sidecar_is_where_a_command_acts_not_where_the_session_began(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        got = self.tool(self.tmp, "s-1", {"command": f"cd {repo} && git commit -m x"}, "Bash")
+        self.assertIn("ada@acme.example", got)
+        self.assertNotIn("ada@home.example", got)
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-2", {"command": f"git -C {repo} -c a=b commit -m x"}, "Bash"))
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-2", {"command": "git commit -m y"}, "Bash"))   # its own
+
+    def test_git_options_before_the_subcommand_still_call_the_identity(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "git@github.com:acme/app.git")
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-1", {"command": "git -C . -c x=y --no-pager commit -m x"}, "Bash"))
+
+    def test_an_edit_to_a_sidecar_is_flagged(self):
+        self.assertTrue(self.rules.is_workflow(os.path.join(self.cars, "work", "sidecar.json"), self.folder))
+
+    def test_no_sidecars_no_layer(self):
+        import shutil
+        shutil.rmtree(self.cars)
+        self.assertEqual(self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"), "")
 
 
 class AgentBudget(unittest.TestCase):

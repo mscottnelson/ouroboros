@@ -270,7 +270,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | After a restart: read your plan and news | `assistant.md` | SessionStart `resume`, `compact` (a Guide) |
 | Reacting, suggested replies | session note, `worker.md` | SessionStart, one line each, only when the setting is on |
 | Reading a reaction, a reply-to, a task or space mention | session note, both role files | UserPromptSubmit when the message holds that tag |
-| Task news, GitHub news after `ready` | both role files | UserPromptSubmit when the message holds `<ouroboros-task` or `<ouroboros-github>` |
+| Task news, GitHub news after `ready` | both role files | UserPromptSubmit when the message holds `<ouroboros-news>` (its event) or `<ouroboros-github>` |
 | Stream and sidecar memory | — | UserPromptSubmit, matched to the message |
 | What Stop found | the hook | UserPromptSubmit |
 | Saying how it's going | `worker.md` | one Settings line; PostToolUse (any tool) once 5 minutes pass without a status |
@@ -310,9 +310,16 @@ every row above to the rule or file `test/guidance-inventory.json` names.
 
 A sidecar is a context overlay bound by scope, like a chezmoi base with a `.workrc` on top.
 
-- **Scope:** path globs and git remote owners. `work` covers the employer's folders; `personal` the rest.
+- **Scope:** path globs and git remote owners. `work` covers the employer's folders; `personal`, the one with no
+  scope, the rest. A folder is in the first sidecar by name whose glob matches it, a parent or its repo's main
+  checkout (so a task's worktree too, one its repo lists), or that owns one of its remotes (`host/owner` pins the
+  host). A tool call is matched where it acts (its `cd` or `git -C` folder, its file's), not where the session began.
+  An unreadable sidecar, or two with no scope, stops every sidecar's rules and identity, and the agent is told.
 - **Holds:** context rules, a memory store, identity (git author, `gh` account), secret names (values stay in
-  `ouroboros-secret` or the person's vault), and archetype overrides.
+  `ouroboros-secret` or the person's vault), and archetype overrides. Each is `sidecars/<name>/` in the config folder:
+  `sidecar.json` (`scope`, `identity`, `local`) and `rules/`, the rules' `sidecar` layer. Its identity arrives as a
+  rule at the first `git commit`, `git tag` or `gh`. Not built: secret names, archetype overrides, the memory
+  store (3.6) and `local`'s effect on sync.
 - Memory written inside a sidecar's scope stays there. A session sees the shared base and its own sidecar, never the
   other.
 - The base syncs to every machine. A sidecar marked `local` stays on the machines that have it.
@@ -493,11 +500,14 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 (`ouroboros-task archetypes`), `--archetype` on tasks, ledger columns in analytics, the person's archetypes synced with
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 3.3: a command rule fires on its program's full path,
-a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 3.4: known remedies, a rule's `errors:` matched to a failed tool's output. 4.0: the sidebar's
+a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 3.4: known remedies, a rule's `errors:` matched to a failed tool's output. 3.5: sidecars' scope, rules and identity. 4.0: the sidebar's
 groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. 4.2: a stream's lead Guide (`ouroboros-task stream`, labelled `ouroboros.stream`), its bearings naming its stream, and stream memory (`ouroboros-task memory add|find`, graph scope `stream:<id>`). 4.3: the Dreamers stream (`dreamers` in the sidebar's shared data), kept by the service, never deleted or nested, listing its six Guides (`archetypes/dreamer-*.md`). K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
-session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
+session logs. 5.3: each task's outcomes (`analytics.outcomes`): sent back, review rounds and reopened from its
+history; a follow-up fix is a commit within 14 days of done that changes a line the task's own commits (or its squash)
+wrote; a revert is a commit whose "This reverts commit" names one of them or its merge; both unknown until merged and,
+for a follow-up fix, until the 14 days end; 👍 and 👎 are the person's reactions in its agents' session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
 `ouroboros-task verify` starts a round's reviewers and verifier; the worker's review bullet is one line. L4: a worker's
 Status line moves its task at Stop. L5: `ouroboros-task side`, a todo linked to the task that found it. L6: `ouroboros-task
 plan` (new, add, decide, park, show, close, list), the record in the graph with `in-plan` edges; a Guide's SessionStart
@@ -571,6 +581,6 @@ inventory names every row's rule id, or the file it stays in, so dropped guidanc
 | T2 The worker's chat words | `templates/worker.md`, `hooks/session-note.sh`, shipped rules, the start's words in `reactions.py`, `feedback.py` and `ouro.py` (`PINNED`) | reactions, mentions, suggested replies and news move to their tags; a worker's SessionStart is at most 250 tokens | T1, 3.3 |
 | T3 The worker's finish | `templates/worker.md`, `launch.py` closing line, shipped rules | review, proof, pages and finishing move to their commands; the closing line is one sentence | T1, 3.3, L2 |
 | T4 The worker's tools | `templates/worker.md`, shipped rules | browser, desktop, secrets, the live session and the Herdr mods move to their commands and paths; a worker's brief without its task is at most 600 tokens | T1, 3.3 |
-| T5 The Guide's workers and news | `templates/assistant.md`, shipped rules | starting workers and task news move to their command and tag | T1, 3.3, L6 |
+| T5 The Guide's workers and news | `templates/assistant.md`, shipped rules, `core/chat-log.test.js`'s fixture template | starting workers and task news move to their command and tag | T1, 3.3, L6 |
 | T6 The Guide's schedules, machines, secrets, usage | `templates/assistant.md`, shipped rules | each moves to its command or words; `assistant.md` is at most 1,500 tokens | T5 |
 | T7 The rest | `templates/reviewer.md`, `launch.py` Settings block, `archetypes/lead.md` | each within its budget | T1 |
