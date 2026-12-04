@@ -20,8 +20,8 @@ import time
 from . import base
 from .shipped_archetypes import RULES as SHIPPED
 
-# The precedence, first to last (docs/ouroboros.md names it; a test keeps the two equal). sidecar: unit 3; stream: no
-# source until streams are built (Built in order 4).
+# The precedence, first to last (docs/ouroboros.md names it; a test keeps the two equal). sidecar: unit 3.5; stream: no
+# source until streams are built (Build units 4.2).
 LAYERS = ("user", "sidecar", "repo", "stream", "space", "archetype", "shipped")
 EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
 # Files that steer agents by name: their instructions, settings and hooks, and git's hooks. Any case: macOS's disk
