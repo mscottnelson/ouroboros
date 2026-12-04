@@ -258,7 +258,7 @@ def undo(dream_id):
 
 DAY, WEEK = 86400_000, 7 * 86400_000
 THRESHOLD = 20_000_000   # tokens, weighted, since a dreamer's last dream
-SIGNAL_SCALE = 10        # this many of a dreamer's own signals since its last dream double its weight
+SIGNAL_SCALE = 10        # this many of a dreamer's own signals since its last dream double its weight, at most
 SIGNALS = {   # what each prunes, as the record's events (analytics.EVENTS)
     "dreamer-cartographer": ("task.added",),
     "dreamer-reassessor": ("task.started",),
@@ -299,10 +299,11 @@ def _events(since, now):
 
 
 def budget(dreamer, evs):
-    """The fleet's tokens in `evs`, weighted by the dreamer's own signals among them."""
+    """The fleet's tokens in `evs`, weighted by the dreamer's own signals among them: at most double, so a frequent
+    signal (a context injection per prompt) can't make every day's tokens a dream."""
     tokens = sum(_n(e.get("tokens_in")) + _n(e.get("tokens_out")) for e in evs if e.get("e") == "task.done")
     signals = sum(e.get("e") in SIGNALS[dreamer] for e in evs)
-    return tokens * (1 + signals / SIGNAL_SCALE)
+    return tokens * (1 + min(signals, SIGNAL_SCALE) / SIGNAL_SCALE)
 
 
 def _n(v):

@@ -218,9 +218,6 @@ class Dreams(unittest.TestCase):
             self.assertEqual(dreams._mode(), "propose")
         self.moder.start()
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 DAY, HOUR = 86400_000, 3600_000
 
@@ -284,6 +281,12 @@ class Cadence(unittest.TestCase):
         self.assertEqual(self.tick(self.t0 + 2 * HOUR), ["dreamer-cartographer"])
         self.assertTrue(dreams.cadence_state()["dreamer-cartographer"])
 
+    def test_a_frequent_signal_at_most_doubles_the_weight(self):
+        self.tick(self.t0)
+        self.done(self.t0 + HOUR, dreams.THRESHOLD // 3)
+        self.evs += [{"t": self.t0 + HOUR, "e": "context.injected"}] * 1000   # one per prompt: the Gardener's
+        self.assertEqual(self.tick(self.t0 + 2 * HOUR), [])
+
     def test_only_where_the_dreamers_live(self):
         self.tick(self.t0)
         self.done(self.t0 + HOUR, 10 * dreams.THRESHOLD)
@@ -317,3 +320,7 @@ class StartDream(unittest.TestCase):
         argv = run.call_args[0][0]
         self.assertIn("ouroboros.dreamer=dreamer-router", argv)
         self.assertIn("Dream now (past its threshold)", argv[-1])
+
+
+if __name__ == "__main__":
+    unittest.main()
