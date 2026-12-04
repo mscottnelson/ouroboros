@@ -284,10 +284,11 @@ def guide_name(space, root=None):
     return resolve("yggdrasil") if (root if root is not None else bare(space) == root_here()) else None
 
 
-def guide(space, root=None):
-    """{name, version, path, text}: a space's Guide archetype composed, its file written (_write); None when it has
-    none. Raises Fail when the one named can't be composed or isn't a Guide's: its start takes assistant.md then."""
-    name = guide_name(space, root)
+def guide(space, root=None, name=None):
+    """{name, version, path, text}: a space's Guide archetype composed (name: this one instead), its file written
+    (_write); None when it has none. Raises Fail when the one named can't be composed or isn't a Guide's: its start
+    takes assistant.md then."""
+    name = name or guide_name(space, root)
     if not name:
         return None
     a = compose(name)
@@ -310,13 +311,13 @@ def _pick_command(space):
     return shlex.join(argv) if argv and cli_path(argv[0]) else None
 
 
-def guide_template(space):
+def guide_template(space, name=None):
     """A one-off herdr-core template for a space's Guide: the assistant template's command with the context hooks and
     the Guide's role and MCP wrap on (ouro.command_line), its archetype's words, else the template's own. -> its name (remove it once started:
     templates.TEMPLATES/<name>.md), or None to start from the assistant template as it is (no assistant template with a
     command: nothing to put the hooks on)."""
     try:
-        g = guide(space)
+        g = guide(space, name=name)
     except Fail:
         g = None
     text = None

@@ -320,7 +320,9 @@ def who(terminal):
     labels = k.get("labels") or {}
     if labels.get("ouroboros.role") == "coordinator" or k.get("template") in ASSISTANT_TEMPLATES:
         space = bare(labels.get("ouroboros.coordinator.space") or labels.get("ouroboros.space"))
-        w = {"kind": "guide", "space": space, "archetype": archetypes.guide_name(space) or "guide"}
+        lead = labels.get("ouroboros.stream")
+        w = {"kind": "guide", "space": space, "archetype": "lead" if lead else archetypes.guide_name(space) or "guide",
+             "stream": lead, "lead": bool(lead)}
     elif labels.get("ouroboros.task"):
         t = task_of(labels["ouroboros.task"])
         w = {"space": bare(labels.get("ouroboros.task.space") or t.get("space")), "task": t.get("ref"), "title": t.get("title"),
@@ -341,7 +343,11 @@ def who(terminal):
     except archetypes.Fail:
         w.pop("archetype")
     from .launch import core_spaces
+    from .streams import stream_of, streams
     w["space_name"] = next((x.get("name") for x in core_spaces() if x["id"] == w.get("space")), None)
+    st = next((s for s in streams() if s["id"] == w.get("stream")), None) if w.get("stream") else stream_of(w.get("space"))
+    if st:
+        w.update(stream=st["id"], stream_name=st.get("name") or st["id"])
     return {f: v for f, v in w.items() if v}
 
 
@@ -354,8 +360,11 @@ def bearings(w):
     title = str(w.get("title") or "")
     title = title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
     task = (f'the task "{title}" ({w["task"]})' if title else f"the task {w['task']}") if w.get("task") else "a task"
-    if w["kind"] == "guide":
-        head = f"You are the Guide of the space {space}." if space else "You are a Guide."
+    stream = w.get("stream_name") or w.get("stream")
+    if w.get("lead"):
+        head = f"You are the lead Guide of the stream {stream}."
+    elif w["kind"] == "guide":
+        head = (f"You are the Guide of the space {space}" if space else "You are a Guide") + (f", in the stream {stream}." if stream else ".")
     elif w["kind"] == "helper":
         head = f"You are a helper on {task}{where}, started by its worker."
     else:
@@ -363,7 +372,8 @@ def bearings(w):
     arch = f" You started as the {w['archetype']} archetype, version {w['version']}." if w.get("archetype") else ""
     if w.get("now") and w["now"] != w.get("version"):
         arch += f" Its words below are its version {w['now']}, as it is now."
-    return "Bearings: " + head + arch
+    mem = " Stream memory: `ouroboros-task memory add|find`." if w["kind"] == "guide" and stream else ""
+    return "Bearings: " + head + arch + mem
 
 
 # ---- the dispatcher --------------------------------------------------------------------------------------------
@@ -408,10 +418,21 @@ def _flag(st, w, hits):
     return new
 
 
+def _plans(w):
+    """L6: a Guide's open plans, named only; a graph that doesn't answer in time leaves the line out."""
+    if w.get("kind") != "guide":
+        return ""
+    from . import plan
+    try:
+        return plan.bearings(w.get("space"))
+    except Exception:  # the graph never holds up a start
+        return ""
+
+
 def session_start(data, harness="claude"):
     """-> (who, pieces): bearings; a worker's or helper's report contract; a helper's word on the agent-workflow files
-    its task's work changed; after compaction the archetype's identity paragraph. Only the archetype's present words
-    are kept, so when they changed since launch the bearings name the version given."""
+    its task's work changed; after compaction the archetype's identity paragraph; a Guide's open plans. Only the
+    archetype's present words are kept, so when they changed since launch the bearings name the version given."""
     from . import archetypes, rules
     w = who(os.environ.get("HC_TERMINAL_ID"))
     ident = ""
@@ -439,7 +460,8 @@ def session_start(data, harness="claude"):
               ("workflow", f"Agent-workflow files changed during this task's work: {', '.join(changed)}. Review those "
                            "changes as such: they are flagged, and never ride along with other work. One outside the "
                            "repo may be another program's doing." if changed else ""),
-              ("identity", "Who you are, again: " + ident if ident else "")]
+              ("identity", "Who you are, again: " + ident if ident else ""),
+              ("plans", _plans(w))]
     return w, [(r, t, None) for r, t in pieces if t]
 
 
