@@ -4,6 +4,7 @@ The launch allow-list ("an agent's own ouroboros-task commands never ask": OWN, 
 cmd_allow) is the one place an agent's launch is given commands it may run without asking; allow
 another command (ouroboros-secret's, say) there."""
 
+import hashlib
 import json
 import os
 import re
@@ -320,6 +321,18 @@ def ask_card(raw):
     return out
 
 
+def mark_chained(raw):
+    """Tells ask-hook.sh's own copy (~/.codex/hooks.json) that this hook runs for this request: it steps aside only then.
+    A -c hook Codex hasn't trusted never runs, and the card must ask instead. Codex hands both the same bytes at once."""
+    d = os.path.join(os.environ.get("HERDR_APP_HOME") or os.path.join(os.path.expanduser("~"), ".config", "herdr-app"),
+                     "data", "chat-asks", "chained")
+    try:
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, hashlib.sha256(raw).hexdigest()), "w").close()
+    except OSError:
+        pass
+
+
 def cmd_allow(args):
     """The PermissionRequest hook of a task worker (Claude Code and Codex, own_argv): allows this
     launch's own ouroboros-task commands; anything else goes to the chat's card (ask_card), and without
@@ -330,6 +343,8 @@ def cmd_allow(args):
         data = json.loads(raw or b"{}")
     except ValueError:
         return
+    if getattr(args, "sandboxed", False):
+        mark_chained(raw)
     if os.environ.get("OUROBOROS_TASK_HOOK_LOG"):
         with open(os.environ["OUROBOROS_TASK_HOOK_LOG"], "a") as f:
             f.write(json.dumps(data) + "\n")

@@ -116,6 +116,34 @@ class AskHook(unittest.TestCase):
         p.wait()
         p.stdout.close()
 
+    def test_a_codex_workers_own_hook_that_never_ran_leaves_the_card_here(self):
+        # A Codex worker's own hook (`ouroboros-task _allow`, given with -c) runs only once the person trusts it in Codex
+        # ("Continue without trusting" skips it): then this copy stepping aside left every command on Codex's own prompt
+        # with no word why. Its own hook marks each request it runs for (chained/<sha256 of the request>, Codex sends
+        # both hooks the same bytes at once); none in time, this copy asks on the card and says why.
+        import hashlib
+        sys_path = os.path.join(ROOT, "mods", "tasks", "bin")
+        code = f"import sys; sys.path.insert(0, {sys_path!r}); from ouroboros_task.launch import own_argv; import json; print(json.dumps(own_argv(['codex', 'go'])))"
+        argv = json.loads(subprocess.run(["python3", "-c", code], capture_output=True, text=True, check=True).stdout)
+        self.term({"state": "live", "status": "working", "argv": ["sh", "-c", "x", *argv]})
+        raw = json.dumps(self.CODEX_REQ).encode()
+        # its own hook ran: this copy steps aside, no card, and takes the mark away
+        mark = os.path.join(self.asks, "chained", hashlib.sha256(raw).hexdigest())
+        os.makedirs(os.path.dirname(mark))
+        open(mark, "w").close()
+        self.assertEqual(self.out(self.start(req=self.CODEX_REQ)), b"")
+        self.assertIsNone(self.waiting(0.2))
+        self.assertFalse(os.path.exists(mark))
+        # it didn't: the card, with why, and the line it ends on says so too
+        p = self.start(req=self.CODEX_REQ, OUROBOROS_ASK_CHAIN_WAIT="1", OUROBOROS_ASK_SEEN_WAIT="1")
+        ask = self.waiting()
+        self.assertIsNotNone(ask, "no mark: the card asks")
+        with open(os.path.join(self.asks, "req", ask + ".json")) as f:
+            self.assertIn("isn't trusted in Codex", json.load(f)["ouroboros_note"])
+        self.assertEqual(self.out(p), b"")
+        with open(os.path.join(self.asks, "end", ask)) as f:
+            self.assertIn("isn't trusted in Codex", f.read())
+
     def test_a_task_workers_claude_hands_it_over_through_its_own_hook(self):
         # SHEP-139: a Claude worker gets `ouroboros-task _allow` in its --settings (own_argv), so a machine without this hook in
         # ~/.claude/settings.json still asks on the card; where both run, this copy steps aside for the chained one
