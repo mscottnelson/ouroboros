@@ -315,7 +315,8 @@ def who(terminal):
     labels = k.get("labels") or {}
     if labels.get("ouroboros.role") == "coordinator" or k.get("template") in ASSISTANT_TEMPLATES:
         space = bare(labels.get("ouroboros.coordinator.space") or labels.get("ouroboros.space"))
-        w = {"kind": "guide", "space": space, "archetype": archetypes.guide_name(space) or "guide"}
+        w = {"kind": "guide", "space": space, "archetype": archetypes.guide_name(space) or "guide",
+             "stream": labels.get("ouroboros.stream"), "lead": bool(labels.get("ouroboros.stream"))}
     elif labels.get("ouroboros.task"):
         t = task_of(labels["ouroboros.task"])
         w = {"space": bare(labels.get("ouroboros.task.space") or t.get("space")), "task": t.get("ref"), "title": t.get("title"),
@@ -336,7 +337,11 @@ def who(terminal):
     except archetypes.Fail:
         w.pop("archetype")
     from .launch import core_spaces
+    from .streams import stream_of, streams
     w["space_name"] = next((x.get("name") for x in core_spaces() if x["id"] == w.get("space")), None)
+    st = next((s for s in streams() if s["id"] == w.get("stream")), None) if w.get("stream") else stream_of(w.get("space"))
+    if st:
+        w.update(stream=st["id"], stream_name=st.get("name") or st["id"])
     return {f: v for f, v in w.items() if v}
 
 
@@ -349,8 +354,11 @@ def bearings(w):
     title = str(w.get("title") or "")
     title = title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
     task = (f'the task "{title}" ({w["task"]})' if title else f"the task {w['task']}") if w.get("task") else "a task"
-    if w["kind"] == "guide":
-        head = f"You are the Guide of the space {space}." if space else "You are a Guide."
+    stream = w.get("stream_name") or w.get("stream")
+    if w.get("lead"):
+        head = f"You are the lead Guide of the stream {stream}."
+    elif w["kind"] == "guide":
+        head = (f"You are the Guide of the space {space}" if space else "You are a Guide") + (f", in the stream {stream}." if stream else ".")
     elif w["kind"] == "helper":
         head = f"You are a helper on {task}{where}, started by its worker."
     else:
@@ -358,7 +366,8 @@ def bearings(w):
     arch = f" You started as the {w['archetype']} archetype, version {w['version']}." if w.get("archetype") else ""
     if w.get("now") and w["now"] != w.get("version"):
         arch += f" Its words below are its version {w['now']}, as it is now."
-    return "Bearings: " + head + arch
+    mem = " Your stream's memory: `ouroboros-task memory add|find`." if w["kind"] == "guide" and stream else ""
+    return "Bearings: " + head + arch + mem
 
 
 # ---- the dispatcher --------------------------------------------------------------------------------------------
