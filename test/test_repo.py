@@ -37,6 +37,17 @@ class Repo(unittest.TestCase):
         self.assertNotRegex(readme.lower(), r"\bfork\b|\bupstream\b|/users/|~/")
         self.assertIn("## Where it's heading", readme)
 
+    def test_docs_stand_on_their_own(self):
+        """Ouroboros is its own project, not a fork tracking another: no fork framing or codename in its docs, and no
+        tooling for merging another project's releases."""
+        for rel in ["CLAUDE.md", "AGENTS.md"] + ["docs/" + d for d in sorted(os.listdir(J("docs"))) if d.endswith(".md")]:
+            with open(J(rel), encoding="utf-8") as f:
+                for n, line in enumerate(f, 1):
+                    self.assertNotRegex(line.lower(), r"\bupstream\b|\b(this|the) fork\b|\bfork of\b|snakeherdr",
+                                        f"{rel}:{n}")
+        for gone in ("bin/rename-upstream", ".claude/hooks/upstream-checkin.sh"):
+            self.assertFalse(os.path.exists(J(gone)), gone)
+
     def test_the_window_is_gone(self):
         """3.2 is one web app: no layout, no window mods, no keys of Ouroboros's own, no shared-module copies, no
         add-on or feature manifest, no herdr.dev listing. Of mods/, only the helpers that keep their 3.1 paths stay
@@ -143,8 +154,8 @@ console.log(JSON.stringify(out));"""
             self.assertIn(kept, deps)
 
     def test_nothing_personal(self):
-        # The upstream repo's public name is fine (feedback's default repo, SHEP-78); the account elsewhere isn't.
-        names = r"eliasstravik(?!/" + "shep" + r"herdr\b)|prospecterra|thekiln|vm-stravik|skills-me"   # split: rename-upstream keeps it
+        # Shepherdr's public repo name is fine (the README's credit line); the account elsewhere isn't.
+        names = r"eliasstravik(?!/shepherdr\b)|prospecterra|thekiln|vm-stravik|skills-me"
         bad = re.compile(r"/home/\w|/Users/\w|\.ts\.net|" + names)
         in_tests = re.compile(names)   # a test may name a made-up home folder or tailnet host (never shipped), but nobody real
         for p in text_files():
@@ -317,7 +328,6 @@ console.log(JSON.stringify(out));"""
         sys.path.insert(0, J("mods", "tasks", "bin"))
         from ouroboros_task.rename import old_in
         allowed = {"mods/tasks/bin/ouroboros_task/rename.py", "core/legacy-names.js", "CHANGELOG.md", "test/test_rename.py",
-                   "bin/rename-upstream", "test/test_rename_upstream.py",
                    "test/home_guard.py", "core/legacy-names.test.js", "test/test_repo.py", "docs/upgrading.md",
                    "docs/agents-and-terms.md"}
         files = subprocess.run(["git", "ls-files"], cwd=ROOT, stdout=subprocess.PIPE, universal_newlines=True).stdout.split()
@@ -608,7 +618,7 @@ class DisplayNames(unittest.TestCase):
         r"Everything (else|in this folder|recorded|the app shows|that goes into|stored|back to|it comes after|"
         r"Ouroboros runs|runs in|that needs)|Needs me, Everything or Off|\"minor\", \"Everything\"|everything shown instead|"
         r"may still say Everything|'Okeanos'?,? ?'?Everything|Okeanos Everything|words: 'Everything'")
-    # Files whose old names are the point: the notify level, what migration shows of the old install, and the fork's
+    # Files whose old names are the point: the notify level, what migration shows of the old install, and the
     # design, whose Names table maps old to new
     EXEMPT = ("web/plugins/alerts/device.ts", "core/legacy-names.js", "mods/tasks/bin/ouroboros_task/rename.py",
               "core/grace.cases.json", "docs/ouroboros.md")
@@ -1068,6 +1078,17 @@ class SeedBudgets(unittest.TestCase):
         with open(self.CEILINGS) as f:
             self.assertNotIn(seed, json.load(f)["ceilings"])
         self.assertLessEqual(self.sizes()[seed], self.budgets()[seed])
+
+    def test_the_rest_is_within_its_budget(self):
+        """T7: reviewer.md, the Settings block and every archetype file fit their budgets, with no ceilings left."""
+        seeds = ("`reviewer.md`", "The Settings block", "An archetype's file, frontmatter included")
+        with open(self.CEILINGS) as f:
+            ceilings = json.load(f)["ceilings"]
+        self.assertEqual([x for x in seeds if x in ceilings], [])
+        sizes, budgets = self.sizes(), self.budgets()
+        for seed in seeds:
+            for name, n in (sizes[seed].items() if isinstance(sizes[seed], dict) else [(seed, sizes[seed])]):
+                self.assertLessEqual(n, budgets[seed], name)
 
     def test_the_brief_fixture_is_rendered_from_todays_code(self):
         with open(self.CEILINGS) as f:

@@ -141,8 +141,8 @@ class Install(unittest.TestCase):
     def p(self, *rel):
         return os.path.join(self.root, *rel)
 
-    def test_an_upstream_install_beside_it_is_never_read_or_moved(self):
-        up, old_data = "shep" + "herdr", "." + "herdr"   # split: bin/rename-upstream would rename them
+    def test_a_shepherdr_install_beside_it_is_never_read_or_moved(self):
+        up, old_data = "shepherdr", ".herdr"
         theirs = self.p(".local/share", up, "installed.json")
         os.makedirs(os.path.dirname(theirs))
         with open(theirs, "w") as f:

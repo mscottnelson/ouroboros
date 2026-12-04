@@ -1,12 +1,12 @@
 # ouroboros: a team that measures itself
 
-Ouroboros (codename snakeherdr) is upstream `eliasstravik/shepherdr` with one change of shape: the fixed Assistant, worker and reviewer become a team of
-archetypes, arranged into streams, with context arriving when it is needed, and a permanent group that watches how
-well it all works and changes it. This page is the design. Nothing on it is built until "Build units" says so.
+Ouroboros runs coding agents as a team: archetypes in place of fixed roles, arranged into streams, with context
+arriving when it is needed, and a permanent group that watches how well it all works and changes it. This page is the
+design. Nothing on it is built until "Build units" says so.
 
 ## Names
 
-| Upstream | Ouroboros | What it is |
+| Old name or id | Ouroboros | What it is |
 |---|---|---|
 | Everything | **Okeanos** (oke) | The root Guide: every stream, space and machine, from one chat |
 | a space's Assistant | **Guide** | A long-lived team member of a stream or space |
@@ -17,12 +17,11 @@ well it all works and changes it. This page is the design. Nothing on it is buil
 Okeanos is the world-encircling river, often drawn as a serpent biting its tail, that every stream rises from and
 returns to. Its old name, Yggdrasil, still reaches it: as a space's stored Guide archetype, in a chat or by voice.
 
-Upstream's product name is Ouroboros's everywhere: commands, env variables, labels, the herdr-core session, folders,
-the service and its port (7790), so an upstream install can stay installed beside this one. `bin/rename-upstream` makes that
-rename the same way every time, which keeps upstream releases mergeable (see Upstream); `test/test_rename_upstream.py`
-fails while any upstream name is left. Other internal ids (`coordinator`, settings keys) stay upstream's. The two never
-run at once (stop one before starting the other), so they share herdr-core's one templates folder, where both name the
-role files `assistant`, `worker` and `reviewer`.
+Ouroboros's name is on everything it installs: commands, env variables, labels, the herdr-core session, folders,
+the service and its port (7790), so a Shepherdr install can stay installed beside it. Some internal ids (`coordinator`,
+settings keys) keep their Shepherdr names, which people's settings hang on. The two never run at once (stop one before
+starting the other), so they share herdr-core's one templates folder, where both name the role files `assistant`,
+`worker` and `reviewer`.
 
 ## Shape
 
@@ -348,7 +347,7 @@ Where this diverges: there are no fixed model tiers. Which model suits which kin
 ### Hooks by harness
 
 Checked against each harness's docs on 2026-12-03 ([agents-and-terms](agents-and-terms.md), "Context hooks on each
-launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for the events snakeherdr uses.
+launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for the events Ouroboros uses.
 
 | | Claude Code | Codex | Fallback |
 |---|---|---|---|
@@ -399,7 +398,7 @@ log evidence for it.
 | Reassessor | Reassesses the prompts of idle and low-scoring archetypes and Guides | scorecards, the ledger, failed tasks' logs, the context log | archetype text, as a variant beside the current one; role-file words, as a proposal |
 | Router | Updates model routing from the scorecards | scorecards per task kind × harness × model × effort | `routing.json` weights |
 | Gardener | Prunes memory and seeding: stream and sidecar memory, each harness's own memory, drift in `AGENTS.md`, context rules | memory stores, the context log, every seed's size against its budget | memory entries as proposals; context rules (merge, shorten, retire), rule triggers |
-| Ouroboros | Finds what snakeherdr no longer needs: archetypes, hooks, settings and code paths no task used | the context log, the ledger, settings in use | retires policy; code only as a proposed task |
+| Ouroboros | Finds what Ouroboros no longer needs: archetypes, hooks, settings and code paths no task used | the context log, the ledger, settings in use | retires policy; code only as a proposed task |
 | Architect | Team layout and channels: which streams need a Guide, who tells whom, which chats are noise | streams, Guides' chats and their news volume | who is told what; new Guides only as proposals |
 
 **Seeding concision is standing work**, not a cleanup: the Gardener's every dream measures each seed against
@@ -425,7 +424,7 @@ From [Agent harnesses need their eBPF](https://ut-infraai.github.io/2026/12/01/a
 enforce the rules. In their tests, one agent rewrote the update checker to pass everything. Another trimmed token
 counts in a way that hid a context overflow from itself and from the fallback, and every guardrail approved it. Their
 answer is eBPF's split: the harness owns the mechanisms, and agents write policy through narrow, typed hooks that are
-checked before they load. snakeherdr takes the same split:
+checked before they load. Ouroboros takes the same split:
 
 - **Mechanism is out of a dream's reach:** the ledger, token counts, scorecards, the hook dispatcher, sync, the journal
   and the checker itself. A dreamer that could edit how it is measured could make itself look good.
@@ -440,8 +439,8 @@ checked before they load. snakeherdr takes the same split:
 - **Fallback.** A policy that fails while running gives way to the last version that passed, then the shipped one.
 - **No meters in a worker's prompt.** Token counts, budgets and scores steer policy and the Dreamers; the acting agent
   never sees them. In the article, a live context meter made agents rush to finish, and success fell from 92% to 52%.
-- **Enforced, not asked for.** Budgets and caps are applied by snakeherdr at launch and in hooks, not requested of the
-  model. There is no API proxy, which is how the article counts cost and sets effort: snakeherdr stays within hooks,
+- **Enforced, not asked for.** Budgets and caps are applied by Ouroboros at launch and in hooks, not requested of the
+  model. There is no API proxy, which is how the article counts cost and sets effort: Ouroboros stays within hooks,
   local logs and documented flags (agents-and-terms).
 
 **Execution policies a dream may tune, per archetype or task kind.** Each hook is checked against its harness's docs
@@ -490,13 +489,6 @@ Each row stays in the person's setup until its replacement is built:
 | memory curation | the Gardener |
 | one careful reviewer, at most three agents at once | a running cap (`tasks.max_running` is ignored today) and the review policy as settings |
 
-## Upstream
-
-Upstream (`eliasstravik/shepherdr`) releases almost daily. A weekly check-in (`.claude/hooks/upstream-checkin.sh`) says
-what upstream has that `main` hasn't taken, and changes come in by choice: as their renamed tree, committed onto the
-`upstream-renamed` branch and merged from there, so only real conflicts surface (`bin/rename-upstream`'s header has the
-commands).
-
 ## Build units
 
 Each unit is one task: the files it edits, its exit test (a test that fails before the unit and passes after), and
@@ -509,7 +501,7 @@ the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ou
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 3.3: a command rule fires on its program's full path,
 a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 3.4: known remedies, a rule's `errors:` matched to a failed tool's output. 3.5: sidecars' scope, rules and identity. 3.6: a prompt gets the stream's and the sidecar's memory it matches (graph scopes
 `stream:<id>` and `sidecar:<name>`), once a session. 4.0: the sidebar's
-groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. 4.2: a stream's lead Guide (`ouroboros-task stream`, labelled `ouroboros.stream`), its bearings naming its stream, and stream memory (`ouroboros-task memory add|find`, graph scope `stream:<id>`). 4.3: the Dreamers stream (`dreamers` in the sidebar's shared data), kept by the service, never deleted or nested, listing its six Guides (`archetypes/dreamer-*.md`). 6.1: `dreams.py`'s checker (policy is a file in the person's archetypes or rules folder; mechanism is refused with a counterexample) and the dream journal, from which `undo` reverses an applied dream. 6.2: the cadence (`dreams.due`): each dreamer's budget is this machine's task tokens since its last dream, weighted by its own events in the record; the serving machine's scheduler starts or tells its Guide (labelled `ouroboros.dreamer`). 6.3: the Gardener's dream (`dreams.garden`): a person's rule with no injection in 14 days is retired, a seed over its budget takes the Gardener's shorter words only if they are shorter, and `compress` memory drops are checked (never pinned) and journaled as proposals. K1: the knowledge graph's contract and default store, with the loop's
+groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. 4.2: a stream's lead Guide (`ouroboros-task stream`, labelled `ouroboros.stream`), its bearings naming its stream, and stream memory (`ouroboros-task memory add|find`, graph scope `stream:<id>`). 4.3: the Dreamers stream (`dreamers` in the sidebar's shared data), kept by the service, never deleted or nested, listing its six Guides (`archetypes/dreamer-*.md`). 6.1: `dreams.py`'s checker (policy is a file in the person's archetypes or rules folder; mechanism is refused with a counterexample) and the dream journal, from which `undo` reverses an applied dream. 6.2: the cadence (`dreams.due`): each dreamer's budget is this machine's task tokens since its last dream, weighted by its own events in the record; the serving machine's scheduler starts or tells its Guide (labelled `ouroboros.dreamer`). 6.3: the Gardener's dream (`dreams.garden`): a person's rule with no injection in 14 days is retired, a seed over its budget takes the Gardener's shorter words only if they are shorter, and `compress` memory drops are checked (never pinned) and journaled as proposals. 6.4: the Reassessor's dream (`dreams.reassess`): a task archetype scoring below its parent, or the person's own one idle 14 days, gets the Reassessor's rewrite as a variant (`archetypes/variants/<name>.md`) that a quarter of its tasks start on, scored by its own version, until its score's bounds clear the current version's, above (it replaces the archetype) or below (it retires); a role file's rewrite is a proposal. The Router's (`dreams.route`): the ranking as `routing.json`'s weights beside the archetypes folder, which a start follows over the ledger while every kind keeps a route. 6.5: `dreams.ROWS` holds each dreamer to its row above, refusing anything else with a counterexample. The Cartographer's dream (`dreams.chart`) moves spaces between the sidebar's streams (never into or out of Dreamers), undone from the journal like a file; the Ouroboros's (`dreams.shed`) retires the person's task archetypes no task started as in 14 days, unless a variant runs for one or one in use extends it; the Architect's (`dreams.arrange`) writes `channels.json` beside the archetypes folder, the news each stream's Guides aren't told, never needs-you, failed or ready. Not built: news following `channels.json`, and a command a dreamer runs its dream with. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
 session logs. 5.3: each task's outcomes (`analytics.outcomes`): sent back, review rounds and reopened from its
@@ -575,7 +567,7 @@ names its open plans.
 | 6.1 Journal and checker | new `dreams.py` | a change that drops the report contract from an archetype, or touches a mechanism path, is refused with a counterexample; every applied change undoes from the journal | 4.3 |
 | 6.2 Cadence | `scheduler.py`, `dreams.py` | at fixture volumes the scheduler starts the dreamer past its threshold, at most once a day and at least once a week | 6.1, 5.1 |
 | 6.3 The Gardener | `archetypes/dreamer-gardener.md`, `dreams.py` | over a fixture context log with a rule that never fires and a seed over budget, a dream retires one and shortens the other, and `compress` proposals go through the checker | 6.2, T1, 5.2, K1 |
-| 6.4 The Reassessor and the Router | their archetypes, `dreams.py` | a low-scoring archetype gets a variant run beside it; routing weights move with fixture scorecards | 6.2, 5.5 |
+| 6.4 The Reassessor and the Router | their archetypes, `dreams.py`, `archetypes.py`'s `for_task` (a variant's share), `routing.py` (reads the weights) | a low-scoring archetype gets a variant run beside it; routing weights move with fixture scorecards | 6.2, 5.5 |
 | 6.5 The Cartographer, the Ouroboros, the Architect | their archetypes, `dreams.py` | each dream's journal entry proposes or applies only what its row allows | 6.2 |
 | 6.6 Execution policies | `ouro.py`, `dreams.py` | PreCompact keeps the pinned items; an oversized output is cut with its path given; a Stop hold fires once | 6.1 |
 
@@ -592,4 +584,4 @@ inventory names every row's rule id, or the file it stays in, so dropped guidanc
 | T4 The worker's tools | `templates/worker.md`, `launch.py` closing line, `browsers.py` browser line, shipped rules | browser, desktop, secrets, the live session and the Herdr mods move to their commands and paths; a worker's brief without its task is at most 600 tokens | T1, 3.3 |
 | T5 The Guide's workers and news | `templates/assistant.md`, shipped rules, `core/chat-log.test.js`'s fixture template | starting workers and task news move to their command and tag | T1, 3.3, L6 |
 | T6 The Guide's schedules, machines, secrets, usage | `templates/assistant.md`, shipped rules | each moves to its command or words; `assistant.md` is at most 1,500 tokens | T5 |
-| T7 The rest | `templates/reviewer.md`, `launch.py` Settings block, `archetypes/lead.md` | each within its budget | T1 |
+| T7 The rest | `templates/reviewer.md` (and its upgrade step in `templates.py`), `settings.py` Settings block, `archetypes/lead.md`, `okeanos.md`, `dreamer.md` | each within its budget | T1 |

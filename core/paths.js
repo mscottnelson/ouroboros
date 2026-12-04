@@ -52,7 +52,7 @@ export const templatesDir = (home, env = {}) => `${abs(env.XDG_CONFIG_HOME) ?? `
 export const TEMPLATES_SH = 'case "${XDG_CONFIG_HOME:-}" in /*) SHEP_TEMPLATES="${XDG_CONFIG_HOME%/}/herdr-core/templates";; '
   + '*) SHEP_TEMPLATES="$HOME/.config/herdr-core/templates";; esac\n';
 
-/** The person's own archetypes (snakeherdr; ouroboros_task/archetypes.py own_dir), beside herdr-core's templates. */
+/** The person's own archetypes (ouroboros_task/archetypes.py own_dir), beside herdr-core's templates. */
 export const archetypesDir = (home, env = {}) => `${abs(env.XDG_CONFIG_HOME) ?? `${home}/.config`}/ouroboros/archetypes`;
 
 // The same in a shell: sets SHEP_ARCHETYPES.

@@ -127,7 +127,7 @@ export function upgradeReactions(cfg) {
 }
 // Feedback offers (ouroboros-task's feedback.py, SHEP-78): an agent that hits a problem in Ouroboros itself offers once to
 // file it as a GitHub issue, filed only on your yes. Kept as agents.feedback (on unless turned off) and, Everywhere's
-// only, agents.feedback_repo (the repo it files to; empty: upstream Ouroboros's).
+// only, agents.feedback_repo (the repo it files to; empty: Ouroboros's own).
 export const FEEDBACK = {
   title: "Feedback offers",
   about: "When Ouroboros itself misbehaves, agents offer once to file it as a GitHub issue, only with your yes.",

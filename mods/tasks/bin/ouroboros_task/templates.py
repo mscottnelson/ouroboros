@@ -286,7 +286,18 @@ REVIEWER_MD_BEFORE_LEAKS = our_name(REVIEWER_MD_BEFORE_NAME)
 REVIEWER_LEAKS_OLD = "- Be concrete: file, line,"
 REVIEWER_LEAKS_RULE = ("- Someone's own setup in the diff or its commit messages (a home path, hostname, login name, personal "
                        "repo or tool config) is major: name the line.\n- Be concrete: file, line,")
-REVIEWER_MD = REVIEWER_MD_BEFORE_LEAKS.replace(REVIEWER_LEAKS_OLD, REVIEWER_LEAKS_RULE)
+REVIEWER_MD_BEFORE_TRIM = REVIEWER_MD_BEFORE_LEAKS.replace(REVIEWER_LEAKS_OLD, REVIEWER_LEAKS_RULE)
+# Within its 300-token budget (docs/ouroboros.md "Budgets").
+REVIEWER_MD = """You review one Ouroboros task's work before it merges. Read only: never edit, commit or push.
+- Read the task and the diff, and run the checks. A later round's diff is only the fixes: say whether each finding is fixed, not fixed, or broke what it touches; anything new is Follow-up.
+- Report what could plausibly go wrong here, most important first; what needs tampering or contrived timing is minor at most.
+- Levels: blocker (wrong, breaks something, unsafe), major (fix before merging), minor (a nit). Two lists: "Must fix:" (at or above the Must fix level given), then "Follow-up:".
+- Someone's own setup in the diff or commits (home path, hostname, login, personal repo) is major.
+- Concrete: file, line, what's wrong, what instead. No praise.
+- Your findings are your last message, plain, not a plan; start no agents.
+- Ouroboros itself failing like a bug: one "Ouroboros feedback:" line.
+- A check your read-only sandbox can't run (writes, network, a window): list it under "Not run in my sandbox:".
+"""
 
 
 # Earlier worker defaults: a file still saying one, unedited, gets today's.
@@ -367,7 +378,7 @@ def instructions(role):
                                                     REVIEWER_MD_BEFORE_SANDBOX.strip(), REVIEWER_MD_BEFORE_CLAUDE.strip(),
                                                     REVIEWER_MD_BEFORE_PAGES.strip(), REVIEWER_MD_BEFORE_DELTA.strip(),
                                                     REVIEWER_MD_BEFORE_FIXCHECK.strip(), REVIEWER_MD_BEFORE_NAME.strip(),
-                                                    REVIEWER_MD_BEFORE_LEAKS.strip())):
+                                                    REVIEWER_MD_BEFORE_LEAKS.strip(), REVIEWER_MD_BEFORE_TRIM.strip())):
         body = WORKER_MD if role == "worker" else REVIEWER_MD
         if hashlib.sha256(head.encode()).hexdigest() in SHIPPED_HEADS[role]:
             head = TEMPLATE_HEADS[role]   # an old default comes with its old head too: today's text, as released.json lists it

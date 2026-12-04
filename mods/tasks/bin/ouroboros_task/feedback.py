@@ -12,7 +12,7 @@ with the person's yes.
   tool. On yes: `--file` searches the repo's open issues for a duplicate first, then files a
   redacted issue with gh (or `--comment <n>` adds to the duplicate). On no: `--no`, remembered.
 - Settings › Agents › Feedback offers (agents.feedback, on unless turned off, per space or
-  Everywhere) and the repo it files to (agents.feedback_repo, Everywhere's; default upstream).
+  Everywhere) and the repo it files to (agents.feedback_repo, Everywhere's; default Ouroboros's own).
 
 One problem is the words of its one line (key_of); what happened to it is kept in STATE."""
 
@@ -73,7 +73,7 @@ def repo_of(value):
 
 
 def feedback_repo(d=None):
-    """The repo feedback is filed to: Everywhere's agents.feedback_repo, else upstream Ouroboros's."""
+    """The repo feedback is filed to: Everywhere's agents.feedback_repo, else Ouroboros's own."""
     d = read_settings() if d is None else d
     a = (d.get("everywhere") or {}).get("agents") if isinstance(d.get("everywhere"), dict) else None
     return repo_of((a or {}).get("feedback_repo") if isinstance(a, dict) else None) or REPO

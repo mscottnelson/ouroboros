@@ -43,12 +43,14 @@ command -v hc >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && watch=1
 # A task worker runs its own hook too (ouroboros-task _allow: Codex's in its argv, Claude's in its
 # --settings, SHEP-139), which hands this what it doesn't allow itself ($OUROBOROS_ASK_CHAINED): the
 # agent waits for both, so this copy steps aside. Codex's is inside a -c value (hooks.PermissionRequest=...),
-# never a word of its own: matching only a bare "_allow" put two cards up for each ask (#866).
+# never a word of its own: matching only a bare "_allow" put two cards up for each ask (#866). Codex runs a -c hook only
+# once the person trusts it, so for Codex this copy steps aside only when that hook marked this request (below).
+chained=0
 if [ -z "${OUROBOROS_ASK_CHAINED:-}" ] && [ "$watch" = 1 ] \
   && hc get "$t" --json 2>/dev/null | jq -e '(.argv // []) as $a | ($a | index("_allow")) != null
        or any($a[]; tostring | startswith("hooks.PermissionRequest=") and contains(" _allow --command "))
        or (($a | index("--settings")) as $i | $i != null and (($a[$i + 1] // "") | tostring | contains(" _allow --command ")))' >/dev/null 2>&1; then
-  exit 0
+  chained=1
 fi
 # Codex's Approve for me (#1464): Codex runs this before its own automatic review, which answers the request (a
 # risky one is refused and the agent told to ask the person), so a card here would only wait on the person.
@@ -61,14 +63,36 @@ req="$d/req/$id.json"
 ans="$d/ans/$id.json"
 end="$d/end/$id"
 seen="$d/seen/$id"
-done_() { rm -f "$req" "$req.tmp" "$ans" "$seen"; exit 0; }
+done_() { rm -f "$req" "$req.tmp" "$req.tmp2" "$ans" "$seen"; exit 0; }
 # Over without a decision from here: why, for the card's quiet line, then go.
 ended() { printf '%s\n' "$1" > "$end.tmp" 2>/dev/null && mv "$end.tmp" "$end" 2>/dev/null; done_; }
 # Claude stops the hook itself when its prompt is refused or interrupted in the terminal.
 trap 'ended "$(how declined)"' TERM INT HUP
 mkdir -p "$d/req" "$d/ans" "$d/end" 2>/dev/null || exit 0
 find "$d/end" "$d/seen" -type f -mmin +1440 -delete 2>/dev/null
-cat > "$req.tmp" 2>/dev/null && mv "$req.tmp" "$req" 2>/dev/null || done_
+find "$d/chained" -type f -mmin +60 -delete 2>/dev/null
+cat > "$req.tmp" 2>/dev/null || done_
+note="" mark=""
+sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi 2>/dev/null | cut -d' ' -f1; }
+if [ "$chained" = 1 ]; then
+  # Claude's --settings hook always runs, and without a hash this copy can't tell: step aside.
+  grep -q '"turn_id"' "$req.tmp" 2>/dev/null || done_
+  h=$(sha < "$req.tmp")
+  [ -n "$h" ] || done_
+  # The worker's own hook (`ouroboros-task _allow`) marks each Codex request it runs for (chained/<sha256>).
+  mark="$d/chained/$h"
+  w="${OUROBOROS_ASK_CHAIN_WAIT:-3}"
+  case "$w" in ''|*[!0-9]*) w=3 ;; esac
+  j=0
+  while [ "$j" -le $((w * 10 / 3)) ]; do
+    [ -f "$mark" ] && { rm -f "$mark"; done_; }
+    sleep 0.3
+    j=$((j + 1))
+  done
+  note="Ouroboros's own hook for this task didn't answer, so its own commands ask too: if Codex hasn't trusted it, trust it in Codex's /hooks."
+  jq -c --arg n "$note" '. + {ouroboros_note: $n}' "$req.tmp" > "$req.tmp2" 2>/dev/null && mv "$req.tmp2" "$req.tmp"
+fi
+mv "$req.tmp" "$req" 2>/dev/null || done_
 # Codex's request (its turn_id): how long a card may go unread before Codex asks in its terminal.
 unseen=-1
 if grep -q '"turn_id"' "$req" 2>/dev/null; then
@@ -102,8 +126,10 @@ while [ "$i" -lt 6000 ]; do
     done_
   fi
   if [ "$unseen" -ge 0 ] && [ ! -f "$seen" ] && [ "$i" -ge "$unseen" ]; then
-    ended "No Ouroboros window or web page showed this card, so Codex asks in its terminal"
+    ended "${note:+$note }No Ouroboros window or web page showed this card, so Codex asks in its terminal"
   fi
+  # Its own hook ran after all, only late: its card is the one.
+  [ -n "$mark" ] && [ -f "$mark" ] && { rm -f "$mark"; done_; }
   if [ "$watch" = 1 ]; then
     case "$(status)" in
       blocked) armed=1 ;;
