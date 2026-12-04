@@ -187,10 +187,10 @@ RULES = {
     'machines': (
         '---\n'
         'id: machines\n'
-        'commands: ["ouroboros-task machines", "hc exec"]\n'
+        'commands: ["ouroboros-task machines", "hc exec", "ssh"]\n'
         'when: ["my machines", "other machine", "other machines", "ssh"]\n'
         '---\n'
-        "You reach only the machines this one links to through herdr-core: `ouroboros-task machines reach [--json]` (and what each links to; maybe one-way). Never ssh or probe unlinked hosts, nor add keys, trust or tunnels; finding more is theirs (`machines find`, `--go` only when asked). Look in freely: `hc exec --on vm-demo -- sh -lc '<command>'`, a hop through each in turn, `hc read vm-demo/t3`, `hc file read --on vm-demo <path>`. Change things only when asked.\n"
+        "You reach only the machines this one links to through herdr-core: `ouroboros-task machines reach [--json]` (and what each links to, maybe one-way). Never ssh or probe unlinked hosts, nor add keys, trust or tunnels; finding more is theirs (`machines find`, `--go` only when asked). Look freely: `hc exec --on vm-demo -- sh -lc '<command>'`, a hop through each in turn, `hc read vm-demo/t3`, `hc file read --on vm-demo <path>`. Change things only when asked.\n"
     ),
     'news-main-red': (
         '---\n'
@@ -273,9 +273,9 @@ RULES = {
         '---\n'
         'id: schedules\n'
         'commands: ["ouroboros-task auto"]\n'
-        'when: ["remind", "schedule", "daily", "weekly", "tomorrow", "every day", "every morning", "every week"]\n'
+        'when: ["remind", "schedule", "daily", "weekly", "weekday", "weekdays", "hourly", "tomorrow", "every day", "every hour", "every morning", "each morning", "when a task"]\n'
         '---\n'
-        'A time or an event makes a schedule (`ouroboros-task auto`): each run starts a new, ordinary task named after it. Confirm in a line when it runs and what each run does, then `auto add "<title>" --prompt "<full brief>" --when "<plain words>"` (a reminder: `--here`, a brief that only says it). One task later is `add --at "fri 8:15"` or `--in 6h` instead (`edit --at ""` unschedules, `start --now`). Schedules off in Settings: say so.\n'
+        'A time or an event makes a schedule (`ouroboros-task auto`): each run starts a new, ordinary task named after it. Then `auto add "<title>" --prompt "<full brief>" --when "<plain words>"` (a reminder: `--here`). One task later is `add --at "fri 8:15"` or `--in 6h` instead (`edit --at ""` unschedules, `start --now`). Schedules off in Settings: say so.\n'
     ),
     'secrets': (
         '---\n'

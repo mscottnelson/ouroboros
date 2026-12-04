@@ -13768,7 +13768,7 @@ class ContextRules(unittest.TestCase):
             self.assertNotIn(gone, guide)
         self.assertEqual(prompt(guide, "a"), "")
         for words, said in (("remind me on Friday to renew the domain", "auto add"),
-                            ("check the deps every morning", "auto add"), ("how are my machines?", "machines reach"),
+                            ("check the deps every morning", "auto add"), ("every weekday at 9, check the deps", "auto add"), ("how are my machines?", "machines reach"),
                             ("here is the API key for the shop", "ouroboros-secret ask"),
                             ("what does my usage look like?", "ouroboros-task analytics")):
             self.assertIn(said, prompt(words, words), words)   # a rule fires once a session: one each
@@ -13776,7 +13776,7 @@ class ContextRules(unittest.TestCase):
         for words in ("--match", "`told`", "--here"):
             self.assertIn(words, auto)
         self.assertNotIn("left out", auto)   # all of it under the cap
-        for cmd, said in (("ouroboros-task tell-assistant vm-demo/t3 hi", "can-reply"), ("ouroboros-task home", "worktree"),
+        for cmd, said in (("ouroboros-task tell-assistant vm-demo/t3 hi", "can-reply"), ("ssh laptop ls", "Never ssh"), ("ouroboros-task home", "worktree"),
                           ("ouroboros-desktop --status", "--install"), ("ouroboros-task feedback --key k x --file", "--dry-run")):
             self.assertIn(said, self.run_cmd(cmd, session="s-3"), cmd)
 
