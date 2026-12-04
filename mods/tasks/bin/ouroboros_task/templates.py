@@ -226,7 +226,13 @@ def our_name(text):
     return text
 
 
-WORKER_MD = our_name(WORKER_MD_BEFORE_NAME)
+WORKER_MD_BEFORE_LEAKS = our_name(WORKER_MD_BEFORE_NAME)
+# Nothing of anyone's own setup in what's committed or shared (AGENTS.md "Nothing personal in what's shared").
+LEAKS_OLD = "- Commit as you go, with clear messages. Don't merge,"
+LEAKS_RULE = ("- Commit as you go, with clear messages. What you commit or write in a pull request, issue or ticket names no "
+              "one's own setup (home paths, hostnames, login names, personal repos or tool config): use repo-relative paths "
+              "and made-up examples (`~/dev/shop`, `vm-demo`). Don't merge,")
+WORKER_MD = WORKER_MD_BEFORE_LEAKS.replace(LEAKS_OLD, LEAKS_RULE)
 
 REVIEWER_MD_BEFORE_SUBAGENT = """You review one Herdr task's work before it can merge. Read only: never edit files, commit or push.
 - Read the task, then the diff of its branch against its base, and run the project's checks.
@@ -272,7 +278,11 @@ REVIEWER_REAL_RULE = ("- Report only what could plausibly go wrong in this repo,
                       "most important first. Something that needs tampering, a hostile setup or contrived timing is minor at "
                       "most.\n- Report each finding with a level:")
 REVIEWER_MD_BEFORE_NAME = REVIEWER_MD_BEFORE_FIXCHECK.replace(REVIEWER_FIXCHECK_OLD, REVIEWER_FIXCHECK_RULE).replace(REVIEWER_REAL_OLD, REVIEWER_REAL_RULE)
-REVIEWER_MD = our_name(REVIEWER_MD_BEFORE_NAME)
+REVIEWER_MD_BEFORE_LEAKS = our_name(REVIEWER_MD_BEFORE_NAME)
+REVIEWER_LEAKS_OLD = "- Be concrete: file, line,"
+REVIEWER_LEAKS_RULE = ("- Someone's own setup in the diff or its commit messages (a home path, hostname, login name, personal "
+                       "repo or tool config) is major: name the line.\n- Be concrete: file, line,")
+REVIEWER_MD = REVIEWER_MD_BEFORE_LEAKS.replace(REVIEWER_LEAKS_OLD, REVIEWER_LEAKS_RULE)
 
 
 # Earlier worker defaults: a file still saying one, unedited, gets today's.
@@ -285,7 +295,7 @@ OLD_WORKER_READY = """You work on one Herdr task. Stay within the task's scope a
 - When the work is finished, run the `ouroboros-task ready` command given at the end of your brief, with a short summary. That puts the task in Ready for the person, who accepts it. Never mark a task done yourself.
 """
 OLD_WORKER_MD = OLD_WORKER_READY.split("- When the work is finished")[0]
-OLD_WORKERS = (WORKER_MD_BEFORE_NAME, WORKER_MD_BEFORE_STARTUP, WORKER_MD_BEFORE_TRUST,WORKER_MD_BEFORE_LIMIT_ROUNDS, WORKER_MD_BEFORE_TURN0, WORKER_MD_BEFORE_NOROUND, WORKER_MD_BEFORE_LIMIT, WORKER_MD_BEFORE_OPTIONS, WORKER_MD_BEFORE_REPLIES, WORKER_MD_BEFORE_DELTA, WORKER_MD_BEFORE_TESTS, WORKER_MD_BEFORE_ROW, WORKER_MD_BEFORE_CLOCK, WORKER_MD_BEFORE_LIVE, WORKER_MD_BEFORE_WAIT, WORKER_MD_BEFORE_ASK, WORKER_MD_BEFORE_OFTEN, WORKER_MD_BEFORE_SUGGEST, WORKER_MD_BEFORE_COMMAND, WORKER_MD_BEFORE_FEEDBACK, WORKER_MD_BEFORE_SUBAGENTS, WORKER_MD_BEFORE_LEFT, WORKER_MD_BEFORE_DETAILS, WORKER_MD_BEFORE_CUT, WORKER_MD_BEFORE_ESTIMATE, WORKER_MD_BEFORE_SUMMARY, WORKER_MD_BEFORE_GATE, WORKER_MD_BEFORE_TEMPLATES, WORKER_MD_BEFORE_NEWS, OLD_WORKER_READY, OLD_WORKER_MD, OLD_WORKER_MD.replace(OLD_WORKER_MD.split("\n")[0], OLD_WORKER_FIRST), OLD_WORKER_REVIEW)
+OLD_WORKERS = (WORKER_MD_BEFORE_LEAKS, WORKER_MD_BEFORE_NAME, WORKER_MD_BEFORE_STARTUP, WORKER_MD_BEFORE_TRUST,WORKER_MD_BEFORE_LIMIT_ROUNDS, WORKER_MD_BEFORE_TURN0, WORKER_MD_BEFORE_NOROUND, WORKER_MD_BEFORE_LIMIT, WORKER_MD_BEFORE_OPTIONS, WORKER_MD_BEFORE_REPLIES, WORKER_MD_BEFORE_DELTA, WORKER_MD_BEFORE_TESTS, WORKER_MD_BEFORE_ROW, WORKER_MD_BEFORE_CLOCK, WORKER_MD_BEFORE_LIVE, WORKER_MD_BEFORE_WAIT, WORKER_MD_BEFORE_ASK, WORKER_MD_BEFORE_OFTEN, WORKER_MD_BEFORE_SUGGEST, WORKER_MD_BEFORE_COMMAND, WORKER_MD_BEFORE_FEEDBACK, WORKER_MD_BEFORE_SUBAGENTS, WORKER_MD_BEFORE_LEFT, WORKER_MD_BEFORE_DETAILS, WORKER_MD_BEFORE_CUT, WORKER_MD_BEFORE_ESTIMATE, WORKER_MD_BEFORE_SUMMARY, WORKER_MD_BEFORE_GATE, WORKER_MD_BEFORE_TEMPLATES, WORKER_MD_BEFORE_NEWS, OLD_WORKER_READY, OLD_WORKER_MD, OLD_WORKER_MD.replace(OLD_WORKER_MD.split("\n")[0], OLD_WORKER_FIRST), OLD_WORKER_REVIEW)
 
 
 TEMPLATE_HEADS = {
@@ -353,7 +363,8 @@ def instructions(role):
             or (role == "reviewer" and body.strip() in (REVIEWER_MD_BEFORE_SUBAGENT.strip(), REVIEWER_MD_BEFORE_FEEDBACK.strip(),
                                                     REVIEWER_MD_BEFORE_SANDBOX.strip(), REVIEWER_MD_BEFORE_CLAUDE.strip(),
                                                     REVIEWER_MD_BEFORE_PAGES.strip(), REVIEWER_MD_BEFORE_DELTA.strip(),
-                                                    REVIEWER_MD_BEFORE_FIXCHECK.strip(), REVIEWER_MD_BEFORE_NAME.strip())):
+                                                    REVIEWER_MD_BEFORE_FIXCHECK.strip(), REVIEWER_MD_BEFORE_NAME.strip(),
+                                                    REVIEWER_MD_BEFORE_LEAKS.strip())):
         body = WORKER_MD if role == "worker" else REVIEWER_MD
         if hashlib.sha256(head.encode()).hexdigest() in SHIPPED_HEADS[role]:
             head = TEMPLATE_HEADS[role]   # an old default comes with its old head too: today's text, as released.json lists it
