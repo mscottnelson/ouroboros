@@ -163,6 +163,27 @@ def deny_dialog(argv):
     return argv[:1] + rest + [DENY[0] + "=" + ",".join(rules)]
 
 
+# Lean start: a Claude worker without the person's skills and commands, nor their MCP servers (the managed set passed
+# with --mcp-config stays), and its tools named, by documented flags only (docs/agents-and-terms.md). Its system prompt
+# stays Claude Code's own: replacing it drops the tool guidance and safety instructions. Codex: not built.
+LEAN_TOOLS = "Bash,Read,Edit,Write,WebFetch,WebSearch"
+LEAN_CLAUDE = ["--disable-slash-commands", "--strict-mcp-config", "--tools=" + LEAN_TOOLS]
+
+
+def lean_start(s, task, space):
+    """Whether this task's worker starts lean: its archetype's `start:`, else the Lean start setting."""
+    said = archetypes.start_of(task.get("archetype") or "worker")
+    return said == "lean" if said else bool(settings_for(s, space)["tasks"].get("lean_start"))
+
+
+def lean_argv(argv):
+    """A Claude argv with LEAN_CLAUDE, each once; the person's own --tools wins over the named set."""
+    if agent_key(argv) != "claude":
+        return argv
+    have = {a.split("=", 1)[0] for a in argv}
+    return argv + [f for f in LEAN_CLAUDE if f.split("=", 1)[0] not in have]
+
+
 def codex_full_trust(argv, folder):
     """SHEP-569: a Codex in Full access (the person said run without asking) never stops on its "Trust this folder?"
     or "Hooks need review" screen in a task's folder: the folder (and its repo's main folder, for a worktree) trusted
@@ -1183,11 +1204,15 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
         old = codex_too_old()
         if old:
             raise Fail(codex_update_words(old))
+    lean = False
     if not role:
         cmd = own_argv(cmd, folder_for(s, task), also=ouro.add_claude_hooks)
+        lean = lean_start(s, task, space)
+        cmd = lean_argv(cmd) if lean else cmd
     # who it is for, and what the archetype says of the managed MCP set; a reviewer's strict start takes none
     mcp = None if role == "reviewer" else archetypes.mcp_policy_or_default(task.get("archetype") or "worker")
     cmd = mcp_wrap(ouro.hooks_argv(cmd, folder_for(s, task)), folder_for(s, task), role or "worker", mcp)   # Claude: as it was; Codex: its -c
+    started = cmd
     if message:
         cmd = cmd + [message]
     if setup and not role:
@@ -1218,6 +1243,10 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
     a = {"address": out["address"], "agent": agent_key(argv), "argv": argv, "at": now()}
     if parent:
         a["parent"] = parent
+    if not role:   # the start's command line without its brief, lean or not (5.2), for the scorecards to compare
+        ouro.seed("start", " ".join(started), task.get("archetype"),
+                  task.get("archetype_version"), task=s.ref(task), space=bare(space), kind="worker", agent=agent_key(argv),
+                  lean=lean and agent_key(argv) == "claude")
     if message and not role:
         ouro.seed("brief", message, task.get("archetype"), task.get("archetype_version"), task=s.ref(task),
                   space=bare(space), kind="worker", agent=agent_key(argv))

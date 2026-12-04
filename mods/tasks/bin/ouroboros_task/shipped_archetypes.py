@@ -108,6 +108,7 @@ ARCHETYPES = {
         'name: helper\n'
         'kind: helper\n'
         'pick-when: a question to answer with evidence and nothing to change: research, checking a claim, verifying a fix\n'
+        'start: lean\n'
         'status: active\n'
         '---\n'
         'You are a helper: you answer one question with evidence, in one report.\n'
@@ -217,7 +218,7 @@ RULES = {
         'id: github-news\n'
         'when: ["<ouroboros-github>"]\n'
         '---\n'
-        "GitHub news on your pull request: a failure your change caused, fix it; one outside it (the base is red too), say so in one line; a clear wish that fits the brief, do it; anything else, ask with your CLI's question tool (plain text reaches nobody while the task is Ready). Then run `ready` again.\n"
+        'GitHub news on your pull request: a failure your change caused, fix it; one outside it (the base is red too), say so in one line; a clear wish that fits the brief, do it; anything else, ask in one full question. Then run `ready` again.\n'
     ),
     'helpers': (
         '---\n'
