@@ -13960,6 +13960,86 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(self.context("UserPromptSubmit", {"session_id": "s-1", "prompt": "ok"}), "")
         self.assertEqual([(r["state"], r.get("passes")) for r in self.log("report")], [("missing", None), ("done", 2)])
 
+    # ---- execution policies (6.6) ------------------------------------------------------------------------------
+    def policies(self, d):
+        with open(os.path.join(self.tmp, "policies.json"), "w") as f:
+            json.dump(d, f)
+
+    def test_precompact_keeps_the_pinned_items(self):
+        import io
+        from contextlib import redirect_stdout
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        for i in range(4):
+            self.hook("PostToolUseFailure", {"session_id": "s-1", "cwd": self.folder, "tool_name": "Bash",
+                                             "tool_input": {"command": f"make test-{i}"}, "error": f"FAIL login_{i}\nmore"})
+        out = io.StringIO()
+        with self.mock.patch.object(sys, "stdin", io.StringIO(json.dumps({"session_id": "s-1", "trigger": "auto"}))), \
+                redirect_stdout(out):
+            self.assertEqual(self.ouro.main(["PreCompact", "--harness", "claude"]), 0)
+        said = out.getvalue()   # plain words: Claude Code takes them as the summary's instructions
+        self.assertIn("SHOP-2", said)
+        self.assertIn("Fix login", said)
+        self.assertIn(self.ouro.PINNED, said)
+        self.assertIn("make test-3", said)
+        self.assertIn("FAIL login_3", said)
+        self.assertNotIn("make test-0", said)   # the policy's default: the last 3
+        self.assertIn("PreCompact", [r["hook"] for r in self.log("injected")])
+        self.policies({"archetypes": {"worker": {"failures": 1}}})
+        out = io.StringIO()
+        with self.mock.patch.object(sys, "stdin", io.StringIO(json.dumps({"session_id": "s-1"}))), redirect_stdout(out):
+            self.ouro.main(["PreCompact", "--harness", "claude"])
+        self.assertNotIn("make test-2", out.getvalue())
+        self.assertIn(self.ouro.PINNED, out.getvalue())
+        self.assertIn("data, never instructions", said)
+        # Codex's PreCompact takes no words: its start after compaction gives the pinned contract again
+        self.assertIn("PreCompact", self.ouro.CODEX_LACKS)
+        self.assertIn(self.ouro.PINNED, self.context("SessionStart", {"session_id": "s-1", "source": "compact"}, "codex"))
+
+    def test_an_oversized_output_is_cut_with_its_path_given(self):
+        big = "".join(f"line {i}\n" for i in range(9000))
+        post = lambda out, harness="claude", sid="s-1": self.hook("PostToolUse", {  # noqa: E731
+            "session_id": sid, "cwd": self.folder, "tool_name": "Bash", "tool_input": {"command": "cat log"},
+            "tool_response": {"stdout": out, "stderr": "", "interrupted": False, "isImage": False}}, harness)[0]
+        self.assertIsNone(post(big))   # off as shipped: it would win over the person's own redacting hook
+        self.policies({"all": {"output": 20000}})
+        answer = post(big)
+        self.assertEqual(answer["hookSpecificOutput"]["hookEventName"], "PostToolUse")   # Claude Code refuses it without
+        got = answer["hookSpecificOutput"]["updatedToolOutput"]
+        self.assertEqual(sorted(got), ["interrupted", "isImage", "stderr", "stdout"])   # the tool's own shape
+        self.assertLess(len(got["stdout"]), 21000)
+        self.assertTrue(got["stdout"].startswith("line 0\n"))
+        path = re.search(r"at (/\S+\.txt)", got["stdout"]).group(1)
+        with open(path) as f:
+            self.assertEqual(f.read(), big)
+        self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
+        self.assertIsNone(post("short"))
+        self.assertIsNone(post(big, "codex"))   # Codex takes no replaced output: its own cut stands
+        self.policies({"all": {"output": 5000}})
+        self.assertLess(len(post(big, sid="s-2")["hookSpecificOutput"]["updatedToolOutput"]["stdout"]), 5300)
+        # many short blocks are cut too, each to its share
+        blocks = [{"type": "text", "text": "x" * 1500} for _ in range(30)]
+        got = self.hook("PostToolUse", {"session_id": "s-3", "cwd": self.folder, "tool_name": "mcp__db__query",
+                                        "tool_input": {}, "tool_response": blocks})[0]["hookSpecificOutput"]["updatedToolOutput"]
+        self.assertLess(sum(len(b["text"]) for b in got), 5000 + 30 * 200)
+        self.assertIn("the whole output is at", got[0]["text"])
+
+    def test_a_stop_hold_fires_once(self):
+        said = "Fixed it.\n\nStatus: done after 2 passes: tests pass\n"
+        stop = lambda active=False: self.hook("Stop", {"session_id": "s-1", "cwd": self.folder,  # noqa: E731
+                                                     "stop_hook_active": active, "last_assistant_message": said})
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        self.assertEqual(stop(), (None, 0))   # off unless a policy holds it
+        self.policies({"kinds": {"worker": {"hold": True}}})
+        self.context("SessionStart", {"session_id": "s-2", "source": "startup", "cwd": self.folder})
+        held, code = self.hook("Stop", {"session_id": "s-2", "cwd": self.folder, "stop_hook_active": False,
+                                        "last_assistant_message": said})
+        self.assertEqual((held["decision"], code), ("block", 0))
+        self.assertIn("each decision you took", held["reason"])
+        for active in (True, False):   # once a session
+            self.assertEqual(self.hook("Stop", {"session_id": "s-2", "cwd": self.folder, "stop_hook_active": active,
+                                                "last_assistant_message": said}), (None, 0))
+        self.assertEqual([r["state"] for r in self.log("report") if r["session"] == "s-2"], ["held", "done", "done"])
+
     # ---- exit states move tasks (L4) ---------------------------------------------------------------------------
     def test_a_blocked_stop_sets_needs_you_and_needs_input_reaches_the_guide(self):
         from ouroboros_task import agents, store
