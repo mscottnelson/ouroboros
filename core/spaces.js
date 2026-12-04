@@ -184,6 +184,20 @@ export function withoutSection(d, id) {
   return x;
 }
 
+// The Dreamers (docs/ouroboros.md "Dreamers"): a permanent stream of the serving machine, never nested, kept by the service
+// (service/model.ts) like Okeanos. Its Guides are archetypes/dreamer-<concern>.md, each extending `dreamer`.
+export const DREAMERS = "dreamers";
+export const DREAMER_GUIDES = ["dreamer-cartographer", "dreamer-reassessor", "dreamer-router", "dreamer-gardener", "dreamer-ouroboros", "dreamer-architect"];
+export const DREAMERS_STAYS = "The Dreamers stream is permanent: it can't be removed, archived or put inside another stream.";
+export function withDreamers(d) {
+  const s = (d?.sections ?? []).find((y) => y.id === DREAMERS);
+  if (s && !s.parent && (s.machine ?? null) === null && String(s.guides) === String(DREAMER_GUIDES)) return d;
+  const x = tidyBar(d);
+  const { parent, ...own } = x.sections.find((y) => y.id === DREAMERS) ?? { id: DREAMERS, name: "Dreamers", folded: false, spaces: [] };
+  x.sections = [{ ...own, machine: null, guides: [...DREAMER_GUIDES] }, ...x.sections.filter((y) => y.id !== DREAMERS)];
+  return x;
+}
+
 // A section deleted (its menu's Delete, at once): what to keep for its Undo (shared "spaces-chat.deleted"), and its toast.
 export const DELETED = "spaces-chat.deleted";
 export function deletedSection(d, id) {

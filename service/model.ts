@@ -215,6 +215,12 @@ export class Model {
         });
       } catch {} finally { this.carrying = false; }
     }
+    // The Dreamers stream, kept like Everything: made again, or out of another stream, whoever changed it
+    if (S.everythingOf(this.doc().spaces ?? [], HOME) && S.withDreamers(this.doc()["spaces-chat"]) !== this.doc()["spaces-chat"]) {
+      this.carrying = true;
+      try { await this.own.update((v) => { const bar = S.withDreamers(v["spaces-chat"]); return bar === v["spaces-chat"] ? v : { ...v, "spaces-chat": bar }; }); }
+      catch {} finally { this.carrying = false; }
+    }
     // The main machine's own home space (~, 3.2.8): beside Everything in its folder, made once there are other machines
     // (one machine keeps Everything alone), with no agent until its first message. Made once: Remove keeps it gone.
     if (S.everythingOf(own, HOME) && this.known.length && !this.doc()[TILDE_MADE]) {
