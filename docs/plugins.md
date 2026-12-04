@@ -53,7 +53,7 @@ Settings › Plugins has the switches. They are kept as `everywhere.plugins_off`
   buttons to zoom.
 - A click on a node goes there: Okeanos's or a Guide's chat, a task's card and chat, a subagent's own chat in Fleet
   (its task where Fleet is off).
-- Everything comes from the knowledge graph's `loop` scope (`ouroboros-task graph graph --scope loop`), never from the
+- Every node and edge comes from the knowledge graph's `loop` scope (`ouroboros-task graph graph --scope loop`), never from the
   app's own state: the page asks `GET /api/graph?since=<at>` every few seconds and gets the scope again only when the
   graph's `changes` moved (`service/graph.ts`). Until the scheduler keeps the graph current, the service runs
   `graph sync` while a page watches, at most every 5 s.
