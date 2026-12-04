@@ -924,17 +924,16 @@ class BackToWork(unittest.TestCase):
         self.assertEqual((t["state"], report["working_again"]), ("running", ["SHEP-7"]))
         self.assertEqual(self.news.news_line(self.store, t, {}, "working-again"),
                          '<ouroboros-news task="SHEP-7" event="working-again">"Web client" is working again: its agent asked something</ouroboros-news>')
-        # and the words: GitHub's news and the brief tell a woken Ready worker to ask with its question tool
+        # and the words: a woken Ready worker asks in one full question (it has no question dialog; back_pass hears it)
         from ouroboros_task import ghnews, templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        self.assertIn(templates.ASK_RULE, templates.WORKER_MD)
-        self.assertNotIn(templates.ASK_OLD, worker)
+        self.assertNotIn("question tool", worker)
         with open(os.path.join(ROOT, "archetypes", "rules", "github-news.md")) as f:   # with the news itself (T2)
-            self.assertIn("ask with your CLI's question tool", f.read())
+            self.assertIn("anything else, ask in one full question", f.read())
         self.assertIn(templates.WORKER_MD_BEFORE_ASK, templates.OLD_WORKERS)  # an unedited old one gets today's
         with open(ghnews.__file__) as f:
-            self.assertIn("ask the person with your CLI's question tool", f.read())
+            self.assertIn("Anything else: ask in one full question", f.read())
 
     def test_targeted_tests_before_ready(self):
         """A task runs the tests for what it touched; the full suite belongs to main and the release."""
@@ -6426,6 +6425,31 @@ class CodexAsksOnTheCard(unittest.TestCase):
         self.assertEqual(self.run_allow("rm -rf build", None, home=tempfile.mkdtemp()).stdout, "")
         # this run itself: a throwaway HOME, so no test can reach the real copy (test/home_guard.py)
         self.assertNotEqual(os.path.realpath(os.path.expanduser("~")), home_guard.REAL)
+
+    def test_a_claude_worker_starts_without_the_question_dialog(self):
+        # A worker asks in its chat and Status line: Claude Code's multiple-choice dialog (AskUserQuestion) waited on a
+        # keypress no reply could give. Removed by its documented deny flag, merged into any deny list already there.
+        sys.path.insert(0, BIN)
+        from ouroboros_task import launch
+
+        def denied(argv):
+            got = [a for a in argv if a.split("=")[0] in ("--disallowedTools", "--disallowed-tools")]
+            self.assertEqual(len(got), 1, argv)
+            return got[0].split("=", 1)[1].split(",")
+
+        self.assertEqual(denied(launch.own_argv(["claude", "--model", "opus"])), ["AskUserQuestion"])
+        self.assertEqual(denied(launch.own_argv(["claude", "--disallowedTools=Edit"])), ["Edit", "AskUserQuestion"])
+        out = launch.own_argv(["claude", "--disallowed-tools", "Bash(git push *)", "WebFetch", "--model", "opus"])
+        self.assertEqual(denied(out), ["Bash(git push *)", "WebFetch", "AskUserQuestion"])
+        self.assertEqual(out[out.index("--model") + 1], "opus")
+        # resumed with its own argv: still once
+        again = launch.own_argv(launch.own_argv(["claude"]))
+        self.assertEqual(denied(again), ["AskUserQuestion"])
+        # Codex has no such flag: its question tool is off outside Plan mode
+        self.assertFalse(any("AskUserQuestion" in a for a in launch.own_argv(["codex", "-m", "gpt-5"])))
+        # a Claude reviewer (and a helper, started from the Reviewer line) names its tools, and not the dialog
+        tools = next(a for a in launch.REVIEWERS["claude"][0] if a.startswith("--tools="))
+        self.assertNotIn("AskUserQuestion", tools)
 
     def test_a_claude_worker_asks_on_the_card_too(self):
         # SHEP-139: a Claude worker's question tool (AskUserQuestion) reached the card only where ~/.claude/settings.json
@@ -12164,7 +12188,7 @@ class ReviewerThatNeverAnswers(unittest.TestCase):
         self.assertIn("I ended it.", msg)
         self.assertIn("the other CLI instead, its command `env", msg)
         self.assertIn("claude --permission-mode dontAsk", msg)
-        self.assertIn("question tool", msg)
+        self.assertIn("ask the person in one full question", msg)
         self.assertEqual(self.tick(60), [])
         self.assertEqual(len(self.sent), 1)
 
@@ -14091,6 +14115,52 @@ class ContextRules(unittest.TestCase):
         logged = "".join(open(os.path.join(d, n)).read() for n in os.listdir(d))
         for words in ("secret brief", "Python words", "Bearings"):
             self.assertNotIn(words, logged)
+
+    def test_a_lean_archetype_starts_lean_and_every_start_logs_its_size(self):
+        """Lean start: an archetype with `start: lean` (shipped: helper and its children) starts its Claude worker without
+        the person's skills and MCP servers and with its tools named, by documented flags; any other keeps the default.
+        Each start's own words (what Ouroboros adds to the CLI's command) are logged with lean or not, for the scorecards."""
+        import subprocess
+        from ouroboros_task import archetypes
+
+        class S:
+            loc = {"folder": self.folder, "kind": "folder"}
+            key = ref = lambda self, t: "SHOP-2"
+        ok = subprocess.CompletedProcess([], 0, stdout='{"address": "t9"}', stderr="")
+        ran = []
+
+        def start(archetype, argv=("claude",)):
+            t = {"id": 2, "title": "Fix login", "agents": [], "archetype": archetype, "archetype_version": "abcd1234"}
+            with self.mock.patch.object(self.launch, "run", lambda argv, **k: ran.append(argv) or ok), \
+                    self.mock.patch.object(self.launch, "track", lambda *a: None), \
+                    self.mock.patch.object(self.launch, "mcp_wrap", wrap), \
+                    self.mock.patch.object(self.launch, "agent_name", lambda *a: "shop-2"):
+                self.launch.launch(S(), t, list(argv), "sp1", "go")
+            return ran[-1]
+
+        def wrap(argv, folder, role=None, policy=None):
+            # as service/mcp/wrap.ts: a start already strict keeps only what it was given (a reviewer)
+            return argv if "--strict-mcp-config" in argv else argv + ["--mcp-config", "managed.json"]
+
+        self.assertEqual(archetypes.start_of("helper"), "lean")
+        self.assertEqual(archetypes.start_of("verifier"), "lean")   # inherited
+        self.assertIsNone(archetypes.start_of("worker"))
+        lean = start("helper")
+        for flag in self.launch.LEAN_CLAUDE:
+            self.assertEqual(lean.count(flag), 1, flag)
+        self.assertEqual(lean[-1], "go")   # the brief stays the prompt
+        self.assertIn("--mcp-config", lean)   # the managed set still arrives: strict keeps only what Ouroboros passes
+        plain = start("worker")
+        self.assertFalse(set(self.launch.LEAN_CLAUDE) & set(plain))
+        # a Codex worker: no lean flags of its own (not built), so nothing changes
+        self.assertEqual(self.launch.lean_argv(["codex", "--no-daemon"]), ["codex", "--no-daemon"])
+        # the person's own --tools wins over the named set
+        mine = start("helper", ["claude", "--tools=Bash,Read"])
+        self.assertEqual([a for a in mine if a.startswith("--tools")], ["--tools=Bash,Read"])
+        rows = [r for r in self.log("seed") if r["hook"] == "start"]
+        self.assertEqual([r["lean"] for r in rows], [True, False, True])
+        self.assertTrue(all(r["n"] > 0 and r["task"] == "SHOP-2" and r["archetype"] for r in rows))
+        self.assertGreater(rows[0]["n"], rows[1]["n"])   # the lean flags are in what it counts, never the brief
 
     # ---- registration ------------------------------------------------------------------------------------------
     def test_every_event_is_given_on_each_launch_with_its_tools(self):

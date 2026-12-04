@@ -77,6 +77,9 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
   ignored (it starts on Settings' Guide pick), as are a reviewer's reached through `pairs:`. `ouroboros-task archetypes show` prints them. A favoured CLI that
   isn't installed or signed in on the machine gives way to Settings' worker pick, and the task's Agent line and card
   say so. `writer` favours Astra for work whose main reader is a person, and asks for its facts to be checked.
+- `start: lean` starts a task's Claude worker without the person's skills and MCP servers and with its tools named
+  (`launch.py` LEAN_CLAUDE, documented flags only); `start: default` keeps the default whatever Settings' Lean start
+  says. `helper` and its children start lean. No task agent has the question dialog: it asks in its chat and Status line.
 - A version is the composed chain's content hash; every task records `name@hash`.
 - **On the fly:** a Guide that finds no archetype fitting a task writes one, extending the closest, as `draft`.
 - **Winners are left alone.** An archetype that scores well is never rewritten. One not picked within its scope for a
@@ -307,6 +310,7 @@ every row above to the rule or file `test/guidance-inventory.json` names.
 | An archetype's file, frontmatter included (`lead` 547; the others 164 to 222) | ≤ 550 | 200 |
 | A context rule's file (the shipped two: 56, 73) | ≤ 75 | 150 |
 | One hook answer | cap 500 (2,000 characters) | ≈ 300 typical, cap kept |
+| A lean start's own flags (`launch.py` LEAN_CLAUDE: skills, MCP servers and tools cut by documented flags) | ≈ 25 | 30 |
 
 ## Sidecars: personal and work
 
@@ -394,7 +398,7 @@ log evidence for it.
 | Cartographer | Moves spaces into streams by what they are tasked with; proposes nesting, merges and splits | spaces, tasks and their titles, stream membership | stream membership; nesting and new streams only as proposals |
 | Reassessor | Reassesses the prompts of idle and low-scoring archetypes and Guides | scorecards, the ledger, failed tasks' logs, the context log | archetype text, as a variant beside the current one; role-file words, as a proposal |
 | Router | Updates model routing from the scorecards | scorecards per task kind × harness × model × effort | `routing.json` weights |
-| Gardener | Prunes memory and seeding: stream and sidecar memory, each harness's own memory, drift in `AGENTS.md`, context rules | memory stores, the context log, every seed's size against its budget | memory entries, context rules (merge, shorten, retire), rule triggers |
+| Gardener | Prunes memory and seeding: stream and sidecar memory, each harness's own memory, drift in `AGENTS.md`, context rules | memory stores, the context log, every seed's size against its budget | memory entries as proposals; context rules (merge, shorten, retire), rule triggers |
 | Ouroboros | Finds what snakeherdr no longer needs: archetypes, hooks, settings and code paths no task used | the context log, the ledger, settings in use | retires policy; code only as a proposed task |
 | Architect | Team layout and channels: which streams need a Guide, who tells whom, which chats are noise | streams, Guides' chats and their news volume | who is told what; new Guides only as proposals |
 
@@ -505,13 +509,13 @@ the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ou
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 3.3: a command rule fires on its program's full path,
 a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 3.4: known remedies, a rule's `errors:` matched to a failed tool's output. 3.5: sidecars' scope, rules and identity. 3.6: a prompt gets the stream's and the sidecar's memory it matches (graph scopes
 `stream:<id>` and `sidecar:<name>`), once a session. 4.0: the sidebar's
-groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. 4.2: a stream's lead Guide (`ouroboros-task stream`, labelled `ouroboros.stream`), its bearings naming its stream, and stream memory (`ouroboros-task memory add|find`, graph scope `stream:<id>`). 4.3: the Dreamers stream (`dreamers` in the sidebar's shared data), kept by the service, never deleted or nested, listing its six Guides (`archetypes/dreamer-*.md`). 6.1: `dreams.py`'s checker (policy is a file in the person's archetypes or rules folder; mechanism is refused with a counterexample) and the dream journal, from which `undo` reverses an applied dream. 6.2: the cadence (`dreams.due`): each dreamer's budget is this machine's task tokens since its last dream, weighted by its own events in the record; the serving machine's scheduler starts or tells its Guide (labelled `ouroboros.dreamer`). K1: the knowledge graph's contract and default store, with the loop's
+groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. 4.2: a stream's lead Guide (`ouroboros-task stream`, labelled `ouroboros.stream`), its bearings naming its stream, and stream memory (`ouroboros-task memory add|find`, graph scope `stream:<id>`). 4.3: the Dreamers stream (`dreamers` in the sidebar's shared data), kept by the service, never deleted or nested, listing its six Guides (`archetypes/dreamer-*.md`). 6.1: `dreams.py`'s checker (policy is a file in the person's archetypes or rules folder; mechanism is refused with a counterexample) and the dream journal, from which `undo` reverses an applied dream. 6.2: the cadence (`dreams.due`): each dreamer's budget is this machine's task tokens since its last dream, weighted by its own events in the record; the serving machine's scheduler starts or tells its Guide (labelled `ouroboros.dreamer`). 6.3: the Gardener's dream (`dreams.garden`): a person's rule with no injection in 14 days is retired, a seed over its budget takes the Gardener's shorter words only if they are shorter, and `compress` memory drops are checked (never pinned) and journaled as proposals. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
 session logs. 5.3: each task's outcomes (`analytics.outcomes`): sent back, review rounds and reopened from its
 history; a follow-up fix is a commit within 14 days of done that changes a line the task's own commits (or its squash)
 wrote; a revert is a commit whose "This reverts commit" names one of them or its merge; both unknown until merged and,
-for a follow-up fix, until the 14 days end; 👍 and 👎 are the person's reactions in its agents' session logs. 5.4: `ouroboros-task scores`, the ledger's done tasks grouped per `archetype@hash` and per task kind × harness × model × effort, each group's outcomes and tokens per accepted task; a task's kind is its archetype's name until tasks carry one. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
+for a follow-up fix, until the 14 days end; 👍 and 👎 are the person's reactions in its agents' session logs. 5.4: `ouroboros-task scores`, the ledger's done tasks grouped per `archetype@hash` and per task kind × harness × model × effort, each group's outcomes and tokens per accepted task; a task's kind is its archetype's name until tasks carry one. 5.5: a task's first start on its default pick takes its kind's top route from the record's own outcomes (`routing.py`), and 10% try the next (marked `routed`); under 5 done tasks on a known harness, Settings' and the archetype's pick stand; a ledger row names the agent a task ran on when it picked none. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
 `ouroboros-task verify` starts a round's reviewers and verifier; the worker's review bullet is one line. L3: `reviewed`
 takes pass or fail, `ready` counts only a pass, and `verify` starts the adversary after one. L4: a worker's
 Status line moves its task at Stop. L5: `ouroboros-task side`, a todo linked to the task that found it. L6: `ouroboros-task
@@ -562,7 +566,7 @@ names its open plans.
 | 5.2b Guide and reviewer seeds | `service/spaces.ts`, `revive.py`, a reviewer's start | a Guide's start and a reviewer's brief are logged with their size like 5.2's | 5.2 |
 | 5.3 Outcomes | `analytics.py` | a fixture repo and task history give each outcome: sent back, review rounds, reopened, follow-up fix within 14 days, reverted, 👍 and 👎 | 5.1 |
 | 5.4 Scorecards | `analytics.py`, `cli.py` | `ouroboros-task scores` gives per `archetype@hash` and per kind × harness × model × effort figures matching the fixture | 5.3 |
-| 5.5 Routing | new `routing.py`, `launch.py` | a kind with too few tasks keeps its priors; past that, the top route is the default and a set share tries the next | 5.4 |
+| 5.5 Routing | new `routing.py`, `launch.py`, `commands.py`'s `begin`, `analytics.py` (a default pick's ledger row) | a kind with too few tasks keeps its priors; past that, the top route is the default and a set share tries the next | 5.4 |
 
 ### 6. Dreaming
 

@@ -31,7 +31,7 @@ OLD_INSTRUCTIONS = os.path.join(HOME, ".ouroboros", "instructions")
 ASSISTANT_TEMPLATES = ("assistant", "coordinator")  # "coordinator": Guides started before the rename
 DEFAULTS = {"tasks": {"merge": "ask", "review_rounds": 0, "must_fix": "major", "worktrees": True, "github": True,
                       "start_notes": "", "finish_notes": "", "archive_after": 7, "proof": True, "base": "", "branch": "",
-                      "worktree_root": "", "setup": "", "accept_command": "", "claude_flags": [], "codex_flags": []},
+                      "worktree_root": "", "setup": "", "accept_command": "", "claude_flags": [], "codex_flags": [], "lean_start": False},
             "automations": {"enabled": True}, "worker": {}, "reviewer": {}, "coordinator": {},
             "agents": {"reactions": True, "suggestions": True, "feedback": True, "feedback_repo": "mscottnelson/ouroboros"}}
 LEVELS = ["blocker", "major", "minor"]
@@ -445,10 +445,10 @@ def argv_speed(agent, argv):
 
 SETTINGS_HEAD = "Settings: (the brief's own words win)"
 SET_BY = {"task": "set for this task", "repo": "this repo's", "space": "its space's", "folder": "this repo's",
-          "machine": "this machine's", "all": "yours, everywhere"}
+          "machine": "this machine's", "all": "yours, everywhere", "routed": "picked from how its kind's tasks went"}
 # Where a value comes from, in one word (ouroboros-task show and config, SHEP-335): by -> word; None is Herdr's default.
 FROM_WORDS = {"task": "task", "repo": "repo", "folder": "repo", "space": "space", "machine": "machine", "all": "Everywhere",
-              None: "default"}
+              "routed": "routed", None: "default"}
 MERGE_WORDS = {"ask": "ask first: the person marks it done, which merges it",
                "checks": "after checks: once you say ready, it merges when its checks pass",
                "auto": "on its own: once you say ready, it merges, waiting only on its base branch's required checks"}
@@ -496,6 +496,8 @@ def set_task(t, key, value, agent=None):
         set_flags(t, agent or t.get("agent") or "claude", value)
         return
     v = value.strip().strip("\"'").strip()
+    if field in ("agent", "model", "effort"):
+        t.pop("routed", None)  # 5.5: its pick is the person's now
     sets = t.setdefault("set", {})
     if field == "perm" and v:
         # every mode by its own name ("default" is Claude Code's asking mode, not "Settings' again": "" is)
@@ -916,7 +918,7 @@ def task_settings(s, t, space=None, argv=None, live=False):
         (f", {SPEED_NAMES[speed]}" if named_speed else "") + \
         (f", extra flags {FLAGS.words(extra)}" if extra else "")
     own_flags = agent in (t.get("flags") or {}) if isinstance(t.get("flags"), dict) else False
-    a_by = "task" if any(t.get(f) for f in ("agent", "model", "effort", "speed")) or own_flags else \
+    a_by = ("routed" if t.get("routed") else "task") if any(t.get(f) for f in ("agent", "model", "effort", "speed")) or own_flags else \
         by_layer(s, space, "worker", None, bool(cfg.get("worker")), False) or \
         (by_layer(s, space, "tasks", f"{agent}_flags", extra, []) if extra else None)
     add("Agent", text, {"agent": agent, "model": model, "effort": effort, "flags": extra,

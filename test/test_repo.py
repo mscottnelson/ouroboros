@@ -1005,7 +1005,7 @@ class SeedBudgets(unittest.TestCase):
 
     def sizes(self):
         sys.path.insert(0, J("mods", "tasks", "bin"))
-        from ouroboros_task import ouro, reactions
+        from ouroboros_task import launch, ouro, reactions
         tail = _read(self.BRIEF)
         sb = tail[tail.index("Settings: "):]
         files = lambda d: {f[:-3]: len(_read(d, f)) for f in sorted(os.listdir(J(d))) if f.endswith(".md")}
@@ -1021,6 +1021,7 @@ class SeedBudgets(unittest.TestCase):
             "An archetype's file, frontmatter included": files("archetypes"),
             "A context rule's file": files(os.path.join("archetypes", "rules")),
             "One hook answer": ouro.CAP,
+            "A lean start's own flags": len(" ".join(launch.LEAN_CLAUDE)),
         }
 
     def base_ceilings(self):
