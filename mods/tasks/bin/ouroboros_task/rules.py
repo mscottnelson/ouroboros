@@ -245,6 +245,10 @@ def matching(found, paths, command, cwd, root_):
     """[(rule, others)] whose paths: match a path (a file tool's, or one a command names) or whose commands: begin a
     simple command, in layer order."""
     segs = list(segments(command)) if command else []
+    here = _where(paths, command, cwd)
+    there = _there(here) if here and root_ and os.path.isdir(sidecars.root()) else root_
+    if there != root_:   # the session's folder isn't where this acts
+        found = {**found, "sidecar": sidecars.rules(there)}
     named = [w for s in segs for w in s[1:] if not w.startswith("-") and ("/" in w or "." in w)]
     rels = [r for r in _rel(list(paths) + named, cwd, root_) if not os.path.isabs(r)]
     return resolve(found, lambda r: not r["errors"] and (any(_path_ok(p, rel) for p in r["paths"] for rel in rels) or
@@ -263,9 +267,49 @@ def calls(seg, command):
     """A simple command's words begin with command's; a program named bare matches one run by its full path too
     (briefs write `/…/bin/ouroboros-task ready`)."""
     c = command.split()
-    if not c or len(seg) < len(c):
+    if not c or not seg:
         return False
-    return [seg[0] if "/" in c[0] else os.path.basename(seg[0])] + seg[1:len(c)] == c
+    seg = [seg[0] if "/" in c[0] else os.path.basename(seg[0])] + seg[1:]
+    if seg[0] == "git":
+        seg = seg[:1] + _git_args(seg[1:])[1]
+    return len(seg) >= len(c) and seg[:len(c)] == c
+
+
+GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
+
+
+def _git_args(words):
+    """(the folder git's -C options name, or None; its words after its own options): `git -C a -c k=v commit`."""
+    i, where = 0, None
+    while i < len(words) and words[i].startswith("-"):
+        if words[i] == "-C" and i + 1 < len(words):
+            where = os.path.join(where or "", words[i + 1])
+        i += 2 if words[i] in GIT_VALUED else 1
+    return where, words[i:]
+
+
+def _there(here):
+    """The repo root a tool call acts in, from here's nearest folder that exists (that folder, outside any repo)."""
+    h = os.path.realpath(here)
+    while not os.path.isdir(h) and os.path.dirname(h) != h:
+        h = os.path.dirname(h)
+    got = (_git(h, "rev-parse", "--show-toplevel") or "").strip()
+    return os.path.realpath(got) if got else h
+
+
+def _where(paths, command, cwd):
+    """The folder a tool call acts in: the last `cd <dir>` or `git -C <dir>` of a command, a file tool's folder, else
+    cwd."""
+    here = None
+    for s in segments(command) if command else []:
+        if s[0] == "cd" and len(s) > 1:
+            here = os.path.join(here or cwd or "", os.path.expanduser(s[1]))
+        elif os.path.basename(s[0]) == "git" and _git_args(s[1:])[0]:
+            here = os.path.join(here or cwd or "", os.path.expanduser(_git_args(s[1:])[0]))
+    p = next((x for x in paths if isinstance(x, str) and x), None)
+    if here is None and p:
+        here = os.path.dirname(os.path.join(cwd or "", os.path.expanduser(p)))
+    return here or cwd
 
 
 def asked(found, message):
@@ -388,10 +432,10 @@ def _hooks(cwd):
 
 
 def own():
-    """The folders outside any repo that steer agents: Ouroboros's rules and archetypes, and the files and folders
+    """The folders outside any repo that steer agents: Ouroboros's rules, sidecars and archetypes, and the files and folders
     the CLIs read from the home (not their transcripts or caches)."""
     from . import archetypes
-    return [root(), archetypes.own_dir()] + [os.path.join(base.HOME, p) for p in HOME_WORKFLOW]
+    return [root(), sidecars.root(), archetypes.own_dir()] + [os.path.join(base.HOME, p) for p in HOME_WORKFLOW]
 
 
 def _under(full, folders):

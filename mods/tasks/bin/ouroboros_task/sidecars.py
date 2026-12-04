@@ -22,27 +22,32 @@ def root():
 
 
 def _all():
-    """[(name, conf)] by name; a folder without a readable sidecar.json is none."""
-    out = []
+    """([(name, conf)] by name, [names that can't be read]): a sidecar.json that doesn't parse, or whose scope is there
+    but not lists of words, is broken, and a broken one stops every sidecar (never a silent fall back to another)."""
+    out, broken = [], []
     try:
-        names = sorted(os.listdir(root()))
+        names = sorted(n for n in os.listdir(root()) if not n.startswith("."))
     except OSError:
-        return out
+        return out, broken
     for n in names:
+        p = os.path.join(root(), n, "sidecar.json")
+        if not os.path.isdir(os.path.dirname(p)):
+            continue
         try:
-            with open(os.path.join(root(), n, "sidecar.json"), encoding="utf-8") as f:
+            with open(p, encoding="utf-8") as f:
                 conf = json.load(f)
         except (OSError, ValueError):
-            continue
-        if isinstance(conf, dict) and not n.startswith("."):
-            out.append((n, conf))
-    return out
+            conf = None
+        s = conf.get("scope", {}) if isinstance(conf, dict) else None
+        ok = isinstance(s, dict) and all(isinstance(s.get(k, []), list) and all(isinstance(x, str) and x for x in s.get(k, []))
+                                         for k in ("paths", "owners"))
+        (out if ok else broken).append((n, conf) if ok else n)
+    return out, broken
 
 
 def _scope(conf):
-    s = conf.get("scope") if isinstance(conf.get("scope"), dict) else {}
-    lists = [s.get(k) if isinstance(s.get(k), list) else [] for k in ("paths", "owners")]
-    return [[x for x in v if isinstance(x, str) and x] for v in lists]
+    s = conf.get("scope") or {}
+    return s.get("paths") or [], s.get("owners") or []
 
 
 def owners(top):
@@ -87,24 +92,34 @@ def _folders(top):
 
 
 def of(top):
-    """(name, conf) of the sidecar a folder is in, or (None, {})."""
+    """(name, conf, problem) of the sidecar a folder is in: (None, {}, None) for none, (None, {}, words) when the
+    sidecars can't say (one broken, or more than one with no scope)."""
     from .rules import _glob
-    cars = _all()
+    cars, broken = _all()
+    if broken:
+        return None, {}, f"the sidecar {', '.join(broken)} can't be read (its sidecar.json or its scope)"
     if not top or not cars:
-        return None, {}
+        return None, {}, None
     folders, owned = None, None
     for name, conf in cars:
         paths, own = _scope(conf)
         if paths:
             folders = folders if folders is not None else _folders(top)
-            pats = {q for p in paths for q in (os.path.expanduser(p), os.path.realpath(os.path.expanduser(p)))}
+            pats = {q for p in map(os.path.expanduser, paths) for q in (p, os.path.realpath(p))}
+            pats |= {p[:-3] for p in pats if p.endswith("/**")}   # ~/work/** holds ~/work itself
             if any(_glob(p).match(f) for p in pats for f in folders):
-                return name, conf
+                return name, conf, None
         if own:
             owned = owned if owned is not None else owners(top)
             if owned & {o.lower() for o in own}:
-                return name, conf
-    return next(((n, c) for n, c in cars if not any(_scope(c))), (None, {}))
+                return name, conf, None
+    rest = [(n, c) for n, c in cars if not any(_scope(c))]
+    if len(rest) > 1:
+        return None, {}, f"the sidecars {', '.join(n for n, _ in rest)} all have no scope, so none is the rest"
+    return (*rest[0], None) if rest else (None, {}, None)
+
+
+COMMANDS = ["git commit", "git tag", "gh"]
 
 
 def identity(name, conf):
@@ -116,15 +131,20 @@ def identity(name, conf):
             ([f"use the gh account {s('gh')} (`gh auth status`)"] if s("gh") else [])
     if not parts:
         return None
-    return {"id": "sidecar-identity", "layer": "sidecar", "paths": [], "commands": ["git commit", "git tag", "gh"],
+    return {"id": name + "-identity", "layer": "sidecar", "paths": [], "commands": COMMANDS,
             "when": [], "errors": [], "path": os.path.join(root(), name, "sidecar.json"),
             "body": f"This folder is in the {name} sidecar: " + "; ".join(parts) + "."}
 
 
 def rules(top):
-    """The sidecar layer for a folder: its sidecar's rules, then its identity rule."""
+    """The sidecar layer for a folder: its sidecar's rules, then its identity rule; when the sidecars can't say, only
+    a rule saying so (no sidecar's rules or identity at all)."""
     from .rules import _folder
-    name, conf = of(top)
+    name, conf, problem = of(top)
+    if problem:
+        return [{"id": "sidecar-problem", "layer": "sidecar", "paths": ["*"], "commands": COMMANDS, "when": [],
+                 "errors": [], "path": root(), "body": f"No sidecar's rules or identity apply: {problem}. Ask the "
+                 "person which git and gh identity to use here before you commit, tag or use gh."}]
     if not name:
         return []
     ident = identity(name, conf)

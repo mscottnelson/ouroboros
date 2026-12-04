@@ -313,11 +313,13 @@ A sidecar is a context overlay bound by scope, like a chezmoi base with a `.work
 - **Scope:** path globs and git remote owners. `work` covers the employer's folders; `personal`, the one with no
   scope, the rest. A folder is in the first sidecar by name whose glob matches it, a parent or its repo's main
   checkout (so a task's worktree too, one its repo lists), or that owns one of its remotes (`host/owner` pins the
-  host).
+  host). A tool call is matched where it acts (its `cd` or `git -C` folder, its file's), not where the session began.
+  An unreadable sidecar, or two with no scope, stops every sidecar's rules and identity, and the agent is told.
 - **Holds:** context rules, a memory store, identity (git author, `gh` account), secret names (values stay in
   `ouroboros-secret` or the person's vault), and archetype overrides. Each is `sidecars/<name>/` in the config folder:
   `sidecar.json` (`scope`, `identity`, `local`) and `rules/`, the rules' `sidecar` layer. Its identity arrives as a
-  rule at the first `git commit`, `git tag` or `gh`. Secret names and archetype overrides are not built.
+  rule at the first `git commit`, `git tag` or `gh`. Not built: secret names, archetype overrides, the memory
+  store (3.6) and `local`'s effect on sync.
 - Memory written inside a sidecar's scope stays there. A session sees the shared base and its own sidecar, never the
   other.
 - The base syncs to every machine. A sidecar marked `local` stays on the machines that have it.

@@ -14001,6 +14001,39 @@ class Sidecars(unittest.TestCase):
         self.assertIn("ada@home.example", who)
         self.assertNotIn("acme", who)
 
+    def test_a_broken_or_ambiguous_sidecar_gives_none_and_says_so(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        commit = lambda sid: self.tool(repo, sid, {"command": "git commit -m x"}, "Bash")  # noqa: E731
+        with open(os.path.join(self.cars, "work", "sidecar.json"), "w") as f:
+            f.write('{"scope": {"paths": ["x"],}}')   # a typo
+        got = commit("s-1")
+        self.assertIn("work can't be read", got)
+        self.assertNotIn("ada@", got)
+        self.car("work", {"scope": {"paths": repo}}, "Work style.")   # a scope that isn't a list
+        self.assertIn("work can't be read", commit("s-2"))
+        self.car("work", {"identity": {"email": "ada@acme.example"}}, "Work style.")   # two with no scope
+        got = commit("s-3")
+        self.assertIn("personal, work all have no scope", got)
+        self.assertNotIn("ada@", got)
+
+    def test_the_sidecar_is_where_a_command_acts_not_where_the_session_began(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        got = self.tool(self.tmp, "s-1", {"command": f"cd {repo} && git commit -m x"}, "Bash")
+        self.assertIn("ada@acme.example", got)
+        self.assertNotIn("ada@home.example", got)
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-2", {"command": f"git -C {repo} -c a=b commit -m x"}, "Bash"))
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-2", {"command": "git commit -m y"}, "Bash"))   # its own
+
+    def test_git_options_before_the_subcommand_still_call_the_identity(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "git@github.com:acme/app.git")
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-1", {"command": "git -C . -c x=y --no-pager commit -m x"}, "Bash"))
+
+    def test_an_edit_to_a_sidecar_is_flagged(self):
+        self.assertTrue(self.rules.is_workflow(os.path.join(self.cars, "work", "sidecar.json"), self.folder))
+
     def test_no_sidecars_no_layer(self):
         import shutil
         shutil.rmtree(self.cars)
