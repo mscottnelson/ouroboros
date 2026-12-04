@@ -499,7 +499,9 @@ nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, 
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
 session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
 `ouroboros-task verify` starts a round's reviewers and verifier; the worker's review bullet is one line. L4: a worker's
-Status line moves its task at Stop. L5: `ouroboros-task side`, a todo linked to the task that found it.
+Status line moves its task at Stop. L5: `ouroboros-task side`, a todo linked to the task that found it. L6: `ouroboros-task
+plan` (new, add, decide, park, show, close, list), the record in the graph with `in-plan` edges; a Guide's SessionStart
+names its open plans.
 
 ### The knowledge graph
 

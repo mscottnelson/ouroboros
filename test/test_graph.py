@@ -520,5 +520,43 @@ class ProviderFaults(unittest.TestCase):
         self.assertEqual(len(c.ask({"op": "nodes", "scope": "s"})["nodes"]), 3)
 
 
+class Plans(unittest.TestCase):
+    """L6: the plan record. `plan show` re-derives its tasks' states from the task list, never from a copy."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = os.path.join(self.tmp.name, "tasks")
+        os.makedirs(self.store)
+        self.write_list("running", "todo")
+        self.env = {**os.environ, "OUROBOROS_GRAPH": os.path.join(self.tmp.name, "graph"), "OUROBOROS_TASK_STORE": self.store}
+
+    def write_list(self, a, b):
+        with open(os.path.join(self.store, "shop.json"), "w") as f:
+            json.dump({"folder": "/x/shop", "prefix": "SHOP", "tasks": [
+                {"id": 1, "title": "Add the API route", "state": a}, {"id": 2, "title": "Use it in the page", "state": b}]}, f)
+
+    def run_(self, *a):
+        r = subprocess.run([sys.executable, os.path.join(BIN, "ouroboros-task"), "plan", *a, "--json"],
+                           capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        return json.loads(r.stdout)
+
+    def test_show_rederives_task_states_from_the_task_list(self):
+        p = self.run_("new", "Ship checkout", "--space", "sp1", "--tasks", "SHOP-1,SHOP-2")["id"]
+        self.run_("decide", p, "Stripe, not PayPal", "--by", "me")
+        self.run_("decide", p, "Retry the webhook once", "--by", "self", "--why", "reversible, inside scope")
+        self.run_("park", p, "Which currency first?", "--tasks", "SHOP-2", "--options", "USD,EUR", "--recommend", "USD")
+        shown = self.run_("show", p)
+        self.assertEqual([(t["ref"], t["state"]) for t in shown["tasks"]], [("SHOP-1", "running"), ("SHOP-2", "todo")])
+        self.assertEqual(sorted(d["by"] for d in shown["decisions"]), ["me", "self"])
+        self.assertEqual(shown["parked"][0]["tasks"], ["SHOP-2"])
+        self.write_list("done", "running")  # the task list moved: the plan copied nothing, so show follows it
+        self.assertEqual([t["state"] for t in self.run_("show", p)["tasks"]], ["done", "running"])
+        self.assertEqual([x["id"] for x in self.run_("list", "--space", "sp1")["plans"]], [p])
+        self.run_("close", p)
+        self.assertEqual(self.run_("list", "--space", "sp1")["plans"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
