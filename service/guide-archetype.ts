@@ -23,11 +23,12 @@ export async function readGuideArchetypes(bin = "ouroboros-task"): Promise<Guide
   } catch { return guideArchetypes; }
 }
 
-export const guideDefault = (root: boolean) => (root ? "okeanos" : "guide");
-
 /** Old names a space may have kept, read as the new one unless an archetype still has the old name (archetypes.py ALIASES). */
 const ALIASES: Record<string, string> = { yggdrasil: "okeanos" };
 const resolve = (name: string) => (ALIASES[name] && !(guideArchetypes ?? []).some((a) => a.name === name) ? ALIASES[name] : name);
+
+/** The root's is okeanos, or a person's own yggdrasil kept from before the rename (archetypes.py guide_name). */
+export const guideDefault = (root: boolean) => (root ? resolve("yggdrasil") : "guide");
 
 /** What a space's Guide starts as now, and whether the space set it itself. */
 export function guideOf(file: any, space: string, root: boolean): { name: string; own: boolean } {

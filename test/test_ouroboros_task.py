@@ -12536,6 +12536,8 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(self.arch.compose("mine")["chain"], ["guide", "lead", "okeanos", "mine"])
         self.write("yggdrasil", "extends: guide", "MY OWN")
         self.assertEqual(self.arch.compose("yggdrasil")["chain"], ["guide", "yggdrasil"])
+        # the person's own yggdrasil.md is still what the root Guide and a space that kept the name start as
+        self.assertEqual((g("home"), g("sp1")), ("yggdrasil", "yggdrasil"))
 
     def test_core_spaces_follows_the_host_record_not_the_service(self):
         """core_spaces: this machine's own list, 3.2's ("ouroboros" -> "spaces"), never the window's old document beside

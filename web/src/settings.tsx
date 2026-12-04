@@ -102,7 +102,7 @@ function RepoPicker({ snap, value, onPick, close }: { snap: Snapshot; value: str
   }
   const machines = [...new Set(repos.map((r) => r.machine ?? snap.host))]
   const blocks = machines.map((m) => ({ m, list: repos.filter((r) => (r.machine ?? snap.host) === m && hit(r.name, r.folder, machineLabel(snap, m))) })).filter((b) => b.list.length)
-  const all = hit('Okeanos', 'Everything')
+  const all = hit('Okeanos', 'Everything', 'Yggdrasil')
   return (
     <div className="pk">
       <PickerHead title="Applies to" close={close} />

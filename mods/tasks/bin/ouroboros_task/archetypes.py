@@ -280,7 +280,8 @@ def guide_name(space, root=None):
     name = own.get("archetype") if isinstance(own, dict) else None
     if isinstance(name, str) and name:
         return resolve(name)
-    return "okeanos" if (root if root is not None else bare(space) == root_here()) else None
+    # resolve: a person's own yggdrasil.md, kept from before the rename, is still the root Guide's
+    return resolve("yggdrasil") if (root if root is not None else bare(space) == root_here()) else None
 
 
 def guide(space, root=None):

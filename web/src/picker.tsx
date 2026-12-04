@@ -562,7 +562,7 @@ function SpacePicker({ value, onPick, close }: { value: string; onPick: (place: 
   const blocks = snap.machines
     .map((m) => ({ m, list: spaces.filter((p) => p.machine === m.machine && hit(spaceName(snap, p), p.machine)) }))
     .filter((b) => b.list.length)
-  const evHit = ev && hit('Okeanos Everything', ev.machine)
+  const evHit = ev && hit('Okeanos Everything Yggdrasil', ev.machine)
   return (
     <div className="pk">
       <PickerHead title="Space" close={close} />

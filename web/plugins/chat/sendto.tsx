@@ -16,7 +16,7 @@ export function destinations(snap: Snapshot, q = '') {
   const s = q.trim().toLowerCase()
   const hit = (...names: string[]) => !s || names.some((n) => n.toLowerCase().includes(s))
   const ev = everything(snap)
-  const spaces = [...(ev && hit('Okeanos', 'Everything') ? [{ id: ev.id, name: 'Okeanos', chat: ev.chat, machine: ev.machine, root: true }] : []), ...spacesOf(snap).filter((p) => !p.archived && hit(spaceName(snap, p))).map((p) => ({ id: p.id, name: spaceName(snap, p), chat: p.chat, machine: p.machine, root: false }))]
+  const spaces = [...(ev && hit('Okeanos', 'Everything', 'Yggdrasil') ? [{ id: ev.id, name: 'Okeanos', chat: ev.chat, machine: ev.machine, root: true }] : []), ...spacesOf(snap).filter((p) => !p.archived && hit(spaceName(snap, p))).map((p) => ({ id: p.id, name: spaceName(snap, p), chat: p.chat, machine: p.machine, root: false }))]
   const tasks = snap.tasks.filter((t) => t.agent && !t.archived && t.status !== 'done' && hit(t.name, t.id)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
   return { spaces, tasks }
 }

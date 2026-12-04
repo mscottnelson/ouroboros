@@ -74,7 +74,8 @@ test("Okeanos is offered on # even from a machine with many own spaces and a sep
   const root = { id: "home", name: "Okeanos", route: "mini", machine: "mini", target: "mini/home", assistant: true };
   expect(match(list, "", 8)[0]).toEqual(root);
   expect(match(list, "oke")).toEqual([root]);
-  expect(match(list, "every")).toEqual([root]);  // the old name still finds it
+  expect(match(list, "every")).toEqual([root]);  // the old names still find it
+  expect(match(list, "yggdrasil")).toEqual([root]);
   expect(list.find((s) => s.target === "home")?.name).toBe("Home");
   delete graph.links[0].next.everything; // the service knows it even when the cached probe did not name it yet
   expect(reachable(graph, [{ ...root, everything: true }])[0]).toEqual(root);
