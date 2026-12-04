@@ -97,6 +97,30 @@ export interface ListGroup {
   id: string
   name: string
   spaces: Place[]
+  /** how deep it is nested (4.1): 0 at its machine's top */
+  depth: number
+  /** the stream it is inside */
+  parent?: string
+}
+
+/** a machine's streams in tree order: each right after its parent, siblings as the person ordered them; one whose
+ *  parent is gone (or loops back) shows at the top */
+export function streamTree<T extends { id: string; parent?: string }>(list: T[]): (T & { depth: number })[] {
+  const ids = new Set(list.map((s) => s.id))
+  const out: (T & { depth: number })[] = []
+  const seen = new Set<string>()
+  const walk = (parent: string | undefined, depth: number) => {
+    for (const s of list) {
+      if (seen.has(s.id) || (parent ? s.parent !== parent : !!s.parent && ids.has(s.parent))) continue
+      seen.add(s.id)
+      out.push({ ...s, depth })
+      walk(s.id, depth + 1)
+    }
+  }
+  walk(undefined, 0)
+  // a loop has no top: its streams show at the top too
+  for (const s of list) if (!seen.has(s.id)) { seen.add(s.id); out.push({ ...s, depth: 0 }); walk(s.id, 1) }
+  return out
 }
 /** which spaces a machine's heading shows */
 export type ListFilter = 'Active' | 'Archived' | 'All'
@@ -130,9 +154,8 @@ export function listOf(snap: Snapshot, filter: ListFilter | ((machine: string) =
     // moved: grouped, archived or removed like any
     const all = snap.places.filter((p) => p.machine === machine.machine && (!p.home || isHomeSpace(snap, p)))
     const mine = all.filter((p) => f === 'All' || (f === 'Archived') === !!p.archived)
-    const groups = sections
-      .filter((s) => (s.machine ?? snap.host) === machine.machine)
-      .map((s) => ({ id: s.id, name: s.name, spaces: s.spaces.map((id) => mine.find((p) => p.id === id)).filter((p): p is Place => !!p) }))
+    const groups = streamTree(sections.filter((s) => (s.machine ?? snap.host) === machine.machine))
+      .map((s) => ({ id: s.id, name: s.name, depth: s.depth, ...(s.parent ? { parent: s.parent } : {}), spaces: s.spaces.map((id) => mine.find((p) => p.id === id)).filter((p): p is Place => !!p) }))
     const grouped = new Set(groups.flatMap((g) => g.spaces.map((p) => p.id)))
     // the archived view lists spaces only
     return { machine, warn: machineWarn(machine), filter: f, archived: all.filter((p) => p.archived).length, groups: f === 'Archived' ? [] : groups, spaces: mine.filter((p) => f === 'Archived' || !grouped.has(p.id)) }

@@ -22,6 +22,8 @@ the rest. [`web/plugins.json`](../web/plugins.json) is the list, in order.
 | recaps | yes | Recap in a chat's menu and the palette: a short recap, asked only when you pick it | No Recap row (an agent's own recaps still show) |
 | files | yes, off until switched on | Files: the shown space's folder as a tree, on its machine ([below](#files)) | No Files button, pane or bar item |
 | diff | yes, off until switched on | Diff viewer: the Changes pane beside Tasks and Artifacts. What a task changed against its base, or what isn't committed in a space's folder, file by file; read only. A Ready card's files open there | No Changes button, pane or menu row |
+| loop | yes | Loop map: the loop as a tree from the knowledge graph, small at the list's foot, whole in a map with pan and zoom; a click goes to that Guide, task or subagent ([below](#loop-map)) | No map in the list, no Open the loop map |
+| adopt | yes, off until switched on | Adopt sessions: your own Claude Code and Codex sessions on this machine become tasks that resume them ([below](#adopt-sessions)) | No Adopt sessions page or command (the first-run offer still comes once) |
 
 Settings › Plugins has the switches. They are kept as `everywhere.plugins_off` in `~/.config/ouroboros/settings.json`
 (`service/next.ts` `PLUGINS`). A plugin marked `offByDefault` there stays off until switched on, kept as
@@ -41,6 +43,22 @@ Settings › Plugins has the switches. They are kept as `everywhere.plugins_off`
   a terminal counts while an agent is in front of it. hc's done and idle are Idle, blocked is Needs you, an error is
   Stalled. Read only: nothing here types into an agent; a reply goes through the app's own message box, where a
   space's Guide or a task's agent takes one.
+
+## Loop map
+
+- At the foot of the list, a small picture of the whole loop, like an editor's minimap: one block per Guide, task and
+  subagent, coloured by state, working ones pulsing. A click, or G L, opens the map: Okeanos, the Guide of Guides, at
+  the root; its streams; each space's Guide; the tasks each Guide started (wherever they run); their live subagents.
+  Each node says its state (working, needs you, ready, queued, idle, stopped) and machine. Drag to pan, wheel or the
+  buttons to zoom.
+- A click on a node goes there: Okeanos's or a Guide's chat, a task's card and chat, a subagent's own chat in Fleet
+  (its task where Fleet is off).
+- Every node and edge comes from the knowledge graph's `loop` scope (`ouroboros-task graph graph --scope loop`), never from the
+  app's own state: the page asks `GET /api/graph?since=<at>` every few seconds and gets the scope again only when the
+  graph's `changes` moved (`service/graph.ts`). The scheduler syncs the graph once a minute; while a page watches, the
+  service syncs it at most every 5 s, and gives up on a graph command after 20 s, showing the last map with the error.
+- Known gap: the graph holds only this machine's tasks and agents, so a Guide on another machine shows without its
+  tasks, and Idle whatever it is doing.
 
 ## Files
 
@@ -63,6 +81,21 @@ Settings › Plugins has the switches. They are kept as `everywhere.plugins_off`
 - Pick a task (what it changed against its base, committed or not) or a space's folder (what isn't committed). Tap a
   file for its lines. A Ready card's changed files open here too. Read only: nothing is staged, committed or edited.
 - git runs on the task's or space's machine through herdr-core (`service/worktree.ts`, `GET /api/worktree`).
+
+## Adopt sessions
+
+- Settings › Adopt sessions (or the palette) opens a modal: sessions from the last two weeks, by folder, each with a
+  suggested title (at most 30 characters, the session's own name else its first prompt) and space (the one whose folder
+  holds it, else a new space there). Pick some and Adopt: each becomes a task in its folder (Review and Proof off) whose
+  agent resumes it with the CLI's own `claude --resume <id>` or `codex resume <id>`.
+- Left out: sessions running now (Claude Code's own record of its live processes, hc's `agent.session` labels), ones a
+  task already holds, task worktrees', `claude -p`/SDK runs, `codex exec` runs and subagents'; also ones run in another
+  worktree or a subfolder of a repo, since a task runs in the repo's main folder and a session resumes only from its own.
+  The resumed agent gets no brief: move its card yourself when the work is done.
+- First run: while there are no tasks and there is something to adopt, the modal opens once, with this switch off too
+  (the Tasks plugin offers it). Not now, closing it or adopting is remembered (`everywhere.adopt_offered`).
+- `ouroboros-task sessions` lists them, `ouroboros-task adopt <id> --agent claude|codex` takes one (`service/adopt.ts`,
+  `/api/adopt`).
 
 ## Screens
 
@@ -91,7 +124,7 @@ Settings › Plugins has the switches. They are kept as `everywhere.plugins_off`
 | `messageQuick` | First in the quick bar a tap or a mouse over a message shows (add a reaction) |
 | `chatCards`, `chatTail`, `chatBody` | Cards put in a chat from a task's status, what follows the messages, what takes the chat's place |
 | `aboveBox`, `boxButtons`, `drawer` | Above the message box, inside its bar, and under the column |
-| `sideHead`, `middle`, `overlays`, `topBars` | The list's top row, the whole middle column, whole-screen layers, thin lines at the top |
+| `sideHead`, `sideFoot`, `middle`, `overlays`, `topBars` | The list's top row and its foot, the whole middle column, whole-screen layers, thin lines at the top |
 | `settings` | Sections of the settings window, for everything, a space, or both |
 | `commands` | What the palette lists and the shortcuts run: each with its default keys ([shortcuts.md](shortcuts.md)) |
 | `keys` | Raw key handlers that run before the commands' shortcuts |

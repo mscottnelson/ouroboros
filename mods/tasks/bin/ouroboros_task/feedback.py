@@ -48,11 +48,7 @@ STOP = set("a an and are as at be but by can could did do does doesnt dont for f
 
 
 # What every agent that isn't an Assistant is told at its session's start (reactions.agent_note), with offers on.
-AGENT_NOTE = ("Feedback for Ouroboros (on in Settings): when Ouroboros itself misbehaves, not the project's own code (a Ouroboros, "
-              "ouroboros-task, web app or window feature that doesn't work as meant, a Ouroboros command failing like a bug, the person "
-              "frustrated with Ouroboros), run ouroboros-task feedback \"<one line>\" --details \"<goal, what was tried, what went wrong, "
-              "expected, suggested fix>\" once per problem and carry on: it returns at once and the space's Guide asks the "
-              "person whether to file it. Never file an issue yourself; no secrets, private paths or whole logs.")
+AGENT_NOTE = "Feedback (on): Ouroboros misbehaving? `ouroboros-task feedback \"<one line>\" --details \"…\"`."
 
 
 # ---- the settings ---------------------------------------------------------------------------

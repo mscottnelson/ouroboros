@@ -5,7 +5,10 @@ in ~/.claude or ~/.codex. It reads the hook's JSON on stdin and answers with hoo
 shape both harnesses take for these events. SessionStart gives bearings, read from the agent's terminal labels and its
 task list, a worker's or helper's report contract (PINNED), and after compaction its archetype's identity paragraph.
 PreToolUse gives the context rules a file or command calls up (rules.py); PostToolUse flags an edit to an
-agent-workflow file; Stop checks the report's Status line and sweeps the turn for agent-workflow changes, adding
+agent-workflow file and nudges a worker QUIET seconds without a status; after a failed tool (Claude Code's
+PostToolUseFailure; Codex gives no exit code, so after any command) the rules whose `errors:` its output holds give their
+remedy; Stop reads the report's Status line (partial and blocked set its task's Needs you, needs-input goes to its Guide)
+and sweeps the turn for agent-workflow changes, adding
 nothing (so it never blocks), and UserPromptSubmit gives what Stop found. Never a token count, budget or score: the
 acting agent never sees a meter. At most CAP characters an answer. Each injection is a personal-analytics event and a
 line in the context log, ids and numbers only.
@@ -20,18 +23,22 @@ import os
 import re
 import shlex
 import sys
+import time
 
 from . import base
 from .base import ENTRY
 
-EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop")
+EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop")
+CODEX_LACKS = {"PostToolUseFailure"}   # its PostToolUse runs after a failed command too
 # The tools each tool event is for (both harnesses read a matcher as a regex on the tool's name)
-MATCHERS = {"claude": {"PreToolUse": "Read|Edit|Write|MultiEdit|NotebookEdit|Bash", "PostToolUse": "Edit|Write|MultiEdit|NotebookEdit"},
-            "codex": {"PreToolUse": "Bash|apply_patch", "PostToolUse": "apply_patch"}}
+# (PostToolUse: every tool, for the status nudge)
+MATCHERS = {"claude": {"PreToolUse": "Read|Edit|Write|MultiEdit|NotebookEdit|Bash"}, "codex": {"PreToolUse": "Bash|apply_patch"}}
 TIMEOUT = 10        # seconds a harness waits on it; part of what Codex trusts, so it never changes per launch
 MARK = " ouro-hook "
 CAP = 2000          # characters one hook adds at most, well under both harnesses' caps (docs/ouroboros.md)
 TITLE_MAX = 120
+QUIET = 300         # seconds a worker goes without a status before PostToolUse nudges it
+now = time.time
 BYPASS = "--dangerously-bypass-hook-trust"
 # A shell start's words with the hooks on, after the shell has expanded them; no ouroboros-task or any failure: as they
 # were. The same line is core/clean-env.js HOOK_WRAP and service/restart.sh's hookwrap (tests keep them equal).
@@ -53,6 +60,8 @@ def hook_groups(harness, entry=None):
     """{event: [matcher group]}, as both harnesses' hooks config holds them."""
     groups = {}
     for e in EVENTS:
+        if harness == "codex" and e in CODEX_LACKS:
+            continue
         m = MATCHERS.get(harness, {}).get(e)
         groups[e] = [{**({"matcher": m} if m else {}), "hooks": [{"type": "command", "command": hook_command(e, harness, entry),
                                                                    "timeout": TIMEOUT}]}]
@@ -311,7 +320,9 @@ def who(terminal):
     labels = k.get("labels") or {}
     if labels.get("ouroboros.role") == "coordinator" or k.get("template") in ASSISTANT_TEMPLATES:
         space = bare(labels.get("ouroboros.coordinator.space") or labels.get("ouroboros.space"))
-        w = {"kind": "guide", "space": space, "archetype": archetypes.guide_name(space) or "guide"}
+        lead = labels.get("ouroboros.stream")
+        w = {"kind": "guide", "space": space, "archetype": "lead" if lead else archetypes.guide_name(space) or "guide",
+             "stream": lead, "lead": bool(lead)}
     elif labels.get("ouroboros.task"):
         t = task_of(labels["ouroboros.task"])
         w = {"space": bare(labels.get("ouroboros.task.space") or t.get("space")), "task": t.get("ref"), "title": t.get("title"),
@@ -332,7 +343,11 @@ def who(terminal):
     except archetypes.Fail:
         w.pop("archetype")
     from .launch import core_spaces
+    from .streams import stream_of, streams
     w["space_name"] = next((x.get("name") for x in core_spaces() if x["id"] == w.get("space")), None)
+    st = next((s for s in streams() if s["id"] == w.get("stream")), None) if w.get("stream") else stream_of(w.get("space"))
+    if st:
+        w.update(stream=st["id"], stream_name=st.get("name") or st["id"])
     return {f: v for f, v in w.items() if v}
 
 
@@ -345,8 +360,11 @@ def bearings(w):
     title = str(w.get("title") or "")
     title = title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
     task = (f'the task "{title}" ({w["task"]})' if title else f"the task {w['task']}") if w.get("task") else "a task"
-    if w["kind"] == "guide":
-        head = f"You are the Guide of the space {space}." if space else "You are a Guide."
+    stream = w.get("stream_name") or w.get("stream")
+    if w.get("lead"):
+        head = f"You are the lead Guide of the stream {stream}."
+    elif w["kind"] == "guide":
+        head = (f"You are the Guide of the space {space}" if space else "You are a Guide") + (f", in the stream {stream}." if stream else ".")
     elif w["kind"] == "helper":
         head = f"You are a helper on {task}{where}, started by its worker."
     else:
@@ -354,23 +372,25 @@ def bearings(w):
     arch = f" You started as the {w['archetype']} archetype, version {w['version']}." if w.get("archetype") else ""
     if w.get("now") and w["now"] != w.get("version"):
         arch += f" Its words below are its version {w['now']}, as it is now."
-    return "Bearings: " + head + arch
+    mem = " Stream memory: `ouroboros-task memory add|find`." if w["kind"] == "guide" and stream else ""
+    return "Bearings: " + head + arch + mem
 
 
 # ---- the dispatcher --------------------------------------------------------------------------------------------
 
 # A worker's and a helper's at every start: what its last message ends with, and when to stop trying (agentic-dev-
 # configs' B4). Stop checks the line; under 2,000 characters with the bearings.
-PINNED = ("Report contract: end your final message with one line of its own, before any <hc suggest/> lines: "
-          "`Status: done|partial|blocked|needs-input after <n> passes: <reason>`. done: the exit test passed, with its "
-          "evidence; partial: you stopped short (a stall, below), saying what passed and what remains; blocked: it needs "
-          "a change outside your scope or say; needs-input: a question only your Guide or the person can answer, asked "
-          "as your brief says. A final message without the line counts as partial.\n"
-          "Stall rule: when the same check fails the same way after two different fixes, or still fails after 3 fix "
-          "rounds, stop and report partial with what you tried. Never repeat a fix hoping for another result.")
+PINNED = ("Report contract: end your final message with a line `Status: done|partial|blocked|needs-input after <n> "
+          "passes: <reason>` (before any <hc suggest/>): done, exit test passed (evidence); partial, stopped short "
+          "(say what remains); blocked, needs what is outside your scope; needs-input, a question for your Guide above "
+          "it, no card. No line: partial.\n"
+          "Stall rule: same failure after two different fixes, or 3 fix rounds: stop, report partial.")
 MISSING = ("Your last message ended without its Status line, so it counts as partial. End each report with one line of "
            "its own: `Status: done|partial|blocked|needs-input after <n> passes: <reason>`.")
 WORKERS = ("worker", "helper")
+QUESTION_MAX = 2000   # of a needs-input report's message, sent on to its Guide
+NUDGE = ("Five minutes without a status: run your `ouroboros-task status` command with what you're doing now, "
+         "--done and --left.")
 
 
 def _who(st):
@@ -398,10 +418,21 @@ def _flag(st, w, hits):
     return new
 
 
+def _plans(w):
+    """L6: a Guide's open plans, named only; a graph that doesn't answer in time leaves the line out."""
+    if w.get("kind") != "guide":
+        return ""
+    from . import plan
+    try:
+        return plan.bearings(w.get("space"))
+    except Exception:  # the graph never holds up a start
+        return ""
+
+
 def session_start(data, harness="claude"):
     """-> (who, pieces): bearings; a worker's or helper's report contract; a helper's word on the agent-workflow files
-    its task's work changed; after compaction the archetype's identity paragraph. Only the archetype's present words
-    are kept, so when they changed since launch the bearings name the version given."""
+    its task's work changed; after compaction the archetype's identity paragraph; a Guide's open plans. Only the
+    archetype's present words are kept, so when they changed since launch the bearings name the version given."""
     from . import archetypes, rules
     w = who(os.environ.get("HC_TERMINAL_ID"))
     ident = ""
@@ -418,6 +449,8 @@ def session_start(data, harness="claude"):
         if data.get("source") in ("compact", "clear"):
             for k in [k for k in st if k.startswith("fired")]:   # their words left the context with it
                 del st[k]
+        if w.get("kind") == "worker":
+            st.setdefault("said", now())
         if w.get("kind") in WORKERS and data.get("cwd") and "start" not in st:   # a Claude reviewer has Bash: not read-only
             st["start"] = rules.git_start(data["cwd"])
             rules.own_start(data.get("session_id"))
@@ -427,7 +460,8 @@ def session_start(data, harness="claude"):
               ("workflow", f"Agent-workflow files changed during this task's work: {', '.join(changed)}. Review those "
                            "changes as such: they are flagged, and never ride along with other work. One outside the "
                            "repo may be another program's doing." if changed else ""),
-              ("identity", "Who you are, again: " + ident if ident else "")]
+              ("identity", "Who you are, again: " + ident if ident else ""),
+              ("plans", _plans(w))]
     return w, [(r, t, None) for r, t in pieces if t]
 
 
@@ -445,26 +479,70 @@ def pre_tool(data, harness):
     return w, [(r["id"], rules.words(r, others), r["layer"]) for r, others in found if r["id"] not in fired]
 
 
+def _ran(data):
+    """The tool succeeded, as far as its response says (Codex runs PostToolUse after a failed command too; the exit
+    code's key is ASSUMED)."""
+    r = data.get("tool_response")
+    code = next((r[k] for k in ("exit_code", "exitCode") if k in r), 0) if isinstance(r, dict) else 0
+    return code in (0, None)
+
+
 def post_tool(data, harness):
-    """An edit to an agent-workflow file: flagged for review, never reverted."""
+    """An edit to an agent-workflow file: flagged for review, never reverted. A worker QUIET seconds past its last
+    status (or its start): nudged once, and the clock starts again."""
     from . import rules
-    if data.get("tool_name") not in rules.EDITS:
-        return {}, []
-    paths, _ = rules.touched(data.get("tool_name"), data.get("tool_input"))
+    paths, command = rules.touched(data.get("tool_name"), data.get("tool_input"))
     with rules.session(data.get("session_id")) as st:
         w = _who(st)
-        st["top"] = st.get("top") or rules.top(data.get("cwd"))
-        new = _flag(st, w, rules.workflow(paths, data.get("cwd"), st["top"]))
+        nudge = []
+        if w.get("kind") == "worker":
+            t = now()
+            if command and _ran(data) and any(rules.calls(s, "ouroboros-task status") for s in rules.segments(command)):
+                st["said"] = t
+            elif t - st.setdefault("said", t) >= QUIET and not data.get("agent_id"):   # a subagent has no brief
+                st["said"], nudge = t, [("status-nudge", NUDGE, None)]
+        new = []
+        if data.get("tool_name") in rules.EDITS:
+            st["top"] = st.get("top") or rules.top(data.get("cwd"))
+            new = _flag(st, w, rules.workflow(paths, data.get("cwd"), st["top"]))
+    r = data.get("tool_response")
+    if harness == "codex" and command and not (isinstance(r, dict) and _ran(data)):   # no exit code: any output
+        nudge += _remedies(data, harness, _output(r))[1]
     if not new:
-        return w, []
+        return w, nudge
     rules.log("workflow", hook="PostToolUse", n=len(new), session=data.get("session_id"), task=w.get("task"),
               kind=w.get("kind"), agent=harness)
     return w, [("workflow", f"{', '.join(new)}: an agent-workflow file. The edit is flagged for review (never undone): "
-                            "keep it in a commit of its own and name it in your report.", None)]
+                            "keep it in a commit of its own and name it in your report.", None)] + nudge
+
+
+def _output(r):
+    """A tool response's words: Codex's is a string (codex 0.173.0); a dict's keys are a guess."""
+    if isinstance(r, dict):
+        return "\n".join(str(r[k]) for k in ("output", "aggregated_output", "stdout", "stderr", "error") if r.get(k))
+    return r if isinstance(r, str) else ""
+
+
+def _remedies(data, harness, output):
+    """The remedies a failed tool's output calls up, each once a session (rules.py's errors:)."""
+    from . import rules
+    _, command = rules.touched(data.get("tool_name"), data.get("tool_input"))
+    with rules.session(data.get("session_id")) as st:
+        w = _who(st)
+        st["top"] = st.get("top") or rules.top(data.get("cwd"))
+        fired = set(st.get(_fired(data)) or [])
+    found = rules.remedies(rules.sources(w, st["top"], harness), command, output)
+    return w, [(r["id"], rules.words(r, o), r["layer"]) for r, o in found if r["id"] not in fired]
+
+
+def post_failure(data, harness):
+    """Claude Code's word that a tool failed (`error`: its output): the known remedies for it, unless the person
+    interrupted it."""
+    return ({}, []) if data.get("is_interrupt") else _remedies(data, harness, data.get("error"))
 
 
 def stop(data, harness):
-    """A worker's or helper's turn ends: its Status line read into the context log, and the turn swept for
+    """A worker's or helper's turn ends: its Status line read into the context log (a worker's moves its task), and the turn swept for
     agent-workflow changes. Adds nothing to the context, so it never makes the agent go on; what it found waits for
     the next prompt."""
     from . import rules
@@ -478,6 +556,8 @@ def stop(data, harness):
         notes = st.setdefault("notes", [])
         if not state:
             notes.append(MISSING)
+        elif w.get("kind") == "worker" and w.get("key"):
+            _exit(w, state, data.get("last_assistant_message"))
         new = _flag(st, w, rules.swept(st["start"], data.get("session_id"))) if "start" in st else []
         if new:
             rules.log("workflow", hook="Stop", n=len(new), session=data.get("session_id"), task=w.get("task"),
@@ -494,8 +574,24 @@ def stop(data, harness):
     return w, []
 
 
+def _exit(w, state, said):
+    """The report moves its task (commands.exit_state): its reason, and for needs-input the question before it."""
+    from . import commands
+    lines = [x for x in str(said or "").splitlines() if not re.fullmatch(r"\s*<hc\b[^>]*/>\s*", x)]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    m = re.search(r"pass(?:es)?: (.+)$", lines[-1].strip().strip("*`_")) if lines else None
+    reason = m.group(1).strip() if m else ""
+    question = "\n".join(lines[:-1]).strip()[-QUESTION_MAX:]
+    try:
+        commands.exit_state(w["key"], state, reason, question, w.get("space") or w.get("guide"))
+    except Exception:   # a busy list or a gone folder: the report is still logged
+        pass
+
+
 def prompt(data, harness):
-    """What Stop found, once; then the rules whose when: words the message holds, each once a session."""
+    """What Stop found, once; then the rules whose when: words the message holds, and the memory it matches, each once
+    a session."""
     from . import rules
     with rules.session(data.get("session_id")) as st:
         notes, st["notes"] = st.get("notes") or [], []
@@ -504,11 +600,42 @@ def prompt(data, harness):
         fired = set(st.get(_fired(data)) or [])
     found = rules.asked(rules.sources(w, st["top"], harness), data.get("prompt"))
     return w, [("note", n, None) for n in notes] + [(r["id"], rules.words(r, o), r["layer"]) for r, o in found
-                                                    if r["id"] not in fired]
+                                                    if r["id"] not in fired] + memory(w, st["top"], data.get("prompt"), fired)
+
+
+def _long(text):
+    return {x for x in re.findall(r"\w+", str(text or "").casefold()) if len(x) > 3}
+
+
+def memory(w, top, message, fired):
+    """3.6: the stream's and then the sidecar's memory entries the message matches, each once a session (keyed by a
+    hash of its id, so no words reach the logs). An entry matches on two of its longer words (all, when it has fewer).
+    The graph gets HOOK_WAIT in all and never holds up the prompt."""
+    from . import graph, sidecars
+    want, out, g = _long(message), [], None
+    try:
+        scopes = [(s, layer) for s, layer in ((f"stream:{w['stream']}" if w.get("stream") else None, "stream"),
+                                              (sidecars.memory_scope(top), "sidecar")) if s]
+        if not want or not scopes:
+            return []
+        g, end = graph.client(), time.monotonic() + graph.HOOK_WAIT
+        for scope, layer in scopes:   # the graph ranks on the long words only; given ones still take its slots
+            a = graph.ask(g, {"op": "memory", "scope": scope, "text": " ".join(sorted(want)), "limit": 20 + len(fired)},
+                          max(0.0, end - time.monotonic())) or {}
+            for n in a.get("nodes") or []:
+                has, key = _long(n.get("text")), "memory:" + hashlib.sha1(str(n.get("id")).encode()).hexdigest()[:12]
+                if key not in fired and has and len(has & want) >= min(2, len(has)):
+                    out.append((key, f"{layer.capitalize()} memory: {n['text']}", layer))
+    except Exception:   # a provider that breaks the contract costs the memory, not the rules
+        pass
+    finally:
+        if isinstance(g, graph.Client):
+            g.close()
+    return out
 
 
 HANDLERS = {"SessionStart": session_start, "UserPromptSubmit": prompt, "PreToolUse": pre_tool, "PostToolUse": post_tool,
-            "Stop": stop}
+            "PostToolUseFailure": post_failure, "Stop": stop}
 
 
 def fit(pieces, cap=CAP):
@@ -538,6 +665,13 @@ def log(event, rule, text, data, w, harness, layer=None):
     rules.log("injected", layer=layer, **ids)
 
 
+def seed(hook, text, name=None, version=None, **ids):
+    """A seed's size in the context log (5.2 Seed sizes; a rule's is its "injected" row): ids and numbers, never the
+    words."""
+    from . import rules
+    rules.log("seed", hook=hook, n=len(text), archetype=f"{name}@{version}" if name and version else None, **ids)
+
+
 def answer(event, data, harness):
     """The hook's stdout for this event, "" for nothing to add."""
     if event not in HANDLERS:
@@ -548,12 +682,15 @@ def answer(event, data, harness):
         return ""
     for rule, text, layer in kept:
         log(event, rule, text, data, w, harness, layer)
-    if event in ("PreToolUse", "UserPromptSubmit"):
+    if any(layer for _, _, layer in kept):   # a rule's words, not a note's
         from . import rules
         with rules.session(data.get("session_id")) as st:
             k = _fired(data)
             st[k] = sorted(set(st.get(k) or []) | {r for r, _, layer in kept if layer})
     words = "\n\n".join([p[1] for p in kept] + ([more] if more else []))
+    if event == "SessionStart":
+        seed(event, words, w.get("archetype"), w.get("version"), session=data.get("session_id"), task=w.get("task"),
+             space=w.get("space"), kind=w.get("kind"), agent=harness)
     return json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": words}})
 
 

@@ -928,9 +928,10 @@ class BackToWork(unittest.TestCase):
         from ouroboros_task import ghnews, templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker):
-            self.assertIn(templates.ASK_RULE, words)
-            self.assertNotIn(templates.ASK_OLD, words)
+        self.assertIn(templates.ASK_RULE, templates.WORKER_MD)
+        self.assertNotIn(templates.ASK_OLD, worker)
+        with open(os.path.join(ROOT, "archetypes", "rules", "github-news.md")) as f:   # with the news itself (T2)
+            self.assertIn("ask with your CLI's question tool", f.read())
         self.assertIn(templates.WORKER_MD_BEFORE_ASK, templates.OLD_WORKERS)  # an unedited old one gets today's
         with open(ghnews.__file__) as f:
             self.assertIn("ask the person with your CLI's question tool", f.read())
@@ -948,7 +949,8 @@ class BackToWork(unittest.TestCase):
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             assistant = f.read()
         self.assertIn("never the whole suite; the full suite belongs to main", assistant)
-        self.assertIn("add one small fix-forward task at once", assistant)
+        with open(os.path.join(ROOT, "archetypes", "rules", "news-main-red.md")) as f:   # with the news (T5)
+            self.assertIn("add one small fix-forward task at once", f.read())
         with open(ghnews.__file__) as f:
             self.assertIn("add one small fix-forward task at once", f.read())
 
@@ -960,10 +962,13 @@ class BackToWork(unittest.TestCase):
         for name in ("worker.md", "assistant.md"):
             with open(os.path.join(ROOT, "templates", name)) as f:
                 texts[name] = f.read()
-        for words in (templates.WORKER_MD, *texts.values()):
+        for words in (templates.WORKER_MD, texts["assistant.md"]):
             self.assertIn(templates.LIMIT_RULE, words)
             self.assertNotIn("under about 40 characters", words)
             self.assertIn('never a bare "1"', words)
+        from ouroboros_task import reactions   # a worker's: one line at its start (T2)
+        self.assertNotIn("hc suggest", texts["worker.md"])
+        self.assertIn("≤30 chars", reactions.SUGGEST)
         self.assertIn("at most 30 characters", templates.LIMIT_RULE)
         self.assertIn(templates.WORKER_MD_BEFORE_LIMIT, templates.OLD_WORKERS)
         with open(os.path.join(ROOT, "web", "shared", "suggest.ts")) as f:
@@ -978,7 +983,8 @@ class BackToWork(unittest.TestCase):
             worker = f.read()
         with open(os.path.join(ROOT, "templates", "reviewer.md")) as f:
             reviewer = f.read()
-        for words in (templates.WORKER_MD, worker):  # #1557 reworded the round limit after these
+        self.assertNotIn("- Review,", worker)  # T3: the closing line names verify, whose output says --since (VerifyStartsTheRound)
+        for words in (templates.WORKER_MD_BEFORE_VERIFY,):  # #1557 reworded the round limit after these
             self.assertIn(templates.DELTA_RULE.replace(templates.ROUNDS_DELTA_OLD, templates.ROUNDS_DELTA_RULE), words)
             self.assertIn(templates.MUST_RULE.replace(templates.ROUNDS_MUST_OLD, templates.ROUNDS_MUST_RULE), words)
             self.assertNotIn("the diff against the base branch and", words)
@@ -2800,7 +2806,7 @@ class MergedOnlyWithOwnWork(unittest.TestCase):
                 mock.patch.object(self.commands, "task_settings", lambda *a: []), \
                 mock.patch.object(self.commands, "ready_turns", lambda *a: {}), \
                 mock.patch.object(self.commands, "pr_open", lambda *a: (_ for _ in ()).throw(AssertionError("a pull request opened"))):
-            self.commands.cmd_ready(argparse.Namespace(id="SHEP-1", json=True, folder=None, summary="Done.", details=None,
+            self.commands.cmd_ready(argparse.Namespace(id="SHEP-1", json=True, folder=None, summary="Done.", details="- Checked.",
                                                        proof=None, agents_md=None))
         return self.task["state"], bool(self.task.get("merged"))
 
@@ -2929,6 +2935,18 @@ class MergedOnlyWithOwnWork(unittest.TestCase):
         self.assertTrue(self.task["nothing_to_merge"])
         self.assertFalse(os.path.isdir(self.task["worktree"]))
         self.assertEqual(self.git(self.main, "branch", "--list", "task/1"), "")
+
+    def test_ready_without_an_exit_test_asks_for_details(self):
+        self.github([])
+        with self.assertRaisesRegex(self.commands.Fail, r"no exit test.*--details"):
+            self.ready_said(details=None)
+        self.assertEqual(self.task["state"], "running")
+        # an earlier ready's details don't count for a new summary, which drops them
+        self.task.update(state="running", details="- Read five sources")
+        with self.assertRaisesRegex(self.commands.Fail, r"no exit test"):
+            self.ready_said(summary="Second try.", details=None)
+        self.task["exit"] = "the options page lists three"
+        self.assertEqual(self.ready_said(details=None), "ready")
 
     def test_ready_only_caught_up_with_main_waits_for_accept(self):
         self.github([])
@@ -3147,7 +3165,12 @@ class ReviewAsAHelperAgent(unittest.TestCase):
         from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
+        self.assertIn("ouroboros-task verify", templates.WORKER_MD)  # L2: verify starts the reviewers and says the rest
+        self.assertNotIn("- Review,", worker)  # T3: the closing line names it (ContextRules.test_the_finish_arrives_with_its_commands)
         for words in (templates.WORKER_MD, worker):
+            self.assertNotIn("permission-mode plan", words)
+            self.assertNotIn("< /dev/null", words)
+        for words in (templates.WORKER_MD_BEFORE_VERIFY,):
             self.assertIn("--label ouroboros.role=reviewer", words)
             self.assertIn("ouroboros.task=$OUROBOROS_BROWSER_TASK", words)
             self.assertIn("codex --no-daemon --sandbox read-only", words)
@@ -3160,6 +3183,7 @@ class ReviewAsAHelperAgent(unittest.TestCase):
             self.assertIn("exactly as the Reviewer line gives it", words)
             self.assertIn("hc wait <its name>", words)
             self.assertNotIn("< /dev/null", words)
+        self.assertIn(templates.WORKER_MD_BEFORE_VERIFY, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_STARTUP, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_SUBAGENTS, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_COMMAND, templates.OLD_WORKERS)
@@ -4368,7 +4392,7 @@ class ReviewedNamesItsCommit(unittest.TestCase):
 
     def reviewed(self, commit=None):
         self.commands.cmd_reviewed(self.argparse.Namespace(id="SHEP-1", json=True, folder=None, report="one major, fixed",
-                                                           commit=commit))
+                                                           commit=commit, result="pass"))
         return self.task["reviews"][-1]["head"]
 
     def test_a_round_on_the_commit_it_reviewed(self):
@@ -4377,7 +4401,7 @@ class ReviewedNamesItsCommit(unittest.TestCase):
         self.assertEqual(self.reviewed(a[:9]), a)
         self.task["head"] = b
         refusal = self.commands.review_refusal(self.store, self.task, self.wt)
-        self.assertIn(f"your final commit {b[:7]} (rounds are recorded on {a[:7]})", refusal)
+        self.assertIn(f"your final commit {b[:7]} (rounds passed on {a[:7]})", refusal)
         self.assertEqual(self.reviewed(), b)  # by default HEAD, as before
         self.assertIsNone(self.commands.review_refusal(self.store, self.task, self.wt))
 
@@ -4396,6 +4420,149 @@ class ReviewedNamesItsCommit(unittest.TestCase):
             with self.assertRaises(Exception):
                 self.reviewed(bad)
         self.assertNotIn("reviews", self.task)
+
+
+class VerifyStartsTheRound(unittest.TestCase):
+    """L2: `verify` starts a review round for its worker: one reviewer per Reviewer line plus a verifier, each named and
+    labelled as the brief's recipe did, as its hc children. A throwaway git repo; hc is faked (its calls recorded)."""
+
+    def setUp(self):
+        import argparse
+        import shutil
+        from unittest import mock
+        sys.path.insert(0, BIN)
+        import ouroboros_task.reviewers as reviewers
+        self.reviewers, self.argparse = reviewers, argparse
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        main, self.wt = os.path.join(self.root, "repo"), os.path.join(self.root, "wt")
+        self.git(self.root, "init", "-q", "-b", "main", main)
+        for k, v in (("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+            self.git(main, "config", k, v)
+        self.git(main, "commit", "-q", "--allow-empty", "-m", "base")
+        self.git(main, "worktree", "add", "-q", "-b", "task/1", self.wt)
+        self.git(self.wt, "commit", "-q", "--allow-empty", "-m", "the change")
+        self.store = Store([{"id": 1, "title": "Fix login", "prompt": "Fix login on the phone.", "exit": "test_login passes",
+                             "state": "running", "mode": "worktree", "worktree": self.wt, "branch": "task/1", "base": "main",
+                             "agents": []}])
+        self.store.loc["folder"] = main
+        self.task = self.store.data["tasks"][0]
+        self.lines = [
+            {"label": "Reviewer", "value": {"agent": "claude", "command": "env claude --permission-mode dontAsk --tools=Read"}},
+            {"label": "Reviewer 2", "value": {"agent": "codex", "command": "codex --no-daemon --sandbox read-only"}},
+            {"label": "Must fix", "value": "major"}]
+        self.hc, real = [], reviewers.run
+
+        def run(args, **kw):
+            if args[0] == "hc":
+                self.hc.append(args)
+                return subprocess.CompletedProcess(args, 0, "", "")
+            return real(args, **kw)
+        self.limits = (True, 3)
+        for name, value in (("open_store", lambda args, write=True, wait=None: self.store), ("run", run),
+                            ("task_settings", lambda *a, **k: self.lines), ("review_limits", lambda *a: self.limits),
+                            ("TEMPLATES", self.root)):
+            p = mock.patch.object(reviewers, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        for mod in (__import__("ouroboros_task.templates", fromlist=["x"]),):
+            p = mock.patch.object(mod, "TEMPLATES", self.root)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def git(self, cwd, *args):
+        return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    def verify(self, since=None):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.reviewers.cmd_verify(self.argparse.Namespace(id="SHEP-1", json=False, folder=None, since=since))
+        self.said = out.getvalue()
+
+    def started(self):
+        out = []
+        for a in self.hc:
+            self.assertEqual(a[:3], ["hc", "run", "--bg"])
+            cut = a.index("--")
+            opts, argv = a[3:cut], a[cut + 1:]
+            name = opts[opts.index("--name") + 1]
+            labels = [opts[i + 1] for i, x in enumerate(opts) if x == "--label"]
+            out.append((name, labels, argv))
+        return out
+
+    def test_one_reviewer_per_line_plus_a_verifier(self):
+        self.verify()
+        got = self.started()
+        self.assertEqual([n for n, _, _ in got], ["shep-1-review", "shep-1-review-2", "shep-1-review-verify"])
+        for (name, labels, argv), agent in zip(got, ("claude", "codex", "claude")):
+            self.assertEqual(labels, ["ouroboros.task=f#1", "ouroboros.role=reviewer", f"ouroboros.agent={agent}"], name)
+        self.assertEqual(got[0][2][:-1], ["env", "claude", "--permission-mode", "dontAsk", "--tools=Read"])
+        self.assertEqual(got[1][2][:-1], ["codex", "--no-daemon", "--sandbox", "read-only"])
+        self.assertEqual(got[2][2][:-1], got[0][2][:-1])  # the verifier runs on the first Reviewer line's CLI
+        review, verifier = got[0][2][-1], got[2][2][-1]
+        self.assertEqual(got[1][2][-1], review)  # every reviewer gets the same prompt
+        for prompt in (review, verifier):
+            self.assertIn("Fix login on the phone.", prompt)
+            self.assertIn("test_login passes", prompt)
+            self.assertIn(f"git -C {self.wt} diff main...HEAD", prompt)
+        self.assertIn("reviewer.md", review)
+        self.assertIn("major", review)
+        self.assertIn("verifier.md", verifier)
+        self.assertTrue(os.path.exists(os.path.join(self.root, ".archetypes", "verifier.md")))
+        # what the brief's review bullet said, now said when it is needed
+        for words in ("hc wait <name> --timeout 600", "at turn 0", "startup screen", "hc read <name> --lines 400",
+                      "hc kill <name>", "makes this no round", "at or above Must fix (major)", "reviewed --commit",
+                      "verify --since", "wasn't reviewed again", "--pass|--fail", "run verify again",
+                      "clean merge of the base", "couldn't run here"):
+            self.assertIn(words, " ".join(self.said.split()))
+
+    def test_after_a_passing_round_the_adversary_when_on(self):
+        """L3: a round passed on this commit: verify starts the adversary alone when review.adversary is on, and
+        refuses (say ready) when it is off. Its round counts like any other."""
+        head = self.git(self.wt, "rev-parse", "HEAD")
+        self.task["reviews"] = [{"round": 1, "result": "pass", "head": head, "at": 1}]
+        self.task["set"] = {"adversary": "on"}
+        self.verify()
+        got = self.started()
+        self.assertEqual([n for n, _, _ in got], ["shep-1-review-adversary"])
+        self.assertEqual(got[0][1], ["ouroboros.task=f#1", "ouroboros.role=reviewer", "ouroboros.agent=claude"])
+        self.assertIn("adversary.md", got[0][2][-1])
+        self.assertIn(f"git -C {self.wt} diff main...HEAD", got[0][2][-1])
+        self.assertIn("2 of 3", " ".join(self.said.split()))
+        self.hc.clear()
+        self.task["set"] = {"adversary": "off"}
+        with self.assertRaisesRegex(self.reviewers.Fail, "passed"):
+            self.verify()
+        self.assertEqual(self.hc, [])
+        self.task["reviews"][0]["result"] = "fail"
+        self.verify(since="HEAD")
+        self.assertEqual([n for n, _, _ in self.started()][-1], "shep-1-review-verify")
+
+    def test_a_later_round_reviews_only_what_changed(self):
+        self.verify(since="HEAD~1")
+        self.assertIn(f"git -C {self.wt} diff HEAD~1..HEAD", self.started()[0][2][-1])
+
+    def test_refused_without_review_or_rounds_or_a_commit(self):
+        Fail = self.reviewers.Fail
+        self.limits = (False, 0)
+        with self.assertRaisesRegex(Fail, "Review is off"):
+            self.verify()
+        self.limits = (True, 1)
+        self.task["reviews"] = [{"round": 1, "result": "report"}]
+        with self.assertRaisesRegex(Fail, "rounds .* are used"):
+            self.verify()
+        self.task["reviews"] = []
+        with open(os.path.join(self.wt, "x.txt"), "w") as f:
+            f.write("x")
+        self.git(self.wt, "add", "x.txt")
+        with self.assertRaisesRegex(Fail, "uncommitted"):
+            self.verify()
+        self.git(self.wt, "reset", "-q")
+        with self.assertRaisesRegex(Fail, "isn't a commit"):
+            self.verify(since="nope")
+        self.assertEqual(self.hc, [])
 
 
 class ReviewedFindsTheTaskWorktree(unittest.TestCase):
@@ -4443,7 +4610,7 @@ class ReviewedFindsTheTaskWorktree(unittest.TestCase):
 
     def reviewed(self, commit=None, folder=None):
         self.commands.cmd_reviewed(self.argparse.Namespace(id="SHEP-1", json=True, folder=folder, report="clean",
-                                                           commit=commit))
+                                                           commit=commit, result="pass"))
         return self.task["reviews"][-1]["head"]
 
     def test_commit_from_the_workers_worktree_is_accepted(self):
@@ -4598,7 +4765,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": []}
         with mock.patch.object(L, "run", run), mock.patch.object(L, "folder_for", lambda s, t: "/tmp"), \
                 mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), mock.patch.object(L, "track", lambda *a: None), \
@@ -4638,7 +4805,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": []}
         with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
                 mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
@@ -4714,7 +4881,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": [], "archetype": "every"}
         with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
                 mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
@@ -5565,18 +5732,21 @@ class AgentReactions(unittest.TestCase):
         self.write({"spaces": {"sp2": {"agents": {"reactions": False}}, "sp4": {"folder": "/repos/shop", "agents": {"reactions": False}}}})
         notes = {a: self.aset.session_note(a) for a in ("t9", "t10", "t11", "t12")}
         from ouroboros_task.feedback import AGENT_NOTE
-        fb = "\n" + AGENT_NOTE  # Feedback offers (SHEP-78), on by default
-        self.assertEqual(notes, {"t9": self.reactions.OFF + fb, "t10": self.reactions.GUIDE + fb, "t11": self.reactions.OFF + fb, "t12": self.reactions.GUIDE + fb})
+        r = self.reactions
+        rest = "\n" + r.SUGGEST + "\n" + AGENT_NOTE  # Suggested replies and Feedback offers (SHEP-78), on by default
+        tab = r.TAB_NOTE + "\n"   # a plain agent tab has no Ouroboros hooks to explain the chat's tags as they come
+        self.assertEqual(notes, {"t9": r.OFF + rest, "t10": r.GUIDE + rest, "t11": tab + r.OFF + rest, "t12": tab + r.GUIDE + rest})
         self.assertEqual([self.terminals[a]["labels"]["ouroboros.reactions"] for a in ("t9", "t10", "t11", "t12")], ["off", "on", "off", "on"])
         self.write({"everywhere": {"agents": {"reactions": False}}})
         for a in ("t9", "t10", "t11", "t12"):
             self.assertIn("never react", self.aset.session_note(a))
-        for words in ("👀", "👍", "✅", "😂", "🙏", "<hc react=", "never more than one", "never instead of an answer", "<hc no-reply/>", "In to=, leave out double quotes",
-                      "most specific, delightful or funny emoji", "not a generic 👍 or 👀 by default", "🚀", "🔥", "🐛", "🧹", "🫡", "🤌", "🍿",
-                      "Keep it tasteful", "most messages get none"):
-            self.assertIn(words, self.reactions.GUIDE)
+        self.write({"everywhere": {"agents": {"suggestions": False}}, "spaces": {"sp1": {"agents": {"feedback": False}}}})
+        self.assertEqual(self.aset.session_note("t10"), r.GUIDE)
+        self.assertEqual(self.aset.session_note("t9"), r.GUIDE + "\n" + AGENT_NOTE)
+        for words in ("<hc react=\"👀\"", "one apt emoji", "<hc no-reply/>"):
+            self.assertIn(words, r.GUIDE)
         # the turned-on notice carries the same guidance
-        self.assertIn("most specific, delightful or funny emoji", self.reactions.TURNED_ON)
+        self.assertIn("one apt emoji", r.TURNED_ON)
 
     def test_running_agents_of_every_type_are_told_once(self):
         """Workers, automation runs and agent tabs their hook taught are told once when it changes for their
@@ -5772,7 +5942,7 @@ class AssistantSettings(unittest.TestCase):
         note = self.aset.session_note("t9")
         self.assertNotIn("Your settings", note)
         from ouroboros_task.feedback import AGENT_NOTE
-        self.assertEqual(note, self.aset.reactions.GUIDE + "\n" + AGENT_NOTE)  # and Feedback (SHEP-78), on by default
+        self.assertEqual(note, "\n".join([self.aset.reactions.GUIDE, self.aset.reactions.SUGGEST, AGENT_NOTE]))  # all on by default
         self.assertEqual(self.terminals["t9"]["labels"], {"ouroboros.task": "SHEP-1", "ouroboros.reactions": "on"})
         self.assertEqual(self.aset.session_note("nope"), "")  # not a terminal here
 
@@ -6537,7 +6707,7 @@ class TaskFlow(unittest.TestCase):
         sys.path.insert(0, BIN)
         import ouroboros_task.commands as commands
         self.commands, self.mock = commands, mock
-        self.root = tempfile.mkdtemp()
+        self.root = os.path.realpath(tempfile.mkdtemp())  # macOS: /var is /private/var, and the store keys on the real path
         self.addCleanup(shutil.rmtree, self.root, True)
         self.main, wt = os.path.join(self.root, "repo"), os.path.join(self.root, "wt")
         self.git(self.root, "init", "-q", "-b", "main", self.main)
@@ -7779,11 +7949,42 @@ class ReadyMergeGit(unittest.TestCase):
         return loc, f"{prefix}-1"
 
     def ready_args(self, ref, **kw):
-        return self.args(id=ref, folder=self.main, summary="Done.", details=None, proof=None, agents_md=None, pr=None,
+        return self.args(id=ref, folder=self.main, summary="Done.", details="- Checked.", proof=None, agents_md=None, pr=None,
                          nothing=False, told=None, **kw)
 
-    def reviewed_args(self, ref, commit):
-        return self.args(id=ref, folder=self.main, report="no findings", commit=commit)
+    def reviewed_args(self, ref, commit, result="pass"):
+        return self.args(id=ref, folder=self.main, report="no findings", commit=commit, result=result)
+
+    def test_ready_counts_only_a_passing_round(self):
+        """L3: `reviewed` takes pass or fail; a failed round uses a round but ready doesn't take its commit."""
+        loc, ref = self.ready_on_disk(rounds=3)
+        a = self.commit(self.task["worktree"], "work", "a.txt")
+        with self.assertRaisesRegex(self.commands.Fail, "--pass .*--fail"):
+            self.commands.cmd_reviewed(self.reviewed_args(ref, a, result=None))
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a, result="fail"))
+        with self.assertRaisesRegex(self.commands.Fail, "isn't reviewed"):
+            self.commands.cmd_ready(self.ready_args(ref))
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a))
+        self.commands.cmd_ready(self.ready_args(ref))
+        import ouroboros_task.store as store
+        with store.Store(loc, write=False) as s:
+            self.assertEqual([r["result"] for r in s.find(ref)["reviews"]], ["fail", "pass"])
+
+    def test_with_the_adversary_on_ready_waits_for_its_pass(self):
+        """L3: after a passing round on a change to auth, the adversary's round (the next one on that commit) is
+        needed before ready, and it counts in Review rounds."""
+        loc, ref = self.ready_on_disk(rounds=3)
+        a = self.commit(self.task["worktree"], "work", "auth.py")
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a))
+        with self.assertRaisesRegex(self.commands.Fail, "adversary"):
+            self.commands.cmd_ready(self.ready_args(ref))
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a))
+        self.commands.cmd_ready(self.ready_args(ref))
+        import ouroboros_task.store as store
+        with store.Store(loc, write=False) as s:
+            t = s.find(ref)
+            self.assertEqual([r.get("by_role") for r in t["reviews"]], [None, "adversary"])
+            self.assertEqual(self.commands.rounds_used(t), 2)
 
     def test_ready_keeps_its_head_and_takes_two_rounds_on_one_commit(self):
         """#1488, #1489: ready set the task's head, its fetch let the list go and read it again, and the head was lost:
@@ -7814,6 +8015,25 @@ class ReadyMergeGit(unittest.TestCase):
             self.assertEqual((t["state"], t["head"]), ("ready", b))
             self.assertEqual([r["head"] for r in t["reviews"]], [a, b, b])
             self.assertEqual(t["review_rounds_added"], 1)
+
+    def test_a_clean_merge_of_main_before_the_adversary(self):
+        """L3 review: a pass, then a clean merge of main: the adversary is still due on the merge, not carried over
+        (reviewed recorded nothing and ready refused for ever)."""
+        import ouroboros_task.reviewers as reviewers
+        loc, ref = self.ready_on_disk(rounds=3)
+        wt = self.task["worktree"]
+        a = self.commit(wt, "work", "auth.py")
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a))
+        self.commit(self.main, "another task", "b.txt")
+        self.git(wt, "merge", "-q", "--no-edit", "main")
+        m = self.git(wt, "rev-parse", "HEAD")
+        import ouroboros_task.store as store
+        with store.Store(loc, write=False) as s:
+            self.assertTrue(reviewers.adversary_next(s, s.find(ref), wt, m))
+        self.commands.cmd_reviewed(self.reviewed_args(ref, m))
+        self.commands.cmd_ready(self.ready_args(ref))
+        with store.Store(loc, write=False) as s:
+            self.assertEqual([r.get("by_role") for r in s.find(ref)["reviews"]], [None, "adversary"])
 
     def test_review_more_says_when_the_round_did_not_stick(self):
         """#1494: review-more said nothing while the round wasn't there after; now it reads the list back."""
@@ -9935,7 +10155,7 @@ class ReadyAndPrFlow(unittest.TestCase):
             self.patch(self.commands, name, lambda *a, **k: None)
         self.patch(self.commands, "task_settings", lambda *a: [])
         self.patch(self.commands, "merge_policy", lambda *a: "ask")
-        self.commands.cmd_ready(self.args(summary="Done.", details=None, agents_md=None))
+        self.commands.cmd_ready(self.args(summary="Done.", details="- Checked.", agents_md=None))
         self.assertEqual(self.task["pr"]["number"], 99)
         create = next(a for a in asked if a[:2] == ("pr", "create"))
         self.assertEqual(create[create.index("--base") + 1], "feature")
@@ -9954,7 +10174,7 @@ class ReadyAndPrFlow(unittest.TestCase):
         self.patch(self.commands, "task_settings", lambda *a: [])
         self.patch(self.commands, "finish", lambda s, t, **k: t.update(state="done"))
         self.patch(github, "pr_push", lambda *a: self.fail("a merged PR must not be pushed to"))
-        args = self.args(pr="13", summary="Done.", details=None, agents_md=None)
+        args = self.args(pr="13", summary="Done.", details="- Checked.", agents_md=None)
         with self.assertRaisesRegex(self.commands.Fail, "is merged"):
             self.commands.cmd_ready(args)
         args.pr = "12"
@@ -10631,6 +10851,70 @@ class Next32(unittest.TestCase):
         self.assertFalse(hasattr(settings, "instructions_part"))
 
 
+class SideTasks(unittest.TestCase):
+    """L5: an unrelated problem found mid-task becomes a todo in the same space, linked to the task that found it,
+    and that task's card lists it. A real task list on disk (Scheduled's)."""
+    setUp, run_cmd, add, task = Scheduled.setUp, Scheduled.run_cmd, Scheduled.add, Scheduled.task
+
+    def ready(self, **kw):
+        from unittest import mock
+        with mock.patch.object(self.commands, "review_refusal", lambda *a: None), \
+                mock.patch.object(self.commands, "find_proof", lambda *a: None), \
+                mock.patch.object(self.commands, "task_settings", lambda *a: []), \
+                mock.patch.object(self.commands, "ready_turns", lambda *a: {}), \
+                mock.patch.object(self.commands, "merge_policy", lambda *a: "ask"), \
+                mock.patch.object(self.commands, "tell", lambda *a, **k: None), \
+                mock.patch.object(self.commands, "pr_open", lambda *a, **k: None):
+            return self.run_cmd(self.commands.cmd_ready, **{**dict(id="APP-1", summary="Login works.", details="- Ran the login test.",
+                                                               proof=None, agents_md=None, pr=None, nothing=False, told=None), **kw})
+
+    def test_side_adds_a_linked_todo_in_the_same_space_and_the_card_lists_it(self):
+        self.add("Fix login", space="sp7")
+        self.run_cmd(self.commands.cmd_edit, id="APP-1", exit="the login test passes")
+        v = self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails at midnight")
+        side = self.task(2)
+        self.assertEqual((v["ref"], side["state"], side["space"], side["side_of"]), ("APP-2", "todo", "sp7", 1))
+        self.assertIn("test_clock fails at midnight", side["prompt"])
+        self.assertIn("Fix login", side["prompt"])
+        self.assertEqual(self.run_cmd(self.commands.cmd_show, id="APP-1")["sides"], [{"ref": "APP-2", "title": "Flaky clock test", "state": "todo"}])
+        with self.assertRaisesRegex(self.Fail, "--why"):
+            self.run_cmd(self.commands.cmd_side, id="APP-1", title="Another", why=" ")
+        # the card: its details end with the side task, said again (not twice) on a later ready
+        self.task_state(1, "running")
+        self.ready()
+        self.assertEqual(self.task(1)["details"], '- Ran the login test.\n- Side task it found: "Flaky clock test"')
+        self.ready(summary=None, details=None)
+        self.assertEqual(self.task(1)["details"].count("Side task"), 1)
+
+    def test_a_workers_own_side_words_stay_and_a_ready_task_gets_the_line(self):
+        self.add("Fix login")
+        self.run_cmd(self.commands.cmd_edit, id="APP-1", exit="the login test passes")
+        self.task_state(1, "running")
+        own = "- Ran the login test.\n- Side task flake in test_clock seen, not fixed"
+        self.ready(details=own)
+        self.assertEqual(self.task(1)["details"], own)
+        self.ready(summary="Login works again.", details=None)  # Ready with an exit test and no details
+        self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails at midnight")
+        self.assertEqual(self.task(1)["details"], '- Side task it found: "Flaky clock test"')
+
+    def test_side_is_placed_as_add_places_a_task(self):
+        self.add("Fix login")
+        subprocess.run(["git", "-C", self.folder, "checkout", "-q", "--detach"], check=True)
+        if self.task(1)["mode"] == "worktree":
+            with self.assertRaisesRegex(self.Fail, "detached"):
+                self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails")
+        from unittest import mock
+        subprocess.run(["git", "-C", self.folder, "checkout", "-q", "main"], check=True)
+        with mock.patch.object(self.commands, "caller_space", lambda: "sp3"):
+            self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails")
+        self.assertEqual(self.task(2)["space"], "sp3")
+
+    def task_state(self, n, state):
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(n)["state"] = state
+            s.dirty = True
+
+
 class NamedByTitle(unittest.TestCase):
     """SHEP-322: no task numbers for people. A task is named by its title; its key (APP-1) stays the hidden id that
     commands, links and tags carry. Commands take either; a title that fits several is refused, never guessed. A real
@@ -10949,7 +11233,7 @@ class Schedules32(unittest.TestCase):
         self.assertEqual(self.au.EVENTS, ["added", "ready", "failed", "checks-fail", "needs-you", "done", "merged", "stalled"])
 
     def ready(self, **kw):
-        base = dict(summary=None, details=None, proof=None, agents_md=None, pr=None, pr_title=None, pr_body=None, draft=False, nothing=False, told=None)
+        base = dict(summary=None, details="- Checked.", proof=None, agents_md=None, pr=None, pr_title=None, pr_body=None, draft=False, nothing=False, told=None)
         return self.run_cmd(self.commands.cmd_ready, **{**base, **kw})
 
     def test_nothing_to_do_is_done_at_once(self):
@@ -11108,7 +11392,7 @@ class ParallelCollisions(unittest.TestCase):
 
     def ready_args(self, **kw):
         import argparse
-        return argparse.Namespace(id=f"SHEP-{kw.pop('n', 2)}", json=False, folder=None, summary="Fixed it", details=None, pr=None,
+        return argparse.Namespace(id=f"SHEP-{kw.pop('n', 2)}", json=False, folder=None, summary="Fixed it", details="- Checked.", pr=None,
                                   agents_md=None, proof=None, nothing=False, told=None, **kw)
 
     def test_ready_refuses_a_branch_that_conflicts_with_its_base(self):
@@ -11222,17 +11506,16 @@ class ParallelCollisions(unittest.TestCase):
 
     def test_the_brief_and_the_assistant_say_so(self):
         t = self.task(1, "A")
-        line = self.launch.closing_line(self.store, t)
-        self.assertIn("before ready, fetch and rebase your branch onto main's newest", line)
-        self.assertIn("git rebase origin/main", line)
-        self.assertNotIn("rebase your branch", self.launch.closing_line(self.store, {**t, "mode": "here"}))
+        with open(os.path.join(ROOT, "archetypes", "rules", "ready.md")) as f:   # with `ready` itself (T3)
+            self.assertIn("rebase onto your base's newest", f.read())
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             words = f.read()
         self.assertIn("With worktrees, tasks run in parallel by default, also when they touch the same files or screens", words)
         self.assertIn("`--after` is only for a task that needs another's result first", words)
         self.assertIn("it can't begin without that finished code (it extends it), or it is a release", words)  # #1551
         self.assertIn("Needing a small piece from another task (a function's name and exit codes, a file format, a route's shape) is no reason to wait", words)
-        self.assertIn("with `--after` only for a real dependency or a release", words)
+        with open(os.path.join(ROOT, "archetypes", "rules", "task-where.md")) as f:   # with `add` (T5)
+            self.assertIn("`--after` only for a real dependency or a release", f.read())
         self.assertNotIn('--prompt "<the full prompt>" --after "$A" --folder', words)  # the example no longer chains a small need
         self.assertIn("that fix round is the accepted price", words)
         self.assertNotIn("as parallel edits there conflict at merge", words)
@@ -11938,8 +12221,8 @@ class ReviewerThatNeverAnswers(unittest.TestCase):
         from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             installed = f.read()
-        for words in (templates.WORKER_MD, installed):
-            self.assertIn(templates.our_name(templates.NOROUND_RULE), words)
+        self.assertIn(templates.our_name(templates.NOROUND_RULE), templates.WORKER_MD_BEFORE_VERIFY)
+        self.assertNotIn("- Review,", installed)  # T3: the closing line names verify, whose output says it (VerifyStartsTheRound)
         self.assertIn(templates.WORKER_MD_BEFORE_NOROUND, templates.OLD_WORKERS)
 
 
@@ -12105,7 +12388,7 @@ class StackedTasks(unittest.TestCase):
         self.write(self.other, "app.txt", "title\nA\nmain end\n")
         self.commit(self.other, "main changes the end")
         self.git(self.other, "push", "-q", "origin", "main")
-        self.patch(self.commands, "ready_words", lambda args: ("Done", None))
+        self.patch(self.commands, "ready_words", lambda args: ("Done", "- Checked."))
         self.patch(self.commands, "review_refusal", lambda s, t, wt: None)
         args = types.SimpleNamespace(id="2", nothing=False, told=None, pr=None, pr_title=None, pr_body=None, draft=False)
         with self.assertRaises(self.commands.Fail) as e:
@@ -12267,6 +12550,21 @@ class Archetypes(unittest.TestCase):
             h = launch.handoff(s, t, None, argv=["claude"])
             return b, h, dict(t)
 
+    def test_an_exit_test_is_in_its_brief_handoff_and_edits(self):
+        v = self.add("Fix login", exit="pytest test/test_login.py passes")
+        b, h, t = self.brief(v["ref"])
+        self.assertEqual(t["exit"], "pytest test/test_login.py passes")
+        self.assertIn("Exit test: pytest test/test_login.py passes", b)
+        self.assertIn("Exit test: pytest test/test_login.py passes", h)
+        self.assertIn("(optionally `--details", b)
+        self.run_cmd(self.commands.cmd_edit, id=v["ref"], exit="")
+        b, h, t = self.brief(v["ref"])
+        self.assertNotIn("exit", t)
+        self.assertNotIn("Exit test:", b)
+        self.assertIn("(with `--details", b)
+        r = subprocess.run([sys.executable, os.path.join(BIN, "ouroboros-task"), "add", "--help"], capture_output=True, text=True)
+        self.assertIn("--exit", r.stdout)
+
     def test_the_brief_starts_as_its_archetype_and_the_task_records_it(self):
         plain = self.add("Plain one")
         b, h, t = self.brief(plain["ref"])
@@ -12379,7 +12677,8 @@ class Archetypes(unittest.TestCase):
         self.assertIn('"medium"', re.search(rf"const {row.group(1)} = (\[.*?\])", agents).group(1))
         with open(os.path.join(self.tmp, "settings.json"), "w") as f:
             json.dump({"everywhere": {"worker": {"agent": "claude", "model": "opus", "effort": "high"}}}, f)
-        with self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
+        with self.mock.patch.object(settings, "cli_usable", lambda k: True), \
+                self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
             pick = lambda **t: {k: v for k, v in settings.worker_pick(s, {"id": 1, **t}, "sp1").items() if k in ("agent", "model", "effort")}
             # the archetype over Settings, the task's own over the archetype
             self.assertEqual(pick(archetype="writer"), {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
@@ -12387,6 +12686,28 @@ class Archetypes(unittest.TestCase):
             self.assertEqual(pick(archetype="writer", effort="high")["effort"], "high")
             # the task's own CLI keeps Settings' pick whole: Astra never goes to Claude
             self.assertEqual(pick(archetype="writer", agent="claude"), {"agent": "claude", "model": "opus", "effort": "high"})
+
+    def test_an_archetypes_cli_that_cant_run_here_falls_back_to_settings_and_says_so(self):
+        """Portable defaults: an archetype's favoured CLI that isn't installed or signed in here gives way to Settings'
+        task agent whole, and the Agent line says why; a CLI the task names itself is never swapped."""
+        from ouroboros_task import settings
+        with open(os.path.join(self.tmp, "settings.json"), "w") as f:
+            json.dump({"everywhere": {"worker": {"agent": "claude", "model": "opus", "effort": "high"}}}, f)
+        self.write("scribe", "extends: worker\nkind: worker\nagent: codex\nmodel: gpt-6-astra", "SCRIBE")
+        usable = {"claude": True, "codex": False}
+        with self.mock.patch.object(settings, "cli_usable", lambda k: usable.get(k, False)), \
+                self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
+            sub = lambda **t: {k: v for k, v in settings.worker_pick(s, {"id": 1, **t}, "sp1").items() if k in ("agent", "model", "effort")}
+            self.assertEqual(sub(archetype="scribe"), {"agent": "claude", "model": "opus", "effort": "high"})
+            self.assertEqual(sub(archetype="scribe", agent="codex")["agent"], "codex")
+            t = {"id": 1, "archetype": "scribe", "mode": "worktree"}
+            line = next(x for x in settings.task_settings(s, t, "sp1") if x["label"] == "Agent")
+            self.assertIn("Codex", line["notice"])
+            self.assertIn("scribe", line["notice"])
+            usable["codex"] = True
+            self.assertEqual(sub(archetype="scribe")["model"], "gpt-6-astra")
+            line = next(x for x in settings.task_settings(s, t, "sp1") if x["label"] == "Agent")
+            self.assertNotIn("notice", line)
 
     def test_show_says_what_an_archetype_favours(self):
         """`archetypes show` starts with the agent, model and effort a task of this archetype gets unless it names its
@@ -12403,7 +12724,7 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(one["favours"], {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
 
     def test_the_guide_is_told_to_pick_writer_for_work_a_person_reads(self):
-        for f in (("templates", "assistant.md"), ("archetypes", "lead.md")):
+        for f in (("archetypes", "rules", "archetypes.md"), ("archetypes", "lead.md")):   # the Guide's: with `add` (T5)
             with open(os.path.join(ROOT, *f)) as fh:
                 text = fh.read()
             self.assertRegex(text, r"`writer`[^\n]*person|person[^\n]*`writer`", f)
@@ -12435,6 +12756,17 @@ class Archetypes(unittest.TestCase):
         lines = self.cli().stdout.splitlines()
         self.assertIn("model and effort are ignored", next(x for x in lines if x.startswith("lost ")))
         self.assertNotIn("ignored", next(x for x in lines if x.startswith("kept ")))
+
+    def test_the_dreamers_six_guides_each_compose_from_dreamer(self):
+        """4.3: the Dreamers stream's Guides (core/spaces.js DREAMER_GUIDES, gated against archetypes/ by
+        service/dreamers.test.ts) are shipped Guide archetypes, each composed from `dreamer`."""
+        names = sorted(n for n in self.arch.files() if n.startswith("dreamer-"))
+        self.assertEqual(len(names), 6)
+        dreamer = self.arch.compose("dreamer")["text"]
+        for n in names:
+            a = self.arch.compose(n)
+            self.assertEqual((a["kind"], a["chain"], a["origin"]), ("guide", ["guide", "dreamer", n], "shipped"))
+            self.assertTrue(a["text"].startswith(dreamer + "\n\n"), n)
 
     def test_the_list_and_one_composed(self):
         self.write("fixer", "extends: worker\npick-when: a small fix\nstatus: draft", "FIX THINGS")
@@ -12892,7 +13224,7 @@ class ContextHooks(unittest.TestCase):
             got = self.ouro.hooks_argv(given)
             [v] = values(got)
             self.assertEqual(commands(v), [cmd, "mine"], got)
-            self.assertEqual(len(got), len(given) + 2 * (len(self.ouro.EVENTS) - 1), got)   # joined: no second -c on the key
+            self.assertEqual(len(got), len(given) + 2 * (len(self.ouro.EVENTS) - len(self.ouro.CODEX_LACKS) - 1), got)   # joined: no second -c on the key
             self.assertEqual(self.ouro.hooks_argv(got), got)
         # two of the person's: Codex reads the last, so ours joins that one and the first stays as it was
         a, b = 'hooks.SessionStart=[{hooks=[{type="command",command="a"}]}]', 'hooks.SessionStart=[{hooks=[{type="command",command="b"}]}]'
@@ -12913,7 +13245,7 @@ class ContextHooks(unittest.TestCase):
         for value in (f"hooks.SessionStart=[{mine}] # mine", f"hooks.SessionStart=[\n{mine},\n# trailing\n]"):
             got = self.ouro.hooks_argv(["codex", "-c", value])
             [v] = values(got)
-            self.assertEqual((commands(v), len(got)), ([cmd, "mine"], 1 + 2 * len(self.ouro.EVENTS)), got)
+            self.assertEqual((commands(v), len(got)), ([cmd, "mine"], 1 + 2 * (len(self.ouro.EVENTS) - len(self.ouro.CODEX_LACKS))), got)
             self.assertEqual(self.ouro.hooks_argv(got), got)
 
     def test_a_template_command_keeps_its_shell_words(self):
@@ -12970,7 +13302,7 @@ class ContextHooks(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "app#2", dirty=False)
+        s = SimpleNamespace(key=lambda t: "app#2", ref=lambda t: "SHOP-2", dirty=False)
         with self.mock.patch.object(L, "run", run), self.mock.patch.object(L, "folder_for", lambda s, t: self.folder), \
                 self.mock.patch.object(L, "agent_name", lambda *a: "shop-2-fix"), self.mock.patch.object(L, "track", lambda *a: None), \
                 self.mock.patch.object(L, "coordinator_tab", lambda a: None), self.mock.patch.object(L, "in_shell", lambda a: a), \
@@ -13112,6 +13444,23 @@ class ContextHooks(unittest.TestCase):
         self.assertIn('"Fix login"', text)
         self.assertIn(f"reviewer archetype, version {self.arch.compose('reviewer')['version']}", text)
 
+    def test_a_guides_bearings_after_compaction_name_its_open_plans_and_nothing_more(self):
+        from ouroboros_task import graph, plan
+        g = os.path.join(self.tmp, "graph")
+        with self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": g, "HC_TERMINAL_ID": "t5"}):
+            mine = plan.new(graph.client(), "Ship checkout", "sp1", ["SHOP-2"])
+            plan.decide(graph.client(), mine, "Stripe", "me")
+            other = plan.new(graph.client(), "Not this space's", "sp2", [])
+            closed = plan.new(graph.client(), "Old plan", "sp1", [])
+            plan.close(graph.client(), closed)
+            self.terminals["t5"] = {"address": "t5", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+            text = self.context("SessionStart", {"session_id": "g-2", "source": "compact"})
+        self.assertIn(mine, text)
+        self.assertIn('"Ship checkout"', text)
+        self.assertIn("plan show", text)
+        for no in (other, closed, "Stripe", "SHOP-2", "Old plan"):
+            self.assertNotIn(no, text)
+
     def test_what_it_adds_is_capped(self):
         with open(os.path.join(self.store, "app.json"), "w") as f:
             json.dump({"folder": self.folder, "prefix": "SHOP", "tasks": [{"id": 2, "title": "T" * 5000, "space": "sp1"}]}, f)
@@ -13219,6 +13568,92 @@ class ContextHooks(unittest.TestCase):
         with self.mock.patch.dict(os.environ, {"HC_TERMINAL_ID": ""}):   # outside Herdr: no bearings
             self.assertEqual(self.hook("SessionStart", {"session_id": "s-1", "source": "startup"}), (None, 0))
 
+
+
+class StreamGuides(unittest.TestCase):
+    """Unit 4.2 (docs/ouroboros.md "Shape"): a stream's lead Guide starts with bearings naming its stream, and writes
+    and reads its stream's memory (the graph's `memory` nodes in scope stream:<id>). ContextHooks' throwaway setup."""
+    setUp0, hook, context = ContextHooks.setUp, ContextHooks.hook, ContextHooks.context
+
+    def setUp(self):
+        self.setUp0()
+        from ouroboros_task import graph, launch, streams
+        self.streams = streams
+        bar = {"sections": [{"id": "st1", "name": "billing", "machine": None, "spaces": ["sp1"]},
+                            {"id": "st2", "name": "home", "machine": None, "spaces": []}]}
+        docs = {"ouroboros": {"value": {"spaces": [{"id": "sp1", "name": "shop", "folder": self.folder}], "spaces-chat": bar}}}
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else None),
+                  self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.assertEqual(graph.root(), os.path.join(self.tmp, "graph"))
+
+    def lead(self, stream):
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.stream": stream}}
+
+    def test_a_stream_guide_starts_with_bearings_naming_its_stream(self):
+        self.lead("st1")
+        said = self.context("SessionStart", {"source": "startup", "session_id": "s1"})
+        self.assertIn("You are the lead Guide of the stream billing. You started as the lead archetype", said)
+        self.assertIn("ouroboros-task memory", said)
+
+    def test_off_the_serving_machine_streams_come_from_the_one_that_serves(self):
+        from ouroboros_task import carry_over, launch, machines
+        bar = {"sections": [{"id": "st9", "name": "ledgers", "machine": "laptop", "spaces": ["laptop/sp1"]}]}
+        docs = {"ouroboros.host": {"value": {"id": "c-mini", "at": 1}}}
+        asked = []
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else {"id": "c-laptop"}),
+                  self.mock.patch.object(machines, "connected_machines", lambda: [{"name": "mini", "id": "c-mini", "state": "connected"}]),
+                  self.mock.patch.object(carry_over, "rpc", lambda s, calls, **k: asked.append(calls) or [{"value": {"spaces-chat": bar}}])):
+            p.start()
+            self.addCleanup(p.stop)
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.assertIn("You are the Guide of the space shop, in the stream ledgers.",
+                      self.context("SessionStart", {"source": "startup", "session_id": "s1"}))
+        self.assertEqual(asked[0], [("doc.get", {"name": "ouroboros", "on": "mini"})])
+
+    def test_a_space_guide_in_a_stream_is_told_its_stream(self):
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.assertIn("You are the Guide of the space shop, in the stream billing.",
+                      self.context("SessionStart", {"source": "startup", "session_id": "s1"}))
+
+    def test_a_stream_guide_writes_and_reads_its_streams_memory(self):
+        self.lead("st1")
+        self.streams.remember("Invoices go out on the first of the month")
+        self.streams.remember("Invoices go out on the first of the month")   # idempotent
+        [hit] = self.streams.recall("when do invoices go out?")
+        self.assertEqual((hit["scope"], hit["kind"]), ("stream:st1", "memory"))
+        self.lead("st2")   # another stream's Guide never sees it
+        self.assertEqual(self.streams.recall("when do invoices go out?"), [])
+        self.assertEqual(len(self.streams.recall("invoices", stream="billing")), 1)
+        self.streams.remember("Never bill on Sundays", stream="billing", pin=True)
+        self.streams.remember("Never bill on Sundays", stream="billing")   # the same words again keep its pin
+        self.assertTrue(self.streams.recall("sundays", stream="billing")[0].get("pinned"))
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp9"}}
+        with self.assertRaises(self.base.Fail):   # in no stream, and none named
+            self.streams.remember("x")
+
+    def test_starting_a_streams_guide_labels_it_and_never_starts_a_second(self):
+        ran = []
+        live = []
+        ls = lambda *a: {"terminals": live} if a[:1] == ("ls",) else self.terminals.get(a[1]) if a[:1] == ("get",) else None
+        fake = types.SimpleNamespace(returncode=0, stdout=json.dumps({"address": "t40"}), stderr="")
+        with self.mock.patch.object(self.base, "hc_json", ls), \
+                self.mock.patch.object(self.streams, "run", lambda argv, **k: ran.append(argv) or fake):
+            self.assertEqual(self.streams.start_guide("billing"), "t40")
+            live.append({"address": "t40", "state": "live", "labels": {"ouroboros.stream": "st1"}})
+            self.assertEqual(self.streams.start_guide("st1"), "t40")
+            live[0]["state"] = "ended"   # kept (--keep), its agent gone: a new one starts
+            self.assertEqual(self.streams.start_guide("st1"), "t40")
+        self.assertEqual(len(ran), 2)
+        argv = ran[0]
+        self.assertIn("--keep", argv)
+        self.assertIn("--no-parent", argv)
+        self.assertEqual(argv[:3], ["hc", "run", "--bg"])
+        for label in ("ouroboros.role=coordinator", "ouroboros.stream=st1"):
+            self.assertIn(label, argv)
+        with self.assertRaises(self.base.Fail):
+            self.streams.start_guide("nowhere")
 
 
 class ContextRules(unittest.TestCase):
@@ -13341,6 +13776,71 @@ class ContextRules(unittest.TestCase):
         self.assertIn("package manager", self.read("web/package-lock.json", tool="Edit"))
         self.assertIn("ouroboros-task ready", self.run_cmd("gh pr create --fill"))
 
+    def test_the_chat_words_arrive_with_their_tags(self):
+        """docs/ouroboros.md T2: a worker's start holds one line per chat setting; what a tag means comes with it."""
+        prompt = lambda text, sid: self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        self.assertIn("no reply needed", prompt('<hc from="person" reaction="👍" to="Done"/>', "a"))
+        self.assertIn("tell-assistant", prompt("send it to [#shop](space:vm-demo/sp1)", "b"))
+        self.assertIn("ouroboros-task show", prompt("like [@Fix login](task:SHOP-2)", "c"))
+        self.assertIn("run `ready` again", prompt('<ouroboros-github task="SHOP-2" pr="4">a check failed</ouroboros-github>', "d"))
+        self.assertEqual(prompt("the hc command fails on a task", "e"), "")
+        self.assertIn("--details", self.run_cmd('ouroboros-task feedback "the board froze"'))
+
+    def test_the_finish_arrives_with_its_commands(self):
+        """docs/ouroboros.md T3: review, proof, pages and finishing leave worker.md for their commands; the closing line
+        is one sentence."""
+        ready = self.run_cmd('/home/me/.local/bin/ouroboros-task ready SHOP-2 --folder /home/me/dev/shop --summary "x"')
+        for words in ("rebase onto your base's newest", "ouroboros-task keep --pid", "--pr <number>", "--agents-md", "- ` bullets",
+                      "Run it again"):
+            self.assertIn(words, ready)
+        page = self.run_cmd("ouroboros-artifact publish proof --task SHOP-2 --proof")
+        for words in ("For you", "Not proven", "failing before", "ouroboros-artifact preview", "390", "Markdown image"):
+            self.assertIn(words, page)
+        self.assertIn("ouroboros.role=helper", self.run_cmd('hc run --bg --name shop-2-helper -- claude "look"'))
+        with open(os.path.join(ROOT, "templates", "worker.md")) as f:
+            worker = f.read()
+        for gone in ("- Review, when", "- Proof, as", "- Check every page", "- Show it in the chat", "- Stop what you started",
+                     "- When the work is finished", "- One pull request per task", "--agents-md"):
+            self.assertNotIn(gone, worker)
+        from ouroboros_task import launch, store
+        s = store.Store.__new__(store.Store)
+        s.loc, s.ref = {"folder": "/home/me/dev/shop"}, (lambda t: "SHOP-2")
+        for t, review in (({"mode": "worktree", "base": "main"}, (True, 2)), ({"mode": "here", "exit": "x"}, (False, 0))):
+            with self.mock.patch.object(launch, "review_limits", lambda s, t: review), \
+                    self.mock.patch.object(launch, "own_path", lambda: "/home/me/.local/bin/ouroboros-task"):
+                line, closing = launch.ready_line(s, t), launch.closing_line(s, t)
+            bare = re.sub(r"`[^`]*`|\([^()]*\)", "", line)
+            self.assertEqual(len(re.findall(r"[.!?](?:\s|$)", bare)), 1, line)
+            self.assertTrue(line.endswith("."), line)
+            self.assertIn("verify SHOP-2", line)   # Review may turn on after the start
+            self.assertTrue(closing.startswith(line + " "), closing)
+            self.assertNotIn("rebase", line)
+
+    def test_the_guides_workers_and_news_arrive_with_their_command_and_tag(self):
+        """docs/ouroboros.md T5: starting workers comes with `ouroboros-task add` and `start`, task news with its tag
+        and event; assistant.md keeps neither."""
+        prompt = lambda text, sid: self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        news = lambda e, sid: prompt(f'<ouroboros-news task="HAT-4" event="{e}">"Sticker book" {e}</ouroboros-news>', sid)  # noqa: E731
+        add = self.run_cmd('A=$(ouroboros-task add "Fix login" --prompt "…" --json | jq -r .ref)')
+        for words in ("review.mustFix=", "--archetype", "--after", "--here"):
+            self.assertIn(words, add)
+        self.assertNotIn("left out", add)   # all of it under the cap
+        self.assertIn("never start it again", self.run_cmd("ouroboros-task start HAT-4 --space sp1", session="s-2"))
+        ready = news("ready", "a")
+        self.assertIn("<no-reply>", ready)
+        self.assertIn("For AGENTS.md", ready)
+        self.assertIn("never approve on their behalf", news("needs-you", "b"))
+        self.assertIn("fix-forward", prompt('<ouroboros-news event="main-red" branch="main">red</ouroboros-news>', "c"))
+        self.assertEqual(prompt("is the sticker book ready?", "d"), "")
+        with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
+            guide = f.read()
+        for gone in ("review.mustFix=", "never approve on their behalf", "fix-forward", "For AGENTS.md: <a line>"):
+            self.assertNotIn(gone, guide)
+        # the Guide's first message is its template: it must not spend the news rules' one firing
+        prompt(guide, "e")
+        self.assertIn("For AGENTS.md", news("ready", "e"))
+        self.assertIn("never approve on their behalf", news("needs-you", "e"))
+
     def test_a_when_rule_fires_on_the_words_of_a_message(self):
         self.rule(self.ruledir, "release", 'when: ["release", "cut a version"]', "Releases go through the person.")
         prompt = lambda text, sid="s-1": self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
@@ -13373,6 +13873,53 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(self.hook("Stop", {"session_id": "s-1", "cwd": self.folder, "last_assistant_message": said}), (None, 0))
         self.assertEqual(self.context("UserPromptSubmit", {"session_id": "s-1", "prompt": "ok"}), "")
         self.assertEqual([(r["state"], r.get("passes")) for r in self.log("report")], [("missing", None), ("done", 2)])
+
+    # ---- exit states move tasks (L4) ---------------------------------------------------------------------------
+    def test_a_blocked_stop_sets_needs_you_and_needs_input_reaches_the_guide(self):
+        from ouroboros_task import agents, store
+        with open(os.path.join(self.store, "app.json")) as f:   # the list as a real task's label names it
+            d = {**json.load(f), "folder": os.path.realpath(self.folder)}
+        os.remove(os.path.join(self.store, "app.json"))
+        p = self.mock.patch.object(store, "STORE", self.store)   # bound at its first import, maybe another test's
+        p.start()
+        self.addCleanup(p.stop)
+        slug, path, _ = store.resolve_store(d["folder"])
+        with open(path, "w") as f:
+            json.dump(d, f)
+        self.terminals["t9"]["labels"]["ouroboros.task"] = f"{slug}#2"
+
+        def task(**more):
+            with open(path) as f:
+                d = json.load(f)
+            d["tasks"][0].update(more)
+            with open(path, "w") as f:
+                json.dump(d, f)
+            return d["tasks"][0]
+        task(state="running", started=1, exit="pytest test/test_login.py passes")
+        idle = [{"address": "t9", "status": "idle", "labels": {"ouroboros.task": f"{slug}#2"}}]
+        stop = lambda said: self.hook("Stop", {"session_id": "s-1", "cwd": self.folder, "last_assistant_message": said})  # noqa: E731
+        spawned, real = [], subprocess.Popen
+        with self.mock.patch("subprocess.Popen", lambda argv, **kw: spawned.append(argv) if argv[0] == self.base.ENTRY
+                             else real(argv, **kw)):
+            self.assertEqual(stop("Can't go on.\n\nStatus: blocked after 2 passes: needs a schema change in billing/\n"), (None, 0))
+            t = task()
+            self.assertEqual(t["attention"], "Blocked: needs a schema change in billing/")
+            later = {**t, "attention_at": t["attention_at"] - agents.GRACE_MS - 1}
+            self.assertEqual(agents.task_status(later, idle), ("needs", "attention", "Blocked: needs a schema change in billing/"))
+            stop("Status: done after 3 passes: tests pass")   # the next report takes it off
+            self.assertNotIn("attention", task())
+            stop("Status: partial after 3 passes: two of three tests pass")
+            self.assertEqual(task()["attention"], "Stopped short: two of three tests pass")
+            self.assertEqual(spawned, [])
+            stop("Which table owns refunds, ledger or payments?\n\nStatus: needs-input after 1 pass: where refunds live\n"
+                 "<hc suggest=\"ledger\"/>")
+        self.assertNotIn("attention", task())   # no card for the person
+        self.assertEqual(task()["exit"], "pytest test/test_login.py passes")   # its exit test untouched
+        [argv] = spawned
+        self.assertEqual(argv[:3], [self.base.ENTRY, "tell-assistant", "sp1"])   # its space's live Guide
+        self.assertIn("SHOP-2", argv[3])
+        self.assertIn("Which table owns refunds, ledger or payments?", argv[3])
+        self.assertNotIn("hc suggest", argv[3])
 
     # ---- agent-workflow files ---------------------------------------------------------------------------------
     def test_an_edit_to_an_agent_workflow_file_is_flagged_never_reverted(self):
@@ -13472,6 +14019,36 @@ class ContextRules(unittest.TestCase):
         d = os.path.join(self.tmp, "data", "context-log")
         self.assertNotIn("Python words", "".join(open(os.path.join(d, n)).read() for n in os.listdir(d)))
 
+    def test_every_seed_is_logged_with_its_size_ids_and_numbers_only(self):
+        """5.2 Seed sizes: a brief, a SessionStart answer and a rule injected each leave a row with its size."""
+        import subprocess
+        brief = "Your task, Fix login: secret brief words."
+        t = {"id": 2, "title": "Fix login", "agents": [], "archetype": "worker", "archetype_version": "abcd1234"}
+
+        class S:
+            loc = {"folder": self.folder, "kind": "folder"}
+            key = ref = lambda self, t: "SHOP-2"
+        ok = subprocess.CompletedProcess([], 0, stdout='{"address": "t9"}', stderr="")
+        with self.mock.patch.object(self.launch, "run", lambda *a, **k: ok), \
+                self.mock.patch.object(self.launch, "track", lambda *a: None), \
+                self.mock.patch.object(self.launch, "agent_name", lambda *a: "shop-2"):
+            self.launch.launch(S(), t, ["claude"], "sp1", brief)
+        start = self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        self.rule(self.ruledir, "py", 'paths: ["**/*.py"]', "Python words.")
+        said = self.read("a.py")
+        seeds = {r["hook"]: r for r in self.log("seed")}
+        self.assertEqual((seeds["brief"]["n"], seeds["brief"]["task"], seeds["brief"]["kind"], seeds["brief"]["archetype"]),
+                         (len(brief), "SHOP-2", "worker", "worker@abcd1234"))
+        self.assertEqual((seeds["SessionStart"]["n"], seeds["SessionStart"]["session"]), (len(start), "s-1"))
+        [rule] = [r for r in self.log("injected") if r["rule"] == "py"]
+        self.assertEqual(rule["n"], len(said))
+        for r in self.log():
+            self.assertTrue(all(isinstance(v, (int, bool)) or re.match(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$", v) for v in r.values()), r)
+        d = os.path.join(self.tmp, "data", "context-log")
+        logged = "".join(open(os.path.join(d, n)).read() for n in os.listdir(d))
+        for words in ("secret brief", "Python words", "Bearings"):
+            self.assertNotIn(words, logged)
+
     # ---- registration ------------------------------------------------------------------------------------------
     def test_every_event_is_given_on_each_launch_with_its_tools(self):
         import tomllib
@@ -13480,7 +14057,7 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(st["PreToolUse"][0]["matcher"], "Read|Edit|Write|MultiEdit|NotebookEdit|Bash")
         got = self.ouro.hooks_argv(["codex"])
         vals = {v.split("=", 1)[0]: tomllib.loads("x = " + v.split("=", 1)[1])["x"] for v in got if v.startswith("hooks.")}
-        self.assertEqual(sorted(vals), sorted(f"hooks.{e}" for e in self.ouro.EVENTS))
+        self.assertEqual(sorted(vals), sorted(f"hooks.{e}" for e in self.ouro.EVENTS if e not in self.ouro.CODEX_LACKS))
         self.assertEqual(vals["hooks.PreToolUse"][0]["matcher"], "Bash|apply_patch")
         self.assertEqual(self.ouro.hooks_argv(got), got)   # resumed: each once
 
@@ -13590,6 +14167,91 @@ class ContextRules(unittest.TestCase):
                                  "cd sub\ngh pr create --fill")):
             self.assertIn("ouroboros-task ready", self.run_cmd(cmd, session=f"c-{i}"), cmd)
 
+    # ---- 3.3: command names, message tags, cadence -------------------------------------------------------------
+    def test_a_command_rule_fires_on_the_command_by_its_full_path(self):
+        self.rule(self.ruledir, "finish", 'commands: ["ouroboros-task ready"]', "Rebase onto main before ready.")
+        self.assertEqual(self.run_cmd("/opt/x/bin/ouroboros-task status SHOP-2 'Testing' --done 40"), "")
+        self.assertEqual(self.run_cmd("/opt/x/bin/not-ouroboros-task ready SHOP-2"), "")
+        self.assertIn("Rebase onto main", self.run_cmd("/opt/x/bin/ouroboros-task ready SHOP-2 --folder /opt/app --summary 'Done'"))
+        self.rule(self.ruledir, "local", 'commands: ["./build.sh"]', "Build in the throwaway folder.")
+        self.assertEqual(self.run_cmd("/opt/other/build.sh", session="s-2"), "")   # a rule naming a path keeps its path
+
+    def test_a_message_tag_rule_fires_once_on_the_tag_with_its_attributes(self):
+        self.rule(self.ruledir, "gh-news", 'when: ["<ouroboros-github>"]', "A failure your change caused: fix it.")
+        prompt = lambda text: self.context("UserPromptSubmit", {"session_id": "s-1", "cwd": self.folder, "prompt": text})  # noqa: E731
+        self.assertNotIn("fix it", prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'))
+        self.assertIn("fix it", prompt('<ouroboros-github task="SHOP-2" pr="7">Check failed</ouroboros-github>'))
+        self.assertEqual(prompt('<ouroboros-github task="SHOP-2" pr="7">Review</ouroboros-github>'), "")   # once
+
+    def test_a_worker_is_nudged_for_its_status_once_five_minutes_pass_without_one(self):
+        clock = [1000.0]
+        self.mock.patch.object(self.ouro, "now", lambda: clock[0]).start()
+        self.addCleanup(self.mock.patch.stopall)
+        after = lambda tool, at, ti=None: (clock.__setitem__(0, 1000.0 + at), self.context(  # noqa: E731
+            "PostToolUse", {"session_id": "s-1", "cwd": self.folder, "tool_name": tool, "tool_input": ti or {}}))[1]
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        self.assertEqual(after("Grep", 299), "")   # never sooner
+        self.assertIn("ouroboros-task status", after("Grep", 300))   # any tool
+        self.assertEqual(after("Read", 400), "")   # once
+        self.assertIn("ouroboros-task status", after("Read", 600))
+        after("Bash", 650, {"command": "/opt/x/bin/ouroboros-task status SHOP-2 --folder /opt/app 'Testing' --done 60 --left 5m"})
+        self.assertEqual(after("Grep", 949), "")   # a status resets the clock
+        after("Bash", 950, {"command": "ouroboros-task status SHOP-2 --done 70"})
+        clock[0] = 1000.0 + 1100
+        self.context("PostToolUse", {"session_id": "s-1", "tool_name": "Bash", "tool_response": {"exit_code": 1},
+                                     "tool_input": {"command": "ouroboros-task status SHOP-2 'x'"}})   # refused: no reset
+        clock[0] = 1000.0 + 1260
+        self.assertEqual(self.context("PostToolUse", {"session_id": "s-1", "tool_name": "Grep", "tool_input": {},
+                                                      "agent_id": "a1"}), "")   # a subagent's call is never nudged
+        self.assertIn("ouroboros-task status", after("Grep", 1261))
+        st = json.loads(self.ouro.hooks_argv(["claude"])[2])["hooks"]["PostToolUse"][0]
+        self.assertNotIn("matcher", st)   # every tool, in both harnesses
+        self.assertEqual(self.ouro.MATCHERS["codex"].get("PostToolUse"), None)
+        # a Guide is never nudged
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.context("SessionStart", {"session_id": "g-1", "source": "startup", "cwd": self.folder})
+        for clock[0] in (9000.0, 9999.0):
+            self.assertEqual(self.context("PostToolUse", {"session_id": "g-1", "tool_name": "Grep", "tool_input": {}}), "")
+
+    # ---- 3.4: known remedies ----------------------------------------------------------------------------------
+    def failed(self, command, output, session="s-1", harness="claude", interrupted=False):
+        """A command that failed, as each harness reports it: Claude Code's PostToolUseFailure with its error text,
+        Codex's PostToolUse with its output as a plain string and no exit code (codex 0.173.0's
+        post_tool_use_response)."""
+        if harness == "claude":
+            return self.context("PostToolUseFailure", {"session_id": session, "cwd": self.folder, "tool_name": "Bash",
+                                                       "tool_input": {"command": command}, "error": output,
+                                                       "is_interrupt": interrupted})
+        return self.context("PostToolUse", {"session_id": session, "cwd": self.folder, "tool_name": "Bash",
+                                            "tool_input": {"command": command},
+                                            "tool_response": output}, harness)
+
+    def test_a_failing_command_whose_output_matches_a_rules_errors_gets_its_remedy_once(self):
+        self.rule(self.ruledir, "port", 'errors: ["EADDRINUSE"]', "Another server holds the port: pick a free one.")
+        self.assertEqual(self.run_cmd("bun run dev"), "")   # never before the failure
+        self.assertEqual(self.failed("bun run dev", "Error: something else broke"), "")
+        self.assertIn("pick a free one", self.failed("bun run dev", "listen eaddrinuse: address already in use :::3000"))
+        self.assertEqual(self.failed("bun run dev", "listen EADDRINUSE :::3000"), "")   # once
+        self.assertEqual(self.failed("bun run dev", "listening on :3000", session="s-2", harness="codex"), "")
+        self.assertEqual(self.failed("bun run dev", "listen EADDRINUSE", session="s-3", interrupted=True), "")
+        self.assertIn("pick a free one", self.failed("bun run dev", "listen EADDRINUSE", session="s-2", harness="codex"))
+        self.assertEqual([(r["rule"], r["hook"]) for r in self.log("injected")],
+                         [("port", "PostToolUseFailure"), ("port", "PostToolUse")])
+
+    def test_a_remedy_with_commands_fires_only_for_those_commands(self):
+        self.rule(self.ruledir, "tsc", 'errors: ["Cannot find module"]\ncommands: ["bunx tsc"]', "Run bun install first.")
+        self.assertEqual(self.run_cmd("bunx tsc --noEmit"), "")
+        self.assertEqual(self.failed("node x.js", "Error: Cannot find module 'y'"), "")
+        self.assertIn("bun install", self.failed("bunx tsc --noEmit", "error TS2307: Cannot find module 'react'"))
+
+    def test_the_shipped_remedies_fire_on_their_errors(self):
+        out = "fatal: Unable to create '/w/app/.git/index.lock': File exists.\n\nAnother git process seems to be running"
+        self.assertIn("Rule \"git-lock\" (shipped)", self.failed("git commit -m x", out))
+        st = json.loads(self.ouro.hooks_argv(["claude"])[2])["hooks"]
+        self.assertNotIn("matcher", st["PostToolUseFailure"][0])
+        got = self.ouro.hooks_argv(["codex"])   # Codex has no such event: its PostToolUse sees the failure
+        self.assertFalse([v for v in got if v.startswith("hooks.PostToolUseFailure")], got)
+
     def test_a_mode_change_or_a_link_is_judged_by_what_git_would_commit(self):
         repo = self.repo()
         self.write(os.path.join(repo, ".githooks", "pre-commit"), "#!/bin/sh\n")
@@ -13629,6 +14291,196 @@ class ContextRules(unittest.TestCase):
             # the record of the start lost (pruned, unreadable): said, never a silent pass
             os.remove(self.rules._own_file("s-1"))
             self.assertIn("record", self.stop_note(repo))
+
+
+class Sidecars(unittest.TestCase):
+    """snakeherdr unit 3.5 (docs/ouroboros.md "Sidecars: personal and work"): a session in a work-scoped folder (by a
+    path glob or a git remote's owner) gets the work sidecar's rules and identity, never the personal one's; anywhere
+    else, the personal one's. ContextRules' world, with throwaway sidecars."""
+
+    hook, context, rule = ContextHooks.hook, ContextHooks.context, ContextRules.rule
+
+    def setUp(self):
+        ContextRules.setUp(self)
+        self.cars = os.path.join(self.tmp, "sidecars")
+        p = self.mock.patch.dict(os.environ, {"OUROBOROS_TASK_SIDECARS": self.cars})
+        p.start()
+        self.addCleanup(p.stop)
+        self.car("personal", {"identity": {"name": "Ada", "email": "ada@home.example", "gh": "ada"}}, "Personal style.")
+        self.car("work", {"scope": {"paths": [os.path.join(self.tmp, "work")], "owners": ["Acme"]},
+                          "identity": {"name": "Ada L", "email": "ada@acme.example", "gh": "ada-acme"}}, "Work style.")
+
+    def car(self, name, conf, style):
+        os.makedirs(os.path.join(self.cars, name), exist_ok=True)
+        with open(os.path.join(self.cars, name, "sidecar.json"), "w") as f:
+            json.dump(conf, f)
+        self.rule(os.path.join(self.cars, name, "rules"), "style", 'paths: ["**/*.py"]', style)
+
+    def git(self, cwd, *args):
+        subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True)
+
+    def tool(self, cwd, session, tool_input, tool="Read"):
+        return self.context("PreToolUse", {"session_id": session, "cwd": cwd, "tool_name": tool, "tool_input": tool_input})
+
+    def assertWork(self, cwd, session):
+        text = self.tool(cwd, session, {"file_path": os.path.join(cwd, "src", "a.py")})
+        self.assertIn("Work style.", text)
+        self.assertNotIn("Personal style", text)
+        self.assertNotIn("personal", text)   # not even named as another layer's rule
+        who = self.tool(cwd, session, {"command": "git commit -m x"}, "Bash")
+        self.assertIn("ada@acme.example", who)
+        self.assertIn("ada-acme", who)
+        self.assertNotIn("ada@home.example", who)
+
+    def test_a_folder_of_a_work_owners_repo_gets_the_work_sidecar(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "git@github.com:acme/app.git")
+        self.assertWork(self.folder, "s-1")
+
+    def test_a_folder_under_a_work_path_and_a_worktree_of_one_get_the_work_sidecar(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        self.assertWork(repo, "s-1")
+        self.git(repo, "init", "-q")
+        self.git(repo, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "--allow-empty", "-m", "x")
+        tree = os.path.join(self.tmp, "trees", "api-1")
+        self.git(repo, "worktree", "add", "-q", tree)
+        self.assertWork(tree, "s-2")
+
+    def test_a_git_file_naming_a_work_repo_is_not_its_worktree(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        self.git(repo, "init", "-q")
+        with open(os.path.join(self.folder, ".git"), "w") as f:   # what a cloned repo could carry
+            f.write("gitdir: " + os.path.join(repo, ".git") + "\n")
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"))
+
+    def test_an_owner_with_its_host_matches_only_that_host(self):
+        self.car("work", {"scope": {"owners": ["github.com/acme"]}, "identity": {"email": "ada@acme.example"}}, "Work style.")
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "https://evil.example/acme/app.git")
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"))
+        self.git(self.folder, "remote", "add", "up", "ssh://git@github.com:22/Acme/app.git")
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-2", {"command": "git commit -m x"}, "Bash"))
+
+    def test_anywhere_else_gets_the_personal_sidecar_and_never_the_work_one(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "https://github.com/someone/app.git")
+        text = self.tool(self.folder, "s-1", {"file_path": os.path.join(self.folder, "a.py")})
+        self.assertIn("Personal style.", text)
+        self.assertNotIn("Work style", text)
+        who = self.tool(self.folder, "s-1", {"command": "gh pr list"}, "Bash")
+        self.assertIn("ada@home.example", who)
+        self.assertNotIn("acme", who)
+
+    def test_a_broken_or_ambiguous_sidecar_gives_none_and_says_so(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        commit = lambda sid: self.tool(repo, sid, {"command": "git commit -m x"}, "Bash")  # noqa: E731
+        with open(os.path.join(self.cars, "work", "sidecar.json"), "w") as f:
+            f.write('{"scope": {"paths": ["x"],}}')   # a typo
+        got = commit("s-1")
+        self.assertIn("work can't be read", got)
+        self.assertNotIn("ada@", got)
+        self.car("work", {"scope": {"paths": repo}}, "Work style.")   # a scope that isn't a list
+        self.assertIn("work can't be read", commit("s-2"))
+        self.car("work", {"identity": {"email": "ada@acme.example"}}, "Work style.")   # two with no scope
+        got = commit("s-3")
+        self.assertIn("personal, work all have no scope", got)
+        self.assertNotIn("ada@", got)
+
+    def test_the_sidecar_is_where_a_command_acts_not_where_the_session_began(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        got = self.tool(self.tmp, "s-1", {"command": f"cd {repo} && git commit -m x"}, "Bash")
+        self.assertIn("ada@acme.example", got)
+        self.assertNotIn("ada@home.example", got)
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-2", {"command": f"git -C {repo} -c a=b commit -m x"}, "Bash"))
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-2", {"command": "git commit -m y"}, "Bash"))   # its own
+
+    def test_git_options_before_the_subcommand_still_call_the_identity(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "git@github.com:acme/app.git")
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-1", {"command": "git -C . -c x=y --no-pager commit -m x"}, "Bash"))
+
+    def test_an_edit_to_a_sidecar_is_flagged(self):
+        self.assertTrue(self.rules.is_workflow(os.path.join(self.cars, "work", "sidecar.json"), self.folder))
+
+    def test_no_sidecars_no_layer(self):
+        import shutil
+        shutil.rmtree(self.cars)
+        self.assertEqual(self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"), "")
+
+
+class MemoryByPrompt(unittest.TestCase):
+    """Unit 3.6 (docs/ouroboros.md "Context, just in time"): a prompt matching an entry of its stream's memory or its
+    sidecar's gets it once a session, within the cap; another stream's or sidecar's never. Sidecars' world, in a stream."""
+
+    hook, context = ContextHooks.hook, ContextHooks.context
+
+    def setUp(self):
+        Sidecars.setUp(self)
+        from ouroboros_task import graph, launch
+        self.graph = graph
+        bar = {"sections": [{"id": "st1", "name": "billing", "machine": None, "spaces": ["sp1"]}]}
+        docs = {"ouroboros": {"value": {"spaces": [{"id": "sp1", "name": "shop", "folder": self.folder}], "spaces-chat": bar}}}
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else None),
+                  self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    car, rule = Sidecars.car, ContextRules.rule
+
+    def remember(self, scope, text, i):
+        self.graph.ask(self.graph.client(), {"op": "put", "nodes": [{"id": f"memory:{scope}-{i}", "kind": "memory",
+                                                                      "scope": scope, "text": text}]})
+
+    def ask(self, text, sid="s-1", cwd=None):
+        return self.context("UserPromptSubmit", {"session_id": sid, "cwd": cwd or self.folder, "prompt": text})
+
+    def test_a_prompt_matching_stream_or_sidecar_memory_gets_it_once_within_the_cap(self):
+        self.remember("stream:st1", "Invoices go out on the first business day of each month", 1)
+        self.remember("stream:st2", "Invoices in the other stream are weekly", 2)
+        self.remember("sidecar:personal", "Deploy the shop with the staging profile first", 3)
+        self.remember("sidecar:work", "Deploy with the acme release train", 4)
+        said = self.ask("when do invoices go out this month, and how do I deploy the shop?")
+        self.assertIn("first business day", said)
+        self.assertIn("staging profile", said)
+        self.assertNotIn("weekly", said)        # another stream's
+        self.assertNotIn("release train", said)   # another sidecar's
+        self.assertEqual(self.ask("invoices: when do they go out each month? deploy the shop?"), "")   # once a session
+        self.assertIn("first business day", self.ask("invoices go out which month day?", sid="s-2"))
+        self.assertEqual(self.ask("the and for you"), "")   # small words alone match nothing
+        for i in range(40):   # a flood of matches stays under the cap, and says how many were left out
+            self.remember("stream:st1", f"Refund rule {i}: refunds over {i}00 dollars need a second approver " + "x" * 80, 10 + i)
+        said = self.ask("who approves refunds over the dollars limit?", sid="s-3")
+        self.assertLessEqual(len(said), self.ouro.CAP)
+        self.assertIn("Refund rule", said)
+        self.assertIn("left out", said)
+
+    def test_short_words_and_entries_already_given_never_crowd_out_a_match(self):
+        for i in range(25):
+            self.remember("stream:st1", f"the and for you are not {i}", i)
+        self.remember("stream:st1", "Invoices monthly", 99)
+        self.assertIn("Invoices monthly", self.ask("the and for you are not: invoices monthly?"))
+        for i in range(25):
+            self.remember("stream:st1", f"Ledger close step {i} needs ledger sign-off", 100 + i)
+        given = set()
+        for _ in range(3):
+            given |= set(re.findall(r"step (\d+)", self.ask("ledger close sign-off?", sid="s-9")))
+        self.assertEqual(len(given), 25)
+
+    def test_a_broken_sidecar_gives_no_sidecar_memory(self):
+        self.remember("sidecar:personal", "Deploy the shop with the staging profile first", 3)
+        self.assertIn("staging profile", self.ask("how do I deploy the shop?", sid="s-1"))
+        os.makedirs(os.path.join(self.cars, "broken"))
+        with open(os.path.join(self.cars, "broken", "sidecar.json"), "w") as f:
+            f.write("{")
+        self.assertNotIn("staging profile", self.ask("how do I deploy the shop?", sid="s-2"))
+
+    def test_a_graph_that_does_not_answer_holds_nothing_up(self):
+        with self.mock.patch.object(self.graph, "ask", lambda *a, **k: None):
+            self.assertEqual(self.ask("when do invoices go out?"), "")
 
 
 class AgentBudget(unittest.TestCase):
@@ -13757,3 +14609,170 @@ class AgentBudgetNews(AcceptCommandNews):
 
     def test_working_again_after_a_question_or_waited_reply(self):
         pass  # the parent's case, run there
+
+
+class AdoptSessions(unittest.TestCase):
+    """sessions finds the person's own Claude Code and Codex sessions (fixture transcripts of both); adopt makes one a
+    task that resumes it in its folder, Review and Proof off, refused twice."""
+
+    def setUp(self):
+        import shutil
+        from unittest import mock
+        sys.path.insert(0, BIN)
+        import ouroboros_task.adopt as adopt
+        import ouroboros_task.launch as launch
+        import ouroboros_task.settings as settings
+        import ouroboros_task.store as store
+        from ouroboros_task.base import Fail
+        self.adopt, self.store_mod, self.Fail = adopt, store, Fail
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.claude, self.codex = os.path.join(self.tmp, "claude"), os.path.join(self.tmp, "codex")
+        self.app, self.web, self.wt = (os.path.join(self.tmp, x) for x in ("app", "web", "wt/app/task-1"))
+        for d in (self.app, self.web, self.wt):
+            os.makedirs(d)
+        self.launched, self.open_codex = [], []
+
+        def fake_launch(s, t, argv, space, message=None, parent=None, resume=None, **kw):
+            self.launched.append({"argv": argv, "resume": resume, "message": message, "space": space})
+            a = {"address": "t9", "agent": argv[0], "argv": argv, "at": 1}
+            t["agents"].append(a)
+            t["space"] = space
+            s.dirty = True
+            return a
+
+        patches = [mock.patch.object(adopt, "claude_homes", lambda: [self.claude]),
+                   mock.patch.object(adopt, "codex_home", lambda: self.codex),
+                   mock.patch.object(adopt, "hc_json", lambda *a: None),
+                   mock.patch.object(adopt, "open_rollouts", lambda: set(self.open_codex)),
+                   mock.patch.object(adopt, "WHERE", types.SimpleNamespace(worktree_roots=lambda setting=None: [os.path.join(self.tmp, "wt")])),
+                   mock.patch.object(adopt, "_spaces", lambda: [{"id": "sp-app", "folder": self.app, "name": "app"},
+                                                                {"id": "home", "folder": os.path.expanduser("~")}]),
+                   mock.patch.object(store, "STORE", os.path.join(self.tmp, "tasks")),
+                   mock.patch.object(settings, "SETTINGS", os.path.join(self.tmp, "settings.json")),
+                   mock.patch.object(launch, "launch", fake_launch),
+                   mock.patch.object(launch, "parent_for", lambda parent, space: "t1"),
+                   mock.patch.object(launch, "space_for_folder", lambda folder, caller=None: None),
+                   mock.patch.object(settings, "worker_argv", lambda s, t, space=None, agent=None: [agent or "claude"])]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def claude_log(self, sid, cwd, prompt="Fix the login page", entry="cli", tail=(), old=False):
+        d = os.path.join(self.claude, "projects", re.sub(r"[^A-Za-z0-9]", "-", cwd))
+        os.makedirs(d, exist_ok=True)
+        rows = [{"type": "permission-mode", "permissionMode": "default", "sessionId": sid},
+                {"type": "user", "isMeta": True, "cwd": cwd, "entrypoint": entry, "message": {"content": "<local-command-caveat>x"}},
+                {"type": "user", "cwd": cwd, "entrypoint": entry, "sessionId": sid, "timestamp": "2026-12-01T10:00:00Z",
+                 "message": {"role": "user", "content": prompt}},
+                {"type": "assistant", "cwd": cwd, "message": {"content": [{"type": "text", "text": "On it."}]}}, *tail]
+        p = os.path.join(d, sid + ".jsonl")
+        with open(p, "w") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in rows))
+        if old:
+            os.utime(p, (time.time() - 30 * 86400,) * 2)
+        return p
+
+    def codex_log(self, sid, cwd, source="cli", prompt="Speed up the search", agents_md=False):
+        d = os.path.join(self.codex, "sessions", "2026", "12", "01")
+        os.makedirs(d, exist_ok=True)
+        rows = [{"type": "session_meta", "timestamp": "2026-12-01T10:00:00Z", "payload": {"id": sid, "cwd": cwd, "source": source}},
+                {"type": "response_item", "timestamp": "2026-12-01T10:00:01Z", "payload": {"role": "user", "content": [{"text": "<environment_context>x"}]}},
+                {"type": "response_item", "timestamp": "2026-12-01T10:00:02Z", "payload": {"role": "user", "content": [{"text": prompt}]}}]
+        if agents_md:  # current Codex: the folder's AGENTS.md goes first, as a user message
+            rows.insert(1, {"type": "response_item", "payload": {"role": "user", "content": [{"text": "# AGENTS.md instructions\n\n<INSTRUCTIONS>x"}]}})
+        with open(os.path.join(d, f"rollout-2026-12-01T10-00-00-{sid}.jsonl"), "w") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in rows))
+
+    def fixtures(self):
+        self.claude_log("11111111-aaaa-4aaa-8aaa-111111111111", self.app, tail=[{"type": "ai-title", "aiTitle": "Old name"},
+                                                                                 {"type": "custom-title", "customTitle": "Login page"}])
+        self.claude_log("22222222-aaaa-4aaa-8aaa-222222222222", self.web, prompt="Make the whole landing page load much faster on phones")
+        self.claude_log("33333333-aaaa-4aaa-8aaa-333333333333", self.app, entry="sdk-cli")          # claude -p
+        self.claude_log("44444444-aaaa-4aaa-8aaa-444444444444", self.app, tail=[{"type": "continued-in", "continuedInSessionId": "x"}])
+        self.claude_log("55555555-aaaa-4aaa-8aaa-555555555555", self.wt)                             # a task worktree's
+        self.claude_log("66666666-aaaa-4aaa-8aaa-666666666666", self.app, old=True)                  # a month ago
+        self.claude_log("77777777-aaaa-4aaa-8aaa-777777777777", self.app)                            # running now
+        os.makedirs(os.path.join(self.claude, "sessions"))
+        with open(os.path.join(self.claude, "sessions", f"{os.getpid()}.json"), "w") as f:
+            json.dump({"pid": os.getpid(), "sessionId": "77777777-aaaa-4aaa-8aaa-777777777777"}, f)
+        self.codex_log("019a0000-0000-7000-8000-000000000001", self.app)
+        self.codex_log("019a0000-0000-7000-8000-000000000002", self.app, source="exec")             # codex exec
+        with open(os.path.join(self.codex, "session_index.jsonl"), "w") as f:
+            f.write(json.dumps({"id": "019a0000-0000-7000-8000-000000000001", "thread_name": "Search speed"}) + "\n")
+
+    def test_discovers_both_clis_and_skips_what_isnt_the_persons(self):
+        self.fixtures()
+        rows = {r["session"]: r for r in self.adopt.discover()}
+        self.assertEqual(sorted(rows), ["019a0000-0000-7000-8000-000000000001", "11111111-aaaa-4aaa-8aaa-111111111111",
+                                        "22222222-aaaa-4aaa-8aaa-222222222222"])
+        c = rows["11111111-aaaa-4aaa-8aaa-111111111111"]
+        self.assertEqual((c["agent"], c["title"], c["said"], c["space"], c["space_name"]), ("claude", "Login page", "Fix the login page", "sp-app", "app"))
+        w = rows["22222222-aaaa-4aaa-8aaa-222222222222"]
+        self.assertEqual((w["title"], w["space"]), ("Make the whole landing page…", None))
+        self.assertLessEqual(len(w["title"]), 30)
+        x = rows["019a0000-0000-7000-8000-000000000001"]
+        self.assertEqual((x["agent"], x["title"], x["said"], x["cwd"]), ("codex", "Search speed", "Speed up the search", self.app))
+
+    def adopt_cmd(self, session, agent="claude", **kw):
+        import argparse
+        import contextlib
+        import io
+        args = argparse.Namespace(**{"session": session, "agent": agent, "title": None, "space": None, "folder": None, "json": True, **kw})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.adopt.cmd_adopt(args)
+        return json.loads(out.getvalue())
+
+    def test_adopt_resumes_it_as_a_task_and_only_once(self):
+        self.fixtures()
+        v = self.adopt_cmd("11111111-aaaa-4aaa-8aaa-111111111111")
+        self.assertEqual(self.launched[-1]["resume"][-2:], ["--resume", "11111111-aaaa-4aaa-8aaa-111111111111"])
+        self.assertEqual((self.launched[-1]["message"], self.launched[-1]["space"], v["terminal"]), (None, "sp-app", "t9"))
+        with self.store_mod.Store(self.store_mod.locate(self.app), write=False) as s:
+            t = s.data["tasks"][-1]
+        self.assertEqual((t["title"], t["mode"], t["state"], t["set"]["review"], t["set"]["proof"]),
+                         ("Login page", "here", "running", "off", "off"))
+        self.assertEqual((t["adopted"]["session"], t["agents"][-1]["session"]), ("11111111-aaaa-4aaa-8aaa-111111111111",) * 2)
+        with self.assertRaises(self.Fail):
+            self.adopt_cmd("11111111-aaaa-4aaa-8aaa-111111111111")
+        self.assertNotIn("11111111-aaaa-4aaa-8aaa-111111111111", [r["session"] for r in self.adopt.discover()])
+        self.adopt_cmd("019a0000-0000-7000-8000-000000000001", agent="codex", title="Mine", space="sp9")
+        self.assertEqual(self.launched[-1]["resume"], ["codex", "resume", "019a0000-0000-7000-8000-000000000001"])
+        self.assertEqual(self.launched[-1]["space"], "sp9")
+
+    def test_adopt_refuses_a_running_or_unknown_session(self):
+        self.fixtures()
+        for sid in ("77777777-aaaa-4aaa-8aaa-777777777777", "99999999-aaaa-4aaa-8aaa-999999999999", "../etc"):
+            with self.assertRaises(self.Fail):
+                self.adopt_cmd(sid)
+        self.assertEqual(self.launched, [])
+
+    def test_codex_prompt_skips_agents_md_and_a_codex_held_open_is_running(self):
+        self.codex_log("019a0000-0000-7000-8000-000000000003", self.app, agents_md=True)
+        self.codex_log("019a0000-0000-7000-8000-000000000004", self.app)
+        self.open_codex = ["019a0000-0000-7000-8000-000000000004"]   # open in the IDE, outside hc
+        rows = {r["session"]: r for r in self.adopt.discover()}
+        self.assertEqual(list(rows), ["019a0000-0000-7000-8000-000000000003"])
+        self.assertEqual((rows["019a0000-0000-7000-8000-000000000003"]["said"], rows["019a0000-0000-7000-8000-000000000003"]["title"]),
+                         ("Speed up the search", "Speed up the search"))
+        with self.assertRaises(self.Fail):
+            self.adopt_cmd("019a0000-0000-7000-8000-000000000004", agent="codex")
+
+    def test_only_a_session_in_its_repos_own_folder(self):
+        """A task runs in its repo's main checkout: a session from another worktree or a subfolder isn't offered or taken."""
+        repo, other, sub = (os.path.join(self.tmp, x) for x in ("repo", "repo-feat", "repo/src"))
+        subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)
+        subprocess.run(["git", "-C", repo, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+        subprocess.run(["git", "-C", repo, "worktree", "add", "-q", "-b", "feat", other], check=True)
+        os.makedirs(sub)
+        self.claude_log("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", repo)
+        self.claude_log("bbbbbbbb-aaaa-4aaa-8aaa-bbbbbbbbbbbb", other)
+        self.claude_log("cccccccc-aaaa-4aaa-8aaa-cccccccccccc", sub)
+        self.assertEqual([r["session"] for r in self.adopt.discover()], ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"])
+        for sid in ("bbbbbbbb-aaaa-4aaa-8aaa-bbbbbbbbbbbb", "cccccccc-aaaa-4aaa-8aaa-cccccccccccc"):
+            with self.assertRaises(self.Fail):
+                self.adopt_cmd(sid)
+        self.assertEqual(self.launched, [])
+        self.adopt_cmd("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        self.assertEqual(len(self.launched), 1)

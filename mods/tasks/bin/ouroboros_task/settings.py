@@ -291,6 +291,8 @@ def worker_pick(s, task, space=None, agent=None):
     pick = dict(settings_for(s, space)["worker"] or {})
     own = {"codex": codex_perm(s, space)} if codex_perm(s, space) else {}
     arch = defaults(task["archetype"]) if task.get("archetype") else {}
+    if archetype_fallback(task, agent, arch):
+        arch = {}
     key = agent or task.get("agent") or arch.get("agent")
     if key and key != pick.get("agent"):
         # #1219: the space's permission goes along, in the new CLI's words (full access stays full)
@@ -320,6 +322,26 @@ def worker_pick(s, task, space=None, agent=None):
     if extra:
         pick["flags"] = extra
     return pick
+
+
+def cli_usable(kind):
+    """A task can start this CLI here: found, and the last check didn't say it's missing or signed out."""
+    return cli_here(kind) not in ("missing", "signed-out") and bool(cli_path(kind))
+
+
+def archetype_fallback(task, agent=None, arch=None):
+    """Why the task's archetype's favoured CLI gives way to Settings' task agent (it can't run here), or None. Only
+    when the archetype is what names the CLI: one the task or its start names is never swapped."""
+    if agent or task.get("agent") or not task.get("archetype"):
+        return None
+    if arch is None:
+        from .archetypes import defaults
+        arch = defaults(task["archetype"])
+    want = arch.get("agent")
+    if not want or cli_usable(want):
+        return None
+    name = CLI_NAMES.get(want, want)
+    return f"Runs on Settings' task agent: the {task['archetype']} archetype favours {name}, which can't run here."
 
 
 def require_task_cli(key, role="Agent"):
@@ -433,7 +455,7 @@ MERGE_WORDS = {"ask": "ask the person first: they mark it as done on its card, w
 MUST_WORDS = {"blocker": "blocker", "major": "major and up (blocker, major)", "minor": "everything (blocker, major, minor)"}
 # --set's keys (Ouroboros's spellings too) and the task fields they set.
 SET_KEYS = {"review": "review", "brief.review": "review", "merge": "merge", "brief.merge": "merge",
-            "rounds": "review_rounds", "review.rounds": "review_rounds", "review-rounds": "review_rounds", "review_rounds": "review_rounds",
+            "adversary": "adversary", "review.adversary": "adversary", "rounds": "review_rounds", "review.rounds": "review_rounds", "review-rounds": "review_rounds", "review_rounds": "review_rounds",
             "mustfix": "must_fix", "must-fix": "must_fix", "must_fix": "must_fix", "review.mustfix": "must_fix",
             "agent": "agent", "task.agent": "agent", "model": "model", "task.model": "model", "effort": "effort", "task.effort": "effort",
             "reviewer": "reviewer", "reviewer.agent": "reviewer", "reviewer.model": "reviewer_model", "reviewer.effort": "reviewer_effort",
@@ -471,7 +493,7 @@ def set_task(t, key, value, agent=None):
     the task's agent runs, whose extra flags `flags` sets (#1222; default: the task's own --agent, else claude)."""
     field = SET_KEYS.get(key.strip().lower())
     if not field:
-        raise Fail(f"--set takes review, review.rounds, review.mustFix, merge, proof, agent, model, effort, speed, permission, flags or reviewer settings, not {key!r}.")
+        raise Fail(f"--set takes review, review.rounds, review.mustFix, review.adversary, merge, proof, agent, model, effort, speed, permission, flags or reviewer settings, not {key!r}.")
     if field == "flags":
         set_flags(t, agent or t.get("agent") or "claude", value)
         return
@@ -496,7 +518,7 @@ def set_task(t, key, value, agent=None):
             t.pop("set", None)
         return
     low = v.lower()
-    if field in ("review", "proof"):
+    if field in ("review", "proof", "adversary"):
         if low not in ONOFF:
             raise Fail(f"{field} is on or off.")
         sets[field] = ONOFF[low]
@@ -901,6 +923,9 @@ def task_settings(s, t, space=None, argv=None, live=False):
         (by_layer(s, space, "tasks", f"{agent}_flags", extra, []) if extra else None)
     add("Agent", text, {"agent": agent, "model": model, "effort": effort, "flags": extra,
                        **({"speed": speed} if speed else {})}, a_by)
+    fell = archetype_fallback(t)
+    if fell:
+        lines[-1].update(notice=fell, text=f"{text} ({fell})")
     # Suggested replies (SHEP-186): the reply ends with one to three replies the person would likely send next (templates/worker.md)
     sug = (cfg.get("agents") or {}).get("suggestions") is not False
     add("Suggested replies", "on (your reply ends with one to three replies the person would likely send next, or one per option, up to five, when it asks a question with options; each at most 30 characters; shown as bubbles to tap)" if sug
@@ -917,6 +942,11 @@ def settings_block(s, t, space=None, argv=None, live=False, sources=False):
             t["brief_reviewer_fallback"] = reviewer
         else:
             t.pop("brief_reviewer_fallback", None)
+        fell = next((x["notice"] for x in lines if x["label"] == "Agent" and x.get("notice")), None)
+        if fell:
+            t["agent_fallback"] = fell
+        else:
+            t.pop("agent_fallback", None)
     rows = [f"- {x['label']}: {x['text']}" + (f" ({SET_BY[x['by']]})" if x["by"] else " (Herdr's default)" if sources else "")
             for x in lines]
     # Codex's sandbox can't start here (SHEP-227, #998): the worker hears it in its brief and tells the person.

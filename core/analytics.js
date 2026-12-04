@@ -16,7 +16,7 @@ export const EVENTS = {
   "task.started": "a task's agent started (waited_ms: from added to started; archetype: which one it started as, and its version)",
   "task.ready": "a task said it is ready for review (worked_ms: from started)",
   "task.sent_back": "a ready task sent back to work with feedback (wait_ms: how long it sat in Ready)",
-  "task.done": "a task marked as done (wait_ms: how long it sat in Ready; merged)",
+  "task.done": "a task marked as done (wait_ms: how long it sat in Ready; merged; tokens_in, tokens_out: its agents' own session logs)",
   "task.reopened": "a done task opened again",
   "task.stopped": "a task's agent stopped (by: you, error or limit)",
   "task.carried_on": "a stopped task's agent carried on (blocked_ms: how long it was stopped)",
@@ -36,7 +36,7 @@ export const EVENTS = {
 export const FIELDS = [
   "task", "space", "machine", "chat", "agent", "model", "effort", "how", "device", "by", "mode", "key", "kind",
   "merged", "auto", "n", "ms", "wait_ms", "worked_ms", "waited_ms", "blocked_ms", "round", "version", "archetype",
-  "archetype_version", "hook", "rule", "session",
+  "archetype_version", "hook", "rule", "session", "tokens_in", "tokens_out",
 ];
 
 export const CHOICES = {

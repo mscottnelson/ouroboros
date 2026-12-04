@@ -17,7 +17,7 @@ import { steps as answerSteps } from "../core/asks.js";
 const { CHOICE_KEY, choiceOf, withChoice, speedOf } = AGa as any;
 import * as SP from "../core/spaces.js";
 import { iconValue } from "../core/space-icon.js";
-const { READ, assistantOf, withMove, withSection, withoutSection, withSectionName, withIcon, withMachineLook, withOrder, withMachineOrder, DELETED, deletedSection, withRestoredSection } = SP as any;
+const { READ, assistantOf, withMove, withSection, withParent, withoutSection, withSectionName, withIcon, withMachineLook, withOrder, withMachineOrder, DELETED, deletedSection, withRestoredSection } = SP as any;
 import { type Compat } from "./compat.ts";
 import { noteFailed, once, wentIn } from "./send-once.ts";
 import { execTemplate, ownId, withoutSpace } from "./spaces.ts";
@@ -186,7 +186,7 @@ export function firstWhenIdle(hub: Hub, addr: string, text: string, every = 2000
   return timer;
 }
 
-async function run(cmd: string[]) {
+export async function run(cmd: string[]) {
   // a program that isn't there fails as any other: its code, not a throw
   let p: ReturnType<typeof spawn<"ignore", "pipe", "pipe">>;
   try { p = spawn(cmd, { stdout: "pipe", stderr: "pipe", stdin: "ignore" }); }
@@ -439,12 +439,18 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     return { ok: true };
   }
   if (b?.type === "section" && sh) {
+    if ((b.op === "delete" || b.op === "nest") && sec(b.id) === SP.DREAMERS) throw new Error(SP.DREAMERS_STAYS);
     if (b.op === "new" && typeof b.name === "string" && b.name.trim()) {
       const machine = typeof b.machine === "string" && b.machine !== compat.host ? b.machine : null;
       const id = `sec-${Date.now().toString(36)}`;
-      await sh.set("spaces-chat", withSection(bar(), { id, name: b.name.trim().slice(0, 60), machine, icon: typeof b.emoji === "string" ? b.emoji.slice(0, 16) : null }));
+      await sh.set("spaces-chat", withSection(bar(), { id, name: b.name.trim().slice(0, 60), machine, icon: typeof b.emoji === "string" ? b.emoji.slice(0, 16) : null, parent: sec(b.parent) }));
       // its id as the list names it, so a space can be moved straight into it (Move to stream › New stream…)
       return { ok: true, id: `s:${id}` };
+    }
+    if (b.op === "nest" && sec(b.id)) {
+      // into another stream (its id), or back to the top (null)
+      await sh.set("spaces-chat", withParent(bar(), sec(b.id), sec(b.parent)));
+      return { ok: true };
     }
     if (b.op === "delete" && sec(b.id)) {
       // at once, kept for its toast's Undo (shared "spaces-chat.deleted")

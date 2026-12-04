@@ -232,7 +232,11 @@ LEAKS_OLD = "- Commit as you go, with clear messages. Don't merge,"
 LEAKS_RULE = ("- Commit as you go, with clear messages. What you commit or write in a pull request, issue or ticket names no "
               "one's own setup (home paths, hostnames, login names, personal repos or tool config): use repo-relative paths "
               "and made-up examples (`~/dev/shop`, `vm-demo`). Don't merge,")
-WORKER_MD = WORKER_MD_BEFORE_LEAKS.replace(LEAKS_OLD, LEAKS_RULE)
+WORKER_MD_BEFORE_VERIFY = WORKER_MD_BEFORE_LEAKS.replace(LEAKS_OLD, LEAKS_RULE)
+# Since `ouroboros-task verify` starts a round's reviewers and verifier and says the rest (L2): the review bullet is one line.
+VERIFY_OLD = next(x + "\n" for x in WORKER_MD_BEFORE_VERIFY.splitlines() if x.startswith("- Review, when"))
+VERIFY_RULE = '- Review, when the Settings block says Review: on: commit, then run `ouroboros-task verify`, written as the end of your brief writes its commands (a later round: add `--since <the last reviewed commit>`). It starts the round\'s reviewers and a verifier as your helpers, and says how to wait for, read, fix and record the round. Any other helper (research, a second opinion): `hc run --bg --name <your task\'s key, lower case>-helper --label "ouroboros.task=$OUROBOROS_BROWSER_TASK" --label ouroboros.role=helper -- <the Reviewer line\'s command> "<prompt>"`.\n'
+WORKER_MD = WORKER_MD_BEFORE_VERIFY.replace(VERIFY_OLD, VERIFY_RULE)
 
 REVIEWER_MD_BEFORE_SUBAGENT = """You review one Herdr task's work before it can merge. Read only: never edit files, commit or push.
 - Read the task, then the diff of its branch against its base, and run the project's checks.
@@ -295,7 +299,7 @@ OLD_WORKER_READY = """You work on one Herdr task. Stay within the task's scope a
 - When the work is finished, run the `ouroboros-task ready` command given at the end of your brief, with a short summary. That puts the task in Ready for the person, who accepts it. Never mark a task done yourself.
 """
 OLD_WORKER_MD = OLD_WORKER_READY.split("- When the work is finished")[0]
-OLD_WORKERS = (WORKER_MD_BEFORE_LEAKS, WORKER_MD_BEFORE_NAME, WORKER_MD_BEFORE_STARTUP, WORKER_MD_BEFORE_TRUST,WORKER_MD_BEFORE_LIMIT_ROUNDS, WORKER_MD_BEFORE_TURN0, WORKER_MD_BEFORE_NOROUND, WORKER_MD_BEFORE_LIMIT, WORKER_MD_BEFORE_OPTIONS, WORKER_MD_BEFORE_REPLIES, WORKER_MD_BEFORE_DELTA, WORKER_MD_BEFORE_TESTS, WORKER_MD_BEFORE_ROW, WORKER_MD_BEFORE_CLOCK, WORKER_MD_BEFORE_LIVE, WORKER_MD_BEFORE_WAIT, WORKER_MD_BEFORE_ASK, WORKER_MD_BEFORE_OFTEN, WORKER_MD_BEFORE_SUGGEST, WORKER_MD_BEFORE_COMMAND, WORKER_MD_BEFORE_FEEDBACK, WORKER_MD_BEFORE_SUBAGENTS, WORKER_MD_BEFORE_LEFT, WORKER_MD_BEFORE_DETAILS, WORKER_MD_BEFORE_CUT, WORKER_MD_BEFORE_ESTIMATE, WORKER_MD_BEFORE_SUMMARY, WORKER_MD_BEFORE_GATE, WORKER_MD_BEFORE_TEMPLATES, WORKER_MD_BEFORE_NEWS, OLD_WORKER_READY, OLD_WORKER_MD, OLD_WORKER_MD.replace(OLD_WORKER_MD.split("\n")[0], OLD_WORKER_FIRST), OLD_WORKER_REVIEW)
+OLD_WORKERS = (WORKER_MD_BEFORE_VERIFY, WORKER_MD_BEFORE_LEAKS, WORKER_MD_BEFORE_NAME, WORKER_MD_BEFORE_STARTUP, WORKER_MD_BEFORE_TRUST,WORKER_MD_BEFORE_LIMIT_ROUNDS, WORKER_MD_BEFORE_TURN0, WORKER_MD_BEFORE_NOROUND, WORKER_MD_BEFORE_LIMIT, WORKER_MD_BEFORE_OPTIONS, WORKER_MD_BEFORE_REPLIES, WORKER_MD_BEFORE_DELTA, WORKER_MD_BEFORE_TESTS, WORKER_MD_BEFORE_ROW, WORKER_MD_BEFORE_CLOCK, WORKER_MD_BEFORE_LIVE, WORKER_MD_BEFORE_WAIT, WORKER_MD_BEFORE_ASK, WORKER_MD_BEFORE_OFTEN, WORKER_MD_BEFORE_SUGGEST, WORKER_MD_BEFORE_COMMAND, WORKER_MD_BEFORE_FEEDBACK, WORKER_MD_BEFORE_SUBAGENTS, WORKER_MD_BEFORE_LEFT, WORKER_MD_BEFORE_DETAILS, WORKER_MD_BEFORE_CUT, WORKER_MD_BEFORE_ESTIMATE, WORKER_MD_BEFORE_SUMMARY, WORKER_MD_BEFORE_GATE, WORKER_MD_BEFORE_TEMPLATES, WORKER_MD_BEFORE_NEWS, OLD_WORKER_READY, OLD_WORKER_MD, OLD_WORKER_MD.replace(OLD_WORKER_MD.split("\n")[0], OLD_WORKER_FIRST), OLD_WORKER_REVIEW)
 
 
 TEMPLATE_HEADS = {

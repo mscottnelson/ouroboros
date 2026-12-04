@@ -14,7 +14,7 @@ from .base import bundle, ENTRY, Fail, guard, run, STORE, sync_held, VERSION
 from .agents import LINE_MAX, ROW_MAX, SUMMARY_MAX
 from .launch import cmd_allow, name_tabs
 from .commands import (
-    cmd_accept, cmd_add, cmd_alert, cmd_archive, cmd_config, cmd_edit, cmd_fix, cmd_list, cmd_merge, cmd_ready, cmd_reply,
+    cmd_accept, cmd_add, cmd_alert, cmd_side, cmd_archive, cmd_config, cmd_edit, cmd_fix, cmd_list, cmd_merge, cmd_ready, cmd_reply,
     cmd_resume, cmd_review, cmd_review_more, cmd_reviewed, cmd_rm, cmd_show, cmd_start, cmd_state, cmd_status,
     cmd_setup_failed, cmd_stop, cmd_switch, cmd_unarchive, cmd_where,
 )
@@ -27,6 +27,8 @@ from .assistant_settings import cmd_session_note
 from .feedback import cmd_feedback
 from .sandbox import cmd_sandbox
 from .archetypes import cmd_archetypes
+from .reviewers import cmd_verify
+from .adopt import cmd_adopt, cmd_sessions, DAYS as ADOPT_DAYS
 
 # SHEP-370: a title a phone's task row shows uncut (only asked, never refused)
 TITLE_HELP = (f"at most {ROW_MAX} characters, so a phone's task row shows it uncut: the thing and the change in a few plain "
@@ -222,6 +224,8 @@ def main():
         return c
 
     def notes_opts(c):
+        c.add_argument("--exit", help="its exit test: what shows it is done (\"pytest test/test_login.py passes\"), in its brief "
+                                      "and card; without one, ready asks for --details evidence (\"\" clears)")
         c.add_argument("--start-notes", help="this task's own \"When a task starts\" notes, replacing the folder's (\"\": the folder's)")
         c.add_argument("--finish-notes", help="this task's own \"When a task finishes\" notes, replacing the folder's (\"\": the folder's)")
 
@@ -267,9 +271,21 @@ def main():
         g.add_argument("--in", dest="in_", metavar="SPAN", help="start it by itself this long from now: \"6h\", \"90m\", \"2 days\"")
 
     cmd("where", cmd_where, "the task folder and store for a folder", id=False)
+    c = cmd("sessions", cmd_sessions, "your own Claude Code and Codex sessions on this machine that adopt can take: not running, "
+            "not a task's, not a task worktree's; newest first, each with a suggested title and space", id=False)
+    c.add_argument("--days", type=int, help=f"active this many days back (default {ADOPT_DAYS})")
+    c = cmd("adopt", cmd_adopt, "a session of yours becomes a task in its folder (Review and Proof off) whose agent resumes it now", id=False)
+    c.add_argument("session", help="its session id, as sessions lists it")
+    c.add_argument("--agent", choices=["claude", "codex"], default="claude", help="the CLI it is a session of")
+    c.add_argument("--title", help="the task's title (default: the session's own, at most 30 characters)")
+    c.add_argument("--space", help="the space it's for (default: the space whose folder holds its folder)")
     c = cmd("list", cmd_list, "list tasks", id=False)
     c.add_argument("--all", action="store_true", help="every folder's tasks on this machine")
     c.add_argument("--archived", action="store_true", help="the archived tasks instead (Done ones archive themselves after a week), latest first")
+    c = cmd("side", cmd_side, "an unrelated problem found mid-task: a todo in the same space, linked to this task and listed "
+            "on its card; the Guide decides when it starts")
+    c.add_argument("title")
+    c.add_argument("--why", required=True, help="what is wrong, and where")
     c = cmd("add", cmd_add, "add a task; prints its id", id=False)
     c.add_argument("title", help=TITLE_HELP)
     c.add_argument("--prompt")
@@ -304,7 +320,7 @@ def main():
     c = cmd("ready", cmd_ready, "a worker's task is finished (worktree tasks: committed): it waits in Ready for the person's Accept (opens a pull request on GitHub)")
     c.add_argument("--summary", help=f"what the person now sees or can do, in plain words, at most {SUMMARY_MAX} characters "
                                      "(no file names, flags or jargon); longer is refused")
-    c.add_argument("--details", help="optional: a few short bullets in plain words (one \"- \" per line): what changed for the "
+    c.add_argument("--details", help="needed when the task has no exit test (else optional): a few short bullets in plain words (one \"- \" per line): what changed for the "
                                      "person first, then how it was checked; file names only where they help; never one dense "
                                      "paragraph. Folded under Details in the Accept card")
     c.add_argument("--proof", help="its proof artifact's id (ouroboros-artifact publish prints it); default: its newest artifact titled \"... · Proof\"")
@@ -323,11 +339,19 @@ def main():
     c.add_argument("--told", metavar="TEXT", help="a schedule's run that only has something to say (a brief, a reminder): the "
                                                   "text goes to its space's chat as written and the task is Done, no review "
                                                   "(refused when it changed anything)")
-    c = cmd("reviewed", cmd_reviewed, "a task's agent records one review round of its current commit (Review: on): ready then "
-                                      "accepts that commit; uses one of its Review rounds")
+    c = cmd("reviewed", cmd_reviewed, "a task's agent records one review round of its current commit (Review: on), --pass or --fail: "
+                                      "ready then accepts that commit if it passed; uses one of its Review rounds")
+    g = c.add_mutually_exclusive_group()
+    g.add_argument("--pass", dest="result", action="store_const", const="pass",
+                   help="nothing at or above Must fix: ready takes this commit")
+    g.add_argument("--fail", dest="result", action="store_const", const="fail",
+                   help="something at or above Must fix: the round is used, ready doesn't take this commit")
     c.add_argument("--report", help="the round's findings in a line (levels, what was fixed)")
     c.add_argument("--commit", help="the commit the round reviewed, when fixes were committed since (default: the newest commit of "
                                          "the task's branch, wherever it is checked out)")
+    c = cmd("verify", cmd_verify, "a task's agent starts one review round (Review: on): a reviewer per Reviewer line and a "
+                                  "verifier that runs the repo's gates, as its helpers; then says how to wait, read and record it")
+    c.add_argument("--since", help="a later round: the last reviewed commit, so only what changed since is reviewed")
     cmd("review-more", cmd_review_more, "the Guide gives a task one more review round, once all are used (never its own agent)")
     c = cmd("status", cmd_status, "a task's agent says what it's doing now, at the start, each natural step and at least every 5 minutes: status 4 \"Fixing the two failing tests\" --done 40 --left 5m")
     c.add_argument("text", help=f"what it is doing, at most {ROW_MAX} characters to show uncut on a phone, a few plain words "
@@ -630,6 +654,63 @@ def main():
     c.add_argument("--here", action="store_true", help="this machine only, not your other machines too")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=analytics.cmd_analytics)
+    c = sub.add_parser("scores", help="scorecards from personal analytics: done tasks' outcomes per archetype@hash and per "
+                       "task kind × harness × model × effort")
+    c.add_argument("--days", type=int, help=f"tasks done in the last N days (default {analytics.KEEP_DAYS}, all the record keeps)")
+    c.add_argument("--here", action="store_true", help="this machine only, not your other machines too")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=analytics.cmd_scores)
+    c = sub.add_parser("graph", help="the knowledge graph: one operation as JSON (put reads {nodes, edges} on stdin); "
+                       "sync puts this machine's loop in it, serve speaks JSON lines, check tests the settings' provider "
+                       "(writing scope graph-check)")
+    c.add_argument("op", choices=["hello", "put", "node", "nodes", "subtree", "open_questions", "decisions", "memory",
+                                  "plan", "related", "compress", "graph", "changes", "sync", "serve", "check"])
+    for k in ("id", "scope", "kind", "state", "text", "edge"):
+        c.add_argument(f"--{k}")
+    c.add_argument("--limit", type=int)
+    c.add_argument("--since", type=int)
+    c.add_argument("--settled", choices=["yes", "no"])
+    c.set_defaults(fn=lambda a: __import__("ouroboros_task.graph", fromlist=["cmd_graph"]).cmd_graph(a), json=True)
+    S = lambda fn: lambda a: getattr(__import__("ouroboros_task.streams", fromlist=[fn]), fn)(a)
+    c = sub.add_parser("stream", help="start a stream's lead Guide here (its id or name), unless one is live: prints its address")
+    c.add_argument("stream")
+    c.add_argument("--message", help="its first message")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=S("cmd_stream"))
+    c = sub.add_parser("memory", help="a stream's memory: add an entry, or find the entries matching some words "
+                       "(default: your own stream's)")
+    c.add_argument("op", choices=["add", "find"])
+    c.add_argument("text")
+    c.add_argument("--stream", help="a stream's id or name")
+    c.add_argument("--pin", action="store_true", help="keep it first, and out of pruning")
+    c.add_argument("--limit", type=int, default=5)
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=S("cmd_memory"))
+    pl = sub.add_parser("plan", help="L6: a Guide's plan record in the knowledge graph: its tasks, the batch's answers, your "
+                        "own decisions and what is parked; show reads its tasks' states from the task lists").add_subparsers(dest="what")
+
+    def plan_cmd(name, help, *pos):
+        c = pl.add_parser(name, help=help)
+        for a in pos:
+            c.add_argument(a)
+        c.add_argument("--json", action="store_true")
+        c.set_defaults(fn=lambda a: __import__("ouroboros_task.plan", fromlist=["cmd_plan"]).cmd_plan(a), what=name)
+        return c
+
+    c = plan_cmd("new", "a plan over tasks; prints its id", "text")
+    c.add_argument("--space", required=True)
+    c.add_argument("--tasks", help="its tasks' keys: SHOP-1,SHOP-2")
+    plan_cmd("add", "add tasks to a plan", "id", "tasks")
+    c = plan_cmd("decide", "log a decision: --by me (the batch's answer) or self (yours, with --why)", "id", "text")
+    c.add_argument("--by", required=True, choices=["me", "self"])
+    c.add_argument("--why")
+    c = plan_cmd("park", "a question only the person can answer, and the tasks it holds", "id", "text")
+    c.add_argument("--tasks")
+    c.add_argument("--options", help="comma-separated")
+    c.add_argument("--recommend")
+    plan_cmd("show", "the plan, its tasks' states as the task lists have them now, its decisions and what is parked", "id")
+    plan_cmd("close", "the plan is finished", "id")
+    plan_cmd("list", "a space's open plans").add_argument("--space", required=True)
     c = sub.add_parser("_track")
     c.add_argument("id")
     c.add_argument("address")

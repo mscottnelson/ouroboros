@@ -5,13 +5,13 @@
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Snapshot } from '@shared/types.ts'
-import { everything, folderOf, groupOf, isEverything, isHomeSpace, isTilde, listOf, machineLabel, needsCount, placeDown, placeOf, spaceLabel, tasksIn, tstate, unreachable, type ListMachine, type Space } from '@shared/view.ts'
+import { everything, folderOf, groupOf, isEverything, isHomeSpace, isTilde, listOf, machineLabel, needsCount, placeDown, placeOf, spaceLabel, tasksIn, tstate, unreachable, type ListGroup, type ListMachine, type Space } from '@shared/view.ts'
 import { act, getState, go, notice, openSettings, registry, setUI, shownOn, tryAct, useUI, type Filter, type MenuRow } from './kernel.ts'
 import { confirm, openDialog, openForm, openMenu } from './overlay.tsx'
 import { AgentField, MachineField, pickFor, type Pick } from './picker.tsx'
 import { Btn, Cnt, I, IB, MenuGroup, Row, Tgl } from './ui.tsx'
 import { offersRepo, suggestions, tilde, untilde } from '@core/newspace.js'
-import { ROOT } from '@core/spaces.js'
+import { DREAMERS, ROOT } from '@core/spaces.js'
 import { attr } from './attr.ts'
 import { copyText } from './copy.ts'
 import { DictateButton } from './dictate.tsx'
@@ -428,23 +428,39 @@ function readRow(spaces: Space[]): MenuRow[] {
   return snap && fresh.length ? [{ icon: 'check', label: 'Mark as read', run: () => markSpacesRead(snap, fresh) }] : []
 }
 
+/** a stream's menu: Move into stream offers its machine's others but itself and those inside it (4.1) */
+export function groupRows(id: string, name: string, spaces: Space[]): MenuRow[] {
+  const all = (getState().snap?.sections ?? []).filter((s) => s.id !== 'pinned')
+  const me = all.find((s) => s.id === id)
+  const inside = new Set([id])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const s of all) if (s.parent && inside.has(s.parent) && !inside.has(s.id)) grew = !!inside.add(s.id)
+  }
+  const nest = (parent: string | null) => void tryAct({ type: 'section', op: 'nest', id, parent })
+  // the Dreamers stream is permanent (4.3): never moved into another or removed
+  const kept = id === `s:${DREAMERS}`
+  const into = kept ? [] : [
+    ...all.filter((s) => !inside.has(s.id) && s.id !== me?.parent && (s.machine ?? '') === (me?.machine ?? '')).map((s) => ({ label: s.name, run: () => nest(s.id) })),
+    ...(me?.parent ? [{ label: 'Top level', run: () => nest(null) }] : []),
+  ]
+  return [
+    ...readRow(spaces),
+    { icon: 'pen', label: 'Rename', run: () => renameDialog(name, (n) => tryAct({ type: 'rename', id, name: n })) },
+    ...(into.length ? [{ icon: 'folder' as const, label: 'Move into stream', sub: into }] : []),
+    // removing a group keeps its spaces, ungrouped, and its streams, one level up
+    ...(kept ? [] : [{ icon: 'bin' as const, label: 'Remove stream', danger: true, line: true, run: () => void removeGroup(id, name) }]),
+  ]
+}
+
 function groupMenu(anchor: Element, id: string, name: string, spaces: Space[]) {
-  openMenu(
-    anchor,
-    [
-      ...readRow(spaces),
-      { icon: 'pen', label: 'Rename', run: () => renameDialog(name, (n) => tryAct({ type: 'rename', id, name: n })) },
-      // removing a group keeps its spaces, ungrouped
-      { icon: 'bin', label: 'Remove stream', danger: true, line: true, run: () => void removeGroup(id, name) },
-    ],
-    { label: name },
-  )
+  openMenu(anchor, groupRows(id, name, spaces), { label: name })
 }
 
 /** a group goes at once; the service keeps it for the toast's Undo (section restore) */
 async function removeGroup(id: string, name: string) {
   if (!(await tryAct({ type: 'section', op: 'delete', id }))) return
-  notice(`Removed the stream “${name}”`, { ms: 8000, sub: 'Its spaces stay, in no stream.', act: { label: 'Undo', run: () => void tryAct({ type: 'section', op: 'restore' }) } })
+  notice(`Removed the stream “${name}”`, { ms: 8000, sub: 'Its spaces stay, in no stream; streams inside it move up.', act: { label: 'Undo', run: () => void tryAct({ type: 'section', op: 'restore' }) } })
 }
 
 /** Spaces are dragged into the order you want: among those beside them, or onto another group of the same machine
@@ -466,14 +482,17 @@ function dragSpace(snap: Snapshot, p: Space, under: string, siblings: string[]) 
   }
 }
 
-function SpaceRow({ snap, p, sub, under, siblings, section }: { snap: Snapshot; p: Space; sub?: boolean; under: string; siblings: string[]; section?: string }) {
+/** a nested stream's rows step in by its depth (ds.css) */
+const nested = (depth = 0) => (depth > 0 ? { 'data-depth': depth, style: { '--depth': depth } as React.CSSProperties } : {})
+
+function SpaceRow({ snap, p, sub, under, siblings, section, depth, within }: { snap: Snapshot; p: Space; sub?: boolean; under: string; siblings: string[]; section?: string; depth?: number; within?: string }) {
   const at = useUI((u) => u.at)
   const n = needsCount(snap, p.id)
   const dim = !!placeDown(snap, p.id) || p.archived
   const tilde = isTilde(snap, p)
   const fresh = at !== p.id && spaceUnread(snap, p)
   return (
-    <div className="rowx" data-project={p.id} data-section={section} data-machine={p.machine} data-drop={under} onPointerDown={dragSpace(snap, p, under, siblings)}>
+    <div className="rowx" data-project={p.id} data-section={section} data-machine={p.machine} data-drop={under} data-within={within} {...nested(depth)} onPointerDown={dragSpace(snap, p, under, siblings)}>
       <Row lead={<SpaceIcon snap={snap} id={p.id} />} label={tilde ? '~' : p.name} {...(tilde ? { 'aria-label': spaceLabel(snap, p.id) } : {})} className={[sub ? 'sub' : '', dim ? 'dim' : '', fresh ? 'unread' : ''].join(' ')} current={at === p.id} end={<Cnt n={n} />} onClick={() => go(p.id)} />
       <IB
         icon="dots"
@@ -672,6 +691,13 @@ export function inMachineOrder<T>(list: T[], keyOf: (x: T) => string, want: stri
   return list.map((x, i) => [x, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([x]) => x)
 }
 
+/** the streams a stream sits inside, nearest first */
+function above(groups: ListGroup[], g: ListGroup) {
+  const out: string[] = []
+  for (let up = g.parent; up && !out.includes(up); up = groups.find((x) => x.id === up)?.parent) out.push(up)
+  return out
+}
+
 export function List({ snap }: { snap: Snapshot }) {
   const ui = useUI()
   const ph = ui.phone
@@ -716,29 +742,40 @@ export function List({ snap }: { snap: Snapshot }) {
         return [
           head,
           ...(filter === 'Archived' && !spaces.length ? [<p key={`${machine.id}:empty`} className="hint mempty" data-machine={key}>No archived spaces.</p>] : []),
-          ...groups.flatMap((g) => [
-            // a group is dragged by its heading, among the groups of its machine; its spaces go with it
-            <div
+          ...groups.flatMap((g) => {
+            // a stream inside a folded one folds away with it, but for its open and unread spaces, as a folded one's;
+            // data-within puts its rows in each enclosing stream's block when that one is dragged (drag.ts)
+            const up = above(groups, g)
+            const hid = up.some((id) => ui.shut[id])
+            const within = up.length ? up.join(' ') : undefined
+            const shown = hid || ui.shut[g.id] ? g.spaces.filter((p) => p.id === ui.at || spaceUnread(snap, p)) : g.spaces
+            return [
+            // a group is dragged by its heading, among the groups beside it; its spaces and streams go with it
+            ...(hid ? [] : [<div
               className="rowx"
               key={g.id}
               data-section={g.id}
               data-machine={key}
               data-heading={g.id}
               data-drop={g.id}
+              data-within={within}
+              {...nested(g.depth)}
               onPointerDown={(e) => {
                 if ((e.target as HTMLElement).closest('.ib')) return
-                press(e, { id: g.id, siblings: groups.map((x) => x.id), level: 'section', drop: (ids) => void tryAct({ type: 'order', under: `sections:m:${key}`, ids }) })
+                press(e, { id: g.id, siblings: groups.filter((x) => x.parent === g.parent).map((x) => x.id), level: 'section', drop: (ids) => void tryAct({ type: 'order', under: `sections:m:${key}`, ids }) })
               }}
             >
               <Row icon={ui.shut[g.id] ? 'right' : 'down'} label={g.name} expanded={!ui.shut[g.id]} onClick={() => setUI({ shut: { ...ui.shut, [g.id]: !ui.shut[g.id] } })} />
               <IB icon="dots" label={`More for ${g.name}`} aria-haspopup="menu" onClick={(e) => groupMenu(e.currentTarget, g.id, g.name, g.spaces)} />
-            </div>,
-            ...(ui.shut[g.id] ? g.spaces.filter((p) => p.id === ui.at || spaceUnread(snap, p)) : g.spaces).map((p) => <SpaceRow key={p.id} snap={snap} p={p} sub under={g.id} siblings={g.spaces.map((x) => x.id)} section={g.id} />),
-          ]),
+            </div>]),
+            ...shown.map((p) => <SpaceRow key={p.id} snap={snap} p={p} sub under={g.id} siblings={g.spaces.map((x) => x.id)} section={g.id} depth={g.depth} within={within} />),
+            ]
+          }),
           ...spaces.map((p) => <SpaceRow key={p.id} snap={snap} p={p} under={`m:${key}`} siblings={spaces.map((x) => x.id)} />),
         ]
       })}
       <span className="vh" role="status">{said}</span>
+      {registry.sideFoot.length > 0 && <div className="sidefoot">{registry.sideFoot.map((V, i) => <V key={i} />)}</div>}
       <div className="foot">
         <Row icon="feedback" label="Feedback" onClick={() => { setUI({ drawer: false }); feedbackDialog() }} />
         <Row icon="gear" label="Settings" onClick={() => openSettings('all')} />

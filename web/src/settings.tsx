@@ -6,6 +6,8 @@ import { useState, type ReactNode } from 'react'
 import { choose, TELL, turnOn, useDeviceAlerts, WHY, type Tell } from '@plugins/alerts/device.ts'
 import type { Config, LevelConfig, RepoConfig, Snapshot } from '@shared/types.ts'
 import { everything, isEverything, machineLabel, machineWarn, placeOf, spaceLabel, unreachable } from '@shared/view.ts'
+import { webOwn } from '@core/settings.js'
+import type { SettingRow } from '@shared/types.ts'
 import { copyText } from './copy.ts'
 import type { IconName } from './icons.ts'
 import { newerServed, notice, openSettings, registry, setUI, tryAct, updateNow, useStore, useUI } from './kernel.ts'
@@ -52,6 +54,54 @@ function Own({ place, own, k }: { place: string; own: boolean; k: string }) {
 function levelOf(c: Config, place: string): { lv: LevelConfig; own: (k: string) => boolean } {
   const sp = place === 'all' ? undefined : place.startsWith('repo:') ? c.repos?.find((r) => r.key === place.slice(5)) : c.spaces[place]
   return { lv: sp ?? c.all, own: (k) => !!sp?.own.includes(k) }
+}
+
+/* ---------- the service's rows the web has no control of its own for (core/settings.js FILE_KEYS, WEB_OWN) ---------- */
+
+const setRow = (key: string, value: string | null, place: string) => tryAct({ type: 'setting', key, value, place })
+
+/** one of the service's rows, as its kind says: a switch, a choice, a stepper, a box, or words only */
+function ServiceRow({ row, place }: { row: SettingRow; place: string }) {
+  const [text, setText] = useState<string | null>(null)
+  const put = (v: string | null) => void setRow(row.key, v, place)
+  const own = place !== 'all' && row.inherits
+  const label = <>{row.label}{place !== 'all' && <small>{own ? <>Set here · <span className="lk" role="button" tabIndex={0} onClick={() => put(null)} onKeyDown={(e) => e.key === 'Enter' && put(null)}>Reset</span></> : 'Same as Okeanos'}</small>}</>
+  if (row.fixed) return <SRow label={<>{row.label}<small>{row.hint}</small></>} wrap><span className="val">{row.value}</span></SRow>
+  if (row.options?.join() === 'on,off') return <SRow label={label}><Tgl label={row.label} on={row.value === 'on'} onChange={(v) => put(v ? 'on' : 'off')} /></SRow>
+  if (row.options) return <SRow label={label} wrap><Seg label={row.label} values={row.options} value={row.value} onChange={(v) => v !== row.value && put(v)} /></SRow>
+  if (row.steps) {
+    const at = row.steps.indexOf(row.value)
+    return (
+      <SRow label={label}>
+        <span className="stp">
+          <IB icon="minus" label={`Lower ${row.label}`} disabled={at <= 0} onClick={() => put(row.steps![Math.max(0, at - 1)]!)} />
+          <span className="num">{row.value}</span>
+          <IB icon="plus" label={`Raise ${row.label}`} disabled={at === row.steps.length - 1} onClick={() => put(row.steps![at + 1]!)} />
+        </span>
+      </SRow>
+    )
+  }
+  const keep = () => {
+    if (text !== null && text.trim() !== row.value.trim()) put(text.trim())
+    setText(null)
+  }
+  const box = { name: row.key, 'aria-label': row.label, value: text ?? row.value, placeholder: row.placeholder, autoComplete: 'off', spellCheck: false,
+    className: cx('inp', row.mono && 'mono'), onBlur: keep }
+  return (
+    <SRow label={label} wrap>
+      {row.multiline
+        ? <textarea {...box} rows={3} style={{ width: '100%' }} onChange={(e) => setText(e.target.value)} />
+        : <input {...box} autoCapitalize="off" style={{ width: 'min(16rem, 100%)' }} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />}
+    </SRow>
+  )
+}
+
+/** the rows of one of the service's pages at one level that the web draws no control of its own for */
+function ServiceRows({ snap, page, place, pick = () => true }: { snap: Snapshot; page: string; place: string; pick?: (r: SettingRow) => boolean }) {
+  const level = place === 'all' ? 'all' : place
+  const rows = (snap.settings?.find((x) => x.name === page && (x.global || (x.level ?? 'all') === level))?.rows ?? [])
+    .filter((r) => r.key && !webOwn(r.key) && !r.button && !r.reveals && !r.copy && r.key !== 'web.serve' && pick(r))
+  return <>{rows.map((r) => <ServiceRow key={r.key} row={r} place={place} />)}</>
 }
 
 const SIDES: [Side, string][] = [['left', 'Chat on the left'], ['right', 'Chat on the right']]
@@ -218,6 +268,7 @@ function Agents({ snap, place, only }: { snap: Snapshot; place: string; only?: R
       {rows.filter(([r]) => !only || only.includes(r)).map(([r, t]) => row(r, t))}
       {place !== 'all' && !repo && <GuideArchetype c={c} place={place} />}
       {place === 'all' && !only && <CodexPerm value={c.codexPerm ?? 'auto'} />}
+      {!repo && <ServiceRows snap={snap} page="Agents" place={place} />}
     </>
   )
 }
@@ -261,6 +312,9 @@ function Tasks({ snap, place }: { snap: Snapshot; place: string }) {
       <AppliesTo snap={snap} repo={repo} />
       {repo && <Agents snap={snap} place={`repo:${repo.key}`} only={['Tasks', 'Reviews']} />}
       <TaskRows snap={snap} place={repo ? `repo:${repo.key}` : 'all'} />
+      {/* a repo's own rows come through a space sitting on it: the service keeps a space's task settings on its repo */}
+      {repo ? repo.spaces[0] && <ServiceRows snap={snap} page="Tasks" place={repo.spaces[0]} />
+        : <ServiceRows snap={snap} page="Tasks" place="all" />}
     </>
   )
 }
@@ -480,6 +534,7 @@ function Machines({ snap }: { snap: Snapshot }) {
   return (
     <>
       <StartFolder snap={snap} />
+      <ServiceRows snap={snap} page="Machines" place="all" pick={(r) => !r.key.includes('@')} />
       {warns.map((m) => (
         <div className="banner" key={m.id}>
           <I n="warn" c="c-ask" />
@@ -533,6 +588,7 @@ function Machines({ snap }: { snap: Snapshot }) {
                 {lines(lo.stopped.hint).map((l) => <div className="hint" key={l}>{l}</div>)}
               </div>
             )}
+            <ServiceRows snap={snap} page="Machines" place="all" pick={(r) => r.key.endsWith(`@${m.machine === snap.host ? 'local' : m.machine}`) && !r.fixed && !r.key.startsWith('machine.stopkept.')} />
             {(desk || lims.length > 0) && (
               <div className="acts" style={{ justifyContent: 'flex-start' }}>
                 {lims.length > 0 && <Btn small onClick={() => limitsDialog(m.id)}>Start limits</Btn>}
@@ -596,12 +652,14 @@ function Plugins({ snap }: { snap: Snapshot }) {
 
 /** the version this device runs and the one the service serves (SHEP-337) */
 function About() {
+  const snap = useStore((s) => s.snap)
   const served = useStore((s) => s.served)
   const newer = useStore(newerServed)
   return (
     <>
       <SRow label="This device"><span className="val">{OWN_VERSION || 'Unknown'}</span></SRow>
       <SRow label="Ouroboros serves"><span className="val">{served?.version || 'Unknown'}{newer && ' · newer'}</span></SRow>
+      {snap && <ServiceRows snap={snap} page="Web" place="all" pick={(r) => r.key === 'web.ignore_accounts'} />}
       {newer && (
         <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 12 }}>
           <Btn small onClick={updateNow}>Update this device</Btn>

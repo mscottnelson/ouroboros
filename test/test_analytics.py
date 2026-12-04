@@ -3,6 +3,7 @@ person's own machines. What it records (events and timings, never content), its 
 all, and the promise itself: nothing in its code path opens a network connection or feeds what goes out (feedback
 reports, GitHub issues)."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import calendar
 import io
 import json
 import os
@@ -144,6 +145,311 @@ class TaskChanges(Base):
         self.assertEqual([(e["e"], e["task"]) for e in got], [("task.needs_you", "SHOP-2"), ("task.needs_answered", "SHOP-2")])
         self.assertIsInstance(got[1].get("wait_ms"), int)
         self.assertNotIn("Couldn't", "".join(open(p).read() for p in A.files()))
+
+
+class TokenCounts(Base):
+    """The ledger's tokens in and out, from each agent's own session log, in each harness's recorded shape."""
+
+    def write(self, name, rows):
+        p = os.path.join(self.tmp, name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in rows) + "not json\n")
+        return p
+
+    def claude(self):
+        u = lambda i, cw, cr, o: {"input_tokens": i, "cache_creation_input_tokens": cw, "cache_read_input_tokens": cr, "output_tokens": o}
+        p = self.write("claude/s1.jsonl", [
+            {"type": "user", "message": {"role": "user", "content": "secret brief"}},
+            # one reply streamed as two lines with the same id: counted once
+            {"type": "assistant", "message": {"id": "msg_1", "role": "assistant", "usage": u(10, 100, 0, 5)}},
+            {"type": "assistant", "message": {"id": "msg_1", "role": "assistant", "usage": u(10, 100, 0, 7)}},
+            {"type": "assistant", "message": {"id": "msg_2", "role": "assistant", "usage": u(2, 20, 110, 30)}},
+        ])
+        self.write("claude/s1/subagents/agent-a1.jsonl", [
+            {"type": "assistant", "message": {"id": "msg_3", "role": "assistant", "usage": u(1, 0, 50, 3)}}])
+        return p
+
+    def codex(self):
+        tc = lambda i, o: {"type": "event_msg", "payload": {"type": "token_count", "info": {
+            "total_token_usage": {"input_tokens": i, "cached_input_tokens": i // 2, "output_tokens": o, "reasoning_output_tokens": 0, "total_tokens": i + o},
+            "last_token_usage": {"input_tokens": 1, "output_tokens": 1}}}}
+        return self.write("codex/rollout-2026-12-04T08-59-05-x.jsonl", [
+            {"type": "session_meta", "payload": {"id": "x", "source": "cli"}},
+            tc(500, 20), {"type": "event_msg", "payload": {"type": "token_count", "info": None}}, tc(1200, 45)])
+
+    def pi(self):
+        u = lambda i, o, cr, cw: {"input": i, "output": o, "cacheRead": cr, "cacheWrite": cw, "totalTokens": i + o + cr + cw,
+                                  "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}
+        return self.write("pi/sessions/--dev-shop-wt--/2026-12-04T09-00-00-000Z_y.jsonl", [
+            {"type": "session", "id": "y", "cwd": "/x"},
+            {"type": "message", "id": "a", "message": {"role": "user", "content": "secret brief"}},
+            {"type": "message", "id": "b", "message": {"role": "assistant", "usage": u(40, 9, 0, 300)}},
+            {"type": "message", "id": "c", "message": {"role": "assistant", "usage": u(5, 11, 300, 0)}},
+        ])
+
+    def test_each_harness_log(self):
+        self.assertEqual(A.tokens_of(self.claude()), {"in": 110 + 132 + 51, "out": 7 + 30 + 3})
+        self.assertEqual(A.tokens_of(self.codex()), {"in": 1200, "out": 45})
+        self.assertEqual(A.tokens_of(self.pi()), {"in": 340 + 305, "out": 20})
+        self.assertIsNone(A.tokens_of(os.path.join(self.tmp, "missing.jsonl")))
+
+    def test_a_done_task_carries_its_tokens(self):
+        claude = self.claude()
+        resumed = self.write("claude/s2.jsonl", [  # a resumed session repeats msg_2, then adds msg_4
+            {"type": "assistant", "message": {"id": "msg_2", "role": "assistant", "usage": {"input_tokens": 2, "cache_creation_input_tokens": 20,
+                                                                                         "cache_read_input_tokens": 110, "output_tokens": 30}}},
+            {"type": "assistant", "message": {"id": "msg_4", "role": "assistant", "usage": {"input_tokens": 7, "output_tokens": 1}}}])
+        self.pi()
+        start = calendar.timegm((2026, 12, 4, 9, 0, 0)) * 1000
+        agents = [{"agent": "claude", "log": claude, "session": "s1"}, {"agent": "claude", "log": claude, "session": "s1"},
+                  {"agent": "claude", "log": resumed}, {"agent": "codex", "log": self.codex()},
+                  {"agent": "pi", "at": start - 1000, "ended": start + 5000, "log": claude},  # a pi row is never given another's log
+                  {"agent": "pi", "at": start + 10000},  # started after that log: not its own
+                  {"agent": "claude"}, {"agent": "codex", "log": 7, "session": 7}, "junk"]
+        t = {"id": 4, "state": "ready", "space": "sp1", "agent": "claude", "started": 1, "ready_at": 2, "agents": agents,
+             "worktree": "/dev/shop-wt"}
+        with mock.patch.dict(os.environ, {"PI_CODING_AGENT_DIR": os.path.join(self.tmp, "pi")}):
+            got = A.changes(A.snapshot([t]), [dict(t, state="done", done_at=3, ref="T-4")], now_ms=3)
+        self.assertEqual(got[0][0], "task.done")
+        self.assertEqual((got[0][1]["tokens_in"], got[0][1]["tokens_out"]), (293 + 7 + 1200 + 645, 40 + 1 + 45 + 20))
+        A.record(*got[0][:1], **got[0][1])
+        self.assertEqual(self.lines()[0]["tokens_in"], 2145)
+        self.assertNotIn("secret", "".join(open(p).read() for p in A.files()))
+
+    def test_no_logs_no_numbers(self):
+        t = {"id": 4, "state": "ready", "agents": [{"agent": "claude"}, {"agent": "pi", "at": 1}]}
+        got = A.changes(A.snapshot([t]), [dict(t, state="done", ref="T-4")], now_ms=3)
+        self.assertNotIn("tokens_in", got[0][1])
+
+
+class Outcomes(Base):
+    """5.3: each task's outcomes from a fixture repo, its history (the record's events) and its agents' session logs."""
+
+    T0 = calendar.timegm((2026, 11, 1, 12, 0, 0))  # seconds
+
+    def git(self, *a, at=None):
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
+               "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        if at is not None:
+            env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = f"@{self.T0 + at * 86400} +0000"
+        return subprocess.run(["git", "-C", self.repo, *a], env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def edit(self, line, text, msg, at, name="a.txt"):
+        with open(os.path.join(self.repo, name)) as f:
+            rows = f.read().splitlines()
+        rows[line - 1] = text
+        with open(os.path.join(self.repo, name), "w") as f:
+            f.write("\n".join(rows) + "\n")
+        self.git("commit", "-qam", msg, at=at)
+        return self.git("rev-parse", "HEAD")
+
+    def task(self, n, line, at):
+        """Task n's branch changes one line at day `at` and merges into main the same day."""
+        start = self.git("rev-parse", "main")
+        self.git("checkout", "-qb", f"t{n}", at=at)
+        own = self.edit(line, f"task {n}", f"task {n}", at)
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", f"merge t{n}", f"t{n}", at=at)
+        return {"id": n, "ref": f"S-{n}", "state": "done", "base": "main", "start": start, "own": own,
+                "done_at": (self.T0 + at * 86400) * 1000 + 1}
+
+    def log(self, name, texts):
+        p = os.path.join(self.tmp, name)
+        with open(p, "w") as f:
+            for i, x in enumerate(texts):
+                f.write(json.dumps({"type": "user", "uuid": f"u{i}", "message": {"role": "user", "content": x}}) + "\n")
+            # an agent quoting the line, and a hook's words that show it: never the person's
+            f.write(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text",
+                    "text": '<hc from="person" reaction="👍" to="x"/>'}]}}) + "\n")
+            f.write(json.dumps({"type": "attachment", "attachment": {"content": 'a line like <hc from="person" reaction="👎" to="y"/>'}}) + "\n")
+        return p
+
+    def setUp(self):
+        super().setUp()
+        self.fixture()
+
+    def fixture(self):
+        self.repo = os.path.join(self.tmp, "shop")
+        os.makedirs(self.repo)
+        self.git("init", "-q", "-b", "main")
+        with open(os.path.join(self.repo, "a.txt"), "w") as f:
+            f.write("".join(f"line {i}\n" for i in range(1, 21)))
+        self.git("add", ".")
+        self.git("commit", "-qm", "start", at=0)
+        self.t1 = self.task(1, 3, at=1)   # a follow-up changes its line 3 days later
+        self.t2 = self.task(2, 8, at=2)   # its line changes only after 20 days
+        self.t3 = self.task(3, 13, at=3)  # reverted
+        self.edit(3, "fixed", "fix line 3", at=4)
+        self.git("revert", "--no-edit", "-m", "1", self.git("rev-parse", "main~1"), at=5)
+        self.edit(8, "much later", "later", at=23)
+        self.t4 = self.task(4, 18, at=40)  # merged 2 days before "now": its window is still open
+        self.t5 = {"id": 5, "ref": "S-5", "state": "running", "base": "main", "start": self.t4["own"]}  # never merged
+
+    def test_each_outcome(self):
+        now = (self.T0 + 42 * 86400) * 1000
+        ev = lambda e, ref, **f: {"t": 1, "e": e, "task": ref, **f}
+        evs = [ev("task.sent_back", "S-1"), ev("review.done", "S-1", round=1), ev("review.done", "S-1", round=2),
+               ev("task.done", "S-1"), ev("task.reopened", "S-3"), ev("review.done", "S-3", round=1),
+               ev("task.sent_back", "S-9")]
+        self.t1["agents"] = [{"agent": "claude", "log": self.log("c1.jsonl", [
+            '<hc from="person" reaction="👍" to="Done: the card"/>', '<hc from="person" reaction="👎" to="Sent"/>',
+            'ok\n<hc from="person" reaction-removed="👎" to="Sent"/>', '<hc from="person" reaction="👍🏽" to="Merged"/>'])}]
+        self.t3["agents"] = [{"agent": "claude", "log": self.log("c3.jsonl", ['<hc from="person" reaction="👎" to="Ready"/>', "thanks"])}]
+        got = {t["ref"]: A.outcomes(t, evs, self.repo, now_ms=now) for t in (self.t1, self.t2, self.t3, self.t4, self.t5)}
+        self.assertEqual(got["S-1"], {"sent_back": 1, "review_rounds": 2, "reopened": 0, "follow_up_fix": True,
+                                      "reverted": False, "thumbs_up": 2, "thumbs_down": 0})
+        self.assertEqual(got["S-2"], {"sent_back": 0, "review_rounds": 0, "reopened": 0, "follow_up_fix": False,
+                                      "reverted": False, "thumbs_up": 0, "thumbs_down": 0})
+        self.assertEqual(got["S-3"], {"sent_back": 0, "review_rounds": 1, "reopened": 1, "follow_up_fix": False,
+                                      "reverted": True, "thumbs_up": 0, "thumbs_down": 1})
+        # not yet known: its 14 days aren't over, or it never merged
+        self.assertIsNone(got["S-4"]["follow_up_fix"])
+        self.assertFalse(got["S-4"]["reverted"])
+        self.assertEqual((got["S-5"]["follow_up_fix"], got["S-5"]["reverted"]), (None, None))
+        self.assertEqual(A.outcomes(self.t1, evs, None, now_ms=now)["reverted"], None)  # no repo to read
+
+
+    def test_only_its_own_commits_and_its_squash(self):
+        # task 6 merges main mid-work: someone else's commit there, fixed and reverted later, is not its own
+        start = self.git("rev-parse", "main")
+        self.git("checkout", "-qb", "t6", at=50)
+        self.edit(16, "task 6", "task 6", 50)
+        self.git("checkout", "-q", "main")
+        self.edit(10, "other", "someone else's", 50)
+        other = self.edit(6, "other", "someone else's too", 50)
+        self.git("checkout", "-q", "t6")
+        self.git("merge", "-q", "--no-ff", "-m", "main into t6", "main", at=51)
+        t6 = {"ref": "S-6", "base": "main", "start": start, "own": self.git("rev-parse", "HEAD"), "done_at": (self.T0 + 51 * 86400) * 1000 + 1}
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "merge t6", "t6", at=51)
+        self.edit(10, "fix other", "fix someone else's", 52)
+        self.git("revert", "--no-edit", other, at=53)
+        self.git("mv", "a.txt", "c.txt")
+        self.git("commit", "-qm", "only a rename", at=54)
+        # task 7 is squash-merged, as GitHub's squash does, then its line is fixed and the squash reverted
+        start = self.git("rev-parse", "main")
+        self.git("checkout", "-qb", "t7", at=60)
+        self.edit(17, "task 7", "task 7a", 60, name="c.txt")
+        own = self.edit(18, "task 7", "task 7b", 60, name="c.txt")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--squash", "t7", at=60)
+        self.git("commit", "-qm", "task 7 (#7)", at=60)
+        t7 = {"ref": "S-7", "base": "main", "start": start, "own": own, "done_at": (self.T0 + 60 * 86400) * 1000 + 1}
+        self.edit(18, "fixed", "fix task 7", 61, name="c.txt")
+        now = (self.T0 + 90 * 86400) * 1000
+        got = A.outcomes(t6, [], self.repo, now_ms=now)
+        self.assertEqual((got["follow_up_fix"], got["reverted"]), (False, False))
+        self.assertEqual(A.outcomes(t7, [], self.repo, now_ms=now)["follow_up_fix"], True)
+        self.assertFalse(A.outcomes(t7, [], self.repo, now_ms=now)["reverted"])
+        # a revert by hand (the fix collides with git revert), with git's own words naming the squash
+        self.edit(17, "line 17", f"Revert task 7\n\nThis reverts commit {self.git('rev-parse', 'main~1')}.", 62, name="c.txt")
+        self.assertTrue(A.outcomes(t7, [], self.repo, now_ms=now)["reverted"])
+
+    def test_reactions_in_each_harness_and_taken_in_mid_turn(self):
+        line = lambda e, to, on=True: f'<hc from="person" {"reaction" if on else "reaction-removed"}="{e}" to="{to}"/>'
+        claude = os.path.join(self.tmp, "c.jsonl")
+        with open(claude, "w") as f:
+            for o in [
+                # typed while the agent worked: taken in mid-turn, then handed back by the stopped turn
+                {"type": "attachment", "uuid": "q1", "attachment": {"type": "queued_command", "commandMode": "prompt", "prompt": line("👎", "a")}},
+                {"type": "user", "uuid": "u1", "message": {"role": "user", "content": line("👎", "a")}},
+                {"type": "attachment", "uuid": "q2", "attachment": {"type": "queued_command", "commandMode": "task-notification", "prompt": line("👎", "b")}},
+                {"type": "user", "uuid": "u2", "isCompactSummary": True, "message": {"role": "user", "content": line("👎", "c")}},
+                {"type": "user", "uuid": "u3", "message": {"role": "user", "content": [{"type": "text", "text": {"x": 1}}]}},
+            ]:
+                f.write(json.dumps(o) + "\n")
+        codex = os.path.join(self.tmp, "x.jsonl")
+        with open(codex, "w") as f:
+            for o in [{"type": "event_msg", "payload": {"type": "user_message", "message": line("👍", "d")}},
+                      {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": line("👍", "d")}]}}]:
+                f.write(json.dumps(o) + "\n")
+        start = calendar.timegm((2026, 12, 4, 9, 0, 0)) * 1000
+        pi = os.path.join(self.tmp, "pi", "sessions", "--dev-shop-wt--", "2026-12-04T09-00-00-000Z_y.jsonl")
+        os.makedirs(os.path.dirname(pi))
+        with open(pi, "w") as f:
+            f.write(json.dumps({"type": "message", "id": "a", "message": {"role": "user", "content": line("👍", "e")}}) + "\n")
+        t = {"ref": "S-8", "worktree": "/dev/shop-wt", "agents": [{"agent": "claude", "log": claude}, {"agent": "codex", "log": codex},
+                                                                 {"agent": "pi", "at": start - 1000}, "junk"]}
+        with mock.patch.dict(os.environ, {"PI_CODING_AGENT_DIR": os.path.join(self.tmp, "pi")}):
+            got = A.outcomes(t, [{"e": "task.sent_back"}, "junk"], None)
+        self.assertEqual((got["thumbs_up"], got["thumbs_down"], got["sent_back"]), (2, 1, 0))
+        self.assertEqual(A.outcomes("junk", None, None)["sent_back"], 0)  # never raises
+
+class Scores(Base):
+    """5.4: `ouroboros-task scores` groups the ledger's done tasks per archetype@hash and per kind × harness × model ×
+    effort, each with 5.3's outcomes from Outcomes' fixture repo."""
+    T0, git, edit, task, log, fixture = Outcomes.T0, Outcomes.git, Outcomes.edit, Outcomes.task, Outcomes.log, Outcomes.fixture
+
+    def setUp(self):
+        super().setUp()
+        self.fixture()
+        who = lambda arch, ver, agent, model, effort: {"archetype": arch, "archetype_version": ver, "agent": agent, "model": model, "effort": effort}
+        a, b = who("worker", "aaa", "claude", "opus", "high"), who("worker", "bbb", "codex", "gpt-5", "medium")
+        for t, w in ((self.t1, a), (self.t2, a), (self.t3, b), (self.t4, b)):
+            t.update(w)
+        self.t1["agents"] = [{"agent": "claude", "log": self.log("c1.jsonl", ['<hc from="person" reaction="👍" to="Done"/>'])}]
+        self.store = os.path.join(self.tmp, "store")
+        os.makedirs(self.store)
+        with open(os.path.join(self.store, "shop.json"), "w") as f:
+            # stored as store.py keeps them: an id and the list's prefix, never a ref
+            json.dump({"folder": self.repo, "prefix": "S", "tasks": [{k: v for k, v in t.items() if k != "ref"}
+                                                                     for t in (self.t1, self.t2, self.t3, self.t4, self.t5)]}, f)
+        now = time.time() * 1000
+        rec = lambda e, ref, **f: A.record(e, at=now - DAY, task=ref, **f)
+        rec("task.sent_back", "S-1")
+        rec("task.sent_back", "S-1")  # twice: one task sent back
+        for r in (1, 2):
+            rec("review.done", "S-1", round=r)
+        rec("task.reopened", "S-3")
+        rec("review.done", "S-3", round=1)
+        for t, n in ((self.t1, 1000), (self.t2, 3000), (self.t3, 500), (self.t4, None)):
+            rec("task.done", t["ref"], **{k: t[k] for k in ("archetype", "archetype_version", "agent", "model", "effort")},
+                **({"tokens_in": n, "tokens_out": n // 10} if n else {}))
+        # a done task since deleted from its list: its history still counts, its repo can't be read
+        rec("task.done", "S-9", **a, tokens_in=200, tokens_out=0)
+        rec("task.sent_back", "S-9")
+
+    def scores(self, *argv):
+        from ouroboros_task import cli
+        buf = io.StringIO()
+        now = (self.T0 + 42 * 86400)
+        with mock.patch("ouroboros_task.store.STORE", self.store), mock.patch.object(sys, "argv", ["ouroboros-task", "scores", "--here", *argv]), \
+                mock.patch.object(A, "_now_ms", lambda: now * 1000), redirect_stdout(buf):
+            rc = cli.main()
+        return rc, buf.getvalue()
+
+    def test_figures_match_the_fixture(self):
+        rc, out = self.scores("--json")
+        self.assertEqual(rc, 0)
+        got = json.loads(out)
+        self.assertEqual(got["tasks"], 5)
+        aaa = {"tasks": 3, "first_time": 1, "sent_back": 2, "review_rounds": 0.7, "reopened": 0,
+               "follow_up_fix": [1, 2], "reverted": [0, 2], "thumbs_up": 1, "thumbs_down": 0, "tokens_per_accepted": 1533}
+        bbb = {"tasks": 2, "first_time": 2, "sent_back": 0, "review_rounds": 0.5, "reopened": 1,
+               "follow_up_fix": [0, 1], "reverted": [1, 2], "thumbs_up": 0, "thumbs_down": 0, "tokens_per_accepted": 550}
+        self.assertEqual(got["by_archetype"], [{"archetype": "worker@aaa", **aaa}, {"archetype": "worker@bbb", **bbb}])
+        self.assertEqual(got["by_route"], [{"kind": "worker", "harness": "claude", "model": "opus", "effort": "high", **aaa},
+                                           {"kind": "worker", "harness": "codex", "model": "gpt-5", "effort": "medium", **bbb}])
+        # ids and numbers only: nothing the record's own rules would refuse
+        for v in (v for r in got["rows"] for v in r.values()):
+            self.assertTrue(v is None or isinstance(v, (int, float, bool)) or A.WORD.match(v), v)
+        rc, text = self.scores()
+        self.assertEqual(rc, 0)
+        self.assertIn("worker@aaa: 3 tasks, 1 first time", text)
+        self.assertIn("claude opus high (worker)", text)
+
+
+    def test_days_pick_the_tasks_not_their_history(self):
+        ev = lambda t, e, ref, **f: {"t": t * DAY, "e": e, "task": ref, **f}
+        evs = [ev(1, "task.sent_back", "S-1"), ev(1, "task.reopened", "S-2"), ev(9, "task.done", "S-1", archetype="worker"),
+               ev(9, "task.done", "S-2"), ev(2, "task.done", "S-3"), ev(9, "task.done", "S-4"), ev(9, "task.reopened", "S-4")]
+        rows = {r["task"]: r for r in A.ledger([None, {"folder": self.repo}], evs, since_ms=5 * DAY, now_ms=10 * DAY)}
+        self.assertEqual(sorted(rows), ["S-1", "S-2"])  # S-3 done before the window, S-4 reopened since
+        self.assertEqual((rows["S-1"]["sent_back"], rows["S-1"]["kind"], rows["S-2"]["reopened"]), (1, "worker", 1))
+        self.assertEqual(A._row({"task": "a b", "sent_back": "x", "reverted": 1, "tokens_in": 5}),
+                         {"task": None, "sent_back": 0, "review_rounds": 0, "reopened": 0, "thumbs_up": 0, "thumbs_down": 0,
+                          "tokens_in": 5, "tokens_out": None, "follow_up_fix": None, "reverted": None})
 
 
 class Retention(Base):

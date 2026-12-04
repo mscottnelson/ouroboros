@@ -215,6 +215,12 @@ export class Model {
         });
       } catch {} finally { this.carrying = false; }
     }
+    // The Dreamers stream, kept like Everything: made again, or out of another stream, whoever changed it
+    if (S.everythingOf(this.doc().spaces ?? [], HOME) && S.withDreamers(this.doc()["spaces-chat"]) !== this.doc()["spaces-chat"]) {
+      this.carrying = true;
+      try { await this.own.update((v) => { const bar = S.withDreamers(v["spaces-chat"]); return bar === v["spaces-chat"] ? v : { ...v, "spaces-chat": bar }; }); }
+      catch {} finally { this.carrying = false; }
+    }
     // The main machine's own home space (~, 3.2.8): beside Everything in its folder, made once there are other machines
     // (one machine keeps Everything alone), with no agent until its first message. Made once: Remove keeps it gone.
     if (S.everythingOf(own, HOME) && this.known.length && !this.doc()[TILDE_MADE]) {
@@ -364,7 +370,7 @@ export class Model {
           pick: { agent: task.agent, model: task.model, effort: task.effort, speed: task.speed, perm: task.perm } },
         scheduled_for: task.state === "scheduled" ? task.scheduled_for ?? null : null,
         started: task.started ?? null, ready_at: task.ready_at ?? null, done_at: task.done_at ?? null,
-        summary: task.summary ?? null, details: task.details ?? null, pr: task.pr ?? task.pr_seen ?? null, prompt: String(task.prompt ?? "").slice(0, 500), why: p.why ?? null,
+        summary: task.summary ?? null, details: task.details ?? null, exit: task.exit ?? null, pr: task.pr ?? task.pr_seen ?? null, prompt: String(task.prompt ?? "").slice(0, 500), why: p.why ?? null,
         worktree: task.worktree ?? list.folder, base: task.base ?? null, start: task.start ?? null, branch: task.branch ?? null,
         lastLog: !worker && last?.log ? { path: last.log, kind: last.agent ?? "claude" } : null,
         // its worker's own helper agents (SHEP-54), for the task's detail
@@ -372,9 +378,10 @@ export class Model {
         // what finds its artifacts (core/task-artifacts.js): its proof, its agents' terminals while they ran, their logs
         proof: task.proof?.id ?? null,
         reviewerNotice: task.brief_reviewer_fallback?.notice ?? null,
-        // its last recorded review round (ouroboros-task reviews: report and pass passed, changes asked for changes), for the
+        agentNotice: task.agent_fallback ?? null,
+        // its last recorded review round (ouroboros-task reviews: report and pass passed, fail and changes asked for changes), for the
         // glance feed's Ready items (SHEP-447)
-        review: ((r) => (r === "changes" ? "changes" : r === "pass" || r === "report" ? "passed" : null))((Array.isArray(task.reviews) ? task.reviews : []).filter((x: any) => ["report", "pass", "changes"].includes(x?.result)).pop()?.result),
+        review: ((r) => (r === "changes" || r === "fail" ? "changes" : r === "pass" || r === "report" ? "passed" : null))((Array.isArray(task.reviews) ? task.reviews : []).filter((x: any) => ["report", "pass", "fail", "changes"].includes(x?.result)).pop()?.result),
         agents: (Array.isArray(task.agents) ? task.agents : []).map((a: any) => ({ address: a.address ?? null, at: a.at ?? 0, ended: a.ended ?? null })),
         logs: (Array.isArray(task.agents) ? task.agents : []).map((a: any) => a.log).filter((x: unknown) => typeof x === "string"),
       };

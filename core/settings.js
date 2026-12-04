@@ -91,6 +91,9 @@ export const BUDGET = {
   title: "Agent budget",
   about: "How much its Guide runs at once, weighed by model: one unit is 20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra. Past it a start still happens, with a warning to queue instead.",
   families: ["haiku", "sonnet", "opus", "sol", "fable", "astra"],
+  weightsTitle: "Budget weights",
+  weightsAbout: "Units per model family, over Ouroboros's; a family:effort key wins for that effort. Empty: Ouroboros's.",
+  weightsExample: '{"opus": 0.5, "fable:max": 2}',
   badWeights: "Write the weights as {\"haiku\": 0.05, \"fable:max\": 2}: a model family, maybe :effort, and units of 0 or more.",
 };
 export const budgetWord = (v) => (!Number(v) ? "Off" : `${Number(v)} unit${Number(v) === 1 ? "" : "s"}`);
@@ -243,6 +246,8 @@ export const BRANCH = {
   about: "New tasks' branches. {slug} is the task's title; a name already taken gets -2.",
   pattern: "task/{slug}",
 };
+// Worktrees folder (tasks.worktree_root): where new task worktrees go; ouroboros-task's launch.py reads it.
+export const WORKTREE_ROOT = { title: "Worktrees folder", about: "Where new tasks' worktrees go.", example: "~/worktrees", empty: "Ouroboros's own folder" };
 // Extra flags (tasks.claude_flags, tasks.codex_flags, #1222): a CLI's own launch flags for a space's task agents, such
 // as --advisor opus. ouroboros-task checks them (`ouroboros-task flags`, flags.py: real flags only, none Ouroboros sets) and
 // keeps them one word each (--advisor=opus); a task's own (--flags, --set flags=) replace them.
@@ -336,7 +341,9 @@ export function homeAbout(on, st) {
 }
 
 // ---- Web -------------------------------------------------------------------------------------------------------
-export const WEB = { title: "Ouroboros on the web", link: "Link", copy: "Copy", copied: "Copied", phone: "Open it on your phone" };
+export const WEB = { title: "Ouroboros on the web", link: "Link", copy: "Copy", copied: "Copied", phone: "Open it on your phone",
+  ignore: { title: "Trusted service accounts", none: "None",
+    about: "macOS accounts the web app lets through on this Mac. Changed only in the settings file (web.ignore_accounts)." } };
 // The Web page's state line: not read yet, no service, or what the service last said (web.json).
 // Served from another machine (Serve from, core/host.js): says which; a move under way says that first.
 export const webState = (loaded, w) => (!loaded ? "Reading…"
@@ -365,6 +372,32 @@ export const TASK_ROWS = [
   ["tasks", "github", "Publish to GitHub", ONOFF],
   ["automations", "enabled", "Run automations", ONOFF],
 ];
+
+// ---- the file, one to one with Settings ------------------------------------------------------------------------
+// Every setting the file holds, by its path in a layer (everywhere, a space's, a repo's, a machine's), and where Settings
+// shows it: the key of service/settings.ts's row (the web app draws the rows it has no control of its own for), or
+// "web:<control>" for one of the web app's own. service/settings-keys.test.ts fails on a key one side lacks.
+export const FILE_KEYS = {
+  coordinator: "role.coordinator", worker: "role.worker", reviewer: "role.reviewer", "reviewer.agents": "web:reviewBoth",
+  "guide.archetype": "guide.archetype", "backup.agent": "backup.agent",
+  ...Object.fromEntries(["reactions", "suggestions", "feedback", "feedback_repo", "budget", "weights", "codex_perm"].map((f) => [`agents.${f}`, `agents.${f}`])),
+  ...Object.fromEntries(["merge", "review_rounds", "must_fix", "proof", "archive_after", "worktrees", "worktree_root", "github", "base", "branch",
+    "claude_flags", "codex_flags", "setup", "start_notes", "finish_notes", "accept_command"].map((f) => [`tasks.${f}`, `tasks.${f}`])),
+  "automations.enabled": "automations.enabled",
+  ...Object.fromEntries(["start_memory", "start_load", "start_disk", "low_priority", "worker_memory", "start_folder"].map((f) => [`machine.${f}`, `machine.${f}`])),
+  home: "machine.home", "web.ignore_accounts": "web.ignore_accounts",
+  plugins_off: "web:plugins", plugins_on: "web:plugins", shortcuts: "web:shortcuts", shortcut_letters_off: "web:shortcuts", analytics_off: "web:analytics",
+};
+// The service's rows the web app draws with controls of its own (web/src/settings.tsx); it draws every other row as
+// the service gives it (ServiceRows), so nothing in FILE_KEYS goes unshown.
+export const WEB_OWN = ["role.coordinator", "role.worker", "role.reviewer", "agents.codex_perm", "guide.archetype", "tasks.merge", "tasks.proof",
+  "tasks.review_rounds", "machine.start_folder", "machine.start_memory@", "machine.start_load@", "machine.start_disk@"];
+// a row the web app draws itself: by its key, or for every machine's own (a key ending in "@")
+export const webOwn = (key) => WEB_OWN.some((k) => (k.endsWith("@") ? key.startsWith(k) : key === k));
+// What a file holds that isn't a setting: which machine or space a layer is, and what Ouroboros notes for itself.
+// Read nowhere any more, ignored where a file still has them: LEGACY_KEYS.
+export const FILE_STATE = ["version", "pushed_from", "here", "folder", "name", "machine", "analytics_noted", "adopt_offered"];
+export const LEGACY_KEYS = ["autopilot", "tasks.max_running", "star_prompt", "assistant.reactions", "instructions", "off", "notify"];
 
 // A row's value now, Everywhere's (the file's "everywhere" layer, else the default).
 export function valueOf(file, section, field) {

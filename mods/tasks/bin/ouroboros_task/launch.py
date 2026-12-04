@@ -33,7 +33,7 @@ from .browsers import browser_env, browser_line, browser_path, desktop_path
 
 # How long Codex waits on the permission hook: as the chat's card waits (ask-hook.sh).
 ASK_TIMEOUT = 1800
-OWN = ["ready", "reviewed", "status", "alert", "feedback", "show", "list", "where", "tell-assistant"]
+OWN = ["ready", "reviewed", "verify", "status", "alert", "feedback", "show", "list", "where", "tell-assistant"]
 # ouroboros-secret's agent commands (~/.config/herdr-app/bin/ouroboros-secret): asking for a secret and
 # using one by name never ask either, as Ouroboros's secret commands. Written by its full path or
 # its bare name. Reviewers get none (launch() skips own_argv for them; ouroboros-secret refuses them).
@@ -681,29 +681,22 @@ def retag_tabs(s):
     return name_tabs(pairs)
 
 
-def closing_line(s, task, parent=None, argv=None):
-    """How the worker finishes: every task, worktree or in the folder, says ready with a summary.
-    It names this ouroboros-task by its full path: only that form runs without asking (own_argv)."""
+def ready_line(s, task):
+    """How the worker finishes, in one sentence (T3): rebasing, review rounds, proof pages and the pull request arrive
+    with `ready`, `verify` and `ouroboros-artifact` themselves (shipped rules, and their refusals). It names this
+    ouroboros-task by its full path: only that form runs without asking (own_argv)."""
     done = "finished and committed" if task.get("mode") == "worktree" else "finished"
+    ht, at = own_path(), f"{s.ref(task)} --folder {shlex.quote(s.loc['folder'])}"
+    return (f"When the work is {done}, run `{ht} ready {at} --summary \"<what the person now sees or can do, plain words, at "
+            f"most {SUMMARY_MAX} characters>\"` ({'optionally' if task.get('exit') else 'with'} `--details \"<a few short "
+            f"bullets: what changed, then how it was checked>\"`, and `--proof <id>` from `ouroboros-artifact publish <dir> "
+            f"--task {s.ref(task)} --proof` when the Proof line asks; a bug fix's proof is its repro failing before the fix and "
+            f"passing after); when Review is on, first commit and run `{ht} verify {at}`.")
+
+
+def closing_line(s, task, parent=None, argv=None):
     ht = own_path()
-    text = (f"When the work is {done}, run `{ht} ready {s.ref(task)} --folder {shlex.quote(s.loc['folder'])} "
-            f"--summary \"<what the person now sees or can do, plain words, at most {SUMMARY_MAX} characters>\"` (optionally "
-            f"`--details \"<a few short bullets in plain words, one per line: what changed for the person first, then how it was checked>\"`; with `--agents-md \"<one line>\"` when you learned something "
-            f"about setting up or testing this repo that its AGENTS.md lacks). The person marks it as done from there; never mark it done yourself.")
-    if task.get("mode") == "worktree":
-        # SHEP-320: tasks run in parallel, also on the same files: catching up with its base is part of finishing
-        base = task.get("base") or "main"
-        text += (f" Other tasks run in parallel and may merge into {base} meanwhile: before ready, fetch and rebase your "
-                 f"branch onto {base}'s newest (`git fetch`, then `git rebase {remote_of(s.loc['folder'])}/{base}`, or "
-                 f"`git rebase {base}` without a remote) and resolve what collides; ready refuses a branch that conflicts "
-                 f"with it. Your own branch may be force-pushed with lease, never {base}.")
-    on, rounds = review_limits(s, task)
-    if on:
-        text += (f" Review is on: after each review round, record it on the commit it reviewed with `{ht} reviewed {s.ref(task)} "
-                 f"--folder {shlex.quote(s.loc['folder'])} --report \"<its findings in a line>\"` (add `--commit <sha>` if you committed fixes since; at most {rounds} rounds, "
-                 f"the number the person asked for: never more); ready refuses a final commit no round was recorded on while "
-                 f"rounds are left. Once all {rounds} are used, fix the last round's must-fix findings and say ready without "
-                 f"another round, writing in --details that the last fix wasn't reviewed again.")
+    text = ready_line(s, task)
     text += (f" At the start, at each natural step and at least every 5 minutes while you work, say how it's going: `{ht} status {s.ref(task)} --folder {shlex.quote(s.loc['folder'])} "
              f"\"<what you're doing now, at most {ROW_MAX} characters, a few plain words>\" --done <% of the whole task> --left <your best guess of how long is left, like 20m>`: "
              f"always give `--left`, from your very first status on, from the clock, not a feeling: `date +%s` once at the start, again "
@@ -764,13 +757,17 @@ def persona(s, task):
     return "\n\n".join([a["text"], *notes])
 
 
+def exit_line(task):
+    return f"\n\nExit test: {task['exit']}" if task.get("exit") else ""
+
+
 def brief(s, task, parent=None, space=None, argv=None):
     instructions("reviewer")  # the file its review's reviewer gets (WORKER_MD)
     keep_review(s, task, space)
     start = notes_part("Before you start", notes(s, task, "start", space))
     if start and task.get("worktree"):
         start += f"\n(The main folder is {s.loc['folder']}.)"
-    body = "Your task, " + s.name(task) + ":\n" + ((task.get("prompt") or "").strip() or task["title"])
+    body = "Your task, " + s.name(task) + ":\n" + ((task.get("prompt") or "").strip() or task["title"]) + exit_line(task)
     finish = notes_part("Before you say ready", notes(s, task, "finish", space))
     return "\n\n".join(x for x in [persona(s, task), start, body, where_line(task), finish, closing_line(s, task, parent, argv),
                                     settings_block(s, task, space, argv, live=True)] if x)
@@ -779,7 +776,7 @@ def brief(s, task, parent=None, space=None, argv=None):
 def handoff(s, task, prev, parent=None, argv=None):
     lines = [f"You are taking over the task {s.name(task)} from another agent.", persona(s, task)]
     lines.append(where_line(task))
-    lines.append("The task:\n" + ((task.get("prompt") or "").strip() or task["title"]))
+    lines.append("The task:\n" + ((task.get("prompt") or "").strip() or task["title"]) + exit_line(task))
     if prev and prev.get("log"):
         lines.append(f"The previous agent ({prev.get('agent') or 'agent'}) kept its session log at {prev['log']}: read the recent part to pick up where it left off.")
     elif prev:
@@ -1196,6 +1193,9 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
     a = {"address": out["address"], "agent": agent_key(argv), "argv": argv, "at": now()}
     if parent:
         a["parent"] = parent
+    if message and not role:
+        ouro.seed("brief", message, task.get("archetype"), task.get("archetype_version"), task=s.ref(task),
+                  space=bare(space), kind="worker", agent=agent_key(argv))
     s.dirty = True
     if role:
         task.setdefault("reviewers", []).append(a)

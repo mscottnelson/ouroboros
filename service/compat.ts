@@ -512,6 +512,7 @@ export class Compat {
         ...(r.done_at ? { doneAt: r.done_at } : {}),
         // it ran (an agent once started): never "hasn't started", its summary when its chat is gone (SHEP-26)
         ...(r.started ? { started: r.started } : {}), ...(r.summary ? { summary: r.summary } : {}), ...(r.details ? { details: r.details } : {}),
+        ...(r.exit ? { exit: r.exit } : {}),
         ...(r.pr ? { pr: { number: r.pr.number, url: r.pr.url, ...(["running", "failed", "passed"].includes(r.pr.checks) ? { checks: r.pr.checks } : {}), ...(r.pr.closed ? { closed: true } : {}) } } : {}),
         ...(r.worktree && r.folder && r.worktree !== r.folder ? { worktree: true } : {}),
         ...(r.branch ? { branch: r.branch } : {}), ...(r.base ? { base: r.base } : {}),
@@ -521,6 +522,7 @@ export class Compat {
         ...(r.proof ? { proof: r.proof } : {}),
         ...(r.review ? { review: r.review } : {}),
         ...(r.reviewerNotice ? { reviewerNotice: r.reviewerNotice } : {}),
+        ...(r.agentNotice ? { agentNotice: r.agentNotice } : {}),
         // the task's browser (agent-browser), relayed for this machine's tasks
         ...(r.machine ? { browser: { ready: false, hint: `This task runs on ${r.machine}. Its browser can be watched only on that machine for now.` } } : { browser: { ready: true } }),
         ...(r.pinned ? { pinned: 1 } : {}),
@@ -611,7 +613,7 @@ export class Compat {
 
     // the groups (shared "spaces-chat" sections)
     const sections: Section[] = [
-      ...input.sections.map((x: any) => ({ id: `s:${x.id}`, name: x.name, ...(x.icon ? { emoji: x.icon } : {}), machine: x.machine ?? host, spaces: x.spaces ?? [] })),
+      ...input.sections.map((x: any) => ({ id: `s:${x.id}`, name: x.name, ...(x.icon ? { emoji: x.icon } : {}), machine: x.machine ?? host, ...(x.parent ? { parent: `s:${x.parent}` } : {}), spaces: x.spaces ?? [] })),
     ];
 
     const { last, read } = unreadMarks(spaces, placeKey);

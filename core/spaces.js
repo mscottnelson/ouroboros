@@ -155,15 +155,46 @@ export function withMove(d, space, to, before = null) {
   return x;
 }
 
-export function withSection(d, { id, name, machine = null, icon = null }) {
+export function withSection(d, { id, name, machine = null, icon = null, parent = null }) {
   const x = tidyBar(d);
   x.sections.push({ id, machine, name, folded: false, spaces: [], ...(icon ? { icon } : {}) });
+  return parent ? withParent(x, id, parent) : x;
+}
+
+// Streams nest (4.1): a section's parent is another section of its machine; null puts it back at the top.
+const within = (sections, id) => {
+  const out = new Set([id]);
+  for (let grew = true; grew;) { grew = false; for (const s of sections) if (s.parent && out.has(s.parent) && !out.has(s.id)) { out.add(s.id); grew = true; } }
+  return out;
+};
+export function withParent(d, id, parent) {
+  const x = tidyBar(d);
+  const s = x.sections.find((y) => y.id === id), p = parent ? x.sections.find((y) => y.id === parent) : null;
+  if (!s || (parent && !p)) throw new Error("That stream isn't here any more.");
+  if (p && (within(x.sections, id).has(parent) || (p.machine ?? null) !== (s.machine ?? null))) throw new Error("A stream can't go inside itself, one inside it, or another machine's.");
+  if (p) s.parent = parent; else delete s.parent;
   return x;
 }
 
+// Its child streams move up to its parent.
 export function withoutSection(d, id) {
   const x = tidyBar(d);
-  x.sections = x.sections.filter((s) => s.id !== id);
+  const up = x.sections.find((s) => s.id === id)?.parent;
+  x.sections = x.sections.filter((s) => s.id !== id).map((s) => s.parent !== id ? s : up ? { ...s, parent: up } : (({ parent, ...r }) => r)(s));
+  return x;
+}
+
+// The Dreamers (docs/ouroboros.md "Dreamers"): a permanent stream of the serving machine, never nested, kept by the service
+// (service/model.ts) like Okeanos. Its Guides are archetypes/dreamer-<concern>.md, each extending `dreamer`.
+export const DREAMERS = "dreamers";
+export const DREAMER_GUIDES = ["dreamer-cartographer", "dreamer-reassessor", "dreamer-router", "dreamer-gardener", "dreamer-ouroboros", "dreamer-architect"];
+export const DREAMERS_STAYS = "The Dreamers stream is permanent: it can't be removed, archived or put inside another stream.";
+export function withDreamers(d) {
+  const s = (d?.sections ?? []).find((y) => y.id === DREAMERS);
+  if (s && !s.parent && (s.machine ?? null) === null && String(s.guides) === String(DREAMER_GUIDES)) return d;
+  const x = tidyBar(d);
+  const { parent, ...own } = x.sections.find((y) => y.id === DREAMERS) ?? { id: DREAMERS, name: "Dreamers", folded: false, spaces: [] };
+  x.sections = [{ ...own, machine: null, guides: [...DREAMER_GUIDES] }, ...x.sections.filter((y) => y.id !== DREAMERS)];
   return x;
 }
 
@@ -171,7 +202,7 @@ export function withoutSection(d, id) {
 export const DELETED = "spaces-chat.deleted";
 export function deletedSection(d, id) {
   const at = (d?.sections ?? []).findIndex((s) => s.id === id);
-  return at < 0 ? null : { section: d.sections[at], at };
+  return at < 0 ? null : { section: d.sections[at], at, children: d.sections.filter((s) => s.parent === id).map((s) => s.id) };
 }
 export const sectionDeletedToast = (name) => ({ title: `Deleted the section “${name}”`, body: "Its spaces moved up to the machine. Click to undo." });
 // Undo: back in its place, with those of its spaces no other section took meanwhile.
@@ -180,6 +211,8 @@ export function withRestoredSection(d, gone) {
   if (!gone?.section || x.sections.some((s) => s.id === gone.section.id)) return x;
   const filed = new Set(x.sections.flatMap((s) => s.spaces ?? []));
   x.sections.splice(Math.min(gone.at, x.sections.length), 0, { ...gone.section, spaces: (gone.section.spaces ?? []).filter((s) => !filed.has(s)) });
+  // its child streams come back, those still where its removal put them
+  for (const s of x.sections) if ((gone.children ?? []).includes(s.id) && (s.parent ?? null) === (gone.section.parent ?? null)) s.parent = gone.section.id;
   return x;
 }
 

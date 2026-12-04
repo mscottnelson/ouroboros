@@ -1,7 +1,9 @@
 """Context rules and a session's context state (docs/ouroboros.md "Context, just in time"), for ouro's hooks.
 
 A rule is a short file: frontmatter `id` (else its file's name), `paths:` (globs from the agent's repo root; one
-without a `/` matches a name anywhere) and `commands:` (a command's first words), then the words to give. Rules come
+without a `/` matches a name anywhere), `commands:` (a command's first words), `when:` (a message's words, or a tag
+like `<ouroboros-github>`) and `errors:` (words in a failed tool's output: the rule is a remedy, given only after such
+a failure, its `commands:` if any narrowing which), then the words to give. Rules come
 from fixed layers in one order, LAYERS: when two layers give one id, the first one's words go in and the text names
 the other (never one picked silently); under the cap the last layers are left out first. A rule fires once a session
 (again after compaction). Agent-workflow files an agent changes are flagged for its task's review, never reverted.
@@ -17,11 +19,11 @@ import shlex
 import subprocess
 import time
 
-from . import base
+from . import base, sidecars
 from .shipped_archetypes import RULES as SHIPPED
 
-# The precedence, first to last (docs/ouroboros.md names it; a test keeps the two equal). sidecar: unit 3.5; stream: no
-# source until streams are built (Build units 4.2).
+# The precedence, first to last (docs/ouroboros.md names it; a test keeps the two equal). sidecar: sidecars.py; stream:
+# no source until streams are built (Build units 4.2).
 LAYERS = ("user", "sidecar", "repo", "stream", "space", "archetype", "shipped")
 EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
 # Files that steer agents by name: their instructions, settings and hooks, and git's hooks. Any case: macOS's disk
@@ -37,7 +39,7 @@ LOST = "agent-workflow folders outside the repo (the record of them at the sessi
 SEEN_CAP = 3000     # files and folders one own() folder may hold before the sweep says it can't check it
 KNOWN = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")   # a repo's own, which another name can be a hard link to
 STATUS = re.compile(r"Status: (done|partial|blocked|needs-input) after (\d+) pass(?:es)?: \S")
-LOG_FIELDS = {"hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n", "state", "passes"}
+LOG_FIELDS = {"hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n", "state", "passes", "archetype"}
 WORD = re.compile(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$")
 SESSION_DAYS = 30
 # git reads that write nothing under .git and run no fsmonitor (core/worktree.js's READ): a hook runs every turn
@@ -84,7 +86,7 @@ def rule(text, layer, path=None, name=None):
     if not body or not rid:
         return None
     return {"id": rid, "layer": layer, "paths": _list(meta.get("paths")), "commands": _list(meta.get("commands")),
-            "when": _list(meta.get("when")), "body": body, "path": path}
+            "when": _list(meta.get("when")), "errors": _list(meta.get("errors")), "body": body, "path": path}
 
 
 def _folder(d, layer, need=None):
@@ -135,9 +137,10 @@ def sources(w, top, harness):
     """{layer: [rule]} for an agent (w: ouro.who's space and archetype; top: its repo's root, or its folder)."""
     out = {layer: [] for layer in LAYERS}
     out["user"] = _folder(root(), "user")
+    out["sidecar"] = sidecars.rules(top)
     if harness != "claude" and top:   # Claude Code reads a repo's path-scoped .claude/rules itself
         # a repo's rules steer by path only, as Claude Code's do: a cloned repo never answers a command or a message
-        out["repo"] = [{**r, "commands": [], "when": []} for r in _folder(os.path.join(top, ".claude", "rules"), "repo", need="paths")]
+        out["repo"] = [{**r, "commands": [], "when": [], "errors": []} for r in _folder(os.path.join(top, ".claude", "rules"), "repo", need="paths")]
     space = w.get("space") or ""
     if re.fullmatch(r"[\w.-]+", space):
         out["space"] = _folder(os.path.join(root(), "spaces", space), "space")
@@ -242,16 +245,83 @@ def matching(found, paths, command, cwd, root_):
     """[(rule, others)] whose paths: match a path (a file tool's, or one a command names) or whose commands: begin a
     simple command, in layer order."""
     segs = list(segments(command)) if command else []
+    here = _where(paths, command, cwd)
+    there = _there(here) if here and root_ and os.path.isdir(sidecars.root()) else root_
+    if there != root_:   # the session's folder isn't where this acts
+        found = {**found, "sidecar": sidecars.rules(there)}
     named = [w for s in segs for w in s[1:] if not w.startswith("-") and ("/" in w or "." in w)]
     rels = [r for r in _rel(list(paths) + named, cwd, root_) if not os.path.isabs(r)]
-    return resolve(found, lambda r: any(_path_ok(p, rel) for p in r["paths"] for rel in rels) or
-                   any(s[:len(c.split())] == c.split() for c in r["commands"] for s in segs))
+    return resolve(found, lambda r: not r["errors"] and (any(_path_ok(p, rel) for p in r["paths"] for rel in rels) or
+                   any(calls(s, c) for c in r["commands"] for s in segs)))
+
+
+def remedies(found, command, output):
+    """[(rule, others)] whose errors: words stand in a failed tool's output, any case (and whose commands:, if any,
+    begin one of the command's simple commands), in layer order."""
+    text, segs = str(output or "").lower(), list(segments(command)) if command else []
+    return resolve(found, lambda r: any(e.lower() in text for e in r["errors"]) and
+                   (not r["commands"] or any(calls(s, c) for c in r["commands"] for s in segs)))
+
+
+def calls(seg, command):
+    """A simple command's words begin with command's; a program named bare matches one run by its full path too
+    (briefs write `/…/bin/ouroboros-task ready`)."""
+    c = command.split()
+    if not c or not seg:
+        return False
+    seg = [seg[0] if "/" in c[0] else os.path.basename(seg[0])] + seg[1:]
+    if seg[0] == "git":
+        seg = seg[:1] + _git_args(seg[1:])[1]
+    return len(seg) >= len(c) and seg[:len(c)] == c
+
+
+GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
+
+
+def _git_args(words):
+    """(the folder git's -C options name, or None; its words after its own options): `git -C a -c k=v commit`."""
+    i, where = 0, None
+    while i < len(words) and words[i].startswith("-"):
+        if words[i] == "-C" and i + 1 < len(words):
+            where = os.path.join(where or "", words[i + 1])
+        i += 2 if words[i] in GIT_VALUED else 1
+    return where, words[i:]
+
+
+def _there(here):
+    """The repo root a tool call acts in, from here's nearest folder that exists (that folder, outside any repo)."""
+    h = os.path.realpath(here)
+    while not os.path.isdir(h) and os.path.dirname(h) != h:
+        h = os.path.dirname(h)
+    got = (_git(h, "rev-parse", "--show-toplevel") or "").strip()
+    return os.path.realpath(got) if got else h
+
+
+def _where(paths, command, cwd):
+    """The folder a tool call acts in: the last `cd <dir>` or `git -C <dir>` of a command, a file tool's folder, else
+    cwd."""
+    here = None
+    for s in segments(command) if command else []:
+        if s[0] == "cd" and len(s) > 1:
+            here = os.path.join(here or cwd or "", os.path.expanduser(s[1]))
+        elif os.path.basename(s[0]) == "git" and _git_args(s[1:])[0]:
+            here = os.path.join(here or cwd or "", os.path.expanduser(_git_args(s[1:])[0]))
+    p = next((x for x in paths if isinstance(x, str) and x), None)
+    if here is None and p:
+        here = os.path.dirname(os.path.join(cwd or "", os.path.expanduser(p)))
+    return here or cwd
 
 
 def asked(found, message):
     """[(rule, others)] whose when: words stand in the message as whole words, any case, in layer order."""
     text = str(message or "").lower()
-    return resolve(found, lambda r: any(re.search(r"(?<!\w)" + re.escape(w.lower()) + r"(?!\w)", text) for w in r["when"]))
+    return resolve(found, lambda r: not r["errors"] and any(re.search(_when(w), text) for w in r["when"]))
+
+
+def _when(w):
+    """A when: word as a regex: a tag (`<ouroboros-github>`) matches it opened with attributes too."""
+    tag = re.fullmatch(r"<([\w-]+)>", w)
+    return "<" + re.escape(tag.group(1).lower()) + r"(?=[\s/>])" if tag else r"(?<!\w)" + re.escape(w.lower()) + r"(?!\w)"
 
 
 def words(r, others):
@@ -362,10 +432,10 @@ def _hooks(cwd):
 
 
 def own():
-    """The folders outside any repo that steer agents: Ouroboros's rules and archetypes, and the files and folders
+    """The folders outside any repo that steer agents: Ouroboros's rules, sidecars and archetypes, and the files and folders
     the CLIs read from the home (not their transcripts or caches)."""
     from . import archetypes
-    return [root(), archetypes.own_dir()] + [os.path.join(base.HOME, p) for p in HOME_WORKFLOW]
+    return [root(), sidecars.root(), archetypes.own_dir()] + [os.path.join(base.HOME, p) for p in HOME_WORKFLOW]
 
 
 def _under(full, folders):

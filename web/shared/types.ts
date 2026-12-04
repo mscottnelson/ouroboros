@@ -117,6 +117,8 @@ export interface Section {
   name: string
   emoji?: string
   machine?: string
+  /** the stream it is inside (4.1), of the same machine; none: at its machine's top */
+  parent?: string
   /** the spaces in it, in order */
   spaces: string[]
 }
@@ -343,6 +345,8 @@ export interface Task {
   /** what its agent said when it was ready (ouroboros-task ready --summary, --details) */
   summary?: string
   details?: string
+  /** its exit test (ouroboros-task add --exit): what shows it is done */
+  exit?: string
   /** when a Done task finished (ms): the Done group shows newest first */
   doneAt?: number
   /** its latest news (ms): started, ready or done, as Jump orders tasks */
@@ -364,6 +368,8 @@ export interface Task {
    *  round (Review off) */
   review?: 'passed' | 'changes'
   reviewerNotice?: string
+  /** its archetype's favoured CLI couldn't run here: Settings' task agent runs it instead */
+  agentNotice?: string
   /** its worker's own helper agents (SHEP-54: a reviewer it started), newest last */
   subagents?: { chat: string; title: string; status: 'working' | 'needs' | 'done'; at: number; ended?: number }[]
   desc?: string
