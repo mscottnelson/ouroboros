@@ -13739,3 +13739,138 @@ class AgentBudgetNews(AcceptCommandNews):
 
     def test_working_again_after_a_question_or_waited_reply(self):
         pass  # the parent's case, run there
+
+
+class AdoptSessions(unittest.TestCase):
+    """sessions finds the person's own Claude Code and Codex sessions (fixture transcripts of both); adopt makes one a
+    task that resumes it in its folder, Review and Proof off, refused twice."""
+
+    def setUp(self):
+        import shutil
+        from unittest import mock
+        sys.path.insert(0, BIN)
+        import ouroboros_task.adopt as adopt
+        import ouroboros_task.launch as launch
+        import ouroboros_task.settings as settings
+        import ouroboros_task.store as store
+        from ouroboros_task.base import Fail
+        self.adopt, self.store_mod, self.Fail = adopt, store, Fail
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.claude, self.codex = os.path.join(self.tmp, "claude"), os.path.join(self.tmp, "codex")
+        self.app, self.web, self.wt = (os.path.join(self.tmp, x) for x in ("app", "web", "wt/app/task-1"))
+        for d in (self.app, self.web, self.wt):
+            os.makedirs(d)
+        self.launched = []
+
+        def fake_launch(s, t, argv, space, message=None, parent=None, resume=None, **kw):
+            self.launched.append({"argv": argv, "resume": resume, "message": message, "space": space})
+            a = {"address": "t9", "agent": argv[0], "argv": argv, "at": 1}
+            t["agents"].append(a)
+            t["space"] = space
+            s.dirty = True
+            return a
+
+        patches = [mock.patch.object(adopt, "claude_homes", lambda: [self.claude]),
+                   mock.patch.object(adopt, "codex_home", lambda: self.codex),
+                   mock.patch.object(adopt, "hc_json", lambda *a: None),
+                   mock.patch.object(adopt, "WHERE", types.SimpleNamespace(worktree_roots=lambda setting=None: [os.path.join(self.tmp, "wt")])),
+                   mock.patch.object(adopt, "_spaces", lambda: [{"id": "sp-app", "folder": self.app, "name": "app"},
+                                                                {"id": "home", "folder": os.path.expanduser("~")}]),
+                   mock.patch.object(store, "STORE", os.path.join(self.tmp, "tasks")),
+                   mock.patch.object(settings, "SETTINGS", os.path.join(self.tmp, "settings.json")),
+                   mock.patch.object(launch, "launch", fake_launch),
+                   mock.patch.object(launch, "parent_for", lambda parent, space: "t1"),
+                   mock.patch.object(launch, "space_for_folder", lambda folder, caller=None: None),
+                   mock.patch.object(settings, "worker_argv", lambda s, t, space=None, agent=None: [agent or "claude"])]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def claude_log(self, sid, cwd, prompt="Fix the login page", entry="cli", tail=(), old=False):
+        d = os.path.join(self.claude, "projects", re.sub(r"[^A-Za-z0-9]", "-", cwd))
+        os.makedirs(d, exist_ok=True)
+        rows = [{"type": "permission-mode", "permissionMode": "default", "sessionId": sid},
+                {"type": "user", "isMeta": True, "cwd": cwd, "entrypoint": entry, "message": {"content": "<local-command-caveat>x"}},
+                {"type": "user", "cwd": cwd, "entrypoint": entry, "sessionId": sid, "timestamp": "2026-12-01T10:00:00Z",
+                 "message": {"role": "user", "content": prompt}},
+                {"type": "assistant", "cwd": cwd, "message": {"content": [{"type": "text", "text": "On it."}]}}, *tail]
+        p = os.path.join(d, sid + ".jsonl")
+        with open(p, "w") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in rows))
+        if old:
+            os.utime(p, (time.time() - 30 * 86400,) * 2)
+        return p
+
+    def codex_log(self, sid, cwd, source="cli", prompt="Speed up the search"):
+        d = os.path.join(self.codex, "sessions", "2026", "12", "01")
+        os.makedirs(d, exist_ok=True)
+        rows = [{"type": "session_meta", "timestamp": "2026-12-01T10:00:00Z", "payload": {"id": sid, "cwd": cwd, "source": source}},
+                {"type": "response_item", "timestamp": "2026-12-01T10:00:01Z", "payload": {"role": "user", "content": [{"text": "<environment_context>x"}]}},
+                {"type": "response_item", "timestamp": "2026-12-01T10:00:02Z", "payload": {"role": "user", "content": [{"text": prompt}]}}]
+        with open(os.path.join(d, f"rollout-2026-12-01T10-00-00-{sid}.jsonl"), "w") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in rows))
+
+    def fixtures(self):
+        self.claude_log("11111111-aaaa-4aaa-8aaa-111111111111", self.app, tail=[{"type": "ai-title", "aiTitle": "Old name"},
+                                                                                 {"type": "custom-title", "customTitle": "Login page"}])
+        self.claude_log("22222222-aaaa-4aaa-8aaa-222222222222", self.web, prompt="Make the whole landing page load much faster on phones")
+        self.claude_log("33333333-aaaa-4aaa-8aaa-333333333333", self.app, entry="sdk-cli")          # claude -p
+        self.claude_log("44444444-aaaa-4aaa-8aaa-444444444444", self.app, tail=[{"type": "continued-in", "continuedInSessionId": "x"}])
+        self.claude_log("55555555-aaaa-4aaa-8aaa-555555555555", self.wt)                             # a task worktree's
+        self.claude_log("66666666-aaaa-4aaa-8aaa-666666666666", self.app, old=True)                  # a month ago
+        self.claude_log("77777777-aaaa-4aaa-8aaa-777777777777", self.app)                            # running now
+        os.makedirs(os.path.join(self.claude, "sessions"))
+        with open(os.path.join(self.claude, "sessions", f"{os.getpid()}.json"), "w") as f:
+            json.dump({"pid": os.getpid(), "sessionId": "77777777-aaaa-4aaa-8aaa-777777777777"}, f)
+        self.codex_log("019a0000-0000-7000-8000-000000000001", self.app)
+        self.codex_log("019a0000-0000-7000-8000-000000000002", self.app, source="exec")             # codex exec
+        with open(os.path.join(self.codex, "session_index.jsonl"), "w") as f:
+            f.write(json.dumps({"id": "019a0000-0000-7000-8000-000000000001", "thread_name": "Search speed"}) + "\n")
+
+    def test_discovers_both_clis_and_skips_what_isnt_the_persons(self):
+        self.fixtures()
+        rows = {r["session"]: r for r in self.adopt.discover()}
+        self.assertEqual(sorted(rows), ["019a0000-0000-7000-8000-000000000001", "11111111-aaaa-4aaa-8aaa-111111111111",
+                                        "22222222-aaaa-4aaa-8aaa-222222222222"])
+        c = rows["11111111-aaaa-4aaa-8aaa-111111111111"]
+        self.assertEqual((c["agent"], c["title"], c["said"], c["space"], c["space_name"]), ("claude", "Login page", "Fix the login page", "sp-app", "app"))
+        w = rows["22222222-aaaa-4aaa-8aaa-222222222222"]
+        self.assertEqual((w["title"], w["space"]), ("Make the whole landing page…", None))
+        self.assertLessEqual(len(w["title"]), 30)
+        x = rows["019a0000-0000-7000-8000-000000000001"]
+        self.assertEqual((x["agent"], x["title"], x["said"], x["cwd"]), ("codex", "Search speed", "Speed up the search", self.app))
+
+    def adopt_cmd(self, session, agent="claude", **kw):
+        import argparse
+        import contextlib
+        import io
+        args = argparse.Namespace(**{"session": session, "agent": agent, "title": None, "space": None, "folder": None, "json": True, **kw})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.adopt.cmd_adopt(args)
+        return json.loads(out.getvalue())
+
+    def test_adopt_resumes_it_as_a_task_and_only_once(self):
+        self.fixtures()
+        v = self.adopt_cmd("11111111-aaaa-4aaa-8aaa-111111111111")
+        self.assertEqual(self.launched[-1]["resume"][-2:], ["--resume", "11111111-aaaa-4aaa-8aaa-111111111111"])
+        self.assertEqual((self.launched[-1]["message"], self.launched[-1]["space"], v["terminal"]), (None, "sp-app", "t9"))
+        with self.store_mod.Store(self.store_mod.locate(self.app), write=False) as s:
+            t = s.data["tasks"][-1]
+        self.assertEqual((t["title"], t["mode"], t["state"], t["set"]["review"], t["set"]["proof"]),
+                         ("Login page", "here", "running", "off", "off"))
+        self.assertEqual((t["adopted"]["session"], t["agents"][-1]["session"]), ("11111111-aaaa-4aaa-8aaa-111111111111",) * 2)
+        with self.assertRaises(self.Fail):
+            self.adopt_cmd("11111111-aaaa-4aaa-8aaa-111111111111")
+        self.assertNotIn("11111111-aaaa-4aaa-8aaa-111111111111", [r["session"] for r in self.adopt.discover()])
+        self.adopt_cmd("019a0000-0000-7000-8000-000000000001", agent="codex", title="Mine", space="sp9")
+        self.assertEqual(self.launched[-1]["resume"], ["codex", "resume", "019a0000-0000-7000-8000-000000000001"])
+        self.assertEqual(self.launched[-1]["space"], "sp9")
+
+    def test_adopt_refuses_a_running_or_unknown_session(self):
+        self.fixtures()
+        for sid in ("77777777-aaaa-4aaa-8aaa-777777777777", "99999999-aaaa-4aaa-8aaa-999999999999", "../etc"):
+            with self.assertRaises(self.Fail):
+                self.adopt_cmd(sid)
+        self.assertEqual(self.launched, [])

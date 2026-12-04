@@ -27,6 +27,7 @@ from .assistant_settings import cmd_session_note
 from .feedback import cmd_feedback
 from .sandbox import cmd_sandbox
 from .archetypes import cmd_archetypes
+from .adopt import cmd_adopt, cmd_sessions, DAYS as ADOPT_DAYS
 
 # SHEP-370: a title a phone's task row shows uncut (only asked, never refused)
 TITLE_HELP = (f"at most {ROW_MAX} characters, so a phone's task row shows it uncut: the thing and the change in a few plain "
@@ -267,6 +268,14 @@ def main():
         g.add_argument("--in", dest="in_", metavar="SPAN", help="start it by itself this long from now: \"6h\", \"90m\", \"2 days\"")
 
     cmd("where", cmd_where, "the task folder and store for a folder", id=False)
+    c = cmd("sessions", cmd_sessions, "your own Claude Code and Codex sessions on this machine that adopt can take: not running, "
+            "not a task's, not a task worktree's; newest first, each with a suggested title and space", id=False)
+    c.add_argument("--days", type=int, help=f"active this many days back (default {ADOPT_DAYS})")
+    c = cmd("adopt", cmd_adopt, "a session of yours becomes a task in its folder (Review and Proof off) whose agent resumes it now", id=False)
+    c.add_argument("session", help="its session id, as sessions lists it")
+    c.add_argument("--agent", choices=["claude", "codex"], default="claude", help="the CLI it is a session of")
+    c.add_argument("--title", help="the task's title (default: the session's own, at most 30 characters)")
+    c.add_argument("--space", help="the space it's for (default: the space whose folder holds its folder)")
     c = cmd("list", cmd_list, "list tasks", id=False)
     c.add_argument("--all", action="store_true", help="every folder's tasks on this machine")
     c.add_argument("--archived", action="store_true", help="the archived tasks instead (Done ones archive themselves after a week), latest first")
