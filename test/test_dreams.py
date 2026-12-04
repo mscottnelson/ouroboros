@@ -218,5 +218,109 @@ class Dreams(unittest.TestCase):
             self.assertEqual(dreams._mode(), "propose")
         self.moder.start()
 
+
+DAY, HOUR = 86400_000, 3600_000
+
+
+class Cadence(unittest.TestCase):
+    """6.2: at fixture volumes the scheduler starts a dreamer past its threshold, at most once a day and at least once
+    a week while there is activity."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        p = mock.patch.dict(os.environ, {"OUROBOROS_DREAMS": self.tmp})
+        p.start()
+        self.addCleanup(p.stop)
+        self.evs, self.started = [], []
+        for target, fake in ((dreams, "start"), (dreams, "_events")):
+            m = mock.patch.object(target, fake, side_effect=self.start if fake == "start" else lambda since, now: [
+                e for e in self.evs if since <= e["t"] <= now])
+            m.start()
+            self.addCleanup(m.stop)
+        from ouroboros_task import scheduler
+        self.scheduler = scheduler
+        h = mock.patch("ouroboros_task.home.main_here", return_value=True)
+        h.start()
+        self.addCleanup(h.stop)
+        self.t0 = 1_800_000_000_000
+
+    def start(self, dreamer, why):
+        self.started.append((dreamer, why))
+
+    def done(self, t, tokens):
+        self.evs.append({"t": t, "e": "task.done", "tokens_in": tokens, "tokens_out": 0})
+
+    def tick(self, t):
+        self.started.clear()
+        self.scheduler.dream_pass({}, now_ms=t)
+        return [d for d, _ in self.started]
+
+    def test_past_its_threshold_at_most_once_a_day_at_least_once_a_week(self):
+        t = self.t0
+        self.assertEqual(self.tick(t), [])                        # the clock starts; nothing yet
+        self.done(t + HOUR, dreams.THRESHOLD // 2)
+        self.assertEqual(self.tick(t + 2 * HOUR), [])             # below every threshold
+        self.done(t + 3 * HOUR, dreams.THRESHOLD)
+        self.assertEqual(sorted(self.tick(t + 4 * HOUR)), sorted(dreams.DREAMERS))   # past it: each dreamer, once
+        self.done(t + 5 * HOUR, 10 * dreams.THRESHOLD)
+        self.assertEqual(self.tick(t + 6 * HOUR), [])             # past it again, the same day: no second dream
+        self.assertEqual(sorted(self.tick(t + 4 * HOUR + DAY)), sorted(dreams.DREAMERS))   # a day on: it dreams
+        t1 = t + 4 * HOUR + DAY
+        self.done(t1 + HOUR, 1)                                   # a little activity, far below the threshold
+        for d in range(1, 7):
+            self.assertEqual(self.tick(t1 + d * DAY), [], f"day {d}")
+        self.assertEqual(sorted(self.tick(t1 + 7 * DAY)), sorted(dreams.DREAMERS))   # a week on: the floor
+        self.assertEqual(self.tick(t1 + 15 * DAY), [])            # no activity since: no dream, however long
+
+    def test_each_dreamer_weighs_its_own_signals(self):
+        self.tick(self.t0)
+        self.done(self.t0 + HOUR, dreams.THRESHOLD // 2)
+        for i in range(dreams.SIGNAL_SCALE):
+            self.evs.append({"t": self.t0 + HOUR, "e": "task.added"})   # new tasks: the Cartographer's
+        self.assertEqual(self.tick(self.t0 + 2 * HOUR), ["dreamer-cartographer"])
+        self.assertTrue(dreams.cadence_state()["dreamer-cartographer"])
+
+    def test_a_frequent_signal_at_most_doubles_the_weight(self):
+        self.tick(self.t0)
+        self.done(self.t0 + HOUR, dreams.THRESHOLD // 3)
+        self.evs += [{"t": self.t0 + HOUR, "e": "context.injected"}] * 1000   # one per prompt: the Gardener's
+        self.assertEqual(self.tick(self.t0 + 2 * HOUR), [])
+
+    def test_only_where_the_dreamers_live(self):
+        self.tick(self.t0)
+        self.done(self.t0 + HOUR, 10 * dreams.THRESHOLD)
+        with mock.patch("ouroboros_task.home.main_here", return_value=False):
+            self.assertEqual(self.tick(self.t0 + 2 * HOUR), [])
+
+    def test_a_failed_start_is_tried_again_next_round(self):
+        self.tick(self.t0)
+        self.done(self.t0 + HOUR, 10 * dreams.THRESHOLD)
+        with mock.patch.object(dreams, "start", side_effect=base.Fail("no hc")):
+            report = {}
+            self.scheduler.dream_pass(report, now_ms=self.t0 + 2 * HOUR)
+            self.assertIn("no hc", json.dumps(report))
+        self.assertEqual(len(self.tick(self.t0 + 3 * HOUR)), len(dreams.DREAMERS))
+
+
+class StartDream(unittest.TestCase):
+    def test_a_live_dreamer_is_told_else_started_as_its_archetype(self):
+        live = {"terminals": [{"address": "t9", "state": "live", "labels": {"ouroboros.dreamer": "dreamer-router"}}]}
+        with mock.patch.object(base, "hc_json", return_value=live), \
+                mock.patch("ouroboros_task.machines.tell") as tell, mock.patch.object(base, "run") as run:
+            dreams.start("dreamer-router", "past its threshold")
+        tell.assert_called_once()
+        self.assertEqual(tell.call_args[0][0], "t9")
+        run.assert_not_called()
+        ok = mock.Mock(returncode=0, stdout="{}", stderr="")
+        with mock.patch.object(base, "hc_json", return_value={"terminals": []}), \
+                mock.patch("ouroboros_task.archetypes.guide_template", return_value=None), \
+                mock.patch.object(base, "run", return_value=ok) as run:
+            dreams.start("dreamer-router", "past its threshold")
+        argv = run.call_args[0][0]
+        self.assertIn("ouroboros.dreamer=dreamer-router", argv)
+        self.assertIn("Dream now (past its threshold)", argv[-1])
+
+
 if __name__ == "__main__":
     unittest.main()
