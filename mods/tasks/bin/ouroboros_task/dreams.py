@@ -803,9 +803,10 @@ def arrange(now, quiet, proposals=None, evs=None):
 
 # The shipped policy. What PreCompact keeps of the task and the pinned report contract is mechanism, never a field.
 POLICY = {"failures": 3,     # recent failures the compaction summary keeps
-          "output": 20000,   # characters of an oversized tool output that enter context; the rest is saved
+          "output": 0,       # characters of an oversized tool output that enter context, the rest saved; 0: never cut
           "hold": False}     # hold a worker's first attempt to finish once
-BOUNDS = {"failures": range(0, 11), "output": range(2000, 100001)}
+# output: 0, or the range; failures: what fits a hook's CAP beside the pinned contract
+BOUNDS = {"failures": range(0, 7), "output": (0, 2000, 100000)}
 SCOPES = ("archetypes", "kinds")   # then "all": an archetype's policy, then its task kind's, then everyone's
 
 
@@ -818,12 +819,15 @@ def _fields(where, d):
     if not isinstance(d, dict):
         raise ValueError(f"{where} isn't a map of {', '.join(POLICY)}")
     for k, v in d.items():
-        ok = isinstance(v, bool) if k == "hold" else \
-            k in BOUNDS and isinstance(v, int) and not isinstance(v, bool) and v in BOUNDS[k]
+        num = isinstance(v, int) and not isinstance(v, bool)
+        ok = isinstance(v, bool) if k == "hold" else num and v in BOUNDS["failures"] if k == "failures" else \
+            num and (v == 0 or BOUNDS["output"][1] <= v <= BOUNDS["output"][2]) if k == "output" else False
         if not ok:
-            raise ValueError(f"{where}'s {k} = {v!r}: " + ("hold is true or false" if k == "hold" else
-                             f"{k} is a whole number from {BOUNDS[k].start} to {BOUNDS[k].stop - 1}" if k in BOUNDS else
-                             f"no such policy, only {', '.join(POLICY)}"))
+            raise ValueError(f"{where}'s {k} = {v!r}: " + (
+                "hold is true or false" if k == "hold" else
+                f"failures is a whole number from 0 to {BOUNDS['failures'].stop - 1}" if k == "failures" else
+                f"output is 0 (never cut) or from {BOUNDS['output'][1]} to {BOUNDS['output'][2]}" if k == "output" else
+                f"no such policy, only {', '.join(POLICY)}"))
     return d
 
 

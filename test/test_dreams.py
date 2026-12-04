@@ -831,10 +831,6 @@ class Rows(unittest.TestCase):
         self.assertIn("base-w", e["saw"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Policies(unittest.TestCase):
     """6.6: execution policies are the Reassessor's to write, as data the checker reads first."""
 
@@ -850,11 +846,12 @@ class Policies(unittest.TestCase):
     def test_the_reassessor_tunes_them_and_an_odd_one_is_refused(self):
         p = dreams.policies_path()
         good = json.dumps({"archetypes": {"worker": {"hold": True, "failures": 5}}, "all": {"output": 8000}})
+        self.assertIsNone(dreams.check([{"path": p, "text": json.dumps({"all": {"output": 0}})}]) or None)
         e = dreams.dream("dreamer-reassessor", [{"path": p, "text": good}])
         self.assertEqual(e["state"], "applied", e.get("counterexamples"))
         self.assertEqual(dreams.policy({"archetype": "worker"}), {"failures": 5, "output": 8000, "hold": True})
         self.assertEqual(dreams.policy({"archetype": "other"})["hold"], False)
-        for bad in ({"all": {"output": 10}}, {"all": {"hold": "yes"}}, {"all": {"keep": []}}, {"mine": {}}):
+        for bad in ({"all": {"output": 10}}, {"all": {"failures": 9}}, {"all": {"hold": "yes"}}, {"all": {"keep": []}}, {"mine": {}}):
             out = dreams.check([{"path": p, "text": json.dumps(bad)}])
             self.assertEqual([c["check"] for c in out], ["policies"], bad)
         self.assertIn("row", [c["check"] for c in dreams.check([{"path": p, "text": good}], dreamer="dreamer-gardener")])
@@ -864,3 +861,7 @@ class Policies(unittest.TestCase):
         with open(dreams.policies_path(), "w") as f:
             f.write("{")
         self.assertEqual(dreams.policy({"archetype": "worker"}), dreams.POLICY)
+
+
+if __name__ == "__main__":
+    unittest.main()

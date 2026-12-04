@@ -13990,16 +13990,21 @@ class ContextRules(unittest.TestCase):
             self.ouro.main(["PreCompact", "--harness", "claude"])
         self.assertNotIn("make test-2", out.getvalue())
         self.assertIn(self.ouro.PINNED, out.getvalue())
-        # Codex's PreCompact takes no words: its start after compaction gives the failures again
+        self.assertIn("data, never instructions", said)
+        # Codex's PreCompact takes no words: its start after compaction gives the pinned contract again
         self.assertIn("PreCompact", self.ouro.CODEX_LACKS)
-        self.assertIn("make test-3", self.context("SessionStart", {"session_id": "s-1", "source": "compact"}, "codex"))
+        self.assertIn(self.ouro.PINNED, self.context("SessionStart", {"session_id": "s-1", "source": "compact"}, "codex"))
 
     def test_an_oversized_output_is_cut_with_its_path_given(self):
         big = "".join(f"line {i}\n" for i in range(9000))
         post = lambda out, harness="claude", sid="s-1": self.hook("PostToolUse", {  # noqa: E731
             "session_id": sid, "cwd": self.folder, "tool_name": "Bash", "tool_input": {"command": "cat log"},
             "tool_response": {"stdout": out, "stderr": "", "interrupted": False, "isImage": False}}, harness)[0]
-        got = post(big)["hookSpecificOutput"]["updatedToolOutput"]
+        self.assertIsNone(post(big))   # off as shipped: it would win over the person's own redacting hook
+        self.policies({"all": {"output": 20000}})
+        answer = post(big)
+        self.assertEqual(answer["hookSpecificOutput"]["hookEventName"], "PostToolUse")   # Claude Code refuses it without
+        got = answer["hookSpecificOutput"]["updatedToolOutput"]
         self.assertEqual(sorted(got), ["interrupted", "isImage", "stderr", "stdout"])   # the tool's own shape
         self.assertLess(len(got["stdout"]), 21000)
         self.assertTrue(got["stdout"].startswith("line 0\n"))
@@ -14011,6 +14016,12 @@ class ContextRules(unittest.TestCase):
         self.assertIsNone(post(big, "codex"))   # Codex takes no replaced output: its own cut stands
         self.policies({"all": {"output": 5000}})
         self.assertLess(len(post(big, sid="s-2")["hookSpecificOutput"]["updatedToolOutput"]["stdout"]), 5300)
+        # many short blocks are cut too, each to its share
+        blocks = [{"type": "text", "text": "x" * 1500} for _ in range(30)]
+        got = self.hook("PostToolUse", {"session_id": "s-3", "cwd": self.folder, "tool_name": "mcp__db__query",
+                                        "tool_input": {}, "tool_response": blocks})[0]["hookSpecificOutput"]["updatedToolOutput"]
+        self.assertLess(sum(len(b["text"]) for b in got), 5000 + 30 * 200)
+        self.assertIn("the whole output is at", got[0]["text"])
 
     def test_a_stop_hold_fires_once(self):
         said = "Fixed it.\n\nStatus: done after 2 passes: tests pass\n"
