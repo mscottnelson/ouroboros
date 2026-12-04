@@ -1,7 +1,8 @@
 """Context rules and a session's context state (docs/ouroboros.md "Context, just in time"), for ouro's hooks.
 
 A rule is a short file: frontmatter `id` (else its file's name), `paths:` (globs from the agent's repo root; one
-without a `/` matches a name anywhere) and `commands:` (a command's first words), then the words to give. Rules come
+without a `/` matches a name anywhere), `commands:` (a command's first words) and `when:` (a message's words, or a tag
+like `<ouroboros-github>`), then the words to give. Rules come
 from fixed layers in one order, LAYERS: when two layers give one id, the first one's words go in and the text names
 the other (never one picked silently); under the cap the last layers are left out first. A rule fires once a session
 (again after compaction). Agent-workflow files an agent changes are flagged for its task's review, never reverted.
@@ -245,13 +246,28 @@ def matching(found, paths, command, cwd, root_):
     named = [w for s in segs for w in s[1:] if not w.startswith("-") and ("/" in w or "." in w)]
     rels = [r for r in _rel(list(paths) + named, cwd, root_) if not os.path.isabs(r)]
     return resolve(found, lambda r: any(_path_ok(p, rel) for p in r["paths"] for rel in rels) or
-                   any(s[:len(c.split())] == c.split() for c in r["commands"] for s in segs))
+                   any(calls(s, c) for c in r["commands"] for s in segs))
+
+
+def calls(seg, command):
+    """A simple command's words begin with command's; a program named bare matches one run by its full path too
+    (briefs write `/…/bin/ouroboros-task ready`)."""
+    c = command.split()
+    if not c or len(seg) < len(c):
+        return False
+    return [seg[0] if "/" in c[0] else os.path.basename(seg[0])] + seg[1:len(c)] == c
 
 
 def asked(found, message):
     """[(rule, others)] whose when: words stand in the message as whole words, any case, in layer order."""
     text = str(message or "").lower()
-    return resolve(found, lambda r: any(re.search(r"(?<!\w)" + re.escape(w.lower()) + r"(?!\w)", text) for w in r["when"]))
+    return resolve(found, lambda r: any(re.search(_when(w), text) for w in r["when"]))
+
+
+def _when(w):
+    """A when: word as a regex: a tag (`<ouroboros-github>`) matches it opened with attributes too."""
+    tag = re.fullmatch(r"<([\w-]+)>", w)
+    return "<" + re.escape(tag.group(1).lower()) + r"(?=[\s/>])" if tag else r"(?<!\w)" + re.escape(w.lower()) + r"(?!\w)"
 
 
 def words(r, others):

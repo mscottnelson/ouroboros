@@ -1,12 +1,16 @@
 """The knowledge graph (docs/ouroboros.md, "The knowledge graph: a provider contract"): one JSON request, one JSON
-answer, served here by the default file store. The loop itself (Okeanos, streams, spaces, Guides, tasks, agents,
-subagents) is modelled in it by derive() and kept current by sync(); everything later reads and writes through it."""
+answer, served by the default file store or a provider of the person's own (Client). The loop itself (Okeanos, streams,
+spaces, Guides, tasks, agents, subagents) is modelled in it by derive() and kept current by sync(); everything later
+reads and writes through it."""
 import contextlib
 import fcntl
 import json
 import os
 import re
+import select
+import subprocess
 import sys
+import time
 import urllib.parse
 
 CONTRACT = "1"
@@ -17,6 +21,8 @@ KINDS = LOOP_KINDS | {"plan", "decision", "question", "memory", "evidence"}
 EDGES = {"in-plan", "decides", "answers", "side-of", "after", "supersedes", "cites", "oversees", "in-stream", "in-space"}
 LOOP_EDGES = {"oversees", "in-space", "in-stream", "after"}  # the edges sync derives, and retracts
 LOOP = "loop"  # the scope the loop's own nodes live in
+HOOK_WAIT = 0.3  # a hook's whole wait on a provider
+SLOW = 10  # anything else's
 
 
 def root():
@@ -164,6 +170,16 @@ def _words(text):
     return {w for w in re.findall(r"\w+", (text or "").casefold()) if len(w) > 2}
 
 
+def _refused(put):
+    for n in put.get("nodes") or []:
+        if not isinstance(n, dict) or not isinstance(n.get("id"), str) or n.get("kind") not in KINDS or not n.get("scope") or not isinstance(n["scope"], str):
+            return {"error": f"a node needs an id, a kind ({', '.join(sorted(KINDS))}) and a scope: {n!r}"}
+    for e in put.get("edges") or []:
+        if not isinstance(e, dict) or e.get("type") not in EDGES or not all(isinstance(e.get(k), str) for k in ("from", "to")):
+            return {"error": f"an edge needs from, to and a type ({', '.join(sorted(EDGES))}): {e!r}"}
+    return None
+
+
 def answer(g, req):
     """One request, one answer: {"error": ...} for a request the contract doesn't take."""
     op = req.get("op") if isinstance(req, dict) else None
@@ -172,14 +188,7 @@ def answer(g, req):
     if op == "hello":
         return {"contract": CONTRACT, "ops": list(OPS)}
     if op == "put":
-        nodes, edges = req.get("nodes") or [], req.get("edges") or []
-        for n in nodes:
-            if not isinstance(n, dict) or not isinstance(n.get("id"), str) or n.get("kind") not in KINDS or not n.get("scope") or not isinstance(n["scope"], str):
-                return {"error": f"a node needs an id, a kind ({', '.join(sorted(KINDS))}) and a scope: {n!r}"}
-        for e in edges:
-            if not isinstance(e, dict) or e.get("type") not in EDGES or not all(isinstance(e.get(k), str) for k in ("from", "to")):
-                return {"error": f"an edge needs from, to and a type ({', '.join(sorted(EDGES))}): {e!r}"}
-        return {"changed": g.write(nodes, edges)}
+        return _refused(req) or {"changed": g.write(req.get("nodes") or [], req.get("edges") or [])}
     g.load()
     N, E = g.nodes, [_edge(e) for e in g.edges.values()]
     scope = req.get("scope")
@@ -249,6 +258,266 @@ def serve(g, stdin, stdout):
             a = {"error": f"not JSON: {e}"}
         stdout.write(json.dumps(a) + "\n")
         stdout.flush()
+
+
+# ---- a provider of the person's own (the settings file's `graph`) ----------------------------------------------------
+
+def configured():
+    """The settings file's `graph`: {command, args, env}, or None for the default store."""
+    from .settings import read_settings
+    p = read_settings().get("graph")
+    return p if isinstance(p, dict) and isinstance(p.get("command"), str) and p["command"] else None
+
+
+def provider_env(spec):
+    """A plain environment plus what `env` names, each only as `"NAME": "${NAME}"` (as in the managed MCP set: a
+    secret never sits in the settings file)."""
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "TMPDIR", "USER") if k in os.environ}
+    for k, v in (spec.get("env") or {}).items():
+        if v == "${%s}" % k and k in os.environ:
+            env[k] = os.environ[k]
+    return env
+
+
+class Client:
+    """The graph as the rest of Ouroboros asks it: the provider, started on first use and killed when it misses a
+    deadline (a late answer would answer the next request). An operation its `hello` leaves out goes to the default
+    store, which then also keeps every write. A write it doesn't take in time waits in `pending/`, one file each,
+    and replays in order, under pending/.lock, before the next unhurried request; while any wait, a new write queues
+    behind them, folded into the newest when no replay is running (a provider down for a day leaves one file)."""
+
+    def __init__(self, spec, path):
+        self.spec, self.local, self.proc, self.buf, self.ops = spec, Store(path), None, b"", None
+        self.pending = os.path.join(path, "pending")
+
+    def close(self):
+        p, self.proc = self.proc, None
+        if p:
+            with contextlib.suppress(OSError):
+                p.kill()
+            p.wait()
+            for f in (p.stdin, p.stdout):
+                with contextlib.suppress(OSError):
+                    f.close()
+
+    def _call(self, req, deadline):
+        try:
+            if not self.proc:
+                self.proc, self.buf = subprocess.Popen([self.spec["command"], *map(str, self.spec.get("args") or [])],
+                                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+                                                       stderr=subprocess.DEVNULL, env=provider_env(self.spec)), b""
+                os.set_blocking(self.proc.stdin.fileno(), False)
+            data = (json.dumps(req) + "\n").encode()
+            while data:  # a provider that stops reading holds no one past the deadline
+                left = deadline - time.monotonic()
+                if left <= 0 or not select.select([], [self.proc.stdin], [], left)[1]:
+                    raise TimeoutError
+                with contextlib.suppress(BlockingIOError):
+                    data = data[os.write(self.proc.stdin.fileno(), data):]
+            while b"\n" not in self.buf:
+                left = deadline - time.monotonic()
+                if left <= 0 or not select.select([self.proc.stdout], [], [], left)[0]:
+                    raise TimeoutError
+                chunk = os.read(self.proc.stdout.fileno(), 65536)
+                if not chunk:
+                    raise EOFError
+                self.buf += chunk
+            line, self.buf = self.buf.split(b"\n", 1)
+            a = json.loads(line)
+            return a if isinstance(a, dict) else None
+        except (OSError, ValueError, TimeoutError, EOFError):
+            self.close()
+            return None
+
+    def _hello(self, deadline):
+        if self.ops is None:
+            h = self._call({"op": "hello"}, deadline)
+            if h and h.get("contract") == CONTRACT and isinstance(h.get("ops"), list):
+                self.ops = set(h["ops"])
+        return self.ops
+
+    def _deliver(self, put, deadline):
+        """False while the provider doesn't answer; a write it refuses is answered, and goes (a replay won't help)."""
+        ops = self._hello(deadline)
+        a = self._call(put, deadline) if ops else None
+        if a is None:
+            return False
+        if "error" not in a and set(OPS) - ops:
+            self.local.write(put.get("nodes") or [], put.get("edges") or [])
+        return True
+
+    def _queued(self):
+        return sorted(f for f in os.listdir(self.pending) if f.endswith(".json")) if os.path.isdir(self.pending) else []
+
+    @contextlib.contextmanager
+    def _lock(self):
+        """Yields whether this process now holds pending/.lock (False: another is replaying)."""
+        os.makedirs(self.pending, exist_ok=True)
+        with open(os.path.join(self.pending, ".lock"), "a") as lk:
+            try:
+                fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                yield False
+                return
+            yield True
+
+    def _queue(self, put, held=False):
+        """Queue a write: folded into the newest queued one when no replay can be reading it, else a file of its own."""
+        with (contextlib.nullcontext(True) if held else self._lock()) as mine:
+            q = self._queued()
+            if mine and q:
+                p = os.path.join(self.pending, q[-1])
+                with open(p) as fh:
+                    put = _fold(json.load(fh), put)
+            else:
+                p = os.path.join(self.pending, f"{time.time_ns():020d}-{os.getpid()}.json")
+            tmp = os.path.join(self.pending, f".{os.getpid()}.tmp")
+            with open(tmp, "w") as fh:
+                json.dump(put, fh)
+            os.replace(tmp, p)
+        return {"queued": len(self._queued())}
+
+    def _drain(self, deadline):
+        """Deliver what waits, oldest first, until none does (one queued meanwhile too); False if any still waits.
+        Call with the lock held."""
+        while q := self._queued():
+            p = os.path.join(self.pending, q[0])
+            with open(p) as fh:
+                put = json.load(fh)
+            if not self._deliver(put, deadline):
+                return False
+            os.unlink(p)
+        return True
+
+    def ask(self, req, wait=None):
+        """One request's answer, or None when the provider didn't answer within `wait` seconds (a hook's HOOK_WAIT;
+        unhurried, SLOW). A write it didn't take answers {"queued": n}."""
+        deadline = time.monotonic() + (SLOW if wait is None else wait)
+        op = req.get("op") if isinstance(req, dict) else None
+        if op == "put":
+            if _refused(req):
+                return _refused(req)
+            if wait is not None and self._queued():
+                return self._queue(req)
+            with self._lock() as mine:
+                if not mine:
+                    return self._queue(req)
+                if not self._drain(deadline):
+                    return self._queue(req, held=True)
+                ops = self._hello(deadline)
+                a = self._call(req, deadline) if ops else None
+                if a is None:
+                    return self._queue(req, held=True)
+                if "error" not in a and set(OPS) - ops:
+                    self.local.write(req.get("nodes") or [], req.get("edges") or [])
+                return a
+        if wait is None and self._queued():
+            with self._lock() as mine:
+                if mine:
+                    self._drain(deadline)
+        ops = self._hello(deadline)
+        if ops is None:
+            return None
+        if op not in ops:
+            return answer(self.local, req)
+        return self._call(req, deadline)
+
+
+def _fold(old, new):
+    """Two writes as one, the newer winning by id (nodes) and by from, type and to (edges)."""
+    nodes = {n["id"]: n for n in (old.get("nodes") or []) + (new.get("nodes") or [])}
+    edges = {_ekey(e): e for e in (old.get("edges") or []) + (new.get("edges") or [])}
+    return {"op": "put", "nodes": list(nodes.values()), "edges": list(edges.values())}
+
+
+def client():
+    """The configured provider's Client, or the default store."""
+    spec = configured()
+    return Client(spec, root()) if spec else Store(root())
+
+
+def ask(g, req, wait=None):
+    return g.ask(req, wait) if isinstance(g, Client) else answer(g, req)
+
+
+# ---- graph check: the contract's tests against a provider ------------------------------------------------------------
+
+_C = "graph-check"
+CHECK_NODES = [
+    {"id": "check:plan", "kind": "plan", "scope": _C, "title": "Ship checkout"},
+    {"id": "check:q1", "kind": "question", "scope": _C, "state": "open", "text": "Which payment provider?"},
+    {"id": "check:q2", "kind": "question", "scope": _C, "state": "answered", "text": "Dark mode?"},
+    {"id": "check:d1", "kind": "decision", "scope": _C, "by": "me", "state": "settled", "why": "cheaper"},
+    {"id": "check:d2", "kind": "decision", "scope": _C, "by": "self", "state": "open", "why": "reversible"},
+    {"id": "check:m1", "kind": "memory", "scope": _C, "text": "Run the checkout tests with the sandbox key"},
+    {"id": "check:m2", "kind": "memory", "scope": _C, "text": "The logo is blue", "pinned": True},
+    {"id": "check:m3", "kind": "memory", "scope": _C, "text": "The logo is blue", "pinned": True},
+    {"id": "check:m4", "kind": "memory", "scope": _C, "text": "Old checkout note"},
+    {"id": "check:t1", "kind": "task", "scope": _C, "state": "running"},
+    {"id": "check:t2", "kind": "task", "scope": _C, "state": "todo"},
+    {"id": "check:a1", "kind": "agent", "scope": _C, "state": "working"},
+]
+CHECK_EDGES = [
+    {"from": "check:t1", "type": "in-plan", "to": "check:plan"}, {"from": "check:t2", "type": "in-plan", "to": "check:plan"},
+    {"from": "check:t2", "type": "after", "to": "check:t1"}, {"from": "check:d1", "type": "answers", "to": "check:q2"},
+    {"from": "check:m1", "type": "supersedes", "to": "check:m4"}, {"from": "check:t1", "type": "oversees", "to": "check:a1"},
+]
+CHECK_ASKS = [
+    {"op": "node", "id": "check:q1"}, {"op": "node", "id": "check:none"},
+    {"op": "nodes", "scope": _C}, {"op": "nodes", "scope": _C, "kind": "task"}, {"op": "nodes", "scope": _C, "state": "running"},
+    {"op": "subtree", "id": "check:t1"}, {"op": "open_questions", "scope": _C},
+    {"op": "decisions", "scope": _C}, {"op": "decisions", "scope": _C, "settled": True},
+    {"op": "decisions", "scope": _C, "settled": False},
+    {"op": "memory", "scope": _C, "text": "how do I run checkout tests?", "limit": 2},
+    {"op": "memory", "scope": _C, "text": "unrelated words", "limit": 5},
+    {"op": "plan", "id": "check:plan"}, {"op": "related", "id": "check:t1"}, {"op": "related", "id": "check:t1", "edge": "after"},
+    {"op": "compress", "scope": _C},
+]
+
+
+def _same(a):
+    """An answer with its lists in one order, so two stores' answers compare."""
+    if isinstance(a, dict):
+        return {k: _same(v) for k, v in a.items()}
+    if isinstance(a, list):
+        return sorted((_same(x) for x in a), key=lambda x: json.dumps(x, sort_keys=True))
+    return a
+
+
+def check(g):
+    """What a provider gets wrong against the contract: its answers to the fixture, written in scope graph-check,
+    against the default store's. Empty when it keeps the contract."""
+    import tempfile
+    h = g._hello(time.monotonic() + SLOW)
+    if not h:
+        return ["hello: no answer, or not contract " + CONTRACT]
+    out = [f"hello: lists {op}, which the contract hasn't" for op in sorted(h - set(OPS))]
+    out += [f"hello: leaves out {op}, which a provider must serve" for op in ("hello", "put") if op not in h]
+    if out:
+        return out
+    with tempfile.TemporaryDirectory() as d:
+        ref = Store(d)
+        put = {"op": "put", "nodes": CHECK_NODES, "edges": CHECK_EDGES}
+        answer(ref, put)
+        for what, a in (("put", g.ask(put)), ("put again", g.ask(put))):
+            if a is None or "error" in a or "queued" in a:
+                out.append(f"{what}: {a!r}")
+        bad = g._call({"op": "put", "nodes": [{"id": "check:x", "kind": "nonsense", "scope": _C}]}, time.monotonic() + SLOW)
+        if not (bad and "error" in bad):
+            out.append(f"put: took a node of no kind the contract has: {bad!r}")
+        gone = {"op": "put", "edges": [{**CHECK_EDGES[-1], "gone": True}]}
+        for req in CHECK_ASKS + [gone, {"op": "subtree", "id": "check:t1"}]:  # the last: a retracted edge stays gone
+            if req is gone:
+                g.ask(gone)
+                answer(ref, gone)
+                continue
+            if req["op"] not in h:
+                continue
+            got, want = g._call(req, time.monotonic() + SLOW), answer(ref, req)
+            if _same(got) != _same(want):
+                out.append(f"{req['op']} {json.dumps({k: v for k, v in req.items() if k != 'op'})}: answered "
+                           f"{json.dumps(got)[:200]}, the contract's answer is {json.dumps(want)[:200]}")
+    return out
 
 
 # ---- the loop's own nodes -----------------------------------------------------------------------------------------
@@ -328,16 +597,42 @@ def derive(lists, guides, terms, machine):
 
 def sync(g, derived):
     """Put the derived loop: a loop node it no longer holds stays, as state gone; a loop edge it no longer derives goes.
+    Through a provider, the loop edges not yet retracted are kept in loop-edges.json, as the contract can't list edges.
     Returns how many records changed."""
-    g.load()
     have = {n["id"] for n in derived["nodes"]}
-    gone = [{**n, "state": "gone"} for n in g.nodes.values()
-            if n["scope"] == LOOP and n["id"] not in have and n.get("state") != "gone"]
     keep = {_ekey(e) for e in derived["edges"]}
-    loop = {i for i, n in g.nodes.items() if n["scope"] == LOOP}
-    stale = [{**_edge(e), "gone": True} for k, e in g.edges.items()
-             if e["type"] in LOOP_EDGES and k not in keep and e["from"] in loop and e["to"] in loop]
-    return g.write(derived["nodes"] + gone, derived["edges"] + stale)
+    if isinstance(g, Client):
+        a = g.ask({"op": "nodes", "scope": LOOP})
+        if not a or "nodes" not in a:
+            raise RuntimeError(f"the graph provider didn't answer: {a!r}" if a else "the graph provider didn't answer")
+        old = a["nodes"]
+        last = os.path.join(os.path.dirname(g.pending), "loop-edges.json")
+        try:
+            with open(last) as fh:
+                before = [e for e in json.load(fh) if isinstance(e, dict)]
+        except (OSError, ValueError):
+            before = []
+        loop = {n["id"] for n in old} | have
+    else:
+        g.load()
+        old, before = list(g.nodes.values()), list(g.edges.values())
+        loop = {i for i, n in g.nodes.items() if n["scope"] == LOOP}
+    gone = [{**n, "state": "gone"} for n in old if n["scope"] == LOOP and n["id"] not in have and n.get("state") != "gone"]
+    stale = [{**_edge(e), "gone": True} for e in before
+             if e["type"] in LOOP_EDGES and _ekey(e) not in keep and e["from"] in loop and e["to"] in loop]
+    if not isinstance(g, Client):
+        return g.write(derived["nodes"] + gone, derived["edges"] + stale)
+    a = g.ask({"op": "put", "nodes": derived["nodes"] + gone, "edges": derived["edges"] + stale}) or {}
+    if "error" in a:
+        raise RuntimeError(f"the graph provider refused the loop: {a['error']}")
+    dropped = {_ekey(e) for e in stale}
+    left = [_edge(e) for e in before if e["type"] in LOOP_EDGES and _ekey(e) not in keep and _ekey(e) not in dropped]
+    tmp = f"{last}.{os.getpid()}.tmp"
+    os.makedirs(os.path.dirname(last), exist_ok=True)
+    with open(tmp, "w") as fh:
+        json.dump(derived["edges"] + left, fh)
+    os.replace(tmp, last)
+    return a.get("changed", 0)
 
 
 def live():
@@ -345,7 +640,7 @@ def live():
     from . import base, machines, store
     lists = [d for d in (store.read_list(p) for p in store.store_files()) if store.is_task_list(d)]
     try:
-        _, guides = machines.directory()
+        _, guides = machines.directory(max_age=machines.REACH_EVERY_MS * 2)  # the cached map: never a probe
     except Exception:  # an unreachable link still leaves this machine's own loop
         guides = []
     terms = [t for t in ((base.hc_json("ls") or {}).get("terminals") or []) if "/" not in t["address"]]
@@ -354,22 +649,37 @@ def live():
 
 
 def cmd_graph(args):
-    g = Store(root())
-    if args.op == "sync":
-        print(json.dumps({"changed": sync(g, live())}))
+    if args.op == "serve":  # the default store, as a provider
+        serve(Store(root()), sys.stdin, sys.stdout)
         return 0
-    if args.op == "serve":
-        serve(g, sys.stdin, sys.stdout)
-        return 0
-    req = {"op": args.op}
-    if args.op == "put":
-        body = json.load(sys.stdin)
-        req.update(nodes=body.get("nodes"), edges=body.get("edges"))
-    for k in ("id", "scope", "kind", "state", "text", "limit", "edge", "since"):
-        if getattr(args, k, None) is not None:
-            req[k] = getattr(args, k)
-    if args.settled:
-        req["settled"] = args.settled == "yes"
-    a = answer(g, req)
-    print(json.dumps(a))
-    return 1 if "error" in a else 0
+    g = client()
+    try:
+        if args.op == "check":
+            if not isinstance(g, Client):
+                print(json.dumps({"error": "no provider in the settings file's graph: the default keeps the contract"}))
+                return 1
+            bad = check(g)
+            print(json.dumps({"ok": not bad, "failures": bad}))
+            return 1 if bad else 0
+        if args.op == "sync":
+            try:
+                print(json.dumps({"changed": sync(g, live())}))
+            except RuntimeError as e:
+                print(json.dumps({"error": str(e)}))
+                return 1
+            return 0
+        req = {"op": args.op}
+        if args.op == "put":
+            body = json.load(sys.stdin)
+            req.update(nodes=body.get("nodes"), edges=body.get("edges"))
+        for k in ("id", "scope", "kind", "state", "text", "limit", "edge", "since"):
+            if getattr(args, k, None) is not None:
+                req[k] = getattr(args, k)
+        if args.settled:
+            req["settled"] = args.settled == "yes"
+        a = ask(g, req) or {"error": "the graph provider didn't answer"}
+        print(json.dumps(a))
+        return 1 if "error" in a else 0
+    finally:
+        if isinstance(g, Client):
+            g.close()

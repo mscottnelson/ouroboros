@@ -193,13 +193,14 @@ runs it (K2). Streams arrive with 4.1.
 
 **How a provider plugs in:** the settings file's `graph`, shaped like the managed MCP set: `{ "command": …, "args": […],
 "env": { "NAME": "${NAME}" } }`, a long-lived process speaking JSON lines on stdin and stdout; a sidecar may name its
-own, and what is written in its scope goes only there. `ouroboros-task graph check` runs the contract's tests against
-the configured provider.
+own, and what is written in its scope goes only there. A provider serves at least `hello` and `put`; an operation its
+`hello` leaves out goes to the default store, which then keeps its writes too. `ouroboros-task graph check` runs the
+contract's tests against the configured provider: a fixture in scope `graph-check`, each answer against the default's.
 
 **No provider:** the default is a file store in the data folder (JSON lines per scope) that serves every operation
 plainly: memory by word match, `compress` by exact duplicates and `supersedes` edges. A provider that is down or
-slow never holds up an agent: a hook waits at most 300 ms and then goes without, and writes queue locally and replay
-when it answers. The contract, the adapter and the default are mechanism; what is stored is policy a dream may
+slow never holds up an agent: a hook waits at most 300 ms and then goes without, and writes queue locally and replay,
+in order, on the next unhurried request (the scheduler's minute) that it answers. The contract, the adapter and the default are mechanism; what is stored is policy a dream may
 change through the checker.
 
 ## Context, just in time, the same in every harness
@@ -222,6 +223,7 @@ a guard's "not the live session") is the cheapest hook of all: the rule arrives 
 | PreToolUse on a path (read, edit, patch) | Context rules whose `paths:` match, once per session |
 | PreToolUse on a command | Rules keyed to it (`gh pr create`, `hc`, a repo's tool) |
 | PostToolUse after an edit | An agent-workflow file flagged for review |
+| PostToolUse (any tool) | A worker's status nudge, once 5 minutes pass without a status |
 | PostToolUse after a failure | The known remedy for a matching error |
 | Stop | The report-contract check and a sweep for agent-workflow changes; the task's outcome for the ledger. It adds nothing to the context, so it never blocks |
 
@@ -339,7 +341,7 @@ launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for
 | SessionStart: `startup`, `resume`, `clear`, `compact` | yes | yes (and `fork`) | the launch brief |
 | UserPromptSubmit | yes | yes | none: memory waits for the next prompt |
 | PreToolUse | yes: Read, Edit, Write, MultiEdit, NotebookEdit (`file_path`), Bash (`command`) | yes: Bash, `apply_patch` (`command`); files are read with shell commands | PostToolUse |
-| PostToolUse | yes: Edit, Write, MultiEdit, NotebookEdit | yes: `apply_patch` | Stop's sweep of the turn |
+| PostToolUse | yes: every tool | yes: every local and MCP tool | Stop's sweep of the turn |
 | Stop | yes: `last_assistant_message`; `additionalContext` there continues the turn, so ours gives none | yes: `last_assistant_message`; no `additionalContext` | — |
 | A worker's read-only reviewer | hooks on: `--settings` JSON inline in its start line, allowed word for word for an install's own entry, never one found on PATH; never a file, which the worker under review could swap | hooks off (`--disable hooks`, so the person's hooks and trust screen stay away from a reviewer nobody watches) | its worker's prompt |
 
@@ -488,17 +490,19 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 **Built.** 1: names (Guide and Okeanos, display only). 2: the archetype registry over the role files
 (`ouroboros-task archetypes`), `--archetype` on tasks, ledger columns in analytics, the person's archetypes synced with
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
-launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 4.0: the sidebar's
+launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 3.3: a command rule fires on its program's full path,
+a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 4.0: the sidebar's
 groups named streams, display only. K1: the knowledge graph's contract and default store, with the loop's
-nodes (`ouroboros-task graph`). 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code,
-Codex and pi session logs.
+nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
+`graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
+session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`.
 
 ### The knowledge graph
 
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
 | K1 Contract and default store | new `graph.py`, `cli.py`, new `test/test_graph.py` | the contract's tests pass against the default store: `put` is idempotent, each query answers from fixture nodes, `hello` lists the operations; fixture tasks and terminals derive the loop's nodes and `oversees` edges | — |
-| K2 Providers | `graph.py`, settings, `scheduler.py` | a fake provider named in `graph` gets the requests; one that sleeps past 300 ms leaves the hook answering without it and its writes replay later; `graph check` fails a provider that breaks the contract; the scheduler's pass runs `graph sync` | K1 |
+| K2 Providers | `graph.py`, `cli.py`, settings (`graph`), `scheduler.py`, `automations.py` (the pass's call) | a fake provider named in `graph` gets the requests; one that sleeps past 300 ms leaves the hook answering without it and its writes replay later; `graph check` fails a provider that breaks the contract; the scheduler's pass runs `graph sync` | K1 |
 
 ### 3. Hooks, context rules, sidecars
 
@@ -513,7 +517,7 @@ Codex and pi session logs.
 
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
-| L1 Exit tests | `cli.py`, `launch.py`, `commands.py`, `web/plugins/tasks/` | a task added with `--exit` has it in its brief and card; `ready` on a task without one and without `--details` evidence refuses | — |
+| L1 Exit tests | `cli.py`, `launch.py`, `commands.py`, `web/plugins/tasks/`, the task's fields in `service/model.ts`, `service/compat.ts`, `web/shared/types.ts` | a task added with `--exit` has it in its brief and card; `ready` on a task without one and without `--details` evidence refuses | — |
 | L2 `ouroboros-task verify` | `reviewers.py`, `cli.py`, new `archetypes/verifier.md`, `shipped_archetypes.py` (`bin/sync-shared`), `templates/worker.md` | with a fake hc, it starts one reviewer per Reviewer line plus a verifier, named and labelled as today; the review bullet becomes one line | — |
 | L3 Pass or fail, then the adversary | `commands.py` (`reviewed`, `ready`), `reviewers.py`, settings, new `archetypes/adversary.md`, `shipped_archetypes.py` | `reviewed` takes pass or fail and `ready` counts only a pass; after a passing round, `verify` starts the adversary when `review.adversary` is on and not when off; its rounds count in Review rounds | L2 |
 | L4 Exit states move tasks | `ouro.py`, `commands.py` | a Stop with `Status: blocked …` sets Needs you with the reason; `needs-input` reaches the Guide, not a card | 3.2 |

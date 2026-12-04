@@ -2800,7 +2800,7 @@ class MergedOnlyWithOwnWork(unittest.TestCase):
                 mock.patch.object(self.commands, "task_settings", lambda *a: []), \
                 mock.patch.object(self.commands, "ready_turns", lambda *a: {}), \
                 mock.patch.object(self.commands, "pr_open", lambda *a: (_ for _ in ()).throw(AssertionError("a pull request opened"))):
-            self.commands.cmd_ready(argparse.Namespace(id="SHEP-1", json=True, folder=None, summary="Done.", details=None,
+            self.commands.cmd_ready(argparse.Namespace(id="SHEP-1", json=True, folder=None, summary="Done.", details="- Checked.",
                                                        proof=None, agents_md=None))
         return self.task["state"], bool(self.task.get("merged"))
 
@@ -2929,6 +2929,18 @@ class MergedOnlyWithOwnWork(unittest.TestCase):
         self.assertTrue(self.task["nothing_to_merge"])
         self.assertFalse(os.path.isdir(self.task["worktree"]))
         self.assertEqual(self.git(self.main, "branch", "--list", "task/1"), "")
+
+    def test_ready_without_an_exit_test_asks_for_details(self):
+        self.github([])
+        with self.assertRaisesRegex(self.commands.Fail, r"no exit test.*--details"):
+            self.ready_said(details=None)
+        self.assertEqual(self.task["state"], "running")
+        # an earlier ready's details don't count for a new summary, which drops them
+        self.task.update(state="running", details="- Read five sources")
+        with self.assertRaisesRegex(self.commands.Fail, r"no exit test"):
+            self.ready_said(summary="Second try.", details=None)
+        self.task["exit"] = "the options page lists three"
+        self.assertEqual(self.ready_said(details=None), "ready")
 
     def test_ready_only_caught_up_with_main_waits_for_accept(self):
         self.github([])
@@ -7779,7 +7791,7 @@ class ReadyMergeGit(unittest.TestCase):
         return loc, f"{prefix}-1"
 
     def ready_args(self, ref, **kw):
-        return self.args(id=ref, folder=self.main, summary="Done.", details=None, proof=None, agents_md=None, pr=None,
+        return self.args(id=ref, folder=self.main, summary="Done.", details="- Checked.", proof=None, agents_md=None, pr=None,
                          nothing=False, told=None, **kw)
 
     def reviewed_args(self, ref, commit):
@@ -9935,7 +9947,7 @@ class ReadyAndPrFlow(unittest.TestCase):
             self.patch(self.commands, name, lambda *a, **k: None)
         self.patch(self.commands, "task_settings", lambda *a: [])
         self.patch(self.commands, "merge_policy", lambda *a: "ask")
-        self.commands.cmd_ready(self.args(summary="Done.", details=None, agents_md=None))
+        self.commands.cmd_ready(self.args(summary="Done.", details="- Checked.", agents_md=None))
         self.assertEqual(self.task["pr"]["number"], 99)
         create = next(a for a in asked if a[:2] == ("pr", "create"))
         self.assertEqual(create[create.index("--base") + 1], "feature")
@@ -9954,7 +9966,7 @@ class ReadyAndPrFlow(unittest.TestCase):
         self.patch(self.commands, "task_settings", lambda *a: [])
         self.patch(self.commands, "finish", lambda s, t, **k: t.update(state="done"))
         self.patch(github, "pr_push", lambda *a: self.fail("a merged PR must not be pushed to"))
-        args = self.args(pr="13", summary="Done.", details=None, agents_md=None)
+        args = self.args(pr="13", summary="Done.", details="- Checked.", agents_md=None)
         with self.assertRaisesRegex(self.commands.Fail, "is merged"):
             self.commands.cmd_ready(args)
         args.pr = "12"
@@ -10949,7 +10961,7 @@ class Schedules32(unittest.TestCase):
         self.assertEqual(self.au.EVENTS, ["added", "ready", "failed", "checks-fail", "needs-you", "done", "merged", "stalled"])
 
     def ready(self, **kw):
-        base = dict(summary=None, details=None, proof=None, agents_md=None, pr=None, pr_title=None, pr_body=None, draft=False, nothing=False, told=None)
+        base = dict(summary=None, details="- Checked.", proof=None, agents_md=None, pr=None, pr_title=None, pr_body=None, draft=False, nothing=False, told=None)
         return self.run_cmd(self.commands.cmd_ready, **{**base, **kw})
 
     def test_nothing_to_do_is_done_at_once(self):
@@ -11108,7 +11120,7 @@ class ParallelCollisions(unittest.TestCase):
 
     def ready_args(self, **kw):
         import argparse
-        return argparse.Namespace(id=f"SHEP-{kw.pop('n', 2)}", json=False, folder=None, summary="Fixed it", details=None, pr=None,
+        return argparse.Namespace(id=f"SHEP-{kw.pop('n', 2)}", json=False, folder=None, summary="Fixed it", details="- Checked.", pr=None,
                                   agents_md=None, proof=None, nothing=False, told=None, **kw)
 
     def test_ready_refuses_a_branch_that_conflicts_with_its_base(self):
@@ -12105,7 +12117,7 @@ class StackedTasks(unittest.TestCase):
         self.write(self.other, "app.txt", "title\nA\nmain end\n")
         self.commit(self.other, "main changes the end")
         self.git(self.other, "push", "-q", "origin", "main")
-        self.patch(self.commands, "ready_words", lambda args: ("Done", None))
+        self.patch(self.commands, "ready_words", lambda args: ("Done", "- Checked."))
         self.patch(self.commands, "review_refusal", lambda s, t, wt: None)
         args = types.SimpleNamespace(id="2", nothing=False, told=None, pr=None, pr_title=None, pr_body=None, draft=False)
         with self.assertRaises(self.commands.Fail) as e:
@@ -12266,6 +12278,21 @@ class Archetypes(unittest.TestCase):
             b = launch.brief(s, t, space="sp1", argv=["claude"])
             h = launch.handoff(s, t, None, argv=["claude"])
             return b, h, dict(t)
+
+    def test_an_exit_test_is_in_its_brief_handoff_and_edits(self):
+        v = self.add("Fix login", exit="pytest test/test_login.py passes")
+        b, h, t = self.brief(v["ref"])
+        self.assertEqual(t["exit"], "pytest test/test_login.py passes")
+        self.assertIn("Exit test: pytest test/test_login.py passes", b)
+        self.assertIn("Exit test: pytest test/test_login.py passes", h)
+        self.assertIn("(optionally `--details", b)
+        self.run_cmd(self.commands.cmd_edit, id=v["ref"], exit="")
+        b, h, t = self.brief(v["ref"])
+        self.assertNotIn("exit", t)
+        self.assertNotIn("Exit test:", b)
+        self.assertIn("(with `--details", b)
+        r = subprocess.run([sys.executable, os.path.join(BIN, "ouroboros-task"), "add", "--help"], capture_output=True, text=True)
+        self.assertIn("--exit", r.stdout)
 
     def test_the_brief_starts_as_its_archetype_and_the_task_records_it(self):
         plain = self.add("Plain one")
@@ -13612,6 +13639,52 @@ class ContextRules(unittest.TestCase):
         for i, cmd in enumerate(("env GH_TOKEN=1 gh pr create", "command gh pr create", "sudo -E nohup time gh pr create",
                                  "cd sub\ngh pr create --fill")):
             self.assertIn("ouroboros-task ready", self.run_cmd(cmd, session=f"c-{i}"), cmd)
+
+    # ---- 3.3: command names, message tags, cadence -------------------------------------------------------------
+    def test_a_command_rule_fires_on_the_command_by_its_full_path(self):
+        self.rule(self.ruledir, "finish", 'commands: ["ouroboros-task ready"]', "Rebase onto main before ready.")
+        self.assertEqual(self.run_cmd("/opt/x/bin/ouroboros-task status SHOP-2 'Testing' --done 40"), "")
+        self.assertEqual(self.run_cmd("/opt/x/bin/not-ouroboros-task ready SHOP-2"), "")
+        self.assertIn("Rebase onto main", self.run_cmd("/opt/x/bin/ouroboros-task ready SHOP-2 --folder /opt/app --summary 'Done'"))
+        self.rule(self.ruledir, "local", 'commands: ["./build.sh"]', "Build in the throwaway folder.")
+        self.assertEqual(self.run_cmd("/opt/other/build.sh", session="s-2"), "")   # a rule naming a path keeps its path
+
+    def test_a_message_tag_rule_fires_once_on_the_tag_with_its_attributes(self):
+        self.rule(self.ruledir, "gh-news", 'when: ["<ouroboros-github>"]', "A failure your change caused: fix it.")
+        prompt = lambda text: self.context("UserPromptSubmit", {"session_id": "s-1", "cwd": self.folder, "prompt": text})  # noqa: E731
+        self.assertEqual(prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'), "")
+        self.assertIn("fix it", prompt('<ouroboros-github task="SHOP-2" pr="7">Check failed</ouroboros-github>'))
+        self.assertEqual(prompt('<ouroboros-github task="SHOP-2" pr="7">Review</ouroboros-github>'), "")   # once
+
+    def test_a_worker_is_nudged_for_its_status_once_five_minutes_pass_without_one(self):
+        clock = [1000.0]
+        self.mock.patch.object(self.ouro, "now", lambda: clock[0]).start()
+        self.addCleanup(self.mock.patch.stopall)
+        after = lambda tool, at, ti=None: (clock.__setitem__(0, 1000.0 + at), self.context(  # noqa: E731
+            "PostToolUse", {"session_id": "s-1", "cwd": self.folder, "tool_name": tool, "tool_input": ti or {}}))[1]
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        self.assertEqual(after("Grep", 299), "")   # never sooner
+        self.assertIn("ouroboros-task status", after("Grep", 300))   # any tool
+        self.assertEqual(after("Read", 400), "")   # once
+        self.assertIn("ouroboros-task status", after("Read", 600))
+        after("Bash", 650, {"command": "/opt/x/bin/ouroboros-task status SHOP-2 --folder /opt/app 'Testing' --done 60 --left 5m"})
+        self.assertEqual(after("Grep", 949), "")   # a status resets the clock
+        after("Bash", 950, {"command": "ouroboros-task status SHOP-2 --done 70"})
+        clock[0] = 1000.0 + 1100
+        self.context("PostToolUse", {"session_id": "s-1", "tool_name": "Bash", "tool_response": {"exit_code": 1},
+                                     "tool_input": {"command": "ouroboros-task status SHOP-2 'x'"}})   # refused: no reset
+        clock[0] = 1000.0 + 1260
+        self.assertEqual(self.context("PostToolUse", {"session_id": "s-1", "tool_name": "Grep", "tool_input": {},
+                                                      "agent_id": "a1"}), "")   # a subagent's call is never nudged
+        self.assertIn("ouroboros-task status", after("Grep", 1261))
+        st = json.loads(self.ouro.hooks_argv(["claude"])[2])["hooks"]["PostToolUse"][0]
+        self.assertNotIn("matcher", st)   # every tool, in both harnesses
+        self.assertEqual(self.ouro.MATCHERS["codex"].get("PostToolUse"), None)
+        # a Guide is never nudged
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.context("SessionStart", {"session_id": "g-1", "source": "startup", "cwd": self.folder})
+        for clock[0] in (9000.0, 9999.0):
+            self.assertEqual(self.context("PostToolUse", {"session_id": "g-1", "tool_name": "Grep", "tool_input": {}}), "")
 
     def test_a_mode_change_or_a_link_is_judged_by_what_git_would_commit(self):
         repo = self.repo()

@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -275,6 +276,248 @@ class Loop(unittest.TestCase):
             self.assertEqual(json.loads(r.stdout), {"changed": 1}, r.stderr)
             r = run("node", "--id", "plan:p1")
             self.assertEqual(json.loads(r.stdout)["node"]["title"], "Ship checkout", r.stderr)
+
+
+FAKE = """import json, os, sys, time
+sys.path.insert(0, %r)
+from ouroboros_task import graph
+store, log, mode = sys.argv[1:4]
+g = graph.Store(store)
+for line in sys.stdin:
+    req = json.loads(line)
+    with open(log, "a") as f:
+        f.write(line)
+    if os.path.exists(os.path.join(store, "slow")):
+        time.sleep(1)
+    a = graph.answer(g, req)
+    if mode == "broken" and req.get("op") == "memory":
+        a = {"nodes": sorted(g.nodes.values(), key=lambda n: n["id"])}  # ignores the scope and the words
+    if mode == "partial" and req.get("op") == "hello":
+        a["ops"] = ["hello", "put", "node"]
+    print(json.dumps(a), flush=True)
+""" % BIN
+
+
+class Providers(unittest.TestCase):
+    """K2: a provider named in the settings file's `graph` gets the requests; a slow one never holds up a hook."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.local, self.pstore = os.path.join(self.tmp.name, "local"), os.path.join(self.tmp.name, "provider")
+        os.makedirs(self.pstore)
+        self.log = os.path.join(self.tmp.name, "requests.jsonl")
+        self.fake = os.path.join(self.tmp.name, "fake.py")
+        with open(self.fake, "w") as f:
+            f.write(FAKE)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def spec(self, mode="honest"):
+        return {"command": sys.executable, "args": [self.fake, self.pstore, self.log, mode]}
+
+    def ops(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as f:
+            return [json.loads(x)["op"] for x in f]
+
+    def client(self, mode="honest"):
+        c = graph.Client(self.spec(mode), self.local)
+        self.addCleanup(c.close)
+        return c
+
+    def test_a_provider_named_in_settings_gets_the_requests(self):
+        settings = os.path.join(self.tmp.name, "settings.json")
+        with open(settings, "w") as f:
+            json.dump({"graph": self.spec()}, f)
+        env = {**os.environ, "OUROBOROS_GRAPH": self.local, "OUROBOROS_TASK_SETTINGS": settings}
+        run = lambda *a, inp=None: subprocess.run([sys.executable, os.path.join(BIN, "ouroboros-task"), "graph", *a],
+                                                 input=inp, capture_output=True, text=True, env=env)
+        r = run("put", inp=json.dumps({"nodes": N[:1]}))
+        self.assertEqual(json.loads(r.stdout), {"changed": 1}, r.stderr)
+        r = run("node", "--id", "plan:p1")
+        self.assertEqual(json.loads(r.stdout)["node"]["title"], "Ship checkout", r.stderr)
+        self.assertEqual(self.ops(), ["hello", "put", "hello", "node"])
+        self.assertFalse([f for f in os.listdir(self.local) if f.endswith(".jsonl")] if os.path.isdir(self.local) else [],
+                         "a provider that serves every operation is the only store")
+
+    def test_a_slow_provider_leaves_the_hook_without_it_and_its_writes_replay(self):
+        open(os.path.join(self.pstore, "slow"), "w").close()
+        c = self.client()
+        t = time.monotonic()
+        self.assertIsNone(c.ask({"op": "memory", "scope": "shop", "text": "checkout"}, wait=graph.HOOK_WAIT))
+        self.assertEqual(c.ask({"op": "put", "nodes": N[:1]}, wait=graph.HOOK_WAIT), {"queued": 1})
+        self.assertLess(time.monotonic() - t, 2 * graph.HOOK_WAIT + 0.2, "the hook waited past its 300 ms")
+        self.assertNotIn("put", self.ops())
+        os.unlink(os.path.join(self.pstore, "slow"))
+        later = self.client()
+        self.assertEqual(later.ask({"op": "node", "id": "plan:p1"})["node"]["title"], "Ship checkout")
+        self.assertIn("put", self.ops(), "the queued write replayed once the provider answered")
+        self.assertEqual(later.ask({"op": "put", "nodes": N[:1]}), {"changed": 0}, "the queue is empty after a replay")
+
+    def test_operations_a_provider_leaves_out_go_to_the_default(self):
+        c = self.client("partial")
+        self.assertEqual(c.ask({"op": "put", "nodes": N, "edges": E}), {"changed": len(N) + len(E)})
+        got = c.ask({"op": "memory", "scope": "shop", "text": "run the checkout tests", "limit": 1})
+        self.assertEqual([n["id"] for n in got["nodes"]], ["m1"])
+        self.assertNotIn("memory", self.ops())
+
+    def test_check_passes_an_honest_provider_and_fails_a_broken_one(self):
+        self.assertEqual(graph.check(self.client()), [])
+        broken = graph.Client(self.spec("broken"), os.path.join(self.tmp.name, "other"))
+        self.addCleanup(broken.close)
+        bad = graph.check(broken)
+        self.assertTrue(bad and all("memory" in f for f in bad), bad)
+
+    def test_check_passes_the_default_served_as_a_provider(self):
+        from unittest import mock
+        spec = {"command": sys.executable, "args": [os.path.join(BIN, "ouroboros-task"), "graph", "serve"],
+                "env": {"OUROBOROS_GRAPH": "${OUROBOROS_GRAPH}"}}
+        with mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": self.pstore}):
+            c = graph.Client(spec, self.local)
+            self.addCleanup(c.close)
+            self.assertEqual(graph.check(c), [])
+
+    def test_check_from_the_cli(self):
+        for mode, code in (("honest", 0), ("broken", 1)):
+            settings = os.path.join(self.tmp.name, f"{mode}.json")
+            with open(settings, "w") as f:
+                json.dump({"graph": self.spec(mode)}, f)
+            r = subprocess.run([sys.executable, os.path.join(BIN, "ouroboros-task"), "graph", "check"], capture_output=True,
+                               text=True, env={**os.environ, "OUROBOROS_GRAPH": os.path.join(self.tmp.name, mode),
+                                               "OUROBOROS_TASK_SETTINGS": settings})
+            self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+
+    def test_env_passes_only_named_references(self):
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"GRAPH_KEY": "k"}):
+            env = graph.provider_env({"env": {"GRAPH_KEY": "${GRAPH_KEY}", "OTHER": "literal", "X": "${GRAPH_KEY}"}})
+        self.assertEqual(env.get("GRAPH_KEY"), "k")
+        self.assertNotIn("OTHER", env)
+        self.assertNotIn("X", env)
+
+    def test_sync_through_a_provider_marks_what_left_gone(self):
+        c = self.client()
+        graph.sync(c, graph.derive(LISTS, GUIDES, TERMS, "vm-demo"))
+        graph.sync(c, graph.derive(moved_lists(), GUIDES, [t for t in TERMS if t["address"] != "t9"], "vm-demo"))
+        self.assertEqual(c.ask({"op": "node", "id": "agent:vm-demo/t9"})["node"]["state"], "gone")
+        self.assertEqual(c.ask({"op": "related", "id": "task:SHOP-2", "edge": "after"})["nodes"], [])
+
+
+def moved_lists():
+    return [{**LISTS[0], "tasks": [LISTS[0]["tasks"][0], {**LISTS[0]["tasks"][1], "after": []}]}]
+
+
+class SchedulerPass(unittest.TestCase):
+    def test_the_scheduler_round_runs_graph_sync(self):
+        from unittest import mock
+        import ouroboros_task.automations as au
+        import ouroboros_task.home as home
+        import ouroboros_task.scheduler as sch
+        store = tempfile.mkdtemp()
+        patches = [mock.patch.object(au, "STORE", store), mock.patch.object(au, "SEEN", os.path.join(store, ".seen.json")),
+                   mock.patch.object(au, "store_files", lambda *a: []), mock.patch.object(home, "home_pass", lambda r: None),
+                   mock.patch.object(graph, "live", lambda: graph.derive(LISTS, GUIDES, TERMS, "vm-demo")),
+                   mock.patch.object(graph, "configured", lambda: None),
+                   mock.patch.object(graph, "root", lambda: os.path.join(store, "graph")),
+                   mock.patch.object(sch, "_synced", 0)]
+        patches += [mock.patch.object(au, n, lambda *a, **k: None) for n in (
+            "stopped_pass", "archive_pass", "news_pass", "end_done_pass", "memory_guard", "cli_check_pass", "machines_pass")]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        report = {}
+        au.one_pass(report)
+        got = graph.answer(graph.Store(os.path.join(store, "graph")), {"op": "subtree", "id": "okeanos"})
+        self.assertIn("task:SHOP-1", [n["id"] for n in got["nodes"]])
+        self.assertGreater(report.get("graph", 0), 0)
+
+
+class ProviderFaults(unittest.TestCase):
+    """A provider that hangs, dies or is down never stalls a caller, reorders writes or loses a retraction."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.local, self.pstore = os.path.join(self.tmp.name, "local"), os.path.join(self.tmp.name, "provider")
+        os.makedirs(self.pstore)
+        from unittest import mock
+        p = mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": self.pstore})
+        p.start()
+        self.addCleanup(p.stop)
+        self.serve = {"command": sys.executable, "args": [os.path.join(BIN, "ouroboros-task"), "graph", "serve"],
+                      "env": {"OUROBOROS_GRAPH": "${OUROBOROS_GRAPH}"}}
+
+    def script(self, body):
+        p = os.path.join(self.tmp.name, "p.py")
+        with open(p, "w") as f:
+            f.write("import sys, json, time\nl = sys.stdin.readline()\n"
+                    "print(json.dumps({'contract': '1', 'ops': ['hello', 'put', 'node']}), flush=True)\n" + body)
+        return {"command": sys.executable, "args": [p]}
+
+    def client(self, spec):
+        c = graph.Client(spec, self.local)
+        self.addCleanup(c.close)
+        return c
+
+    def test_a_provider_that_stops_reading_never_holds_a_hook(self):
+        import threading
+        c = self.client(self.script("time.sleep(30)\n"))
+        c._hello(time.monotonic() + 5)
+        big = {"op": "put", "nodes": [{"id": f"n{i}", "kind": "memory", "scope": "s", "text": "x" * 200} for i in range(2000)]}
+        got, t = [], time.monotonic()
+        th = threading.Thread(target=lambda: got.append(c.ask(big, wait=graph.HOOK_WAIT)), daemon=True)
+        th.start()
+        th.join(3)
+        self.assertEqual(got, [{"queued": 1}])
+        self.assertLess(time.monotonic() - t, 1)
+
+    def test_a_provider_that_died_is_no_answer(self):
+        c = self.client(self.script(""))
+        c._hello(time.monotonic() + 5)
+        time.sleep(0.3)
+        self.assertIsNone(c.ask({"op": "node", "id": "x"}, wait=graph.HOOK_WAIT))
+        self.assertIsNone(c.proc)
+
+    def test_a_write_queued_during_a_replay_never_overtakes_a_newer_one(self):
+        put = lambda t: {"op": "put", "nodes": [{"id": "m", "kind": "memory", "scope": "s", "text": t}]}
+        sched, hook = self.client(self.serve), self.client(self.serve)
+        sched._queue(put("A"))
+        real = graph.Client._deliver
+
+        def deliver(c, p, dl):
+            r = real(c, p, dl)
+            if p["nodes"][0]["text"] == "A":
+                self.assertIn("queued", hook.ask(put("B"), wait=graph.HOOK_WAIT))
+            return r
+        from unittest import mock
+        with mock.patch.object(graph.Client, "_deliver", deliver):
+            sched.ask(put("C"))
+        self.assertEqual(sched._queued(), [])
+        self.assertEqual(sched.ask({"op": "node", "id": "m"})["node"]["text"], "C")
+
+    def test_a_missed_read_loses_no_retraction(self):
+        c = self.client(self.serve)
+        graph.sync(c, graph.derive(LISTS, GUIDES, TERMS, "vm-demo"))
+        later = graph.derive(LISTS, GUIDES, [t for t in TERMS if t["address"] != "t9"], "vm-demo")
+        real = c.ask
+        c.ask = lambda req, wait=None: None if req.get("op") == "nodes" else real(req, wait)
+        with self.assertRaises(RuntimeError):  # the scheduler's log says so
+            graph.sync(c, later)
+        c.ask = real
+        graph.sync(c, later)
+        self.assertEqual(c.ask({"op": "node", "id": "agent:vm-demo/t9"})["node"]["state"], "gone")
+        self.assertFalse([e for e in c.ask({"op": "subtree", "id": "okeanos"})["edges"] if "t9" in json.dumps(e)])
+
+    def test_a_down_provider_keeps_one_queued_write(self):
+        c = self.client({"command": os.path.join(self.tmp.name, "no-such-provider")})
+        for t in ("A", "B", "C"):
+            c.ask({"op": "put", "nodes": [{"id": "m" + t, "kind": "memory", "scope": "s", "text": t}]})
+        self.assertEqual(len(c._queued()), 1)
+        c.spec = self.serve
+        self.assertEqual(c.ask({"op": "nodes", "scope": "s"})["nodes"][0]["id"], "mA")
+        self.assertEqual(len(c.ask({"op": "nodes", "scope": "s"})["nodes"]), 3)
 
 
 if __name__ == "__main__":
