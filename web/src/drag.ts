@@ -95,7 +95,8 @@ export function press(e: ReactPointerEvent<HTMLElement>, o: Press) {
       else navigator.vibrate?.(10)
     }, HOLD_MS)
 
-  const rowsOf = (k: string) => [...el.parentElement!.children].filter((x): x is HTMLElement => x instanceof HTMLElement && x.dataset[o.level] === k)
+  // a stream's block holds the streams inside it too (data-within: the streams a row sits inside)
+  const rowsOf = (k: string) => [...el.parentElement!.children].filter((x): x is HTMLElement => x instanceof HTMLElement && (x.dataset[o.level] === k || !!x.dataset.within?.split(' ').includes(k)))
   const begin = () => {
     blocks = o.siblings.map((k) => {
       const els = rowsOf(k)

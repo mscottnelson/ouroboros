@@ -10770,6 +10770,70 @@ class Next32(unittest.TestCase):
         self.assertFalse(hasattr(settings, "instructions_part"))
 
 
+class SideTasks(unittest.TestCase):
+    """L5: an unrelated problem found mid-task becomes a todo in the same space, linked to the task that found it,
+    and that task's card lists it. A real task list on disk (Scheduled's)."""
+    setUp, run_cmd, add, task = Scheduled.setUp, Scheduled.run_cmd, Scheduled.add, Scheduled.task
+
+    def ready(self, **kw):
+        from unittest import mock
+        with mock.patch.object(self.commands, "review_refusal", lambda *a: None), \
+                mock.patch.object(self.commands, "find_proof", lambda *a: None), \
+                mock.patch.object(self.commands, "task_settings", lambda *a: []), \
+                mock.patch.object(self.commands, "ready_turns", lambda *a: {}), \
+                mock.patch.object(self.commands, "merge_policy", lambda *a: "ask"), \
+                mock.patch.object(self.commands, "tell", lambda *a, **k: None), \
+                mock.patch.object(self.commands, "pr_open", lambda *a, **k: None):
+            return self.run_cmd(self.commands.cmd_ready, **{**dict(id="APP-1", summary="Login works.", details="- Ran the login test.",
+                                                               proof=None, agents_md=None, pr=None, nothing=False, told=None), **kw})
+
+    def test_side_adds_a_linked_todo_in_the_same_space_and_the_card_lists_it(self):
+        self.add("Fix login", space="sp7")
+        self.run_cmd(self.commands.cmd_edit, id="APP-1", exit="the login test passes")
+        v = self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails at midnight")
+        side = self.task(2)
+        self.assertEqual((v["ref"], side["state"], side["space"], side["side_of"]), ("APP-2", "todo", "sp7", 1))
+        self.assertIn("test_clock fails at midnight", side["prompt"])
+        self.assertIn("Fix login", side["prompt"])
+        self.assertEqual(self.run_cmd(self.commands.cmd_show, id="APP-1")["sides"], [{"ref": "APP-2", "title": "Flaky clock test", "state": "todo"}])
+        with self.assertRaisesRegex(self.Fail, "--why"):
+            self.run_cmd(self.commands.cmd_side, id="APP-1", title="Another", why=" ")
+        # the card: its details end with the side task, said again (not twice) on a later ready
+        self.task_state(1, "running")
+        self.ready()
+        self.assertEqual(self.task(1)["details"], '- Ran the login test.\n- Side task it found: "Flaky clock test"')
+        self.ready(summary=None, details=None)
+        self.assertEqual(self.task(1)["details"].count("Side task"), 1)
+
+    def test_a_workers_own_side_words_stay_and_a_ready_task_gets_the_line(self):
+        self.add("Fix login")
+        self.run_cmd(self.commands.cmd_edit, id="APP-1", exit="the login test passes")
+        self.task_state(1, "running")
+        own = "- Ran the login test.\n- Side task flake in test_clock seen, not fixed"
+        self.ready(details=own)
+        self.assertEqual(self.task(1)["details"], own)
+        self.ready(summary="Login works again.", details=None)  # Ready with an exit test and no details
+        self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails at midnight")
+        self.assertEqual(self.task(1)["details"], '- Side task it found: "Flaky clock test"')
+
+    def test_side_is_placed_as_add_places_a_task(self):
+        self.add("Fix login")
+        subprocess.run(["git", "-C", self.folder, "checkout", "-q", "--detach"], check=True)
+        if self.task(1)["mode"] == "worktree":
+            with self.assertRaisesRegex(self.Fail, "detached"):
+                self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails")
+        from unittest import mock
+        subprocess.run(["git", "-C", self.folder, "checkout", "-q", "main"], check=True)
+        with mock.patch.object(self.commands, "caller_space", lambda: "sp3"):
+            self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails")
+        self.assertEqual(self.task(2)["space"], "sp3")
+
+    def task_state(self, n, state):
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(n)["state"] = state
+            s.dirty = True
+
+
 class NamedByTitle(unittest.TestCase):
     """SHEP-322: no task numbers for people. A task is named by its title; its key (APP-1) stays the hidden id that
     commands, links and tags carry. Commands take either; a title that fits several is refused, never guessed. A real
