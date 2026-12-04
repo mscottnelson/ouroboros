@@ -396,7 +396,7 @@ export const WEB_OWN = ["role.coordinator", "role.worker", "role.reviewer", "age
 export const webOwn = (key) => WEB_OWN.some((k) => (k.endsWith("@") ? key.startsWith(k) : key === k));
 // What a file holds that isn't a setting: which machine or space a layer is, and what Ouroboros notes for itself.
 // Read nowhere any more, ignored where a file still has them: LEGACY_KEYS.
-export const FILE_STATE = ["version", "pushed_from", "here", "folder", "name", "machine", "analytics_noted"];
+export const FILE_STATE = ["version", "pushed_from", "here", "folder", "name", "machine", "analytics_noted", "adopt_offered"];
 export const LEGACY_KEYS = ["autopilot", "tasks.max_running", "star_prompt", "assistant.reactions", "instructions", "off", "notify"];
 
 // A row's value now, Everywhere's (the file's "everywhere" layer, else the default).

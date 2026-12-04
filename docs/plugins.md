@@ -22,6 +22,7 @@ the rest. [`web/plugins.json`](../web/plugins.json) is the list, in order.
 | recaps | yes | Recap in a chat's menu and the palette: a short recap, asked only when you pick it | No Recap row (an agent's own recaps still show) |
 | files | yes, off until switched on | Files: the shown space's folder as a tree, on its machine ([below](#files)) | No Files button, pane or bar item |
 | diff | yes, off until switched on | Diff viewer: the Changes pane beside Tasks and Artifacts. What a task changed against its base, or what isn't committed in a space's folder, file by file; read only. A Ready card's files open there | No Changes button, pane or menu row |
+| adopt | yes, off until switched on | Adopt sessions: your own Claude Code and Codex sessions on this machine become tasks that resume them ([below](#adopt-sessions)) | No Adopt sessions page or command (the first-run offer still comes once) |
 
 Settings › Plugins has the switches. They are kept as `everywhere.plugins_off` in `~/.config/ouroboros/settings.json`
 (`service/next.ts` `PLUGINS`). A plugin marked `offByDefault` there stays off until switched on, kept as
@@ -63,6 +64,21 @@ Settings › Plugins has the switches. They are kept as `everywhere.plugins_off`
 - Pick a task (what it changed against its base, committed or not) or a space's folder (what isn't committed). Tap a
   file for its lines. A Ready card's changed files open here too. Read only: nothing is staged, committed or edited.
 - git runs on the task's or space's machine through herdr-core (`service/worktree.ts`, `GET /api/worktree`).
+
+## Adopt sessions
+
+- Settings › Adopt sessions (or the palette) opens a modal: sessions from the last two weeks, by folder, each with a
+  suggested title (at most 30 characters, the session's own name else its first prompt) and space (the one whose folder
+  holds it, else a new space there). Pick some and Adopt: each becomes a task in its folder (Review and Proof off) whose
+  agent resumes it with the CLI's own `claude --resume <id>` or `codex resume <id>`.
+- Left out: sessions running now (Claude Code's own record of its live processes, hc's `agent.session` labels), ones a
+  task already holds, task worktrees', `claude -p`/SDK runs, `codex exec` runs and subagents'; also ones run in another
+  worktree or a subfolder of a repo, since a task runs in the repo's main folder and a session resumes only from its own.
+  The resumed agent gets no brief: move its card yourself when the work is done.
+- First run: while there are no tasks and there is something to adopt, the modal opens once, with this switch off too
+  (the Tasks plugin offers it). Not now, closing it or adopting is remembered (`everywhere.adopt_offered`).
+- `ouroboros-task sessions` lists them, `ouroboros-task adopt <id> --agent claude|codex` takes one (`service/adopt.ts`,
+  `/api/adopt`).
 
 ## Screens
 
