@@ -7,17 +7,40 @@ import os
 
 from .base import Fail, HOME, run
 
+LEAD = "lead"   # a stream's lead Guide's archetype (archetypes/lead.md)
+
+
+def _bar():
+    """The sidebar's shared data: this machine's own document when it serves, else the serving machine's (asked over
+    its link; {} when it can't be reached)."""
+    from .launch import _core_file, _dict
+    from .machines import connected_machines, host_of
+    docs = _core_file("docs.json")
+    core = _dict(_core_file("core.json")).get("id")
+    host = host_of(docs, core)
+    if not host or host == core:
+        return _dict(docs, "ouroboros", "value", "spaces-chat")
+    on = next((m["name"] for m in connected_machines() if m.get("id") == host and m.get("state") == "connected"), None)
+    if not on:
+        return {}
+    from .carry_over import failed, rpc, SESSION
+    try:
+        [d] = rpc(SESSION, [("doc.get", {"name": "ouroboros", "on": on})], timeout=5)
+    except Fail:
+        return {}
+    return {} if failed(d) else _dict(d, "value", "spaces-chat")
+
 
 def streams():
-    """This machine's streams: [{id, name, spaces, parent?}] from the sidebar's shared data."""
-    from .launch import _core_file, _dict
-    bar = _dict(_core_file("docs.json"), "ouroboros", "value", "spaces-chat")
-    return [s for s in bar.get("sections") or [] if isinstance(s, dict) and s.get("id") and not s.get("machine")]
+    """Every stream: [{id, name, machine, spaces, parent?}]; a space id there is "<machine>/<id>" for another machine's
+    than the serving one."""
+    return [s for s in _bar().get("sections") or [] if isinstance(s, dict) and s.get("id")]
 
 
 def stream_of(space):
-    """The stream a space is filed in, or None."""
-    return next((s for s in streams() if space and space in (s.get("spaces") or [])), None)
+    """The stream a space of this machine is filed in, or None (space ids are random, so the bare id is enough)."""
+    from .settings import bare
+    return next((s for s in streams() if space and space in map(bare, s.get("spaces") or [])), None)
 
 
 def find(ref):
@@ -32,17 +55,18 @@ def guide_of(stream_id):
     """A live lead Guide's address for the stream, or None."""
     from . import base
     ls = (base.hc_json("ls", "--label", f"ouroboros.stream={stream_id}") or {}).get("terminals") or []
-    return next((t["address"] for t in ls if (t.get("labels") or {}).get("ouroboros.stream") == stream_id), None)
+    return next((t["address"] for t in ls if (t.get("labels") or {}).get("ouroboros.stream") == stream_id
+                 and t.get("state") == "live" and "/" not in t["address"]), None)
 
 
 def start_guide(ref, message=None):
-    """Starts the stream's lead Guide on this machine, as the `guide` archetype, unless one is live. -> its address."""
+    """Starts the stream's lead Guide on this machine, as the `lead` archetype, unless one is live. -> its address."""
     s = find(ref)
     had = guide_of(s["id"])
     if had:
         return had
     from . import archetypes, templates
-    one = archetypes.guide_template(None, name="guide")
+    one = archetypes.guide_template(None, name=LEAD)
     try:
         r = run(["hc", "run", "--bg", "--json", "--keep", "--no-parent", "--cwd", HOME,
                  "--label", "ouroboros.role=coordinator", "--label", f"ouroboros.stream={s['id']}",
@@ -78,7 +102,9 @@ def remember(text, stream=None, pin=False):
         raise Fail("Give the memory's words.")
     scope = _scope(stream)
     node = {"id": "memory:" + hashlib.sha1(f"{scope}\n{text}".encode()).hexdigest()[:12], "kind": "memory",
-            "scope": scope, "text": text, **({"pinned": True} if pin else {})}
+            "scope": scope, "text": text}
+    if pin or ((graph.ask(graph.client(), {"op": "node", "id": node["id"]}) or {}).get("node") or {}).get("pinned"):
+        node["pinned"] = True
     a = graph.ask(graph.client(), {"op": "put", "nodes": [node]}) or {}
     if "error" in a:
         raise Fail(f"The graph refused it: {a['error']}")

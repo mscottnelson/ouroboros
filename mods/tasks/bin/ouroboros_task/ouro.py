@@ -315,8 +315,9 @@ def who(terminal):
     labels = k.get("labels") or {}
     if labels.get("ouroboros.role") == "coordinator" or k.get("template") in ASSISTANT_TEMPLATES:
         space = bare(labels.get("ouroboros.coordinator.space") or labels.get("ouroboros.space"))
-        w = {"kind": "guide", "space": space, "archetype": archetypes.guide_name(space) or "guide",
-             "stream": labels.get("ouroboros.stream"), "lead": bool(labels.get("ouroboros.stream"))}
+        lead = labels.get("ouroboros.stream")
+        w = {"kind": "guide", "space": space, "archetype": "lead" if lead else archetypes.guide_name(space) or "guide",
+             "stream": lead, "lead": bool(lead)}
     elif labels.get("ouroboros.task"):
         t = task_of(labels["ouroboros.task"])
         w = {"space": bare(labels.get("ouroboros.task.space") or t.get("space")), "task": t.get("ref"), "title": t.get("title"),
@@ -366,7 +367,7 @@ def bearings(w):
     arch = f" You started as the {w['archetype']} archetype, version {w['version']}." if w.get("archetype") else ""
     if w.get("now") and w["now"] != w.get("version"):
         arch += f" Its words below are its version {w['now']}, as it is now."
-    mem = " Your stream's memory: `ouroboros-task memory add|find`." if w["kind"] == "guide" and stream else ""
+    mem = " Stream memory: `ouroboros-task memory add|find`." if w["kind"] == "guide" and stream else ""
     return "Bearings: " + head + arch + mem
 
 

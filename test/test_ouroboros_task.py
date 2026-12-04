@@ -13295,8 +13295,23 @@ class StreamGuides(unittest.TestCase):
     def test_a_stream_guide_starts_with_bearings_naming_its_stream(self):
         self.lead("st1")
         said = self.context("SessionStart", {"source": "startup", "session_id": "s1"})
-        self.assertIn("You are the lead Guide of the stream billing.", said)
+        self.assertIn("You are the lead Guide of the stream billing. You started as the lead archetype", said)
         self.assertIn("ouroboros-task memory", said)
+
+    def test_off_the_serving_machine_streams_come_from_the_one_that_serves(self):
+        from ouroboros_task import carry_over, launch, machines
+        bar = {"sections": [{"id": "st9", "name": "ledgers", "machine": "laptop", "spaces": ["laptop/sp1"]}]}
+        docs = {"ouroboros.host": {"value": {"id": "c-mini", "at": 1}}}
+        asked = []
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else {"id": "c-laptop"}),
+                  self.mock.patch.object(machines, "connected_machines", lambda: [{"name": "mini", "id": "c-mini", "state": "connected"}]),
+                  self.mock.patch.object(carry_over, "rpc", lambda s, calls, **k: asked.append(calls) or [{"value": {"spaces-chat": bar}}])):
+            p.start()
+            self.addCleanup(p.stop)
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.assertIn("You are the Guide of the space shop, in the stream ledgers.",
+                      self.context("SessionStart", {"source": "startup", "session_id": "s1"}))
+        self.assertEqual(asked[0], [("doc.get", {"name": "ouroboros", "on": "mini"})])
 
     def test_a_space_guide_in_a_stream_is_told_its_stream(self):
         self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
@@ -13312,6 +13327,12 @@ class StreamGuides(unittest.TestCase):
         self.lead("st2")   # another stream's Guide never sees it
         self.assertEqual(self.streams.recall("when do invoices go out?"), [])
         self.assertEqual(len(self.streams.recall("invoices", stream="billing")), 1)
+        self.streams.remember("Never bill on Sundays", stream="billing", pin=True)
+        self.streams.remember("Never bill on Sundays", stream="billing")   # the same words again keep its pin
+        self.assertTrue(self.streams.recall("sundays", stream="billing")[0].get("pinned"))
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp9"}}
+        with self.assertRaises(self.base.Fail):   # in no stream, and none named
+            self.streams.remember("x")
 
     def test_starting_a_streams_guide_labels_it_and_never_starts_a_second(self):
         ran = []
@@ -13321,9 +13342,14 @@ class StreamGuides(unittest.TestCase):
         with self.mock.patch.object(self.base, "hc_json", ls), \
                 self.mock.patch.object(self.streams, "run", lambda argv, **k: ran.append(argv) or fake):
             self.assertEqual(self.streams.start_guide("billing"), "t40")
-            live.append({"address": "t40", "labels": {"ouroboros.stream": "st1"}})
+            live.append({"address": "t40", "state": "live", "labels": {"ouroboros.stream": "st1"}})
             self.assertEqual(self.streams.start_guide("st1"), "t40")
-        [argv] = ran
+            live[0]["state"] = "ended"   # kept (--keep), its agent gone: a new one starts
+            self.assertEqual(self.streams.start_guide("st1"), "t40")
+        self.assertEqual(len(ran), 2)
+        argv = ran[0]
+        self.assertIn("--keep", argv)
+        self.assertIn("--no-parent", argv)
         self.assertEqual(argv[:3], ["hc", "run", "--bg"])
         for label in ("ouroboros.role=coordinator", "ouroboros.stream=st1"):
             self.assertIn(label, argv)

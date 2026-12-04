@@ -337,7 +337,7 @@ def restart_assistant(k, message):
         elif message:
             from . import archetypes, templates   # its space's Guide archetype, else the assistant template as it is
             one = archetypes.guide_template(labels.get("ouroboros.coordinator.space") or labels.get("ouroboros.space"),
-                                            name="guide" if labels.get("ouroboros.stream") else None)
+                                            name="lead" if labels.get("ouroboros.stream") else None)
             try:
                 r = run([*base, one or "assistant", message])
             finally:
