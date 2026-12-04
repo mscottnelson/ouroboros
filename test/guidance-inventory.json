@@ -5,7 +5,7 @@
   {"guidance": "Reacting, suggested replies", "file": "mods/tasks/bin/ouroboros_task/reactions.py", "phrase": "Suggested replies (on): end each reply"},
   {"guidance": "Reading a reaction, a reply-to, a task or space mention", "rule": "chat-tags"},
   {"guidance": "Task news, GitHub news after `ready`", "rule": "github-news"},
-  {"guidance": "Stream and sidecar memory", "not built": true},
+  {"guidance": "Stream and sidecar memory", "file": "mods/tasks/bin/ouroboros_task/ouro.py", "phrase": "memory: {n['text']}"},
   {"guidance": "What Stop found", "file": "mods/tasks/bin/ouroboros_task/ouro.py", "phrase": "Your last message ended without its Status line"},
   {"guidance": "Saying how it's going", "file": "templates/worker.md", "phrase": "Say how it's going: at the start"},
   {"guidance": "Starting workers, archetypes, flags", "file": "templates/assistant.md", "phrase": "Archetypes: a task's agent starts as one"},
