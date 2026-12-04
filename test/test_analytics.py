@@ -267,6 +267,9 @@ class Outcomes(Base):
 
     def setUp(self):
         super().setUp()
+        self.fixture()
+
+    def fixture(self):
         self.repo = os.path.join(self.tmp, "shop")
         os.makedirs(self.repo)
         self.git("init", "-q", "-b", "main")
@@ -372,6 +375,82 @@ class Outcomes(Base):
             got = A.outcomes(t, [{"e": "task.sent_back"}, "junk"], None)
         self.assertEqual((got["thumbs_up"], got["thumbs_down"], got["sent_back"]), (2, 1, 0))
         self.assertEqual(A.outcomes("junk", None, None)["sent_back"], 0)  # never raises
+
+class Scores(Base):
+    """5.4: `ouroboros-task scores` groups the ledger's done tasks per archetype@hash and per kind × harness × model ×
+    effort, each with 5.3's outcomes from Outcomes' fixture repo."""
+    T0, git, edit, task, log, fixture = Outcomes.T0, Outcomes.git, Outcomes.edit, Outcomes.task, Outcomes.log, Outcomes.fixture
+
+    def setUp(self):
+        super().setUp()
+        self.fixture()
+        who = lambda arch, ver, agent, model, effort: {"archetype": arch, "archetype_version": ver, "agent": agent, "model": model, "effort": effort}
+        a, b = who("worker", "aaa", "claude", "opus", "high"), who("worker", "bbb", "codex", "gpt-5", "medium")
+        for t, w in ((self.t1, a), (self.t2, a), (self.t3, b), (self.t4, b)):
+            t.update(w)
+        self.t1["agents"] = [{"agent": "claude", "log": self.log("c1.jsonl", ['<hc from="person" reaction="👍" to="Done"/>'])}]
+        self.store = os.path.join(self.tmp, "store")
+        os.makedirs(self.store)
+        with open(os.path.join(self.store, "shop.json"), "w") as f:
+            # stored as store.py keeps them: an id and the list's prefix, never a ref
+            json.dump({"folder": self.repo, "prefix": "S", "tasks": [{k: v for k, v in t.items() if k != "ref"}
+                                                                     for t in (self.t1, self.t2, self.t3, self.t4, self.t5)]}, f)
+        now = time.time() * 1000
+        rec = lambda e, ref, **f: A.record(e, at=now - DAY, task=ref, **f)
+        rec("task.sent_back", "S-1")
+        rec("task.sent_back", "S-1")  # twice: one task sent back
+        for r in (1, 2):
+            rec("review.done", "S-1", round=r)
+        rec("task.reopened", "S-3")
+        rec("review.done", "S-3", round=1)
+        for t, n in ((self.t1, 1000), (self.t2, 3000), (self.t3, 500), (self.t4, None)):
+            rec("task.done", t["ref"], **{k: t[k] for k in ("archetype", "archetype_version", "agent", "model", "effort")},
+                **({"tokens_in": n, "tokens_out": n // 10} if n else {}))
+        # a done task since deleted from its list: its history still counts, its repo can't be read
+        rec("task.done", "S-9", **a, tokens_in=200, tokens_out=0)
+        rec("task.sent_back", "S-9")
+
+    def scores(self, *argv):
+        from ouroboros_task import cli
+        buf = io.StringIO()
+        now = (self.T0 + 42 * 86400)
+        with mock.patch("ouroboros_task.store.STORE", self.store), mock.patch.object(sys, "argv", ["ouroboros-task", "scores", "--here", *argv]), \
+                mock.patch.object(A, "_now_ms", lambda: now * 1000), redirect_stdout(buf):
+            rc = cli.main()
+        return rc, buf.getvalue()
+
+    def test_figures_match_the_fixture(self):
+        rc, out = self.scores("--json")
+        self.assertEqual(rc, 0)
+        got = json.loads(out)
+        self.assertEqual(got["tasks"], 5)
+        aaa = {"tasks": 3, "first_time": 1, "sent_back": 2, "review_rounds": 0.7, "reopened": 0,
+               "follow_up_fix": [1, 2], "reverted": [0, 2], "thumbs_up": 1, "thumbs_down": 0, "tokens_per_accepted": 1533}
+        bbb = {"tasks": 2, "first_time": 2, "sent_back": 0, "review_rounds": 0.5, "reopened": 1,
+               "follow_up_fix": [0, 1], "reverted": [1, 2], "thumbs_up": 0, "thumbs_down": 0, "tokens_per_accepted": 550}
+        self.assertEqual(got["by_archetype"], [{"archetype": "worker@aaa", **aaa}, {"archetype": "worker@bbb", **bbb}])
+        self.assertEqual(got["by_route"], [{"kind": "worker", "harness": "claude", "model": "opus", "effort": "high", **aaa},
+                                           {"kind": "worker", "harness": "codex", "model": "gpt-5", "effort": "medium", **bbb}])
+        # ids and numbers only: nothing the record's own rules would refuse
+        for v in (v for r in got["rows"] for v in r.values()):
+            self.assertTrue(v is None or isinstance(v, (int, float, bool)) or A.WORD.match(v), v)
+        rc, text = self.scores()
+        self.assertEqual(rc, 0)
+        self.assertIn("worker@aaa: 3 tasks, 1 first time", text)
+        self.assertIn("claude opus high (worker)", text)
+
+
+    def test_days_pick_the_tasks_not_their_history(self):
+        ev = lambda t, e, ref, **f: {"t": t * DAY, "e": e, "task": ref, **f}
+        evs = [ev(1, "task.sent_back", "S-1"), ev(1, "task.reopened", "S-2"), ev(9, "task.done", "S-1", archetype="worker"),
+               ev(9, "task.done", "S-2"), ev(2, "task.done", "S-3"), ev(9, "task.done", "S-4"), ev(9, "task.reopened", "S-4")]
+        rows = {r["task"]: r for r in A.ledger([None, {"folder": self.repo}], evs, since_ms=5 * DAY, now_ms=10 * DAY)}
+        self.assertEqual(sorted(rows), ["S-1", "S-2"])  # S-3 done before the window, S-4 reopened since
+        self.assertEqual((rows["S-1"]["sent_back"], rows["S-1"]["kind"], rows["S-2"]["reopened"]), (1, "worker", 1))
+        self.assertEqual(A._row({"task": "a b", "sent_back": "x", "reverted": 1, "tokens_in": 5}),
+                         {"task": None, "sent_back": 0, "review_rounds": 0, "reopened": 0, "thumbs_up": 0, "thumbs_down": 0,
+                          "tokens_in": 5, "tokens_out": None, "follow_up_fix": None, "reverted": None})
+
 
 class Retention(Base):
     def test_old_days_fold_into_a_months_rollup_and_old_rollups_go(self):
