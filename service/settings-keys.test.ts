@@ -42,8 +42,9 @@ test("every key a reader takes from the file is in FILE_KEYS", () => {
   const pyDir = join(ROOT, "mods/tasks/bin/ouroboros_task");
   for (const f of readdirSync(pyDir).filter((n) => n.endsWith(".py"))) {
     const src = readFileSync(join(pyDir, f), "utf8");
-    for (const m of src.matchAll(/\["(tasks|agents|automations)"\]\)?\.get\("([a-z_]+)"/g)) read.add(`${m[1]}.${m[2]}`);
-    for (const m of src.matchAll(/get\("(agents|machine|backup|web)"\)(?: or \{\}\))?\.get\("([a-z_]+)"/g)) read.add(`${m[1]}.${m[2]}`);
+    const SEC = "(tasks|agents|automations|machine|backup|web)";
+    for (const m of src.matchAll(new RegExp(`\\["${SEC}"\\]\\)?(?:\\.get\\("|\\[")([a-z0-9_]+)"`, "g"))) read.add(`${m[1]}.${m[2]}`);
+    for (const m of src.matchAll(new RegExp(`get\\("${SEC}"\\)(?: or \\{\\}\\))?\\)?\\.get\\("([a-z0-9_]+)"`, "g"))) read.add(`${m[1]}.${m[2]}`);
   }
   // the service and the shared core: file.everywhere?.a?.b
   for (const dir of ["service", "core"]) for (const f of readdirSync(join(ROOT, dir)).filter((n) => /\.(ts|js)$/.test(n) && !n.includes(".test."))) {
@@ -98,6 +99,8 @@ test("what the web app draws itself is a real row, and each of its own controls 
   const shown = rows(settings()).map((r) => r.key);
   expect(WEB_OWN.filter((k: string) => !shown.some((x) => (k.endsWith("@") ? x.startsWith(k) : x === k)))).toEqual([]);
   const web = ["web/src/settings.tsx", "web/plugins/shortcuts/client.tsx", "web/plugins/analytics/client.tsx"].map((f) => readFileSync(join(ROOT, f), "utf8")).join("\n");
+  // the repo page draws the repo's own rows (through a space on it), Everywhere's page Everywhere's
+  expect(web).toContain('page="Tasks" place={repo.spaces[0]}');
   const CONTROL: Record<string, string> = { reviewBoth: "'reviewBoth'", plugins: "`plugin.${", shortcuts: "'shortcuts.letters'", analytics: "do: 'set'" };
   const used = [...new Set((Object.values(FILE_KEYS) as string[]).filter((k) => k.startsWith("web:")).map((k) => k.slice(4)))];
   expect(used.filter((c) => !CONTROL[c] || !web.includes(CONTROL[c]))).toEqual([]);

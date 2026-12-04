@@ -312,7 +312,9 @@ function Tasks({ snap, place }: { snap: Snapshot; place: string }) {
       <AppliesTo snap={snap} repo={repo} />
       {repo && <Agents snap={snap} place={`repo:${repo.key}`} only={['Tasks', 'Reviews']} />}
       <TaskRows snap={snap} place={repo ? `repo:${repo.key}` : 'all'} />
-      {!repo && <ServiceRows snap={snap} page="Tasks" place="all" />}
+      {/* a repo's own rows come through a space sitting on it: the service keeps a space's task settings on its repo */}
+      {repo ? repo.spaces[0] && <ServiceRows snap={snap} page="Tasks" place={repo.spaces[0]} />
+        : <ServiceRows snap={snap} page="Tasks" place="all" />}
     </>
   )
 }

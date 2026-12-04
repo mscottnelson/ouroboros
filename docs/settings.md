@@ -127,7 +127,7 @@ you and get into Ouroboros from that Mac. List only service accounts you trust w
 
 ## One key, one row
 
-Every setting in the file has a row in Settings, and every row a key: `FILE_KEYS` in `core/settings.js` lists them,
+Every setting in the file has a row in Settings (a repo's own, through a space on it), and every row a key: `FILE_KEYS` in `core/settings.js` lists them,
 and `service/settings-keys.test.ts` fails on a key one side lacks or a change one side doesn't see. The web app draws
 the rows it has no control of its own for (`WEB_OWN`) as the service gives them, under Agents, Tasks, Machines and
 About. `web.ignore_accounts` shows there read-only: it changes only in the file.
