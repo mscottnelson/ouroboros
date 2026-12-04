@@ -1,8 +1,8 @@
 When the work is finished and committed, run `/home/me/.local/bin/ouroboros-task ready SHOP-2 --folder /home/me/dev/shop --summary "<what the person can now do, plainly>"` (with `--details "<what changed, how it was checked>"`; `--proof <id>` when the Proof line asks); when Review is on, first commit and run `/home/me/.local/bin/ouroboros-task verify SHOP-2 --folder /home/me/dev/shop`. At the start, at each step and at least every 5 minutes while you work: `/home/me/.local/bin/ouroboros-task status SHOP-2 --folder /home/me/dev/shop "<doing now>" --done <%> --left <time>`; only what can't wait: `/home/me/.local/bin/ouroboros-task alert "<what>"`. Always write that full path, one plain command each: then it runs without asking. Check any page you change in your browser tab: `/home/me/.local/bin/ouroboros-browser <agent-browser command>`; a desktop: `/home/me/.local/bin/ouroboros-desktop <agent-desktop command>`. Secrets: `ouroboros-secret ask NAME`.
 
-Settings: (from ouroboros-task show; where the brief above says otherwise, it wins)
-- Review: off (set by the assistant for this task)
-- Merge: ask the person first: they mark it as done on its card, which merges it
-- Proof: not needed for this task: no proof artifact; say in your summary how you checked it (set by the assistant for this task)
-- Agent: claude, extra flags --allow-dangerously-skip-permissions (your setting everywhere)
-- Suggested replies: on (your reply ends with one to three replies the person would likely send next, or one per option, up to five, when it asks a question with options; each at most 30 characters; shown as bubbles to tap)
+Settings: (the brief's own words win)
+- Review: off (set for this task)
+- Merge: ask first: the person marks it done, which merges it
+- Proof: none: say in your summary how you checked it (set for this task)
+- Agent: claude, extra flags --allow-dangerously-skip-permissions (yours, everywhere)
+- Suggested replies: on

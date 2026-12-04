@@ -1068,6 +1068,17 @@ class SeedBudgets(unittest.TestCase):
             self.assertNotIn(seed, json.load(f)["ceilings"])
         self.assertLessEqual(self.sizes()[seed], self.budgets()[seed])
 
+    def test_the_rest_is_within_its_budget(self):
+        """T7: reviewer.md, the Settings block and every archetype file fit their budgets, with no ceilings left."""
+        seeds = ("`reviewer.md`", "The Settings block", "An archetype's file, frontmatter included")
+        with open(self.CEILINGS) as f:
+            ceilings = json.load(f)["ceilings"]
+        self.assertEqual([x for x in seeds if x in ceilings], [])
+        sizes, budgets = self.sizes(), self.budgets()
+        for seed in seeds:
+            for name, n in (sizes[seed].items() if isinstance(sizes[seed], dict) else [(seed, sizes[seed])]):
+                self.assertLessEqual(n, budgets[seed], name)
+
     def test_the_brief_fixture_is_rendered_from_todays_code(self):
         with open(self.CEILINGS) as f:
             pinned = json.load(f)["brief renderers"]

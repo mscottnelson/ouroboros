@@ -588,4 +588,4 @@ inventory names every row's rule id, or the file it stays in, so dropped guidanc
 | T4 The worker's tools | `templates/worker.md`, `launch.py` closing line, `browsers.py` browser line, shipped rules | browser, desktop, secrets, the live session and the Herdr mods move to their commands and paths; a worker's brief without its task is at most 600 tokens | T1, 3.3 |
 | T5 The Guide's workers and news | `templates/assistant.md`, shipped rules, `core/chat-log.test.js`'s fixture template | starting workers and task news move to their command and tag | T1, 3.3, L6 |
 | T6 The Guide's schedules, machines, secrets, usage | `templates/assistant.md`, shipped rules | each moves to its command or words; `assistant.md` is at most 1,500 tokens | T5 |
-| T7 The rest | `templates/reviewer.md`, `launch.py` Settings block, `archetypes/lead.md` | each within its budget | T1 |
+| T7 The rest | `templates/reviewer.md` (and its upgrade step in `templates.py`), `settings.py` Settings block, `archetypes/lead.md`, `okeanos.md`, `dreamer.md` | each within its budget | T1 |
