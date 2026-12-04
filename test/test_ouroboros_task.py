@@ -4737,7 +4737,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": []}
         with mock.patch.object(L, "run", run), mock.patch.object(L, "folder_for", lambda s, t: "/tmp"), \
                 mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), mock.patch.object(L, "track", lambda *a: None), \
@@ -4777,7 +4777,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": []}
         with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
                 mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
@@ -4853,7 +4853,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": [], "archetype": "every"}
         with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
                 mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
@@ -13211,7 +13211,7 @@ class ContextHooks(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "app#2", dirty=False)
+        s = SimpleNamespace(key=lambda t: "app#2", ref=lambda t: "SHOP-2", dirty=False)
         with self.mock.patch.object(L, "run", run), self.mock.patch.object(L, "folder_for", lambda s, t: self.folder), \
                 self.mock.patch.object(L, "agent_name", lambda *a: "shop-2-fix"), self.mock.patch.object(L, "track", lambda *a: None), \
                 self.mock.patch.object(L, "coordinator_tab", lambda a: None), self.mock.patch.object(L, "in_shell", lambda a: a), \
@@ -13756,6 +13756,36 @@ class ContextRules(unittest.TestCase):
         self.assertTrue(all(set(r) <= {"t", "e", "hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n"} for r in rows))
         d = os.path.join(self.tmp, "data", "context-log")
         self.assertNotIn("Python words", "".join(open(os.path.join(d, n)).read() for n in os.listdir(d)))
+
+    def test_every_seed_is_logged_with_its_size_ids_and_numbers_only(self):
+        """5.2 Seed sizes: a brief, a SessionStart answer and a rule injected each leave a row with its size."""
+        import subprocess
+        brief = "Your task, Fix login: secret brief words."
+        t = {"id": 2, "title": "Fix login", "agents": [], "archetype": "worker", "archetype_version": "abcd1234"}
+
+        class S:
+            loc = {"folder": self.folder, "kind": "folder"}
+            key = ref = lambda self, t: "SHOP-2"
+        ok = subprocess.CompletedProcess([], 0, stdout='{"address": "t9"}', stderr="")
+        with self.mock.patch.object(self.launch, "run", lambda *a, **k: ok), \
+                self.mock.patch.object(self.launch, "track", lambda *a: None), \
+                self.mock.patch.object(self.launch, "agent_name", lambda *a: "shop-2"):
+            self.launch.launch(S(), t, ["claude"], "sp1", brief)
+        start = self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        self.rule(self.ruledir, "py", 'paths: ["**/*.py"]', "Python words.")
+        said = self.read("a.py")
+        seeds = {r["hook"]: r for r in self.log("seed")}
+        self.assertEqual((seeds["brief"]["n"], seeds["brief"]["task"], seeds["brief"]["kind"], seeds["brief"]["archetype"]),
+                         (len(brief), "SHOP-2", "worker", "worker@abcd1234"))
+        self.assertEqual((seeds["SessionStart"]["n"], seeds["SessionStart"]["session"]), (len(start), "s-1"))
+        [rule] = [r for r in self.log("injected") if r["rule"] == "py"]
+        self.assertEqual(rule["n"], len(said))
+        for r in self.log():
+            self.assertTrue(all(isinstance(v, (int, bool)) or re.match(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$", v) for v in r.values()), r)
+        d = os.path.join(self.tmp, "data", "context-log")
+        logged = "".join(open(os.path.join(d, n)).read() for n in os.listdir(d))
+        for words in ("secret brief", "Python words", "Bearings"):
+            self.assertNotIn(words, logged)
 
     # ---- registration ------------------------------------------------------------------------------------------
     def test_every_event_is_given_on_each_launch_with_its_tools(self):
