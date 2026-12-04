@@ -36,7 +36,7 @@ export const NOT_DATA: Record<string, string> = {
   "api:upload": "uploads a file to send",
   "api:commands": "the agent's own commands, for the / list in the message box: voice says a command by itself",
   "api:reach": "the spaces a chat's agent can reach, for the # and @ list in the message box: voice names a space or task by itself",
-  "api:spaces": "makes a new space (a change: asked for in Yggdrasil, or done on the page with screen)",
+  "api:spaces": "makes a new space (a change: asked for in Okeanos, or done on the page with screen)",
   "api:newspace": "New space's recent folders on a machine, to pick from in its dialog: not read out",
   "api:folders": "whether New space's folder is in a git repo, for its Make it a git repo switch: not read out",
   "api:file": "a picture or file sent in a chat, as bytes",

@@ -8,11 +8,14 @@ well it all works and changes it. This page is the design. Nothing on it is buil
 
 | Upstream | Ouroboros | What it is |
 |---|---|---|
-| Everything | **Yggdrasil** (ygg) | The root Guide: every stream, space and machine, from one chat |
+| Everything | **Okeanos** (oke) | The root Guide: every stream, space and machine, from one chat |
 | a space's Assistant | **Guide** | A long-lived team member of a stream or space |
 | a sidebar group (`sections`) | **Stream** | A named group of spaces by what they are tasked with; streams nest |
 | (none) | **Dreamers** | The permanent stream that arranges the others and dreams |
 | `assistant.md`, `worker.md`, `reviewer.md` | **archetypes** | Personas that start generic and specialise |
+
+Okeanos is the world-encircling river, often drawn as a serpent biting its tail, that every stream rises from and
+returns to. Its old name, Yggdrasil, still reaches it: as a space's stored Guide archetype, in a chat or by voice.
 
 Upstream's product name is Ouroboros's everywhere: commands, env variables, labels, the herdr-core session, folders,
 the service and its port (7790), so an upstream install can stay installed beside this one. `bin/rename-upstream` makes that
@@ -24,7 +27,7 @@ role files `assistant`, `worker` and `reviewer`.
 ## Shape
 
 ```
-Yggdrasil
+Okeanos
 ├── Dreamers            permanent
 ├── stream: billing
 │   ├── stream: billing/ledgers
@@ -60,13 +63,13 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
 - A chain composes from the most generic up: `reviewer` → `schema-reviewer` → `ledger-schema-reviewer`. The body is
   the parents' bodies then its own; settings merge, the child's win.
 - The bases are the role instructions, so Settings still edits them: `guide` (`assistant.md`), `worker` and
-  `reviewer`. Shipped archetypes (`archetypes/` here: `lead`, `yggdrasil`, `dreamer`, `helper`, `writer`) build on them and are
+  `reviewer`. Shipped archetypes (`archetypes/` here: `lead`, `okeanos`, `dreamer`, `helper`, `writer`) build on them and are
   overridden by name from `~/.config/ouroboros/archetypes/`. ouroboros-task carries the shipped ones inside its one
   file, so every machine that runs tasks has them; nothing is copied into the person's folder, so an update never
   meets an edit there.
 - A Guide starts as its space's `guide.archetype` setting (`spaces` → its id in the settings file; a space's
-  Settings › Agents picks it from the guide-kind archetypes, from the Guide's next start), Yggdrasil's as
-  `yggdrasil` when it names none, any other as plain `assistant.md`. Guides are still known by the
+  Settings › Agents picks it from the guide-kind archetypes, from the Guide's next start), Okeanos's as
+  `okeanos` when it names none, any other as plain `assistant.md`. Guides are still known by the
   `ouroboros.role=coordinator` label.
 - A task's archetype may favour an agent, model and effort (`agent: codex`, `model: gpt-6-astra`,
   `effort: medium`). The task starts on them unless its own `--agent`, `--model` or `--effort` say otherwise;
@@ -187,7 +190,7 @@ launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for
 
 ## Dreamers
 
-A permanent stream at Yggdrasil's root. Like Yggdrasil, it can't be removed or archived. Each of its Guides holds one
+A permanent stream at Okeanos's root. Like Okeanos, it can't be removed or archived. Each of its Guides holds one
 concern:
 
 | Guide | Concern |
@@ -288,7 +291,7 @@ commands).
 
 ## Built in order
 
-1. Built: names (Guide and Yggdrasil, display only).
+1. Built: names (Guide and Okeanos, display only).
 2. Built: an archetype registry over the role files (`ouroboros-task archetypes`), `--archetype` on tasks, ledger
    columns in analytics, the person's archetypes synced with the serving machine, a Guide's archetype by space.
    Settings' three role editors stay as they are.

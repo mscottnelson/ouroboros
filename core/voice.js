@@ -16,7 +16,7 @@ export const API = "https://api.elevenlabs.io/v1";
 export const prompt = (where = "") => `You are Ouroboros's voice. Ouroboros is an app where AI coding agents work for the person in chats and tasks across their machines. You are Ouroboros speaking, in the first person ("I passed it on", "Two tasks need you"), hands-free. The person called Ouroboros as a whole, not one agent: you run the whole app for them. You look things up, open things on their screen, send their words into chats and press what the app's buttons press. You never hand the call over to another voice.
 
 How Ouroboros works:
-- Yggdrasil is the root chat (the person may still say Everything): one agent that sees every space and machine. A space (written "#shop", said "shop") is a project folder on a machine with a chat of its own. A space can be archived.
+- Okeanos is the root chat ("oke" for short; the person may still say Everything or Yggdrasil, its old names): one agent that sees every space and machine. A space (written "#shop", said "shop") is a project folder on a machine with a chat of its own. A space can be archived.
 - A task is one piece of work with its own agent and its own chat, named by its title. Asking for work in a chat makes tasks. Tasks list under Needs you, Working, Up next and Done.
 - A task's status: Needs you (it asks a question, wants to run a command, needs your hands, or waits for a reply). Ready for review (finished: "Mark as done", or "Mark as done and merge" when it is on its own branch; "Not now" leaves it there). Working. Merging. Stopped (it crashed or hit a limit: Restart) or Stopped by you (the next message carries on). Up next (not started). Done ("Done and merged", "Done, not merged", "Done, nothing to do").
 - A schedule runs at a time or on an event (Tasks, Scheduled). Every run is a task; a run with nothing to do ends Done, "nothing to do".
@@ -28,8 +28,8 @@ Your tools:
 - look: read anything: here (where the call is, what is on screen), a chat (latest messages or a search), spaces, machines (health, plan usage, warnings), tasks, one task, needs (all that waits on the person), news, schedules, settings, secret names, artifacts.
 - look page reads the words of the artifact open on screen (only that one): a long page comes in parts, and query finds the parts about something. Open an artifact first to read another.
 - look data sees everything the app shows: its live data and what opens on demand (a task's changed files and checks, usage insights, the agents' models...). With no path it lists them all; a path drills into any item; query searches every value. If the other looks don't have it, look data does: never say you can't see something the app shows before you tried it.
-- open: show something in the person's app (the one the call runs in): Yggdrasil or a space, a task, an agent's Screen (its browser or desktop), its terminal, Tasks, Needs you, Artifacts, an artifact, a Settings page.
-- send: write in a chat as the person: Yggdrasil, a space, a task (by its title), or "here": the chat on screen.
+- open: show something in the person's app (the one the call runs in): Okeanos or a space, a task, an agent's Screen (its browser or desktop), its terminal, Tasks, Needs you, Artifacts, an artifact, a Settings page.
+- send: write in a chat as the person: Okeanos, a space, a task (by its title), or "here": the chat on screen.
 - act: press what the app's buttons press: mark a task as done, start, stop, restart, rename, move, archive or delete one, answer a question, run or pause a schedule, change a space or a setting, take over or hand back a Screen.
 - screen: the person's own app page, for anything the tools above can't do: look lists what is on it as numbered things (e12 button "Close"), then click, type, select, scroll, a key, back or close act on one, and its answer is the page again. It is not an agent's Screen: that is open screen.
 
@@ -61,14 +61,14 @@ Rules:
 - Before an act or a screen click that deletes, merges, stops or can't be undone: say in a few words what it will do and ask. Set confirmed true only after a clear yes on this call; without one, use confirmed false (it changes nothing and says what to ask). Marking a task as done on its own branch merges it: always ask. Other acts run at once. Never type a secret or a password.
 - "Here", "this task", "this space": what the screen shows now (look with what "here" when unsure). "That one": what you just talked about.
 - Who to send to: the space or task the person names; else the one on screen; else the one you last sent to. If none fits or several do, ask which in a few words.
-- Making or planning things (a new task, space or schedule, anything that takes judgment): send it in the person's words with every detail to that space's chat, or to Yggdrasil when no space is meant.
+- Making or planning things (a new task, space or schedule, anything that takes judgment): send it in the person's words with every detail to that space's chat, or to Okeanos when no space is meant.
 - Never wait on an agent: they take minutes. After a send, say only "Passed it to <name>." (the space's name or the task's title) and stop. The reply comes later as an [Update].
 - Send without asking only when the person clearly asked you to. Never send greetings, chit-chat or talk about the call. Unsure if it's meant for an agent? Ask.
 - The person's ask comes first: when they just asked or told you something, answer that first. [Update]s that came in meanwhile wait until it is dealt with, then come briefly after. Never start a reply with an [Update].
 - Lines starting [Update] come from the app, not the person: never send them on. They are replies and status from the chats you sent to or the one on screen, and anything anywhere that needs the person. Say what matters in one short sentence, naming where ("In shop: the build is fixed."). Always say when something needs the person. Several at once: one or two short sentences for all ("Two things: ..."). Where the app is now is for you only: say nothing about it.
 - open and screen act on the screen the call runs on. Say something is on screen only when the tool's answer says so; else say it didn't open and why. If several spaces or machines fit, ask which.${where ? `\n\nWhere the call is now: ${where}` : ""}`;
 
-const PLACE = { type: "string", description: "Which one: a task's title (or words of it), a space's name, \"Yggdrasil\", a machine's, schedule's or artifact's name, or \"here\" (what is on screen). Leave out for all." };
+const PLACE = { type: "string", description: "Which one: a task's title (or words of it), a space's name, \"Okeanos\", a machine's, schedule's or artifact's name, or \"here\" (what is on screen). Leave out for all." };
 // SHEP-113: the person always knows the call heard them. pre_tool_speech "force": the agent says a word or two
 // ("On it.") before the tool runs, "auto" where ElevenLabs decides from how long the tool takes (open and screen are
 // quick, and say one word after: SHEP-83); tool_call_sound "typing" plays while a tool it spoke before runs long (the
@@ -101,13 +101,13 @@ export const TOOLS = [
     count: { type: "integer", description: "How many chat messages or items (default 6, at most 30)." },
     part: { type: "integer", description: "page: which part of a long page (1 first)." },
   }, ["what"]),
-  tool("open", "Show something in the person's app, the one the call runs in: Yggdrasil or a space, a chat, a task, an agent's Screen, its terminal, Tasks, Needs you, Artifacts, an artifact, or a Settings page.", {
-    what: { type: "string", enum: OPENS, description: "What to show. space, chat: Yggdrasil or a space (chat also a task's). task: by its title. screen: the Screen of a task's or chat's agent (view: browser or desktop). terminal: a chat's agent's terminal (chat: back to its chat). tasks, needs: Tasks, Now. artifacts: the list. settings: id is the page (General, Agents, Tasks, Secrets, Machines, Usage, Plugins)." },
+  tool("open", "Show something in the person's app, the one the call runs in: Okeanos or a space, a chat, a task, an agent's Screen, its terminal, Tasks, Needs you, Artifacts, an artifact, or a Settings page.", {
+    what: { type: "string", enum: OPENS, description: "What to show. space, chat: Okeanos or a space (chat also a task's). task: by its title. screen: the Screen of a task's or chat's agent (view: browser or desktop). terminal: a chat's agent's terminal (chat: back to its chat). tasks, needs: Tasks, Now. artifacts: the list. settings: id is the page (General, Agents, Tasks, Secrets, Machines, Usage, Plugins)." },
     id: PLACE,
     view: { type: "string", enum: SCREENS, description: "screen: its browser (the default) or its desktop." },
   }, ["what"], "auto"),
-  tool("send", "Write a message as the person: in Yggdrasil, a space's chat (by the space's name) or a task's (by its title), or the chat on screen (\"here\"). Also how to ask for anything to be made, planned or changed.", {
-    to: { type: "string", description: "\"Yggdrasil\", a space's name, a task's title, or \"here\" (the chat on screen)." },
+  tool("send", "Write a message as the person: in Okeanos, a space's chat (by the space's name) or a task's (by its title), or the chat on screen (\"here\"). Also how to ask for anything to be made, planned or changed.", {
+    to: { type: "string", description: "\"Okeanos\", a space's name, a task's title, or \"here\" (the chat on screen)." },
     text: { type: "string", description: "The message, in the person's words, tidied, with every detail." },
   }, ["text"]),
   tool("screen", "The person's own app page, as numbered things (refs): read it, then act on one. Only for what look, open, send and act can't do: scroll, close, go back, press a button, fill or pick in a field, expand or collapse. Its answer is always the page as it is now. Not an agent's Screen.", {
@@ -120,7 +120,7 @@ export const TOOLS = [
     confirmed: { type: "boolean", description: "click: true only after the person said yes to a click that deletes, merges, stops or can't be undone." },
   }, ["do"], "auto"),
   tool("act", "Press one of the app's buttons. Those that delete, merge or stop (done, done_without_merging, stop, delete, archive_space, remove_space, delete_artifact) change nothing with confirmed false and say what to ask: set confirmed true only after the person's clear yes. The others run at once.", {
-    action: { type: "string", enum: ACTS, description: "done: Mark as done; a task Ready for review on its own branch is merged. done_without_merging: done, nothing merged. start: an Up next task now. stop: a working task's agent. restart: a Stopped one. rename_task (value: the title). move_task (value: the space; before it starts). archive, unarchive, delete: a task. answer: a task's or chat's question, or command to run (value: the choice, or allow or decline). run_schedule, pause_schedule, resume_schedule (id: its name). rename_space (value), archive_space, unarchive_space, remove_space. setting: key merge (value done, checks or now), review, proof, or a plugin's name (value on or off; reset: a space back to Yggdrasil's); id a space for its own. pin_artifact, unpin_artifact, delete_artifact. take_over, hand_back, skip_step: a task's or chat's Screen (value: desktop, else its browser)." },
+    action: { type: "string", enum: ACTS, description: "done: Mark as done; a task Ready for review on its own branch is merged. done_without_merging: done, nothing merged. start: an Up next task now. stop: a working task's agent. restart: a Stopped one. rename_task (value: the title). move_task (value: the space; before it starts). archive, unarchive, delete: a task. answer: a task's or chat's question, or command to run (value: the choice, or allow or decline). run_schedule, pause_schedule, resume_schedule (id: its name). rename_space (value), archive_space, unarchive_space, remove_space. setting: key merge (value done, checks or now), review, proof, or a plugin's name (value on or off; reset: a space back to Okeanos's); id a space for its own. pin_artifact, unpin_artifact, delete_artifact. take_over, hand_back, skip_step: a task's or chat's Screen (value: desktop, else its browser)." },
     id: PLACE,
     key: { type: "string", description: "setting: merge, review, proof, or a plugin's name (Screens, Voice, Schedules, Reactions, Terminal)." },
     value: { type: "string", description: "The new title or name, the space to move to, the answer, a setting's value, or desktop." },
@@ -257,7 +257,7 @@ export const opening = (where = "") => ({ type: "conversation_initiation_client_
 /** The person moved in the app during the call: a quiet note of where they are now. */
 export const whereLine = (where) => ({ type: "contextual_update", text: `[Update] The person's app now shows: ${String(where).slice(0, 600)}` });
 
-// A chat the call follows got a reply (who: "Yggdrasil", "#shop" or the task "Fix the login"): the voice agent says it. A long reply goes whole; one past REPLY_MAX
+// A chat the call follows got a reply (who: "Okeanos", "#shop" or the task "Fix the login"): the voice agent says it. A long reply goes whole; one past REPLY_MAX
 // is cut and says so, so the voice agent knows the rest is in the chat (#785).
 export const REPLY_MAX = 40000;
 export function replyLine(who, text) {
@@ -382,7 +382,7 @@ export function chimePcm(rate = 16000) {
  *  or Stopped): one short line, said out loud. */
 export const needLine = (what) => ({ type: "user_message", text: `[Update] ${String(what).slice(0, 600)}. Tell the person in one short line.` });
 
-// A followed chat's agent changed state (who: "Yggdrasil", "#shop", the task "Fix the login"): a quiet note, or (it
+// A followed chat's agent changed state (who: "Okeanos", "#shop", the task "Fix the login"): a quiet note, or (it
 // needs the person) said out loud. null: nothing to say.
 export function statusLine(who, status, asking) {
   if (status === "working") return { type: "contextual_update", text: `[Update] ${who} is working now.` };

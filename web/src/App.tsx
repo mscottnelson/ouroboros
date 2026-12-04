@@ -27,7 +27,7 @@ export function middleThread(snap: Snapshot, ui: { at: string; max: string | nul
   return t ? { chat: t.agent?.chat ?? `${t.id}/worker`, place: t.place, task: t, where: 'chat' } : { chat: p.chat, place: p.id, where: 'chat' }
 }
 
-/** the message box's placeholder: "Message Yggdrasil", "Message #shop", "Add a reply" in a task */
+/** the message box's placeholder: "Message Okeanos", "Message #shop", "Add a reply" in a task */
 export function placeholderOf(snap: Snapshot, thread: Thread): string {
   if (thread.task) return 'Add a reply'
   return `Message ${spaceLabel(snap, thread.place)}`
@@ -49,7 +49,7 @@ function ChatHeader({ snap, thread, place, scrolled }: { snap: Snapshot; thread:
         <div className="ttl">
           <button type="button" className="tbtn" aria-haspopup="menu" onClick={(e) => spaceMenu(e.currentTarget, place.id, true)}>
             {(!every || place.emoji) && <SpaceIcon snap={snap} id={place.id} c="s16" />}
-            <span>{every ? 'Yggdrasil' : spaceName(snap, place)}</span>
+            <span>{every ? 'Okeanos' : spaceName(snap, place)}</span>
             <I n="down" c="s16 c-mute" />
           </button>
           <HeaderPath snap={snap} place={place} />

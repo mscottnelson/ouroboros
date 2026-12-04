@@ -95,7 +95,7 @@ export async function newSpaceInfo(hub: Hub, machine: string | null, at: string 
  *  isn't installed there (then the template's own, as the window). Neither installed: refused in plain words, never a
  *  start that ends at once ("exec: claude: not found") and leaves the chat on Starting.
  *  words: the template's own words (its first message), when read. Unreadable: the template itself. guide: an
- *  Assistant's space and whether it is Yggdrasil's; its Guide archetype's words (guideWords) replace the template's. */
+ *  Assistant's space and whether it is Okeanos's; its Guide archetype's words (guideWords) replace the template's. */
 export async function execTemplate(hub: Hub, name: string, machine: string | null, pick: any = null, guide: { space: string; root: boolean } | null = null): Promise<{ name: string; words: string; done: () => void }> {
   const plain = { name, words: "", done: () => {} };
   const DIR = TEMPLATES_SH + 'dir="$SHEP_TEMPLATES"; ';   // where herdr-core reads them there (#1182)
@@ -122,10 +122,10 @@ export async function execTemplate(hub: Hub, name: string, machine: string | nul
 }
 
 /** A space's Guide archetype composed on its machine (ouroboros-task archetypes guide: its guide.archetype setting,
- *  Yggdrasil's `yggdrasil`; root: whether it is Yggdrasil's, which the service knows), as a template's words; "" for
+ *  Okeanos's `okeanos`; root: whether it is Okeanos's, which the service knows), as a template's words; "" for
  *  none, a broken one or a ouroboros-task without them there. */
 async function guideWords(hub: Hub, machine: string | null, guide: { space: string; root: boolean }) {
-  const argv = ["sh", "-c", `${AGENT_PATH} exec ouroboros-task archetypes guide --space "$1" "$2" --json`, "x", guide.space, guide.root ? "--yggdrasil" : "--not-yggdrasil"];
+  const argv = ["sh", "-c", `${AGENT_PATH} exec ouroboros-task archetypes guide --space "$1" "$2" --json`, "x", guide.space, guide.root ? "--okeanos" : "--not-okeanos"];
   const r = await exec(hub, argv, machine).catch(() => null);
   try { const t = r?.code === 0 ? JSON.parse(r.stdout).text : ""; return typeof t === "string" && t.trim() ? `${t.trim()}\n` : ""; }
   catch { return ""; }
@@ -177,7 +177,7 @@ export async function newSpace(hub: Hub, opts: { machine: string | null; path: s
   const list = Array.isArray(opts.store.value("spaces")) ? opts.store.value("spaces") : [];
   // this computer's ~ space made again: unnamed (it shows as ~), unless a name was typed
   const entry = { id, name: opts.unnamed || (tilde && !opts.name) ? "" : name, folder: abs, machine, at: Date.now() };
-  const after = tilde ? list.indexOf(SP.everythingOf(list, home)) + 1 : list.length;   // the ~ space: right after Yggdrasil
+  const after = tilde ? list.indexOf(SP.everythingOf(list, home)) + 1 : list.length;   // the ~ space: right after Okeanos
   await opts.store.set("spaces", [...list.slice(0, after), entry, ...list.slice(after)]);
   await iconOf(machine ? `${machine}/${id}` : id);
   const place = machine ? `${machine}/${id}` : id;
@@ -202,7 +202,7 @@ export async function newSpace(hub: Hub, opts: { machine: string | null; path: s
 /** What New space says when the folder has its space already, and it opened that one instead */
 export function existedWords(made: { place?: string; home?: boolean; tilde?: boolean; name?: string }, machine: string | null) {
   if (made.tilde) return "This computer's home space (~) already works in your home folder, so it's open now.";
-  if (made.home && !machine) return "Yggdrasil already works in your home folder, so it's open now.";
+  if (made.home && !machine) return "Okeanos already works in your home folder, so it's open now.";
   if (made.home) return `${machine}'s home space (~) already works in that folder, so it's open now.`;
   return `#${made.name || "that space"} already works in that folder, so it's open now.`;
 }

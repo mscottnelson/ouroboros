@@ -43,7 +43,7 @@ function Own({ place, own, k }: { place: string; own: boolean; k: string }) {
           Set here · <span className="lk" role="button" tabIndex={0} onClick={() => void set(place, k, null)} onKeyDown={(e) => e.key === 'Enter' && void set(place, k, null)}>Reset</span>
         </>
       ) : (
-        'Same as Yggdrasil'
+        'Same as Okeanos'
       )}
     </small>
   )
@@ -102,13 +102,13 @@ function RepoPicker({ snap, value, onPick, close }: { snap: Snapshot; value: str
   }
   const machines = [...new Set(repos.map((r) => r.machine ?? snap.host))]
   const blocks = machines.map((m) => ({ m, list: repos.filter((r) => (r.machine ?? snap.host) === m && hit(r.name, r.folder, machineLabel(snap, m))) })).filter((b) => b.list.length)
-  const all = hit('Yggdrasil', 'Everything')
+  const all = hit('Okeanos', 'Everything')
   return (
     <div className="pk">
       <PickerHead title="Applies to" close={close} />
       <input className="inp" name="rq" aria-label="Search repos and folders" placeholder="Search repos and folders" value={q} autoComplete="off" data-autofocus onChange={(e) => setQ(e.target.value)} />
       <div className="list">
-        {all && <Row icon="layers" label="Yggdrasil" current={!value} end={!value ? <I n="check" /> : undefined} onClick={() => pick(null)} />}
+        {all && <Row icon="layers" label="Okeanos" current={!value} end={!value ? <I n="check" /> : undefined} onClick={() => pick(null)} />}
         {blocks.map((b) => (
           <div key={b.m} style={{ display: 'contents' }}>
             <div className="lab">{machineLabel(snap, b.m)}</div>
@@ -126,7 +126,7 @@ function RepoPicker({ snap, value, onPick, close }: { snap: Snapshot; value: str
 /** Everything's Tasks page: which level its rows set, Everything or one repo (a searchable picker: there can be dozens) */
 function AppliesTo({ snap, repo }: { snap: Snapshot; repo: RepoConfig | undefined }) {
   const s = useUI((u) => u.settings)!
-  const name = repo ? repo.name : 'Yggdrasil'
+  const name = repo ? repo.name : 'Okeanos'
   const where = repo ? `${tilde(repo.folder)}${repo.machine ? ` · ${repoMachine(snap, repo)}` : ''}` : ''
   return (
     <div className="fld">
@@ -457,7 +457,7 @@ function limitsDialog(id: string) {
   )
 }
 
-/** New spaces start in (every machine's): the folder New space puts a named space in, and Yggdrasil's and Home's
+/** New spaces start in (every machine's): the folder New space puts a named space in, and Okeanos's and Home's
  *  terminals open in; empty: ~/Code when it's there. Kept on Enter or leaving the box. */
 function StartFolder({ snap }: { snap: Snapshot }) {
   const row = snap.settings?.find((x) => x.name === 'Machines')?.rows.find((r) => r.key === 'machine.start_folder')
@@ -468,7 +468,7 @@ function StartFolder({ snap }: { snap: Snapshot }) {
     setText(null)
   }
   return (
-    <SRow label={<>{row.label}<small>Yggdrasil's and Home's terminals too</small></>} wrap>
+    <SRow label={<>{row.label}<small>Okeanos's and Home's terminals too</small></>} wrap>
       <input className="inp" style={{ width: 'min(16rem, 100%)' }} name="start-folder" aria-label={row.label} value={text ?? row.value} placeholder={row.placeholder} autoComplete="off" autoCapitalize="off" spellCheck={false}
         onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
     </SRow>
@@ -627,7 +627,7 @@ function Section({ snap, place, sec }: { snap: Snapshot; place: string; sec: str
   if (extra) return <extra.View place={place} />
   if (sec === 'About') return <About />
   if (!snap.config) return null
-  if (sec === 'General') return <><General /><h3>Yggdrasil</h3><IconRow snap={snap} id={everything(snap)?.id ?? ''} /></>
+  if (sec === 'General') return <><General /><h3>Okeanos</h3><IconRow snap={snap} id={everything(snap)?.id ?? ''} /></>
   if (sec === 'Space') return <IconRow snap={snap} id={place} />
   // a space's Agents: its own Assistant only (its tasks' agents are its repos', SHEP-335)
   if (sec === 'Agents') return <Agents snap={snap} place={place} only={place === 'all' ? undefined : ['Chats']} />

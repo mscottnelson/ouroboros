@@ -562,13 +562,13 @@ function SpacePicker({ value, onPick, close }: { value: string; onPick: (place: 
   const blocks = snap.machines
     .map((m) => ({ m, list: spaces.filter((p) => p.machine === m.machine && hit(spaceName(snap, p), p.machine)) }))
     .filter((b) => b.list.length)
-  const evHit = ev && hit('Yggdrasil Everything', ev.machine)
+  const evHit = ev && hit('Okeanos Everything', ev.machine)
   return (
     <div className="pk">
       <PickerHead title="Space" close={close} />
       <input className="inp" name="pq" aria-label="Search spaces and machines" placeholder="Search spaces and machines" value={q} autoComplete="off" data-autofocus onChange={(e) => setQ(e.target.value)} />
       <div className="list">
-        {evHit && row(ev.id, 'Yggdrasil', true, ev.machine)}
+        {evHit && row(ev.id, 'Okeanos', true, ev.machine)}
         {blocks.map((b) => (
           <div key={b.m.id} style={{ display: 'contents' }}>
             <div className="lab">{b.m.name}</div>
@@ -586,7 +586,7 @@ export function SpaceField({ value, onChange }: { value: string; onChange: (plac
   const snap = getState().snap!
   const p = snap.places.find((x) => x.id === value)
   const root = isEverything(snap, value)
-  const name = root ? 'Yggdrasil' : p ? spaceName(snap, p) : ''
+  const name = root ? 'Okeanos' : p ? spaceName(snap, p) : ''
   const mach = p ? machineLabel(snap, p.machine) : ''
   return (
     <div className="fld">

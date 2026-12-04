@@ -102,12 +102,12 @@ class Reach(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FAKE_ASSISTANTS": "yes"}):
             graph = machines.probe(depth=0)["graph"]
         self.assertEqual([(s["id"], s["name"]) for s in graph["spaces"]],
-                         [("home", "Yggdrasil"), ("work", "Named project")])
+                         [("home", "Okeanos"), ("work", "Named project")])
         root, project = graph["assistants"]
-        self.assertEqual((root["space_name"], root["role"]), ("Yggdrasil", "everything"))
+        self.assertEqual((root["space_name"], root["role"]), ("Okeanos", "everything"))
         self.assertEqual(project["space_name"], "Named project")
         remote = {**root, "route": "mini", "target": "mini/t1"}
-        for name in ("Yggdrasil", "Everything", "eVeRyThInG", "yGGdrasil", "Everywhere", "#Everything", "#Yggdrasil", "[#Everything](space:mini/home)"):
+        for name in ("Okeanos", "Everything", "eVeRyThInG", "oKEanos", "Everywhere", "#Everything", "#Okeanos", "oke", "Yggdrasil", "[#Everything](space:mini/home)"):
             with self.subTest(name=name):
                 self.assertEqual(machines._find([remote], name), [remote])
         local = {**root, "route": None, "target": "t1"}
@@ -129,7 +129,7 @@ class Reach(unittest.TestCase):
         self.write_spaces()
         result = machines.probe(depth=0)
         with mock.patch.object(machines, "directory", return_value=(result, [])):
-            with self.assertRaisesRegex(base.Fail, "Open Yggdrasil and send a message"):
+            with self.assertRaisesRegex(base.Fail, "Open Okeanos and send a message"):
                 machines.tell("Everything", "hello")
 
     def write_spaces(self):
@@ -183,7 +183,7 @@ class Reach(unittest.TestCase):
 
 class ProbeAgreesWithSpacesState(unittest.TestCase):
     """The probe (machines.PROBE, run for real behind a fake hc) and launch.spaces_state read the same docs.json and
-    core.json: which spaces are this machine's, and Yggdrasil. Where they differ it is on purpose, pinned below."""
+    core.json: which spaces are this machine's, and Okeanos. Where they differ it is on purpose, pinned below."""
     setUp = Reach.setUp
 
     def run_both(self, docs, core="here"):
@@ -228,7 +228,7 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
             ("serving, before 3.2", {**old, **node}, oldids, None, oldids, oldids),
             ("malformed ouroboros beside the old list", {"ouroboros": "x", **old, **node}, oldids, None, oldids, oldids),
             ("malformed ouroboros value beside the old list", {"ouroboros": {"value": "x"}, **old, **node}, oldids, None, oldids, oldids),
-            # a ~ space beside it: the probe names Everything, so does root_here (Yggdrasil is the root Guide over everything)
+            # a ~ space beside it: the probe names Everything, so does root_here (Okeanos is the root Guide over everything)
             ("serving, before 3.2, a ~ space beside Everything", {**two, **node}, ["home", "tilde"], "home", ["home", "tilde"], ["home", "tilde"]),
             ("the old list names another machine's space", {"herdr-app": {"value": {"spaces": [{"id": "home", "folder": h}, {"id": "vm/x", "folder": "/x"}]}}, **node},
              ["home"], None, ["home"], ["home"]),
@@ -260,7 +260,7 @@ class ProbeAgreesWithSpacesState(unittest.TestCase):
         (p_ids, _), spaces, *_ = self.run_both(docs)
         self.assertEqual((p_ids, spaces), (["home", "work", "bare", "a/b"], ["home", "work", "a/b"]))
         # No core.json but a host record for the id hc reports: the probe (core from `hc server status`) serves, launch
-        # (core.json) can't tell it is this machine, so it never guesses Yggdrasil.
+        # (core.json) can't tell it is this machine, so it never guesses Okeanos.
         (_, p_every), _, root, *_ = self.run_both({**self.listed(), "ouroboros.host": {"value": {"id": "c-here", "at": 1}}}, core=None)
         self.assertEqual((p_every, root), ("home", None))
         # The node record's links go stale while the service is down (until its next poll); the probe asks hc now.

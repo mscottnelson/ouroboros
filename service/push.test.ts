@@ -159,7 +159,7 @@ test("every title and body fits a watch", () => {
 
 // the root and every unnamed home space are named "home" in the snapshot (service/next.ts): a Guide is named by its
 // place's id, as the header and the composer name it, never by that name
-test("a Guide's new-message title names its place: Yggdrasil only for the root", () => {
+test("a Guide's new-message title names its place: Okeanos only for the root", () => {
   const snap: any = {
     host: "mac", everything: "home",
     machines: [{ id: "m:mac", machine: "mac", name: "This computer", here: true }, { id: "m:vm", machine: "vm", name: "vm" }],
@@ -168,7 +168,7 @@ test("a Guide's new-message title names its place: Yggdrasil only for the root",
       { id: "tilde", name: "home", home: true, unnamed: true, chat: "p:tilde", machine: "mac" },
       { id: "vm/sp1", name: "home", home: true, unnamed: true, chat: "p:vm/sp1", machine: "vm" },
       { id: "sp9", name: "Home", chat: "p:sp9", machine: "mac" },
-      { id: "sp8", name: "Yggdrasil", chat: "p:sp8", machine: "mac" },
+      { id: "sp8", name: "Okeanos", chat: "p:sp8", machine: "mac" },
     ],
     tasks: [], needs: [], last: {}, read: {}, settings: [],
   };
@@ -176,8 +176,8 @@ test("a Guide's new-message title names its place: Yggdrasil only for the root",
   const out = alertsOf(snap);
   const title = (id: string) => out.get(`msg:p:${id}:10`)?.title;
   expect([title("home"), title("tilde"), title("vm/sp1"), title("sp9"), title("sp8")]).toEqual([
-    "Yggdrasil · New message", "~ · New message", "~ on vm · New message", "#Home · New message", "#Yggdrasil · New message"]);
-  // a need or an alert from a place the snapshot doesn't list is a Guide's, never Yggdrasil's
+    "Okeanos · New message", "~ · New message", "~ on vm · New message", "#Home · New message", "#Okeanos · New message"]);
+  // a need or an alert from a place the snapshot doesn't list is a Guide's, never Okeanos's
   const [lost] = [...alertsOf({ ...snap, needs: [{ id: "r1", chat: "x", place: "nowhere", question: { id: "q", kind: "choice", options: [{ id: "a", label: "A" }] } }] }).values()].filter((a: any) => /Guide/.test(a.title));
   expect(lost?.title).toStartWith("Guide ·");
 });

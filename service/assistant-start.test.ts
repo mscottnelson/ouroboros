@@ -54,7 +54,7 @@ test("the chosen agent missing there: the template's own; neither there: a plain
 
 test("a space whose Guide has an archetype: its composed words are the first message, the command as before", async () => {
   const lead = JSON.stringify({ name: "lead", version: "abc12345", text: "You are the Guide.\n\nLEAD WORDS" });
-  const { hub, made } = machine(["claude"], `[ "$*" = "archetypes guide --space sp1 --not-yggdrasil --json" ] || exit 9\nprintf '%s\\n' '${lead}'\n`);
+  const { hub, made } = machine(["claude"], `[ "$*" = "archetypes guide --space sp1 --not-okeanos --json" ] || exit 9\nprintf '%s\\n' '${lead}'\n`);
   const t = await execTemplate(hub, "assistant", null, null, { space: "sp1", root: false });
   expect(t.words).toBe("You are the Guide.\n\nLEAD WORDS");
   const [file] = made();
@@ -71,9 +71,9 @@ test("none named, a broken one, or a ouroboros-task without archetypes: the temp
   }
 });
 
-test("Yggdrasil's start says it is Yggdrasil's: the service knows its root, the machine needn't work it out", async () => {
-  const ygg = JSON.stringify({ name: "yggdrasil", text: "You are the Guide.\n\nROOT WORDS" });
-  const { hub } = machine(["claude"], `[ "$*" = "archetypes guide --space home --yggdrasil --json" ] || exit 9\nprintf '%s\\n' '${ygg}'\n`);
+test("Okeanos's start says it is Okeanos's: the service knows its root, the machine needn't work it out", async () => {
+  const oke = JSON.stringify({ name: "okeanos", text: "You are the Guide.\n\nROOT WORDS" });
+  const { hub } = machine(["claude"], `[ "$*" = "archetypes guide --space home --okeanos --json" ] || exit 9\nprintf '%s\\n' '${oke}'\n`);
   expect((await execTemplate(hub, "assistant", null, null, { space: "home", root: true })).words).toBe("You are the Guide.\n\nROOT WORDS");
 });
 

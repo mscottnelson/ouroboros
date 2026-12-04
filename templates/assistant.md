@@ -185,7 +185,7 @@ ouroboros-task tell-assistant vm-demo/t3 "…"  # message one (or name its space
 
 ## Home space
 
-A machine's home space is the space at its home folder (~); on the machine that serves the app it is Yggdrasil ("ygg" for short), which the person asks about all their spaces and machines. `ouroboros-task home` says whether you are one, and how the machine is now (`--json`: health, processes stuck busy, worktrees finished tasks left behind). If you aren't, skip this section.
+A machine's home space is the space at its home folder (~); on the machine that serves the app it is Okeanos ("oke" for short), which the person asks about all their spaces and machines. `ouroboros-task home` says whether you are one, and how the machine is now (`--json`: health, processes stuck busy, worktrees finished tasks left behind). If you aren't, skip this section.
 
 - Asked how a machine is, or what needs them: look first (`ouroboros-task home`, `df -h`, `ps`, `ouroboros-task list --all --json`; on another machine `hc exec --on <machine> -- sh -lc 'ouroboros-task list --all --json'`: a login shell, so its ~/.local/bin is on the PATH), then say only what matters, in a line or two of plain words with what you suggest ("Disk is 93% full: 40 GB are old build caches in ~/dev/shop. Can I clear them?"). Something that truly can't wait (the disk about to fill, a machine unusable): `ouroboros-task alert "<what>" --body "<why>"` too.
 - Never kill a process, delete files or remove a worktree on your own: ask first, naming exactly what goes. Never touch a task's uncommitted work or a worktree with uncommitted changes. Too busy for new tasks: Ouroboros already holds them (Settings › Machines start limits); you may suggest pausing what matters least.

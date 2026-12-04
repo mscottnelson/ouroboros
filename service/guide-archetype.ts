@@ -1,6 +1,6 @@
 // A space's Guide archetype (spaces.<id>.guide.archetype, read by ouroboros-task archetypes.py guide_name): the
 // guide-kind archetypes `ouroboros-task archetypes --json` lists here, and the value a pick keeps. Unset means the
-// default: `yggdrasil` for Yggdrasil's, plain assistant.md (the `guide` base) for any other, so picking the default
+// default: `okeanos` for Okeanos's, plain assistant.md (the `guide` base) for any other, so picking the default
 // unsets it. A Guide reads it when it starts: a change applies at its next start.
 import { spawn } from "./spawn.ts";
 
@@ -23,12 +23,16 @@ export async function readGuideArchetypes(bin = "ouroboros-task"): Promise<Guide
   } catch { return guideArchetypes; }
 }
 
-export const guideDefault = (root: boolean) => (root ? "yggdrasil" : "guide");
+export const guideDefault = (root: boolean) => (root ? "okeanos" : "guide");
+
+/** Old names a space may have kept, read as the new one unless an archetype still has the old name (archetypes.py ALIASES). */
+const ALIASES: Record<string, string> = { yggdrasil: "okeanos" };
+const resolve = (name: string) => (ALIASES[name] && !(guideArchetypes ?? []).some((a) => a.name === name) ? ALIASES[name] : name);
 
 /** What a space's Guide starts as now, and whether the space set it itself. */
 export function guideOf(file: any, space: string, root: boolean): { name: string; own: boolean } {
   const v = file?.spaces?.[space]?.guide?.archetype;
-  return typeof v === "string" && v ? { name: v, own: true } : { name: guideDefault(root), own: false };
+  return typeof v === "string" && v ? { name: resolve(v), own: true } : { name: guideDefault(root), own: false };
 }
 
 /** Puts a pick into a space's layer of the settings file: null or the default unsets it; a name not listed is refused. */

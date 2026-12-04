@@ -10,7 +10,7 @@ Settings is one window. Open it from the foot of the list. On a phone it is a li
 | Agents | What Chats, Tasks and Reviews run on. Each row opens the picker with Agent, Model, Effort, Speed and Permissions. Agent budget: how much a space's Guide runs at once, weighed by model ([below](#agent-budget)) |
 | Tasks | Review by a second agent, Merge ("When I mark it as done", "When all checks pass", "Right away"), Proof, Publish to GitHub |
 | Secrets | Add or replace a secret. Agents use it by name and never see it |
-| Machines | Each machine's agents, processor, memory and disk. Add a machine. Open desktop, where a machine has one. New spaces start in: the folder a new space and Yggdrasil's and Home's terminals start in, for every machine or one's own (empty: `~/Code` when it's there, else `~/dev`, else `~`; Claude Code doesn't trust `~`). The page sets every machine's; a machine's own is set by a Guide or voice (`machine.start_folder@<machine>`) |
+| Machines | Each machine's agents, processor, memory and disk. Add a machine. Open desktop, where a machine has one. New spaces start in: the folder a new space and Okeanos's and Home's terminals start in, for every machine or one's own (empty: `~/Code` when it's there, else `~/dev`, else `~`; Claude Code doesn't trust `~`). The page sets every machine's; a machine's own is set by a Guide or voice (`machine.start_folder@<machine>`) |
 | Usage | How much of each plan your agents have used, with reset times |
 | Plugins | A switch for Terminal, Screens, Voice, Schedules and Reactions ([Plugins](plugins.md)) |
 | Personal analytics | How you use Ouroboros, kept only on your machines: on or off, your numbers, see, export or delete it ([analytics.md](analytics.md)) |
@@ -38,8 +38,8 @@ ready pushes nothing and opens no pull request, Accept merges into the base bran
 checks or comments. A pull request a task opened before it went off is left open on GitHub; the task merges here at
 its own tip.
 
-Settings › Tasks has "Applies to" at the top: Yggdrasil, or a repo picked from a searchable list (the repos and
-folders that have tasks or a space, by machine). On a repo, each row says "Same as Yggdrasil", or "Set here" with
+Settings › Tasks has "Applies to" at the top: Okeanos, or a repo picked from a searchable list (the repos and
+folders that have tasks or a space, by machine). On a repo, each row says "Same as Okeanos", or "Set here" with
 Reset.
 
 ## A space's own settings

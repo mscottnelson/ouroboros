@@ -223,7 +223,7 @@ const appCommands = (): Command[] => [
   { id: 'space.next', title: 'Next space', area: 'Spaces', icon: 'down', keys: ['Alt+Down'], words: 'switch', run: () => stepSpace(1) },
   { id: 'space.prev', title: 'Previous space', area: 'Spaces', icon: 'up', keys: ['Alt+Up'], words: 'switch', run: () => stepSpace(-1) },
   ...Array.from({ length: 9 }, (_, i): Command => ({ id: `space.${i + 1}`, title: `Space ${i + 1} in the list`, area: 'Spaces', keys: [`Alt+${i + 1}`], hidden: true, when: () => spaceOrder().length > i, run: () => go(spaceOrder()[i]) })),
-  { id: 'go.everything', title: 'Go to Yggdrasil', area: 'Go to', icon: 'layers', keys: ['G E'], when: () => !!getState().snap && !!everything(getState().snap!), run: () => go(everything(getState().snap!)!.id) },
+  { id: 'go.everything', title: 'Go to Okeanos', area: 'Go to', icon: 'layers', keys: ['G E'], when: () => !!getState().snap && !!everything(getState().snap!), run: () => go(everything(getState().snap!)!.id) },
   { id: 'go.chat', title: 'Go to the chat', area: 'Go to', icon: 'chat', keys: ['G C'], words: 'close pane back space', run: () => go(getState().ui.at) },
 ]
 

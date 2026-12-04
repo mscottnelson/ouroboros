@@ -24,7 +24,7 @@ folders, artifacts, schedules, Settings pages) and runs any command. On a phone,
 | Go to | Open Tasks | G then T |
 | | Open Artifacts | G then A |
 | | Open Scheduled | G then S |
-| | Go to Yggdrasil | G then E |
+| | Go to Okeanos | G then E |
 | | Go to the chat | G then C |
 | Spaces | New space | ⌘⇧O |
 | | Next / previous space | ⌥↓ / ⌥↑ |

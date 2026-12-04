@@ -94,7 +94,7 @@ test("look here: the app, a call with Ouroboros, what is on screen, and how much
   expect(a).toContain('the task "Voice reads the new app" (Working), in the space #shop on box');
   // the Tasks button's own count (needsCount): three tasks under Needs you, one chat asking
   expect(a).toContain("Overall: 5 need the person (1 ready for review), 1 working.");
-  expect(await look({ what: "here" }, { client: "web", device: "desktop", place: "home", tab: "artifacts" })).toContain("The app shows Yggdrasil, Artifacts.");
+  expect(await look({ what: "here" }, { client: "web", device: "desktop", place: "home", tab: "artifacts" })).toContain("The app shows Okeanos, Artifacts.");
 });
 
 test("look chat: the one on screen by default, its status and last messages, oldest first", async () => {
@@ -184,7 +184,7 @@ test("look needs: every question, command, step for the person's hands, review a
 
 test("look spaces, machines, news, schedules", async () => {
   const spaces = await look({ what: "spaces" });
-  expect(spaces).toContain("Yggdrasil, the root chat: 5 need you in all.");
+  expect(spaces).toContain("Okeanos, the root chat: 5 need you in all.");
   expect(spaces).toContain("On box: #shop: 3 need you, 1 working.");
   expect(spaces).toContain("On Mac mini (can't reach it): #garden: 2 need you; its home space (~).");
   expect(spaces).toContain("Archived: #attic.");
@@ -235,7 +235,7 @@ test("look settings (snapshot.config), secrets (names only), artifacts", async (
 test("open: what it shows, as the page's voiceNav takes it", async () => {
   const nav = async (p: any, w: Where = web) => { const a = await voiceTool("open", p, w, io()); return a.then ? [a.nav, a.then] : a.nav; };
   expect(await nav({ what: "space", id: "the garden space" })).toEqual({ kind: "space", place: "mini/sp2" });
-  expect(await nav({ what: "space", id: "Yggdrasil" })).toEqual({ kind: "space", place: "home" });
+  expect(await nav({ what: "space", id: "Okeanos" })).toEqual({ kind: "space", place: "home" });
   expect(await nav({ what: "space", id: "#shop" })).toEqual({ kind: "space", place: "sp1" });
   // a task by its title; never "it's open" before the app says so
   const t = await voiceTool("open", { what: "task", id: "fast switch" }, web, io());
@@ -275,7 +275,7 @@ test("open: what it shows, as the page's voiceNav takes it", async () => {
   for (const what of ["files", "changes", "call"]) expect((await voiceTool("open", { what }, web, io())).error).toBe(true);
 });
 
-test("send: here, Yggdrasil, a space, a task by title; one with no agent says so", async () => {
+test("send: here, Okeanos, a space, a task by title; one with no agent says so", async () => {
   const x = io();
   const here = await voiceTool("send", { text: "Run the tests" }, web, x);
   expect(here.result).toStartWith('Sent to the task "Voice reads the new app".');
@@ -285,7 +285,7 @@ test("send: here, Yggdrasil, a space, a task by title; one with no agent says so
   const g = await voiceTool("send", { to: "garden", text: "Add a task: call Bob" }, web, x);
   expect(g.sent).toBe("p:mini:sp2");
   expect(g.result).toContain('Sent to #garden. Say "Passed it to garden."');
-  expect((await voiceTool("send", { to: "Yggdrasil", text: "What is running?" }, web, x)).result).toContain('Say "Passed it to Yggdrasil."');
+  expect((await voiceTool("send", { to: "Okeanos", text: "What is running?" }, web, x)).result).toContain('Say "Passed it to Okeanos."');
   expect(x.sent.map((s) => s.key)).toEqual(["SHOP-45/worker", "p:mini:sp2", "p:home"]);
   const none = await voiceTool("send", { to: "Later work", text: "hi" }, web, x);
   expect(none.error).toBe(true);
@@ -345,7 +345,7 @@ test("act: what deletes or stops asks first; the rest runs at once, each as the 
   expect((await run({ action: "archive", id: "this" }))[0]).toContain('Ask the person: "Archive "Voice reads the new app"? It is working: its agent stops."');
   expect((await run({ action: "unarchive_space", id: "attic" }))[1]).toEqual({ type: "space-archive", place: "sp3", on: false });
   expect((await run({ action: "rename_space", id: "here", value: "store" }))[1]).toEqual({ type: "rename", id: "sp1", name: "store" });
-  expect((await run({ action: "remove_space", id: "Yggdrasil", confirmed: true }))[0]).toStartWith("! Yggdrasil is the root chat");
+  expect((await run({ action: "remove_space", id: "Okeanos", confirmed: true }))[0]).toStartWith("! Okeanos is the root chat");
   expect((await run({ action: "pin_artifact", id: "weekly board" }))[1]).toEqual({ type: "artifact-pin", place: "sp1", artifact: "a2", on: true });
   // schedules: by name, with the id and space the app sends
   expect(await run({ action: "run_schedule", id: "nightly links" })).toEqual(['"Nightly links" runs now, as a task.', { type: "automation", op: "run", id: "|/repo|nightly", place: "sp1", name: "Nightly links" }]);
@@ -412,12 +412,13 @@ test("an agent's Screen: take over, hand back and skip go through the app's scre
   expect(x.calls).toEqual([]);
 });
 
-test("finding spaces: by name, with or without #, Yggdrasil, here; another machine's home space is one", () => {
+test("finding spaces: by name, with or without #, Okeanos, here; another machine's home space is one", () => {
   expect(findSpace(snap, "Shop", web)?.id).toBe("sp1");
   expect(findSpace(snap, "#shop", web)?.id).toBe("sp1");
   expect(findSpace(snap, "garden on the mac mini", web)?.id).toBe("mini/sp2");
   expect(findSpace(snap, "everything", web)?.id).toBe("home");
-  expect(findSpace(snap, "the Yggdrasil chat", web)?.id).toBe("home");
+  expect(findSpace(snap, "the Okeanos chat", web)?.id).toBe("home");
+  for (const said of ["oke", "the oke chat", "Yggdrasil"]) expect(findSpace(snap, said, web)?.id).toBe("home");   // its casual and old names
   expect(findSpace(snap, "here", { client: "web", call: "p:mini:sp2" })?.id).toBe("mini/sp2");
   expect(spacesSaid(snap, "home on the mac mini", web).map((p) => p.id)).toContain("mini/h");
   // an archived one is found when nothing else has its name
@@ -475,7 +476,7 @@ test("open space: the one meant, or which one when several fit", async () => {
   expect(which.nav).toBeUndefined();
   expect(which.result).toContain("Which one: #shop on mac-mini; #shop on MacBook Pro; #shop on Dev VM?");
   const none = await voiceTool("open", { what: "space", id: "banana" }, fromMbp, x);
-  expect(none.result).toContain('I can\'t find a space called "banana". Spaces: Yggdrasil; #shop on mac-mini;');
+  expect(none.result).toContain('I can\'t find a space called "banana". Spaces: Okeanos; #shop on mac-mini;');
 });
 
 test("an artifact by words of its title, newest first", () => {
@@ -542,7 +543,7 @@ test("results stay short, and a review card's evidence reads plainly in either s
   expect(evidenceWords(null)).toBe("");
 });
 
-test("a snapshot from before the app's own facts (no config, no Yggdrasil named) still answers", async () => {
+test("a snapshot from before the app's own facts (no config, no Okeanos named) still answers", async () => {
   const bare: any = { ...snap, config: undefined, everything: undefined, warnings: undefined, screens: undefined };
   const x = io({ snap: () => bare });
   // Everything is still the serving machine's home folder

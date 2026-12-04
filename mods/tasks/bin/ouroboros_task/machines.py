@@ -1019,7 +1019,7 @@ if hc:
         me["everything"] = every
     def space_info(s, name):
         return {"id": s["id"], "name": name, "folder": s.get("folder"), "machine": None, "icon": s.get("icon")}
-    me["spaces"] = [space_info(s, "Yggdrasil" if s["id"] == every else s.get("name")) for s in spaces]
+    me["spaces"] = [space_info(s, "Okeanos" if s["id"] == every else s.get("name")) for s in spaces]
     if current and serving:
         # The serving machine also holds the names for its linked machines, which may have no local copy.
         ids = {m.get("name"): m["id"] for m in ms if m.get("id")}
@@ -1387,7 +1387,7 @@ def cmd_assistants(args):
     if not rows:
         print("No live Guides on any machine reachable from here.")
     for a in rows:
-        role = {"everything": "  (Yggdrasil: answers for every machine)", "home": "  (its own ~ space, beside Yggdrasil)"}.get(a.get("role"), "")
+        role = {"everything": "  (Okeanos: answers for every machine)", "home": "  (its own ~ space, beside Okeanos)"}.get(a.get("role"), "")
         print(f"{a['target']:<28} {a.get('space_name') or '?':<20} {a.get('folder') or ''}{role}")
 
 
@@ -1399,7 +1399,7 @@ def _space_target(target):
 
 
 def _everything_name(target):
-    return target.casefold() in ("yggdrasil", "everything", "everywhere")
+    return target.casefold() in ("okeanos", "oke", "yggdrasil", "everything", "everywhere")   # oke: its casual name; yggdrasil: its old one
 
 
 def _find(rows, target):
@@ -1549,7 +1549,7 @@ def tell(target, text, sender=None):
             every = n["node"].get("everything")
             route = route_text(n["route"])
             if every and (_everything_name(t) or t == (f"{route}/{every}" if route else every)):
-                raise Fail("Yggdrasil's Guide isn't running. Open Yggdrasil and send a message to start it")
+                raise Fail("Okeanos's Guide isn't running. Open Okeanos and send a message to start it")
         left = _leave(d["graph"], target, text, sender)
         if left:
             return left

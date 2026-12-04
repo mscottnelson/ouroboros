@@ -3,7 +3,7 @@
 // the chats as the service reads them, and change things through the same actions the app's buttons send
 // (service/main.ts doAction), so a call reaches what the person's app reaches, no more. Every answer is a few short
 // sentences to be spoken, never raw data; long ones are cut here. A task is named by its title, a space as the list
-// names it ("#shop", "Yggdrasil"). An act that deletes, merges or stops changes nothing until the voice agent says
+// names it ("#shop", "Okeanos"). An act that deletes, merges or stops changes nothing until the voice agent says
 // the person confirmed it out loud (confirmed: true).
 import type { AgentPick, Need, Snapshot, Task, Place } from "../web/shared/types.ts";
 import { ACTS, ASK_FIRST, navWords, REPLY_MAX, SETTINGS } from "../core/voice.js";
@@ -132,7 +132,7 @@ function ago(ms: number | undefined) {
 
 // ---- finding what the person means --------------------------------------------------------
 
-/** a space as the list names it: "Yggdrasil", "#shop" */
+/** a space as the list names it: "Okeanos", "#shop" */
 const label = (snap: Snapshot, id: string | null | undefined) => (id ? spaceLabel(snap, id) || snap.places.find((p) => p.id === id)?.name || "" : "");
 /** a task as it is said: by its title, never its id */
 const titled = (t: Task, n = 80) => `"${cut(t.name, n)}"`;
@@ -203,7 +203,7 @@ function machinesSaid(snap: Snapshot, id: unknown) {
   return { machines: hits, rest: ws.filter((w) => !used.has(w)) };
 }
 
-/** every space the person may mean: "here", "Yggdrasil", its name ("shop", "#shop"), "shop on the Mac mini", words of it */
+/** every space the person may mean: "here", "Okeanos", its name ("shop", "#shop"), "shop on the Mac mini", words of it */
 export function spacesSaid(snap: Snapshot, id: unknown, where: Where): Place[] {
   if (isHere(id)) {
     const hit = snap.places.find((x) => x.id === placeHere(snap, where));
@@ -211,7 +211,7 @@ export function spacesSaid(snap: Snapshot, id: unknown, where: Where): Place[] {
   }
   const want = norm(id);
   const ev = everything(snap);
-  if (ev && /^(everything|yggdrasil|everythingchat|yggdrasilchat|theeverythingchat|theyggdrasilchat|home|root|mainchat|ouroboros)$/.test(want.replace(/^the/, ""))) return [ev];
+  if (ev && /^(everything|okeanos|oke|yggdrasil|everythingchat|okeanoschat|okechat|yggdrasilchat|theeverythingchat|theokeanoschat|theokechat|home|root|mainchat|ouroboros)$/.test(want.replace(/^the/, ""))) return [ev];
   const all = spacesOf(snap);
   const exact = all.filter((p) => norm(p.id) === want || norm(p.id.split("/").pop()) === want);
   if (exact.length === 1) return exact;
@@ -268,7 +268,7 @@ export function findArtifact(snap: Snapshot, id: unknown, where: Where) {
   return hit && best * 2 >= ws.length ? hit : null;
 }
 
-/** what a chat is called: "Yggdrasil", "#shop", the task "Fix the login" */
+/** what a chat is called: "Okeanos", "#shop", the task "Fix the login" */
 export function chatName(snap: Snapshot, key: string) {
   const p = placeOfChat(snap, key);
   if (p) return label(snap, p.id) || "this chat";
@@ -385,7 +385,7 @@ function lookSpaces(snap: Snapshot) {
     return [n ? `${n} ${n === 1 ? "needs" : "need"} you` : "", w ? `${w} working` : ""].filter(Boolean).join(", ");
   };
   const ev = everything(snap);
-  if (ev) { const n = needsCount(snap); out.push(`Yggdrasil, the root chat${n ? `: ${n} ${n === 1 ? "needs" : "need"} you in all` : ""}.`); }
+  if (ev) { const n = needsCount(snap); out.push(`Okeanos, the root chat${n ? `: ${n} ${n === 1 ? "needs" : "need"} you in all` : ""}.`); }
   for (const m of listOf(snap, "Active")) {
     const rows = [...m.groups.flatMap((g) => g.spaces), ...m.spaces].map((p) => `${isTilde(snap, p) ? "its home space (~)" : `#${p.name}`}${counts(p.id) ? `: ${counts(p.id)}` : ""}`);
     if (rows.length) out.push(`On ${m.machine.name}${unreachable(m.machine) ? " (can't reach it)" : ""}: ${rows.join("; ")}.`);
@@ -931,7 +931,7 @@ async function act(snap: Snapshot, where: Where, io: VoiceIO, p: any, id: string
     const hits = spacesSaid(snap, id, where);
     if (hits.length !== 1) return isHere(id) && !hits.length ? fail("Which space?") : which(snap, hits, id);
     const sp = hits[0], n = label(snap, sp.id);
-    if (isEverything(snap, sp.id)) return fail("Yggdrasil is the root chat: it can't be renamed, archived or removed.");
+    if (isEverything(snap, sp.id)) return fail("Okeanos is the root chat: it can't be renamed, archived or removed.");
     const working = snap.tasks.filter((t) => taskInSpace(t, sp.id) && tstate(t) === "working").length;
     const stops = `${working ? `Its ${working} working task${working === 1 ? " stops" : "s stop"}, and its` : "Its"} schedules stop.`;
     switch (action) {
@@ -977,7 +977,7 @@ async function act(snap: Snapshot, where: Where, io: VoiceIO, p: any, id: string
       // switching Voice off takes this call's button away: asked first
       if (plugin.id === "voice" && !on) { asks = true; ask = "Switch Voice off? Its button goes, and so does this way of talking to me."; }
       body = { type: "config", place: "all", key: `plugin.${plugin.id}`, value: on }; did = `${plugin.name} is ${onOff(on)}.`;
-    } else return fail(`By voice I can set Merge, Review by a second agent, Proof and the plugins (${c.plugins.filter((x) => !x.always).map((x) => x.name).join(", ")}). For the rest, open Settings and use screen, or ask in Yggdrasil.`);
+    } else return fail(`By voice I can set Merge, Review by a second agent, Proof and the plugins (${c.plugins.filter((x) => !x.always).map((x) => x.name).join(", ")}). For the rest, open Settings and use screen, or ask in Okeanos.`);
   } else if (action === "pin_artifact" || action === "unpin_artifact" || action === "delete_artifact") {
     const a = findArtifact(snap, id, where);
     if (!a) return fail(`I can't find an artifact like "${cut(id, 60)}".`);

@@ -35,7 +35,7 @@ export const spacesOf = (snap: Snapshot) => snap.places.filter((p) => !isEveryth
 /** a space's name as its row shows it: ~ for a machine's home space nobody named */
 export const spaceName = (snap: Snapshot, p: Pick<Place, 'id' | 'home' | 'machine' | 'name' | 'unnamed'>) => (isTilde(snap, p) ? '~' : p.name)
 
-/** "#shop", "~ on vm" (another machine's home space, unnamed), or "Yggdrasil" */
+/** "#shop", "~ on vm" (another machine's home space, unnamed), or "Okeanos" */
 export function spaceLabel(snap: Snapshot, id: string): string {
   if (isEverything(snap, id)) return ROOT
   const p = snap.places.find((x) => x.id === id)

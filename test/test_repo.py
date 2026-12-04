@@ -436,7 +436,7 @@ class ShippedArchetypes(unittest.TestCase):
             if f.endswith(".md"):
                 with open(J("archetypes", f), encoding="utf-8") as fh:
                     files[f[:-3]] = fh.read()
-        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "writer", "yggdrasil"])
+        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "okeanos", "writer"])
         self.assertEqual(mod.ARCHETYPES, files, "archetypes/ changed: run bin/sync-shared")
         r = subprocess.run([J("bin", "sync-shared"), "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -587,7 +587,7 @@ class ReleasedTemplates(unittest.TestCase):
 
 
 class DisplayNames(unittest.TestCase):
-    """A space's long-lived agent is the Guide and the root chat is Yggdrasil, in everything a person reads or an
+    """A space's long-lived agent is the Guide and the root chat is Okeanos, in everything a person reads or an
     agent is told. The ids stay (role `coordinator`, templates/assistant.md, assistantOf), and what people say today
     (assistant, everything) still resolves, but is never shown. Comment-only lines and CHANGELOG history are exempt."""
     COMMENT = re.compile(r"^\s*(//|#|\*|/\*)")
@@ -595,7 +595,7 @@ class DisplayNames(unittest.TestCase):
     GENERIC_EVERYTHING = re.compile(
         r"Everything (else|in this folder|recorded|the app shows|that goes into|stored|back to|it comes after|"
         r"Ouroboros runs|runs in|that needs)|Needs me, Everything or Off|\"minor\", \"Everything\"|everything shown instead|"
-        r"may still say Everything|'Yggdrasil'?,? ?'?Everything|Yggdrasil Everything|words: 'Everything'")
+        r"may still say Everything|'Okeanos'?,? ?'?Everything|Okeanos Everything|words: 'Everything'")
     # Files whose old names are the point: the notify level, what migration shows of the old install, and the fork's
     # design, whose Names table maps old to new
     EXEMPT = ("web/plugins/alerts/device.ts", "core/legacy-names.js", "mods/tasks/bin/ouroboros_task/rename.py",
@@ -623,7 +623,7 @@ class DisplayNames(unittest.TestCase):
                 if re.search(r"\bAssistants?\b", line) and "Assistant)$/" not in line:
                     bad.append(f"{rel}:{n}: Assistant -> Guide: {line.strip()[:100]}")
                 if re.search(r"\bEverything\b", line) and not self.GENERIC_EVERYTHING.search(line):
-                    bad.append(f"{rel}:{n}: Everything -> Yggdrasil: {line.strip()[:100]}")
+                    bad.append(f"{rel}:{n}: Everything -> Okeanos: {line.strip()[:100]}")
         self.assertEqual(bad, [], "\n" + "\n".join(bad[:40]))
 
 

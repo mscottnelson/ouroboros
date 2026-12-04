@@ -128,7 +128,7 @@ test("where new spaces and a home space's terminals start: the set folder, else 
   expect(N.startCandidates(null)).toEqual(["~/Code", "~/dev"]);
   expect(N.startCandidates(" ~/work ")).toEqual(["~/work", "~/Code", "~/dev"]);
   expect(N.startFolder(home + "/", [], home, code)).toBe(code);
-  // a home space shown (Yggdrasil, Home) or none: the start folder, never ~ itself
+  // a home space shown (Okeanos, Home) or none: the start folder, never ~ itself
   expect(N.startFolder(home, [], home, code)).toBe(code);
   expect(N.startFolder(null, [], home, code)).toBe(code);
   expect(N.startFolder("/tmp/x", [], home, code)).toBe(code);

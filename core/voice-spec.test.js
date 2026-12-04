@@ -213,9 +213,9 @@ test("SHEP-113: the person's ask holds the updates until it is answered, tools a
   expect(g.holding(41000)).toBe(false);
 });
 
-test("3.2: the app's own words: Yggdrasil, spaces, tasks by title, Ready for review, Mark as done; nothing of what was dropped", () => {
+test("3.2: the app's own words: Okeanos, spaces, tasks by title, Ready for review, Mark as done; nothing of what was dropped", () => {
   const p = prompt();
-  for (const w of ["Yggdrasil is the root chat", 'written "#shop", said "shop"', "named by its title", "Needs you", "Ready for review", '"Mark as done and merge"', '"Not now"', "Stopped by you", "Up next",
+  for (const w of ["Okeanos is the root chat", 'written "#shop", said "shop"', "named by its title", "Needs you", "Ready for review", '"Mark as done and merge"', '"Not now"', "Stopped by you", "Up next",
     '"nothing to do"', "Take over", "Hand back", "Needs your hands", "View as terminal", "your terminal", "Tasks, Scheduled"]) expect(p).toContain(w);
   expect(p).toContain("You are Ouroboros speaking, in the first person");
   expect(p).toContain("Name a task by its title, never by an id or number");
@@ -254,10 +254,10 @@ test("3.2: the app's own words: Yggdrasil, spaces, tasks by title, Ready for rev
 test("SHEP-173: hang_up only right after the person answered a question, with no tool since", () => {
   const g = hangUpGuard();
   expect(g.may()).toBe(false);
-  g.seen("user_transcript", "Tell Yggdrasil to update codex.");
+  g.seen("user_transcript", "Tell Okeanos to update codex.");
   g.seen("agent_response", "On it.");
   g.seen("client_tool_call", "send");
-  g.seen("agent_response", "Passed it to Yggdrasil.");
+  g.seen("agent_response", "Passed it to Okeanos.");
   g.seen("client_tool_call", "hang_up");
   expect(g.may()).toBe(false);
   // asked, then a yes: may (in any language: only the question mark counts)
