@@ -136,6 +136,52 @@ class Contract(unittest.TestCase):
         self.assertEqual([("ops" in lines[0]), ("error" in lines[1]), lines[2]["node"]["id"]], [True, True, "q1"])
 
 
+class Durable(unittest.TestCase):
+    """The store keeps every write: across a torn line, a compaction, colliding scope names and a scope move."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.d = self.dir.name
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def node(self, i, scope="s", **f):
+        return {"id": i, "kind": "memory", "scope": scope, **f}
+
+    def fresh(self, i):
+        return graph.answer(graph.Store(self.d), {"op": "node", "id": i})["node"]
+
+    def test_torn_line_keeps_the_next_write(self):
+        graph.Store(self.d).write([self.node("a")], [])
+        with open(os.path.join(self.d, os.listdir(self.d)[0]), "a") as fh:
+            fh.write('{"node": {"id": "x", "ki')
+        graph.Store(self.d).write([self.node("b")], [])
+        self.assertIsNotNone(self.fresh("b"))
+
+    def test_compaction_keeps_another_writers_append(self):
+        a = graph.Store(self.d)
+        a.write([self.node("old", n=k) for k in range(300)], [])
+        a.load()
+        graph.Store(self.d).write([self.node("new")], [])
+        a.compact()
+        self.assertIsNotNone(self.fresh("new"))
+        self.assertEqual(self.fresh("old")["n"], 299)
+
+    def test_scopes_whose_names_look_alike_stay_apart(self):
+        g = graph.Store(self.d)
+        g.write([self.node("p", "a:b"), self.node("q", "a_b")], [])
+        g.compact()
+        self.assertEqual((self.fresh("p")["scope"], self.fresh("q")["scope"]), ("a:b", "a_b"))
+
+    def test_last_write_wins_across_scopes(self):
+        g = graph.Store(self.d)
+        g.write([self.node("m", "zeta")], [])
+        g.write([self.node("m", "alpha")], [])
+        self.assertEqual(self.fresh("m")["scope"], "alpha")
+        self.assertEqual(graph.Store(self.d).write([self.node("m", "alpha")], []), 0)
+
+
 LISTS = [{"folder": "~/dev/shop", "prefix": "SHOP", "tasks": [
     {"id": 1, "title": "Checkout", "state": "running", "space": "sp1",
      "agents": [{"address": "t8", "parent": "t3"}]},
@@ -173,6 +219,21 @@ class Loop(unittest.TestCase):
             graph.sync(s, graph.derive(LISTS, GUIDES, [t for t in TERMS if t["address"] != "t9"], "vm-demo"))
             self.assertEqual(graph.answer(s, {"op": "node", "id": "agent:vm-demo/t9"})["node"]["state"], "gone")
             self.assertEqual(graph.answer(s, {"op": "node", "id": "agent:vm-demo/t8"})["node"]["state"], "working")
+
+    def test_sync_retracts_edges_it_no_longer_derives(self):
+        moved = [{**LISTS[0], "tasks": [{**LISTS[0]["tasks"][0], "agents": [{"address": "t8", "parent": "t3"}, {"address": "t7", "parent": "t3"}]},
+                                        {**LISTS[0]["tasks"][1], "after": []}]}]
+        with tempfile.TemporaryDirectory() as d:
+            s = graph.Store(d)
+            graph.sync(s, graph.derive(LISTS, GUIDES, TERMS, "vm-demo"))
+            graph.sync(s, graph.derive(moved, GUIDES, TERMS + [{"address": "t7", "status": "working", "parent": "t3"}], "vm-demo"))
+            got = graph.answer(s, {"op": "subtree", "id": "task:SHOP-1"})
+            self.assertEqual(sorted(n["id"] for n in got["nodes"]), ["agent:vm-demo/t7", "task:SHOP-1"])
+            self.assertEqual(graph.answer(s, {"op": "related", "id": "task:SHOP-2", "edge": "after"})["nodes"], [])
+
+    def test_a_guide_without_its_terminal_is_gone(self):
+        g = graph.derive([], GUIDES, [t for t in TERMS if t["address"] != "t3"], "vm-demo")
+        self.assertEqual({n["id"]: n for n in g["nodes"]}["guide:t3"]["state"], "gone")
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as d:
