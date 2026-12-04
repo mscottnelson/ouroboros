@@ -4,7 +4,8 @@ Each is a folder under root(), named for it: `sidecar.json` and `rules/` (the ru
   {"scope": {"paths": ["~/work/**"], "owners": ["acme"]},
    "identity": {"name": "Ada L", "email": "ada@acme.example", "gh": "ada-acme"}, "local": true}
 A folder is in the first sidecar, by name, whose scope holds it: a path glob it, a parent or its repo's main checkout
-matches, or a git remote's owner (any case). In none, it is in the one with no scope (personal, the rest). Only that
+matches, or a git remote's owner (any case; `host/owner` pins
+its host). In none, it is in the one with no scope (personal, the rest). Only that
 one's rules and identity reach the session: never another sidecar's.
 """
 
@@ -45,25 +46,38 @@ def _scope(conf):
 
 
 def owners(top):
-    """The owners of a repo's remotes: `acme` of git@github.com:acme/app.git or https://host/acme/app."""
+    """The owners of a repo's remotes (its own config only), each bare and with its host: `acme` and
+    `github.com/acme` of git@github.com:acme/app.git or https://github.com/acme/app."""
     from .rules import _git
-    got = _git(top, "config", "--get-regexp", r"^remote\..*\.url$") if top else None
+    got = _git(top, "config", "--local", "--get-regexp", r"^remote\..*\.url$") if top else None
     out = set()
     for line in (got or "").splitlines():
         url = line.partition(" ")[2].strip()
-        m = re.match(r"[a-z][\w+.-]*://[^/]+/([^/]+)/", url) or re.match(r"[^/:]+:([^/]+)/", url)
+        m = re.match(r"[a-z][\w+.-]*://(?:[^@/]*@)?([^/:]+)(?::\d+)?/([^/]+)/", url) or \
+            re.match(r"(?:[^@/:]*@)?([^/:]+):([^/]+)/", url)
         if m:
-            out.add(m.group(1).lower())
+            out |= {m.group(2).lower(), f"{m.group(1)}/{m.group(2)}".lower()}
     return out
+
+
+def _main(top):
+    """The main checkout of the worktree at top, only when that repo lists top as its worktree back (a `.git` file
+    alone can name any repo)."""
+    from .rules import _git
+    common = os.path.realpath((_git(top, "rev-parse", "--path-format=absolute", "--git-common-dir") or "").strip() or top)
+    listed = _git(common, "worktree", "list", "--porcelain") or ""
+    trees = [os.path.realpath(x[9:]) for x in listed.splitlines() if x.startswith("worktree ")]
+    real = os.path.realpath(top)
+    return trees[0] if real in trees[1:] else None
 
 
 def _folders(top):
     """top, its real path and its parents, and its repo's main checkout's (a worktree may lie anywhere)."""
     from .rules import _git
     tops = {top, os.path.realpath(top)}
-    common = (_git(top, "rev-parse", "--path-format=absolute", "--git-common-dir") or "").strip()
-    if common:
-        tops.add(os.path.dirname(os.path.realpath(common)))
+    main = _main(top)
+    if main:
+        tops.add(main)
     out = set()
     for t in tops:
         while t and t not in out:

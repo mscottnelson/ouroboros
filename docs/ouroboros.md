@@ -312,7 +312,8 @@ A sidecar is a context overlay bound by scope, like a chezmoi base with a `.work
 
 - **Scope:** path globs and git remote owners. `work` covers the employer's folders; `personal`, the one with no
   scope, the rest. A folder is in the first sidecar by name whose glob matches it, a parent or its repo's main
-  checkout (so a task's worktree too), or that owns one of its remotes.
+  checkout (so a task's worktree too, one its repo lists), or that owns one of its remotes (`host/owner` pins the
+  host).
 - **Holds:** context rules, a memory store, identity (git author, `gh` account), secret names (values stay in
   `ouroboros-secret` or the person's vault), and archetype overrides. Each is `sidecars/<name>/` in the config folder:
   `sidecar.json` (`scope`, `identity`, `local`) and `rules/`, the rules' `sidecar` layer. Its identity arrives as a

@@ -13975,6 +13975,22 @@ class Sidecars(unittest.TestCase):
         self.git(repo, "worktree", "add", "-q", tree)
         self.assertWork(tree, "s-2")
 
+    def test_a_git_file_naming_a_work_repo_is_not_its_worktree(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        self.git(repo, "init", "-q")
+        with open(os.path.join(self.folder, ".git"), "w") as f:   # what a cloned repo could carry
+            f.write("gitdir: " + os.path.join(repo, ".git") + "\n")
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"))
+
+    def test_an_owner_with_its_host_matches_only_that_host(self):
+        self.car("work", {"scope": {"owners": ["github.com/acme"]}, "identity": {"email": "ada@acme.example"}}, "Work style.")
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "https://evil.example/acme/app.git")
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"))
+        self.git(self.folder, "remote", "add", "up", "ssh://git@github.com:22/Acme/app.git")
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-2", {"command": "git commit -m x"}, "Bash"))
+
     def test_anywhere_else_gets_the_personal_sidecar_and_never_the_work_one(self):
         self.git(self.folder, "init", "-q")
         self.git(self.folder, "remote", "add", "origin", "https://github.com/someone/app.git")
