@@ -12666,7 +12666,7 @@ class Archetypes(unittest.TestCase):
 
 
 class ContextHooks(unittest.TestCase):
-    """snakeherdr step 3 (docs/ouroboros.md "Context, just in time"): one dispatcher, `ouroboros-task ouro-hook <event>`,
+    """snakeherdr unit 3.1 (docs/ouroboros.md "Context, just in time"): one dispatcher, `ouroboros-task ouro-hook <event>`,
     given to every agent Ouroboros starts (Claude Code in its --settings, Codex with -c), never written into ~/.claude or
     ~/.codex. SessionStart gives bearings, read from the agent's terminal labels and its task list. A throwaway task
     store, templates and archetypes; hc is faked through hc_json."""
@@ -13222,7 +13222,7 @@ class ContextHooks(unittest.TestCase):
 
 
 class ContextRules(unittest.TestCase):
-    """snakeherdr step 3, unit 2 (docs/ouroboros.md "Context, just in time"): context rules by layer, once a session,
+    """snakeherdr unit 3.2 (docs/ouroboros.md "Context, just in time"): context rules by layer, once a session,
     under the cap; the report contract pinned at a worker's start and checked at Stop without blocking; edits to
     agent-workflow files flagged for review, never reverted; every injection in the context log. ContextHooks' world."""
 

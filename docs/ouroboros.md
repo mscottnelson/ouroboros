@@ -101,7 +101,7 @@ intake -> orient -> plan -> build -> verify -> ship -> report
 | Orient | Guide, with researcher helpers | stream and space memory, `ouroboros-task list`, the repo's docs and real gates | a `researcher` helper archetype |
 | Plan | Guide | tasks with disjoint scopes (`ouroboros-task add`), each with an archetype, agent and model; order by `--after` | each task's exit test (`--exit`); the plan record; the one question batch |
 | Build | task's agent | a worker in its worktree; red, green, check; the stall rule | — |
-| Verify | task's agent, with helpers | Review on/off, rounds and Must fix; one reviewer per Reviewer line; `ouroboros-task reviewed` | a `verifier` and an `adversary` helper; `ouroboros-task review` starts them |
+| Verify | task's agent, with helpers | Review on/off, rounds and Must fix; one reviewer per Reviewer line; `ouroboros-task reviewed` | a `verifier` and an `adversary` helper; `ouroboros-task verify` starts them |
 | Ship | person | `ready`, the Accept card, Merge as its setting says | — |
 | Report | task's agent, then Guide | `ready`'s summary and details; the Status line | the Guide's plan report |
 
@@ -113,13 +113,14 @@ intake -> orient -> plan -> build -> verify -> ship -> report
 - **Evidence:** what each pass checks: command output, the verifier's report, the Proof artifact. `ready --details`
   names the commands and results; a claim without one doesn't count.
 - **Budget:** fix rounds (3, the stall rule), Review rounds (the task's setting), and the Guide's cost units
-  (`agents.budget`). Enforced by Ouroboros, never shown to the agent as a meter.
+  (`agents.budget`). Today `ready` enforces Review rounds, the cost budget only warns, and fix rounds are asked of the
+  agent and read back from its Status line's passes.
 - **Stall rule:** the same check failing the same way after two different fixes, or still failing after 3 fix rounds,
   or a pass that adds no new evidence: stop, report `partial`. A check that changes result with no change is flaky: run
   it once more, then report it as flaky; a flaky pass is no pass.
-- **Exit state:** the report's `Status:` line (Harnesses, below). Stop reads it into the ledger. Each maps to a task
-  status: `done` → Ready; `partial` and `blocked` → Needs you, `why` from the reason; `needs-input` → the question goes
-  to the Guide.
+- **Exit state:** the report's `Status:` line (Harnesses, below), which Stop reads into the context log. `done` moves
+  nothing: Ready still comes only from `ready`. New: `partial` and `blocked` set Needs you, `why` from the reason;
+  `needs-input` sends the question to the Guide.
 
 **The one question batch.** After Orient, a Guide asks the person once, in one question card: every question whose
 answer changes the plan, every permission the plan will need through its end (merge, push, anything outward-facing),
@@ -131,31 +132,70 @@ unanswered permission is not granted. After the batch:
   security change) and logs it on the plan as `self`.
 - Otherwise it parks the affected tasks, finishes the rest, and puts the question in its report with options and a
   recommendation. A permission the batch didn't grant is never taken.
-- The one interrupt: a committed secret (`ouroboros-task alert`); nothing is pushed until the person answers.
+- A committed secret is never parked: the worker raises it at once with `ouroboros-task alert` and pushes nothing.
 
-**The plan record** is the outer loop's ledger: a plan id over its tasks, holding the batch's answers (`me`), the
+**The plan record** is the outer loop's ledger, kept in the knowledge graph (below): a plan id over its tasks, holding the batch's answers (`me`), the
 Guide's own decisions (`self`, with why) and what is parked. Task state (status, branch, review rounds, PR) already
 lives in `ouroboros-task` and isn't copied. After a restart or compaction a Guide rebuilds from
 `ouroboros-task plan show <id>` plus `git log`, never from memory; SessionStart names its open plans and nothing more.
 The ledger under Measuring is the other one: one row per finished task, for scoring.
 
 **Verify, then attack.** A round is the Reviewer lines' reviewers plus one `verifier`, all fresh and read-only, started
-together by `ouroboros-task review` (which replaces the review bullet's manual `hc run` recipe). The verifier runs the
+together by `ouroboros-task verify` (which replaces the review bullet's manual `hc run` recipe). The verifier runs the
 repo's real gates and reports raw pass or fail; it never invents a command. Once a round finds nothing at or above Must
 fix, an `adversary` attacks the change for security holes and exploit paths (throwaway proofs outside the repo only),
 fresh each pass, when the task's `review.adversary` setting is on (default: on for a change to auth, secrets,
-sandboxing or what a hook may run). Its rounds count against the same Review rounds. Findings come back as fixes;
-`ready` refuses a final commit no passing round was recorded on, as it does today.
+sandboxing or what a hook may run). Its rounds count against the same Review rounds: unlike agentic-dev-configs,
+which attacks every change on a budget of its own, the person sets one number for a task and a docs change isn't
+attacked. Findings come back as fixes. Today `ready` refuses a final commit no round was recorded on while rounds are
+left, whatever the round found; new, `reviewed` records pass or fail, and only a passing round counts.
 
 **Side fixes.** An unrelated problem found mid-task never rides along. The worker runs `ouroboros-task side "<title>"
 --why "<what and where>"`, which adds a todo task in the same space linked to its own, and carries on; the Guide decides
 when it starts. One that is a hard prerequisite makes the worker report `blocked`, naming it. A pre-existing security
-hole in a public repo is no public task: it goes to the person.
+hole in a public repo gets no pull request or public issue: it goes to the person.
+
+## The knowledge graph: a provider contract
+
+What the loop and the Dreamers remember lives behind one interface, so any store can hold it. Ouroboros defines the
+contract and ships a plain default; a person plugs in their own provider from their own settings. No provider is named
+in this repo.
+
+**What it stores:** nodes with an id, a kind, a scope (stream, space, sidecar) and a few fields, and typed edges
+between them. Kinds: `task` (a mirror of its state; the task list stays the truth), `plan`, `decision` (`me` or
+`self`, with why; settled or open), `question` (open, answered or parked, with its options), `memory` (pinned or not),
+`evidence` (a commit, a command's result, a journal entry). Edges: `in-plan`, `decides`, `answers`, `side-of`,
+`after`, `supersedes`, `cites`.
+
+**What it answers.** Every operation is one JSON request and one JSON answer:
+
+| Operation | For |
+|---|---|
+| `hello` | the contract version and which operations it serves; the default serves the rest |
+| `put` | add or update nodes and edges, idempotent by id |
+| `open_questions(scope)` | a Guide's batch and its report |
+| `decisions(scope, settled?)` | a Guide rebuilding a plan; a worker's brief naming what is already settled |
+| `memory(scope, text, limit)` | UserPromptSubmit's memory match |
+| `plan(id)` | `ouroboros-task plan show` |
+| `related(id, edge?)` | side tasks, what a decision rests on |
+| `compress(scope)` | the Gardener: duplicates, superseded and never-read entries, as proposals it never applies itself |
+
+**How a provider plugs in:** the settings file's `graph`, shaped like the managed MCP set: `{ "command": …, "args": […],
+"env": { "NAME": "${NAME}" } }`, a long-lived process speaking JSON lines on stdin and stdout; a sidecar may name its
+own, and what is written in its scope goes only there. `ouroboros-task graph check` runs the contract's tests against
+the configured provider.
+
+**No provider:** the default is a file store in the data folder (JSON lines per scope) that serves every operation
+plainly: memory by word match, `compress` by exact duplicates and `supersedes` edges. A provider that is down or
+slow never holds up an agent: a hook waits at most 300 ms and then goes without, and writes queue locally and replay
+when it answers. The contract, the adapter and the default are mechanism; what is stored is policy a dream may
+change through the checker.
 
 ## Context, just in time, the same in every harness
 
 A launch brief carries only the task, its exit test, the archetype's identity paragraph and the Settings block.
-SessionStart carries only bearings: who the agent is, where, who it answers to, and how it reports. Everything else
+SessionStart carries only bearings: who the agent is, where, who it answers to, how it reports, and a line for each
+switch that shapes every reply (reactions, suggested replies; a Guide's Settings block). Everything else
 arrives through hooks at the moment it becomes relevant, and a command's own refusal (`ready` without a review round,
 a guard's "not the live session") is the cheapest hook of all: the rule arrives exactly when it is broken.
 
@@ -220,12 +260,12 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | What Stop found | the hook | UserPromptSubmit |
 | Saying how it's going | `worker.md` | one Settings line; PostToolUse (any tool) once 5 minutes pass without a status |
 | Starting workers, archetypes, flags | `assistant.md` | PreToolUse on `ouroboros-task add`, `start` |
-| Schedules | `assistant.md` | PreToolUse on `ouroboros-task schedule`; UserPromptSubmit on "every", "remind" |
-| Other machines | `assistant.md` | PreToolUse on `--on`; UserPromptSubmit naming a machine |
+| Schedules | `assistant.md` | PreToolUse on `ouroboros-task auto`; UserPromptSubmit on "every", "remind" |
+| Other machines | `assistant.md` | UserPromptSubmit naming a machine; `--on`'s own refusals |
 | Secrets | both role files | PreToolUse on `ouroboros-secret`; UserPromptSubmit on "key", "token", "password" |
 | Browser and desktop | `worker.md` | PreToolUse on `ouroboros-browser`, `ouroboros-desktop` |
 | Proof, checking a page, showing it in the chat | `worker.md` | PreToolUse on `ouroboros-artifact`; the Proof line |
-| Review | `worker.md` | `ouroboros-task review`, and `ready`'s refusal |
+| Review | `worker.md` | `ouroboros-task verify`, and `ready`'s refusal |
 | Finishing: rebase, stop servers, one pull request, `--agents-md` | `worker.md`, closing line | PreToolUse on `ouroboros-task ready`, and its refusals |
 | Feedback for Ouroboros | both role files | one SessionStart line; PreToolUse on `ouroboros-task feedback` |
 | Never touch the live session | `worker.md` | the guard's refusal; PreToolUse on `hc server`, `kill`, `pkill`, `systemctl` |
@@ -245,9 +285,9 @@ own). A seed's budget is enforced by a test that fails when it is exceeded, neve
 | A Guide's start (`assistant.md` 40,353 characters) | ≈ 10,100 | 1,500 |
 | `reviewer.md` | ≈ 560 | 300 |
 | The Settings block | ≈ 170 | 120 |
-| An archetype's own body (`lead` 547; the others 164 to 222) | ≤ 550 | 200 |
-| A context rule (the shipped two: 56, 73) | ≤ 75 | 150 |
-| One hook answer | cap 2,000 characters | ≈ 300 typical, cap kept |
+| An archetype's file, frontmatter included (`lead` 547; the others 164 to 222) | ≤ 550 | 200 |
+| A context rule's file (the shipped two: 56, 73) | ≤ 75 | 150 |
+| One hook answer | cap 500 (2,000 characters) | ≈ 300 typical, cap kept |
 
 ## Sidecars: personal and work
 
@@ -324,7 +364,7 @@ log evidence for it.
 
 | Guide | Concern | Reads | May change (policy) |
 |---|---|---|---|
-| Cartographer | Moves spaces into streams by what they are tasked with; proposes nesting, merges and splits | spaces, tasks and their titles, stream membership | `streams.json` membership; nesting and new streams only as proposals |
+| Cartographer | Moves spaces into streams by what they are tasked with; proposes nesting, merges and splits | spaces, tasks and their titles, stream membership | stream membership; nesting and new streams only as proposals |
 | Reassessor | Reassesses the prompts of idle and low-scoring archetypes and Guides | scorecards, the ledger, failed tasks' logs, the context log | archetype text, as a variant beside the current one; role-file words, as a proposal |
 | Router | Updates model routing from the scorecards | scorecards per task kind × harness × model × effort | `routing.json` weights |
 | Gardener | Prunes memory and seeding: stream and sidecar memory, each harness's own memory, drift in `AGENTS.md`, context rules | memory stores, the context log, every seed's size against its budget | memory entries, context rules (merge, shorten, retire), rule triggers |
@@ -413,7 +453,7 @@ Each row stays in the person's setup until its replacement is built:
 |---|---|
 | a ship-and-watch workflow with bot-review triage | skeptical triage of a review bot's findings on a task's PR, and an order for one change that spans repos |
 | a "behind main" warning hook | a check that a task's base is behind its remote, at start and before a push |
-| a bearings hook in every terminal | step 3's bearings for every agent, not only Ouroboros's own |
+| a bearings hook in every terminal | 3.1's bearings for every agent, not only Ouroboros's own |
 | hand-off files for a fresh session | stream and sidecar memory that a new session picks up |
 | a wait-on-anything skill | waiting on any external state, not only GitHub's PR and CI news |
 | memory curation | the Gardener |
@@ -438,25 +478,32 @@ the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ou
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 4.0: the sidebar's
 groups named streams, display only.
 
+### The knowledge graph
+
+| Unit | Edits | Exit test | After |
+|---|---|---|---|
+| K1 Contract and default store | new `graph.py`, `cli.py`, new `test/test_graph.py` | the contract's tests pass against the default store: `put` is idempotent, each query answers from fixture nodes, `hello` lists the operations | — |
+| K2 Providers | `graph.py`, settings | a fake provider named in `graph` gets the requests; one that sleeps past 300 ms leaves the hook answering without it and its writes replay later; `graph check` fails a provider that breaks the contract | K1 |
+
 ### 3. Hooks, context rules, sidecars
 
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
-| 3.3 Message tags and cadence | `ouro.py`, `rules.py` | a prompt holding `<ouroboros-github>` gets that rule once; PostToolUse on any tool gives the status nudge once 5 minutes pass without a status, never sooner | 3.2 |
+| 3.3 Command names, message tags, cadence | `ouro.py`, `rules.py` | a rule for `ouroboros-task ready` fires on the command by its full path, as briefs write it; a prompt holding `<ouroboros-github>` gets that rule once; PostToolUse on any tool gives the status nudge once 5 minutes pass without a status, never sooner | 3.2 |
 | 3.4 Known remedies | `ouro.py`, `rules.py`, `archetypes/rules/` | a failing command whose output matches a rule's `errors:` gets its remedy once | 3.2 |
 | 3.5 Sidecars | new `sidecars.py`, `rules.py`, `layout.py` | a session in a work-scoped folder gets the work sidecar's rules and identity, never the personal one's | 3.2 |
-| 3.6 Memory by prompt | `ouro.py`, `sidecars.py` | a prompt matching a stream or sidecar memory entry gets it once, within the cap | 3.5, 4.2 |
+| 3.6 Memory by prompt | `ouro.py`, `sidecars.py` | a prompt matching a stream or sidecar memory entry gets it once, within the cap | 3.5, 4.2, K1 |
 
 ### The loop
 
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
 | L1 Exit tests | `cli.py`, `launch.py`, `commands.py`, `web/plugins/tasks/` | a task added with `--exit` has it in its brief and card; `ready` on a task without one and without `--details` evidence refuses | — |
-| L2 `ouroboros-task review` | `reviewers.py`, `cli.py`, new `archetypes/verifier.md`, `templates/worker.md` | with a fake hc, it starts one reviewer per Reviewer line plus a verifier, named and labelled as today; the review bullet becomes one line | — |
-| L3 Adversary | `reviewers.py`, settings, new `archetypes/adversary.md` | after a recorded clean round, `review` starts the adversary when `review.adversary` is on and not when off; its rounds count in Review rounds | L2 |
+| L2 `ouroboros-task verify` | `reviewers.py`, `cli.py`, new `archetypes/verifier.md`, `shipped_archetypes.py` (`bin/sync-shared`), `templates/worker.md` | with a fake hc, it starts one reviewer per Reviewer line plus a verifier, named and labelled as today; the review bullet becomes one line | — |
+| L3 Pass or fail, then the adversary | `commands.py` (`reviewed`, `ready`), `reviewers.py`, settings, new `archetypes/adversary.md`, `shipped_archetypes.py` | `reviewed` takes pass or fail and `ready` counts only a pass; after a passing round, `verify` starts the adversary when `review.adversary` is on and not when off; its rounds count in Review rounds | L2 |
 | L4 Exit states move tasks | `ouro.py`, `commands.py` | a Stop with `Status: blocked …` sets Needs you with the reason; `needs-input` reaches the Guide, not a card | 3.2 |
 | L5 Side tasks | `cli.py`, `commands.py` | `ouroboros-task side` adds a todo in the same space linked to its parent, and the parent's card lists it | — |
-| L6 Plan record and the batch | new `plan.py`, `cli.py`, `ouro.py`, `templates/assistant.md` | `plan show` re-derives its tasks' states from the task list; a Guide's bearings after `compact` name its open plans and nothing more | L1 |
+| L6 Plan record and the batch | new `plan.py`, `cli.py`, `ouro.py`, `templates/assistant.md` | `plan show` re-derives its tasks' states from the task list; a Guide's bearings after `compact` name its open plans and nothing more | L1, K1 |
 
 ### 4. Streams and the Dreamers stream
 
@@ -464,7 +511,7 @@ groups named streams, display only.
 |---|---|---|---|
 | 4.1 Nesting | `service/settings.ts`, `service/spaces.ts`, `web/src/` | a stream with a parent shows under it; moving a space between streams persists and syncs | — |
 | 4.2 Stream Guides and memory | `service/spaces.ts`, `ouroboros_task/` Guide start, `ouro.py` bearings | a stream's Guide starts with bearings naming its stream, and writes and reads its stream's memory | 4.1 |
-| 4.3 Dreamers | `service/spaces.ts`, new `archetypes/dreamer-*.md` | the Dreamers stream can't be removed or archived; it lists six Guides, each composed from `dreamer` | 4.2 |
+| 4.3 Dreamers | `service/spaces.ts`, new `archetypes/dreamer-*.md`, `shipped_archetypes.py` | the Dreamers stream can't be removed or archived; it lists six Guides, each composed from `dreamer` | 4.2 |
 
 ### 5. Token counts, scorecards, routing
 
@@ -482,17 +529,22 @@ groups named streams, display only.
 |---|---|---|---|
 | 6.1 Journal and checker | new `dreams.py` | a change that drops the report contract from an archetype, or touches a mechanism path, is refused with a counterexample; every applied change undoes from the journal | 4.3 |
 | 6.2 Cadence | `scheduler.py`, `dreams.py` | at fixture volumes the scheduler starts the dreamer past its threshold, at most once a day and at least once a week | 6.1, 5.1 |
-| 6.3 The Gardener | `archetypes/dreamer-gardener.md`, `dreams.py` | over a fixture context log with a rule that never fires and a seed over budget, a dream retires one and shortens the other, and the checker passes both | 6.2, T1, 5.2 |
+| 6.3 The Gardener | `archetypes/dreamer-gardener.md`, `dreams.py` | over a fixture context log with a rule that never fires and a seed over budget, a dream retires one and shortens the other, and `compress` proposals go through the checker | 6.2, T1, 5.2, K1 |
 | 6.4 The Reassessor and the Router | their archetypes, `dreams.py` | a low-scoring archetype gets a variant run beside it; routing weights move with fixture scorecards | 6.2, 5.5 |
 | 6.5 The Cartographer, the Ouroboros, the Architect | their archetypes, `dreams.py` | each dream's journal entry proposes or applies only what its row allows | 6.2 |
 | 6.6 Execution policies | `ouro.py`, `dreams.py` | PreCompact keeps the pinned items; an oversized output is cut with its path given; a Stop hold fires once | 6.1 |
 
 ### Seeding trim
 
+Each trim moves one area's guidance, a few rows of "Where each piece of guidance arrives", into shipped rules. T1's
+inventory names every row's rule id, or the file it stays in, so dropped guidance fails as surely as an oversized seed.
+
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
-| T1 Budget gate | `test/test_repo.py`, a ceilings file | each seed in "Budgets" is measured; one over its ceiling fails. Ceilings start at today's sizes and only go down, to the budget | — |
-| T2 The worker's start | `templates/worker.md`, `launch.py` closing line, new shipped rules | a worker's brief without its task is at most 600 tokens; each moved rule fires on its trigger | T1, 3.3, L2 |
-| T3 The Guide's start | `templates/assistant.md`, new shipped rules | `assistant.md` is at most 1,500 tokens; each moved rule fires on its trigger | T1, 3.3, L6 |
-| T4 SessionStart | `hooks/session-note.sh`, `ouroboros_task/` session note | a worker's SessionStart is at most 250 tokens; the reaction and mention words arrive with the tags that need them | T1, 3.3 |
-| T5 The rest | `templates/reviewer.md`, `launch.py` Settings block, `archetypes/lead.md` | each within its budget | T1 |
+| T1 Budget and inventory gates | `test/test_repo.py`, a ceilings file, an inventory file, a rendered-brief fixture | a fixture seed over its ceiling fails, and so does an inventory row whose rule id or phrase is in neither a rule nor its file; ceilings start at today's sizes and only go down | — |
+| T2 The worker's chat words | `templates/worker.md`, `hooks/session-note.sh`, shipped rules | reactions, mentions, suggested replies and news move to their tags; a worker's SessionStart is at most 250 tokens | T1, 3.3 |
+| T3 The worker's finish | `templates/worker.md`, `launch.py` closing line, shipped rules | review, proof, pages and finishing move to their commands; the closing line is one sentence | T1, 3.3, L2 |
+| T4 The worker's tools | `templates/worker.md`, shipped rules | browser, desktop, secrets, the live session and the Herdr mods move to their commands and paths; a worker's brief without its task is at most 600 tokens | T1, 3.3 |
+| T5 The Guide's workers and news | `templates/assistant.md`, shipped rules | starting workers and task news move to their command and tag | T1, 3.3, L6 |
+| T6 The Guide's schedules, machines, secrets, usage | `templates/assistant.md`, shipped rules | each moves to its command or words; `assistant.md` is at most 1,500 tokens | T5 |
+| T7 The rest | `templates/reviewer.md`, `launch.py` Settings block, `archetypes/lead.md` | each within its budget | T1 |
