@@ -940,10 +940,12 @@ class BackToWork(unittest.TestCase):
         from ouroboros_task import ghnews, templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker):
-            self.assertIn(templates.TESTS_RULE, words)
-            self.assertNotIn(templates.TESTS_OLD, words)
-            self.assertIn(templates.LIVE_RULE, words)
+        self.assertIn(templates.TESTS_RULE, templates.WORKER_MD)
+        self.assertIn(templates.LIVE_RULE, templates.WORKER_MD)
+        self.assertNotIn(templates.TESTS_OLD, worker)
+        self.assertIn("run only the tests for what you touched", worker)
+        with open(os.path.join(ROOT, "archetypes", "rules", "live-session.md")) as f:   # T4: with `hc server`, `kill`
+            self.assertIn("Never stop, restart, update or reconfigure the live herdr-core", f.read())
         self.assertIn(templates.WORKER_MD_BEFORE_TESTS, templates.OLD_WORKERS)  # an unedited old one gets today's
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             assistant = f.read()
@@ -961,10 +963,10 @@ class BackToWork(unittest.TestCase):
         for name in ("worker.md", "assistant.md"):
             with open(os.path.join(ROOT, "templates", name)) as f:
                 texts[name] = f.read()
-        for words in (templates.WORKER_MD, texts["assistant.md"]):
-            self.assertIn(templates.LIMIT_RULE, words)
-            self.assertNotIn("under about 40 characters", words)
-            self.assertIn('never a bare "1"', words)
+        self.assertIn(templates.LIMIT_RULE, templates.WORKER_MD)
+        self.assertIn('never a bare "1"', templates.WORKER_MD)
+        self.assertIn('`hc suggest="…"/` tag in angle brackets, at most 30 characters', texts["assistant.md"])   # T6: one line
+        self.assertNotIn("under about 40 characters", texts["assistant.md"])
         from ouroboros_task import reactions   # a worker's: one line at its start (T2)
         self.assertNotIn("hc suggest", texts["worker.md"])
         self.assertIn("≤30 chars", reactions.SUGGEST)
@@ -3087,7 +3089,8 @@ class TimeLeft(unittest.TestCase):
     def test_every_brief_and_template_says_always(self):
         from ouroboros_task import templates
         launch = open(os.path.join(BIN, "ouroboros_task", "launch.py")).read()
-        for words in (templates.WORKER_MD, open(os.path.join(ROOT, "templates", "worker.md")).read(), launch):
+        self.assertIn("--left <time>", launch)
+        for words in (templates.WORKER_MD, open(os.path.join(ROOT, "archetypes", "rules", "status.md")).read()):   # T4: the method arrives with `ouroboros-task status`
             self.assertNotIn("real estimate", words)
             self.assertIn("rough guess beats none", words)
         self.assertIn(templates.WORKER_MD_BEFORE_LEFT, templates.OLD_WORKERS)  # an unedited old one gets today's
@@ -3100,13 +3103,12 @@ class TimeLeft(unittest.TestCase):
             launch = f.read()
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker, launch):
+        for words in (templates.WORKER_MD, launch):
             self.assertIn("at least every 5 minutes while you work", words)
-            self.assertIn("revise it honestly", words)
+        for words in (templates.WORKER_MD, open(os.path.join(ROOT, "archetypes", "rules", "status.md")).read()):   # T4: with `ouroboros-task status`
+            self.assertIn("evise it honestly", words)
             self.assertNotIn("update it at every step", words)
-        with open(os.path.join(ROOT, "templates", "worker.md")) as f:
-            line = [x for x in f.read().splitlines() if x.startswith("- Say how it's going")]
-        self.assertEqual(line, [x for x in templates.WORKER_MD.splitlines() if x.startswith("- Say how it's going")])
+        self.assertNotIn("- Say how it's going", worker)
         self.assertIn(templates.WORKER_MD_BEFORE_OFTEN, templates.OLD_WORKERS)
         self.assertNotEqual(templates.WORKER_MD_BEFORE_OFTEN, templates.WORKER_MD)
 
@@ -3118,7 +3120,7 @@ class TimeLeft(unittest.TestCase):
             launch = f.read()
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker, launch):
+        for words in (templates.WORKER_MD, open(os.path.join(ROOT, "archetypes", "rules", "status.md")).read()):   # T4: with `ouroboros-task status`
             self.assertIn("date +%s", words)
             self.assertIn("x (100 - done) / done", words)
             self.assertIn("never a person's", words)
@@ -3138,12 +3140,10 @@ class TimeLeft(unittest.TestCase):
             worker = f.read()
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             assistant = f.read()
-        for words in (templates.WORKER_MD, worker):
-            self.assertNotIn("at most 40 characters", words)
-            self.assertIn("with what you're doing now (at most 30 characters, so a phone's task row shows it uncut", words)
-            self.assertIn('at most 30 characters, as it shows uncut on a phone, e.g. "Needs a go for a screenshot"', words)
-        with open(os.path.join(BIN, "ouroboros_task", "launch.py")) as f:
-            self.assertIn("at most {ROW_MAX} characters", f.read())
+        self.assertNotIn("at most 40 characters", worker)
+        self.assertIn("with what you're doing now (at most 30 characters, so a phone's task row shows it uncut", templates.WORKER_MD)
+        self.assertIn('at most 30 characters, as it shows uncut on a phone, e.g. "Needs a go for a screenshot"', templates.WORKER_MD)
+        self.assertIn("at most 30 characters", open(os.path.join(ROOT, "archetypes", "rules", "status.md")).read())   # T4: with `ouroboros-task status`
         self.assertIn("Titles: at most 30 characters", assistant)
         self.assertIn('becomes "Call button in the message box"', assistant)
         self.assertIn("at most 30 characters", TITLE_HELP)
@@ -6326,10 +6326,13 @@ class Feedback(unittest.TestCase):
         from ouroboros_task import templates, reactions
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             a = f.read()
-        for words in ("## Feedback for Ouroboros", "Leave feedback for Ouroboros about", "--no", "duplicate", "--comment", "in the middle of something urgent"):
-            self.assertIn(words, a)
-        with open(os.path.join(ROOT, "templates", "worker.md")) as f:
-            self.assertIn(templates.our_name(templates.FEEDBACK_RULE).strip(), f.read())
+        self.assertIn("feedback for Ouroboros, when your settings allow (`ouroboros-task feedback`)", a)
+        with open(os.path.join(ROOT, "archetypes", "rules", "feedback-offer.md")) as f:   # with the command (T6)
+            offer = f.read()
+        for words in ("Leave feedback for Ouroboros about", "--no", "duplicate", "--comment", "between things"):
+            self.assertIn(words, offer)
+        with open(os.path.join(ROOT, "archetypes", "rules", "feedback.md")) as f:   # T4: the SessionStart line, then the command's rule
+            self.assertIn("never file an issue yourself", f.read().lower())
         self.assertIn(templates.our_name(templates.FEEDBACK_RULE), templates.WORKER_MD)
         self.assertIn(templates.WORKER_MD_BEFORE_FEEDBACK, templates.OLD_WORKERS)
         with open(os.path.join(ROOT, "templates", "reviewer.md")) as f:
@@ -11534,16 +11537,15 @@ class ParallelCollisions(unittest.TestCase):
             self.assertIn("rebase onto your base's newest", f.read())
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             words = f.read()
-        self.assertIn("With worktrees, tasks run in parallel by default, also when they touch the same files or screens", words)
-        self.assertIn("`--after` is only for a task that needs another's result first", words)
-        self.assertIn("it can't begin without that finished code (it extends it), or it is a release", words)  # #1551
-        self.assertIn("Needing a small piece from another task (a function's name and exit codes, a file format, a route's shape) is no reason to wait", words)
+        self.assertIn("tasks run in parallel, even on the same files", words)   # T6: one paragraph
+        self.assertIn("`--after` only when one can't begin without another's code, or for a release", words)  # #1551
+        self.assertIn("a shared interface goes in both briefs", words)
         with open(os.path.join(ROOT, "archetypes", "rules", "task-where.md")) as f:   # with `add` (T5)
             self.assertIn("`--after` only for a real dependency or a release", f.read())
         self.assertNotIn('--prompt "<the full prompt>" --after "$A" --folder', words)  # the example no longer chains a small need
-        self.assertIn("that fix round is the accepted price", words)
+        self.assertIn("a merge collision goes back to the later task", words)
         self.assertNotIn("as parallel edits there conflict at merge", words)
-        self.assertIn("tasks touching different files run in parallel", words)
+        self.assertIn("tasks touching the same files run one after another", words)
 
 
 class NeverTypedIntoAShell(unittest.TestCase):
@@ -13865,6 +13867,45 @@ class ContextRules(unittest.TestCase):
         self.assertIn("For AGENTS.md", news("ready", "e"))
         self.assertIn("never approve on their behalf", news("needs-you", "e"))
 
+    def test_the_tools_arrive_with_their_commands_and_paths(self):
+        """docs/ouroboros.md T4: browser, desktop, secrets, the live session, status and the Herdr mods leave worker.md;
+        each arrives with its command or path."""
+        for command, words in (("/home/me/.local/bin/ouroboros-browser snapshot -i", "Never pass --session"),
+                               ("ouroboros-secret ask KEY --why x", "used by name, never seen"),
+                               ("HC_SESSION=x hc server stop", "throwaway session"),
+                               ('/home/me/.local/bin/ouroboros-task status SHOP-2 "Tests" --done 5 --left 9m', "date +%s")):
+            self.assertIn(words, self.run_cmd(command, session=command[:12]))
+        self.assertIn("used by name", self.context("UserPromptSubmit", {"session_id": "s-p", "cwd": self.folder,
+                                                                        "prompt": "here is the API key you need"}))
+        self.assertIn("herdr-app check", self.read("mods/chat/main.js", session="s-m"))
+        self.assertNotIn("herdr-app check", self.read("mods/tasks/bin/ouroboros_task/cli.py", session="s-n"))
+        with open(os.path.join(ROOT, "templates", "worker.md")) as f:
+            worker = f.read()
+        for gone in ("ouroboros-browser", "ouroboros-desktop", "ouroboros-secret", "HC_SESSION", "herdr-app", "Say how it's going"):
+            self.assertNotIn(gone, worker)
+
+    def test_the_guides_schedules_machines_secrets_and_usage_arrive_with_their_command_or_words(self):
+        """docs/ouroboros.md T6: each comes with its command or the person's words; assistant.md, the Guide's first
+        message, keeps none of them and fires no rule of words, so none is spent before it is needed."""
+        prompt = lambda text, sid: self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
+            guide = f.read()
+        for gone in ("--when", "machines find", "ouroboros-secret ask", "--period", "--dry-run", "df -h", '"ok": true'):
+            self.assertNotIn(gone, guide)
+        self.assertEqual(prompt(guide, "a"), "")
+        for words, said in (("remind me on Friday to renew the domain", "auto add"),
+                            ("check the deps every morning", "auto add"), ("every weekday at 9, check the deps", "auto add"), ("how are my machines?", "machines reach"),
+                            ("here is the API key for the shop", "ouroboros-secret ask"),
+                            ("what does my usage look like?", "ouroboros-task analytics")):
+            self.assertIn(said, prompt(words, words), words)   # a rule fires once a session: one each
+        auto = self.run_cmd('ouroboros-task auto add "Dependency check" --prompt "…" --when "weekdays 9:00"', session="s-2")
+        for words in ("--match", "`told`", "--here"):
+            self.assertIn(words, auto)
+        self.assertNotIn("left out", auto)   # all of it under the cap
+        for cmd, said in (("ouroboros-task tell-assistant vm-demo/t3 hi", "can-reply"), ("ssh laptop ls", "Never ssh"), ("ouroboros-task home", "worktree"),
+                          ("ouroboros-desktop --status", "--install"), ("ouroboros-task feedback --key k x --file", "--dry-run")):
+            self.assertIn(said, self.run_cmd(cmd, session="s-3"), cmd)
+
     def test_a_when_rule_fires_on_the_words_of_a_message(self):
         self.rule(self.ruledir, "release", 'when: ["release", "cut a version"]', "Releases go through the person.")
         prompt = lambda text, sid="s-1": self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
@@ -14243,7 +14284,7 @@ class ContextRules(unittest.TestCase):
     # ---- 3.3: command names, message tags, cadence -------------------------------------------------------------
     def test_a_command_rule_fires_on_the_command_by_its_full_path(self):
         self.rule(self.ruledir, "finish", 'commands: ["ouroboros-task ready"]', "Rebase onto main before ready.")
-        self.assertEqual(self.run_cmd("/opt/x/bin/ouroboros-task status SHOP-2 'Testing' --done 40"), "")
+        self.assertEqual(self.run_cmd("/opt/x/bin/ouroboros-task show SHOP-2"), "")
         self.assertEqual(self.run_cmd("/opt/x/bin/not-ouroboros-task ready SHOP-2"), "")
         self.assertIn("Rebase onto main", self.run_cmd("/opt/x/bin/ouroboros-task ready SHOP-2 --folder /opt/app --summary 'Done'"))
         self.rule(self.ruledir, "local", 'commands: ["./build.sh"]', "Build in the throwaway folder.")

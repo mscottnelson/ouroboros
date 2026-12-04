@@ -445,10 +445,11 @@ def argv_speed(agent, argv):
 
 SETTINGS_HEAD = "Settings: (from ouroboros-task show; where the brief above says otherwise, it wins)"
 SET_BY = {"task": "set by the assistant for this task", "repo": "this repo's setting", "space": "its space's setting",
-          "folder": "this repo's setting", "machine": "this machine's setting", "all": "your setting everywhere"}
+          "folder": "this repo's setting", "machine": "this machine's setting", "all": "your setting everywhere",
+          "routed": "picked from how its kind's tasks went"}
 # Where a value comes from, in one word (ouroboros-task show and config, SHEP-335): by -> word; None is Herdr's default.
 FROM_WORDS = {"task": "task", "repo": "repo", "folder": "repo", "space": "space", "machine": "machine", "all": "Everywhere",
-              None: "default"}
+              "routed": "routed", None: "default"}
 MERGE_WORDS = {"ask": "ask the person first: they mark it as done on its card, which merges it",
                "checks": "after checks: once you say ready, Ouroboros merges it when all its checks pass",
                "auto": "on its own: once you say ready, Ouroboros merges it, waiting only on checks its base branch requires"}
@@ -498,6 +499,8 @@ def set_task(t, key, value, agent=None):
         set_flags(t, agent or t.get("agent") or "claude", value)
         return
     v = value.strip().strip("\"'").strip()
+    if field in ("agent", "model", "effort"):
+        t.pop("routed", None)  # 5.5: its pick is the person's now
     sets = t.setdefault("set", {})
     if field == "perm" and v:
         # every mode by its own name ("default" is Claude Code's asking mode, not "Settings' again": "" is)
@@ -918,7 +921,7 @@ def task_settings(s, t, space=None, argv=None, live=False):
         (f", {SPEED_NAMES[speed]}" if named_speed else "") + \
         (f", extra flags {FLAGS.words(extra)}" if extra else "")
     own_flags = agent in (t.get("flags") or {}) if isinstance(t.get("flags"), dict) else False
-    a_by = "task" if any(t.get(f) for f in ("agent", "model", "effort", "speed")) or own_flags else \
+    a_by = ("routed" if t.get("routed") else "task") if any(t.get(f) for f in ("agent", "model", "effort", "speed")) or own_flags else \
         by_layer(s, space, "worker", None, bool(cfg.get("worker")), False) or \
         (by_layer(s, space, "tasks", f"{agent}_flags", extra, []) if extra else None)
     add("Agent", text, {"agent": agent, "model": model, "effort": effort, "flags": extra,
