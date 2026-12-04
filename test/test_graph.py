@@ -65,7 +65,7 @@ class Contract(unittest.TestCase):
         h = self.ask({"op": "hello"})
         self.assertEqual(h["contract"], graph.CONTRACT)
         self.assertEqual(set(h["ops"]), {"hello", "put", "node", "nodes", "subtree", "open_questions", "decisions",
-                                         "memory", "plan", "related", "compress"})
+                                         "memory", "plan", "related", "compress", "graph", "changes"})
 
     def test_put_is_idempotent(self):
         before = self.files()
@@ -129,6 +129,25 @@ class Contract(unittest.TestCase):
         self.assertIn({"from": "agent:vm-demo/t8", "type": "oversees", "to": "agent:vm-demo/t9"}, t["edges"])
         self.assertEqual(self.ids(self.ask({"op": "subtree", "id": "okeanos"})["nodes"]),
                          ["agent:vm-demo/t8", "agent:vm-demo/t9", "guide:t3", "okeanos", "task:SHOP-1", "task:SHOP-2"])
+
+    def test_graph_is_a_whole_scope(self):
+        g = self.ask({"op": "graph", "scope": "loop"})
+        self.assertEqual(self.ids(g["nodes"]), ["task:SHOP-1", "task:SHOP-2"])
+        self.assertEqual(g["edges"], [{"from": "task:SHOP-2", "type": "after", "to": "task:SHOP-1"}],
+                         "only the edges whose two ends are in the scope")
+        self.assertEqual(g["at"], self.ask({"op": "changes"})["at"])
+
+    def test_changes_moves_only_on_a_change(self):
+        at = self.ask({"op": "changes"})["at"]
+        self.assertEqual(self.ask({"op": "changes", "since": at}), {"at": at, "changed": False})
+        self.ask({"op": "put", "nodes": N})
+        self.assertFalse(self.ask({"op": "changes", "since": at})["changed"], "a put that changes nothing")
+        self.ask({"op": "put", "nodes": [{**N[9], "state": "done"}]})
+        c = self.ask({"op": "changes", "since": at})
+        self.assertTrue(c["changed"])
+        self.assertGreater(c["at"], at)
+        # another process's write shows too: a fresh Store over the same files
+        self.assertEqual(graph.answer(graph.Store(self.dir.name), {"op": "changes"})["at"], c["at"])
 
     def test_serves_json_lines(self):
         out = io.StringIO()
@@ -231,6 +250,16 @@ class Loop(unittest.TestCase):
             got = graph.answer(s, {"op": "subtree", "id": "task:SHOP-1"})
             self.assertEqual(sorted(n["id"] for n in got["nodes"]), ["agent:vm-demo/t7", "task:SHOP-1"])
             self.assertEqual(graph.answer(s, {"op": "related", "id": "task:SHOP-2", "edge": "after"})["nodes"], [])
+
+    def test_spaces_and_guides_on_other_machines_stay_apart(self):
+        far = [{"target": "vm-b/t3", "address": "t3", "space": "sp1", "space_name": "notes", "machine": "vm-b", "route": "vm-b"}]
+        g = graph.derive(LISTS, GUIDES + far, TERMS, "vm-demo")
+        nodes = {n["id"]: n for n in g["nodes"]}
+        self.assertEqual((nodes["space:sp1"]["name"], nodes["space:vm-b/sp1"]["name"]), ("shop", "notes"))
+        self.assertIn({"from": "guide:vm-b/t3", "type": "in-space", "to": "space:vm-b/sp1"}, g["edges"])
+        self.assertIn({"from": "okeanos", "type": "oversees", "to": "guide:vm-b/t3"}, g["edges"])
+        self.assertEqual((nodes["guide:t3"]["space"], nodes["guide:vm-b/t3"]["space"]), ("sp1", "vm-b/sp1"))
+        self.assertEqual(nodes["guide:vm-b/t3"]["name"], "notes")
 
     def test_a_guide_without_its_terminal_is_gone(self):
         g = graph.derive([], GUIDES, [t for t in TERMS if t["address"] != "t3"], "vm-demo")
