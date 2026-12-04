@@ -4,6 +4,8 @@
 // their own (kept on the device, the URL); a mark left before the reload says "Updated to …" once after it, and stops a
 // reload that brought the same old page back from trying again and again.
 
+import type { UpdateStatus } from '@shared/types.ts'
+
 /** the version this page was built as: its index.html says (vite.config.ts; none under test) */
 export const OWN_VERSION = typeof document === 'undefined' ? '' : (document.querySelector<HTMLMetaElement>('meta[name="ouroboros-version"]')?.content ?? '')
 
@@ -109,4 +111,17 @@ export function leaveResume(ui: Record<string, unknown>, now: number) {
   } catch {
     /* no storage for this tab: it starts fresh */
   }
+}
+
+/* ---------- main landing (main lands live): said once per commit on this device ---------- */
+
+export const LANDED_KEY = 'ouroboros.landed'
+/** a landing older than this when the page hears of it isn't news any more */
+export const LAND_SAY_FOR = 30 * 60_000
+
+export function landWords(u: UpdateStatus | null, said: string | null, now: number): { text: string; tone: 'ok' | 'error' } | null {
+  if (!u || u.to === said || now - u.at > LAND_SAY_FOR) return null
+  if (u.state === 'ok') return { text: `Updated: ${u.n || 1} ${u.n === 1 ? 'change' : 'changes'} from main`, tone: 'ok' }
+  if (u.state === 'failed') return { text: `Main's newest didn't go in: ${u.error ?? 'the install failed'}`, tone: 'error' }
+  return null
 }

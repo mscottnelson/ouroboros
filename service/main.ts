@@ -52,6 +52,8 @@ import * as SPm from "../core/spaces.js";
 import * as MA from "../core/machine-add.js";
 import { createScreens, SCREEN_PASSWORD } from "./screens.ts";
 import { voiceCall, callToResume, callsOn, handOff, type ChatView } from "./voice.ts";
+import { quietAt, whileBusy } from "./quiet.ts";
+import { landStatus } from "./main-lands.ts";
 import type { HearIO } from "./voice-hear.ts";
 import type { VoiceIO } from "./voice-tools.ts";
 import { Artifacts, artifactAction, artifactRoute } from "./artifacts.ts";
@@ -155,6 +157,7 @@ const ownLink = () => (me ? webLink(me.dns, hp) : null);
 const live = new Live(hub, store, () => me, VERSION, ownLink);
 const loopGraph = loopFeed((cmd) => runFor(cmd));
 live.web = webBuild(WEB);
+live.land = landStatus();
 const compat = new Compat();
 const model = new Model(hub, live);
 live.chats = new Chats(hub);
@@ -1110,7 +1113,7 @@ const server = Bun.serve<{ who: string }>({
       const shot = pluginOn("screens") ? await screens.shotOf((url.searchParams.get("key") ?? "").slice(0, 300), url.searchParams.get("src") === "d" ? "d" : "b").catch(() => null) : null;
       return shot ? new Response(shot.body as any, { headers: { "content-type": shot.type, "cache-control": "no-store" } }) : new Response("no picture", { status: 404 });
     }
-    if (path === "/api/upload" && req.method === "POST") {
+    if (path === "/api/upload" && req.method === "POST") return whileBusy(async () => {
       // a file from the message box (+, the camera, a paste or a drop): kept in data/chat-attach until it goes with a message as its path (another machine's agent gets a copy there)
       const form = await req.formData().catch(() => null);
       const f = form?.get("file");
@@ -1120,7 +1123,7 @@ const server = Bun.serve<{ who: string }>({
       const name = `web-${Date.now().toString(36)}-${(f.name || "file").replace(/[^\w.-]+/g, "-").replace(/^[-.]+/, "").slice(-80) || "file"}`;
       await Bun.write(join(dir, name), f);
       return json({ path: join(dir, name), name: f.name });
-    }
+    });
     if (path === "/api/dictate" && req.method === "POST") {
       try { return json({ text: await dictate(hub, await req.blob(), fetch, undefined, url.searchParams.getAll("word")) }); } catch (err) { return json({ error: (err as Error).message }, 400); }
     }
@@ -1266,7 +1269,7 @@ const server = Bun.serve<{ who: string }>({
       if (url.searchParams.get("what") === "helper") return json(await helperTurns(r, id));
       return json(await activity(r, id));
     }
-    if (path === "/api/action" && req.method === "POST") return doAction(await req.json().catch(() => null));
+    if (path === "/api/action" && req.method === "POST") return whileBusy(async () => doAction(await req.json().catch(() => null)));
     if (path === "/api/glance" && req.method === "GET") {
       // the phone's and watch's small live feed (SHEP-246, docs/glance.md): the doc, or its stream (one frame per change)
       if (url.searchParams.get("stream") !== "1") {
@@ -1351,12 +1354,17 @@ writeFileSync(SERVICE_FILE, JSON.stringify({ port: server.port, id: SERVICE_ID, 
 
 // SHEP-173: an update while a call is on (bin/ouroboros) leaves this file instead of restarting the service, which
 // would cut the call: the service starts again on the new code by itself once no call is on (launchd's KeepAlive,
-// systemd's Restart=always bring it back).
+// systemd's Restart=always bring it back). A gentle update (main lands live) leaves it too, and the service waits as
+// well for a quiet moment: no message, upload or action on its way, none for a little while (quiet.ts). Agents run in
+// herdr-core and go on; pages reconnect and send their outbox again by themselves.
 const RESTART_WHEN_FREE = join(DATA, "restart-when-free");
 try { rmSync(RESTART_WHEN_FREE); } catch {}
 setInterval(() => {
-  if (callsOn() || !existsSync(RESTART_WHEN_FREE)) return;
-  console.log("Starting again on the update that waited for a call to end.");
+  if (callsOn() || !quietAt(Date.now()) || !existsSync(RESTART_WHEN_FREE)) return;
+  console.log("Starting again on the update that waited for a call to end or a quiet moment.");
+  // main landing: each page says "updating · back in a moment" while the service is away
+  const land = live.land?.();
+  if (land && (land.state === "installing" || land.state === "ok")) live.sayLand({ ...land, state: "restarting" });
   try { rmSync(RESTART_WHEN_FREE); } catch {}
   server.stop(true); try { rmSync(SERVICE_FILE); } catch {} release(); process.exit(0);
 }, 5000);

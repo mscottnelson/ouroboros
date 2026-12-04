@@ -44,7 +44,8 @@ _synced = 0
 
 
 def graph_pass(report):
-    """The scheduler's own passes, at most once a minute: the dreams' cadence, then the knowledge graph."""
+    """The scheduler's own passes, at most once a minute: the dreams' cadence, main landing live (main_lands.py), then
+    the knowledge graph."""
     global _synced
     import time
     if time.monotonic() - _synced < GRAPH_EVERY:
@@ -54,6 +55,11 @@ def graph_pass(report):
         dream_pass(report)
     except Exception as e:  # never stops the graph's pass
         report["dreams"] = {"error": str(e)}
+    try:
+        from .main_lands import main_pass
+        main_pass(report)
+    except Exception as e:  # never stops the graph's pass
+        report["main_lands"] = {"error": str(e)}
     _graph(report)
 
 

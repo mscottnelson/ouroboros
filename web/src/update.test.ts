@@ -49,3 +49,16 @@ test('a release is a new build even when the screen code is the same (SHEP-337)'
   expect(buildId(page('3.2.2'))).not.toBe(buildId(page('3.2.3')))
   expect(buildId(page('3.2.2'))).toBe('assets/index-a.js v3.2.2')
 })
+
+test("main landing is said once per commit, soon after: what it brought, or why it didn't go in", async () => {
+  const { landWords, LAND_SAY_FOR } = await import('./update.ts')
+  const u = { state: 'ok' as const, from: 'a1', to: 'b2', n: 3, subject: 'Drafts kept', at: 1000 }
+  expect(landWords(u, null, 2000)).toEqual({ text: 'Updated: 3 changes from main', tone: 'ok' })
+  expect(landWords({ ...u, n: 1 }, null, 2000)?.text).toBe('Updated: 1 change from main')
+  // said here already, or long ago, or still on its way: nothing
+  expect(landWords(u, 'b2', 2000)).toBeNull()
+  expect(landWords(u, null, 1000 + LAND_SAY_FOR + 1)).toBeNull()
+  expect(landWords({ ...u, state: 'checking' }, null, 2000)).toBeNull()
+  expect(landWords({ ...u, state: 'failed', error: 'checks failed (tsc failed): nothing was installed' }, null, 2000))
+    .toEqual({ text: "Main's newest didn't go in: checks failed (tsc failed): nothing was installed", tone: 'error' })
+})

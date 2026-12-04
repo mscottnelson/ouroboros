@@ -3,7 +3,7 @@
 // them out.
 import { useSyncExternalStore, type FC, type ReactNode } from 'react'
 import { buildId } from '@shared/build.ts'
-import { afterLoad, leaveResume, mayRetry, OWN_VERSION, readMark, safeNow, takeResume, unkept, writeMark, type Now } from './update.ts'
+import { afterLoad, LANDED_KEY, landWords, leaveResume, mayRetry, OWN_VERSION, readMark, safeNow, takeResume, unkept, writeMark, type Now } from './update.ts'
 import type { Action, Chat, Message, ReplyQuote, ServerEvent, Snapshot, Task, UpdateStatus } from '@shared/types.ts'
 import { everything, placeOf, taskChat, taskOf, type ListFilter, type Space } from '@shared/view.ts'
 import { clean, NO_FILTER, type TaskFilter } from '@shared/task-filter.ts'
@@ -760,7 +760,10 @@ export function connect() {
       const chat = msg.chat.fresh && was && !was.fresh && was.messages.length ? { ...was, agent: msg.chat.agent, cli: msg.chat.cli } : msg.chat
       state = { ...state, chats: { ...state.chats, [msg.chat.key]: chat } }
       if (!msg.chat.fresh) putOutbox(settle(state.outbox, msg.chat))
-    } else if (msg.type === 'update') state = { ...state, update: msg.update }
+    } else if (msg.type === 'update') {
+      state = { ...state, update: msg.update }
+      sayLanded(msg.update)
+    }
     else if (msg.type === 'build') {
       state = { ...state, served: { build: msg.id, version: msg.version ?? '' } }
       if (BUILD && msg.id && msg.id !== BUILD) reloadSoon()
@@ -910,6 +913,7 @@ if (typeof window !== 'undefined') {
   const say = () => {
     const said = after.said
     if (!said || document.visibilityState !== 'visible') return
+    if (landSaid) return void document.removeEventListener('visibilitychange', say)
     document.removeEventListener('visibilitychange', say)
     after.said = null
     setTimeout(() => notice(said, { ms: 5000 }), 600)
@@ -918,6 +922,26 @@ if (typeof window !== 'undefined') {
     document.addEventListener('visibilitychange', say)
     say()
   }
+}
+
+/** main landing (main lands live): said once per commit on this device; then the reload's own "Updated to" isn't */
+let landSaid = false
+function sayLanded(u: UpdateStatus | null) {
+  let said: string | null = null
+  try {
+    said = localStorage.getItem(LANDED_KEY)
+  } catch {
+    /* no storage: said on each page */
+  }
+  const w = landWords(u, said, Date.now())
+  if (!w || !u) return
+  try {
+    localStorage.setItem(LANDED_KEY, u.to)
+  } catch {
+    /* as above */
+  }
+  landSaid = true
+  notice(w.text, { tone: w.tone, ms: w.tone === 'error' ? 9000 : 5000 })
 }
 
 /** Hold off reloading while something can't be picked up again (an upload on its way, dictation); `onScreen`: only

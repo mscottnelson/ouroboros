@@ -318,6 +318,7 @@ export const MACHINES = {
     { field: "start_disk", title: "Disk busy above", about: "Its home or /tmp, whichever is fuller." },
   ],
   low: { title: "Workers run at low priority", about: "Task agents start below the Guide and your apps, and are ended first when memory runs out." },
+  main: { title: "Install main as it lands", about: "When main moves in the checkout Ouroboros was installed from, this machine installs it once its checks pass, without stopping anything. On by default for an install from a checkout." },
   cap: { title: "Memory cap per worker", about: "A worker over it is slowed down, not ended. Applies to tasks started after a change." },
   own: { title: "Limits", about: "Same as all machines.", button: "Set its own" },
   old: { title: "Set before for its spaces", about: (names) => `${names.join(", ")}. These still apply to its spaces unless a space sets its own.` },
@@ -386,7 +387,7 @@ export const FILE_KEYS = {
   ...Object.fromEntries(["merge", "review_rounds", "must_fix", "proof", "archive_after", "worktrees", "worktree_root", "github", "lean_start", "base", "branch",
     "claude_flags", "codex_flags", "setup", "start_notes", "finish_notes", "accept_command"].map((f) => [`tasks.${f}`, `tasks.${f}`])),
   "automations.enabled": "automations.enabled",
-  ...Object.fromEntries(["start_memory", "start_load", "start_disk", "low_priority", "worker_memory", "start_folder"].map((f) => [`machine.${f}`, `machine.${f}`])),
+  ...Object.fromEntries(["start_memory", "start_load", "start_disk", "low_priority", "worker_memory", "start_folder", "update_from_main"].map((f) => [`machine.${f}`, `machine.${f}`])),
   home: "machine.home", "web.ignore_accounts": "web.ignore_accounts",
   plugins_off: "web:plugins", plugins_on: "web:plugins", shortcuts: "web:shortcuts", shortcut_letters_off: "web:shortcuts", analytics_off: "web:analytics",
 };

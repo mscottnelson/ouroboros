@@ -1904,3 +1904,60 @@ class DoctorSyncedMachines(unittest.TestCase):
         got = mod.machines_needing_fix(root)
         self.assertEqual(got, ["vm-demo needs a fix (its last sync): its link leads to 'default'. "
                                "`ouroboros-task machines sync vm-demo` checks again"])
+
+
+class MainLands(unittest.TestCase):
+    """Main lands live: `update --commit <sha>` installs exactly that commit of the source checkout (never its working
+    tree), and records the checkout and the commit; `--gentle` never stops the service."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ouroboros-main-")
+        self.root = os.path.join(self.tmp, "home")
+        os.makedirs(self.root)
+        self.src = copy_source(os.path.join(self.tmp, "src"))
+        g = ["git", "-C", self.src, "-c", "user.name=t", "-c", "user.email=t@example.test"]
+        self.git = lambda *a: subprocess.run([*g, *a], check=True, capture_output=True, text=True).stdout.strip()
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "one")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_a_commit_installs_as_committed_and_is_recorded(self):
+        run("install", "--root", self.root, "--yes", "--source", self.src)
+        one = self.git("rev-parse", "HEAD")
+        rec = json.load(open(os.path.join(self.root, RECORD)))
+        self.assertEqual(rec.get("commit"), one, "an install from a clean checkout records its commit")
+        core = "core/settings.js"
+        with open(os.path.join(self.src, core), "a") as f:
+            f.write("// two\n")
+        self.git("commit", "-qam", "two")
+        two = self.git("rev-parse", "HEAD")
+        # an edit not committed never ships
+        with open(os.path.join(self.src, core), "a") as f:
+            f.write("// not committed\n")
+        out = run("update", "--root", self.root, "--commit", two, "--gentle").stdout
+        got = open(os.path.join(self.root, SHARE, core)).read()
+        self.assertIn("// two\n", got)
+        self.assertNotIn("not committed", got)
+        rec = json.load(open(os.path.join(self.root, RECORD)))
+        self.assertEqual(rec.get("commit"), two)
+        self.assertEqual(os.path.realpath(rec["source"]), os.path.realpath(self.src), "the checkout stays the source, not the staging copy")
+        self.assertNotIn("service: stopped", out)
+
+    def test_an_unknown_commit_changes_nothing(self):
+        run("install", "--root", self.root, "--yes", "--source", self.src)
+        before = open(os.path.join(self.root, RECORD)).read()
+        p = run("update", "--root", self.root, "--commit", "0" * 40, ok=False)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(open(os.path.join(self.root, RECORD)).read(), before)
+
+    def test_what_restarts_for_a_change(self):
+        cli = installer()
+        S = cli.SHARE
+        self.assertEqual(cli.restart_for([f"{S}/web/dist/index.html", f"{S}/web/dist/assets/a.js"]), "none")
+        self.assertEqual(cli.restart_for([f"{S}/mods/tasks/bin/ouroboros-task", f"{S}/hooks/x.sh"]), "none")
+        self.assertEqual(cli.restart_for([f"{S}/web/dist/index.html", f"{S}/service/main.ts"]), "when-free")
+        self.assertEqual(cli.restart_for([f"{S}/core/settings.js"]), "when-free")
+        self.assertEqual(cli.restart_for([]), "none")
