@@ -172,6 +172,8 @@ def cmd_verify(args):
             raise Fail(f"{s.name(t)} isn't in a git repo: there is no diff to review.")
         if ref == "HEAD" and git(where, "status", "--porcelain", "--untracked-files=no")[1]:
             raise Fail(f"{where} has uncommitted changes: a round reviews a commit. Commit first.")
+        if args.since and not git(where, "rev-parse", "--verify", "--quiet", f"{args.since}^{{commit}}")[0]:
+            raise Fail(f"--since {args.since} isn't a commit in {where}.")
         start = args.since or t.get("base")
         if not start:
             raise Fail(f"{s.name(t)} has no base branch: name the commit to review from with --since.")
@@ -187,9 +189,13 @@ def cmd_verify(args):
     templates.instructions("reviewer")
     review = (f"You review a change. Read {os.path.join(TEMPLATES, 'reviewer.md')} first.\n\n{common}{later}\n\nMust fix: "
               f"{must} and up. Give your findings as your last message, must-fix apart from follow-up.")
-    verifier = archetypes._write("verifier", archetypes.compose("verifier")["text"])
+    try:
+        verifier = archetypes._write("verifier", archetypes.compose("verifier")["text"])
+    except OSError as e:
+        raise Fail(f"Can't write the verifier's instructions ({e}): start verify outside a read-only sandbox.")
     check = (f"You verify a change. Read {verifier} first.\n\n{common}\n\nGive each gate's command and raw result as your "
-             "last message; a failure is a must-fix finding.")
+             "last message: a failure is a must-fix finding; a gate your read-only sandbox refused is \"couldn't run here\", "
+             "never a finding.")
     revs = [x["value"] for x in lines if x["label"].startswith("Reviewer") and isinstance(x.get("value"), dict)
             and x["value"].get("command")]
     if not revs:
@@ -210,7 +216,9 @@ def cmd_verify(args):
         "or when it returns at turn 0 while `hc read <name>` shows it working; on a startup screen, ask the person to "
         "answer it in its terminal), read it with `hc read <name> --lines 400`, then `hc kill <name>`. One that errors or "
         f"never reports makes this no round. Fix what any finds at or above Must fix ({must}) and commit; record the round "
-        f"once with `reviewed --commit {head[:12]} --report \"<findings, a line>\"`. Findings below Must fix, or ones you "
-        f"judge wrong, go in your summary with why, unfixed. While rounds are left ({left} of {rounds} with this one), the "
-        f"next round is `verify --since {head[:12]}`; once they are used, say ready, writing in its details that the last "
-        "fix wasn't reviewed again.")
+        f"once with `ouroboros-task reviewed --commit {head[:12]} --report \"<findings, a line>\"`. Run yourself any gate the "
+        "verifier couldn't run here. Findings below Must fix, or ones you judge wrong, go in your summary with why, "
+        "unfixed. A round with nothing at or above Must fix ends the review: say ready. Otherwise, while rounds are left "
+        f"({left} of {rounds} with this one), check your fixes with `ouroboros-task verify --since {head[:12]}`; once they "
+        "are used, say ready, writing in its details that the last fix wasn't reviewed again. A clean merge of the base onto "
+        "a reviewed commit needs no new round.")

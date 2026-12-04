@@ -4508,7 +4508,8 @@ class VerifyStartsTheRound(unittest.TestCase):
         # what the brief's review bullet said, now said when it is needed
         for words in ("hc wait <name> --timeout 600", "at turn 0", "startup screen", "hc read <name> --lines 400",
                       "hc kill <name>", "makes this no round", "at or above Must fix (major)", "reviewed --commit",
-                      "verify --since", "wasn't reviewed again"):
+                      "verify --since", "wasn't reviewed again", "ends the review: say ready",
+                      "clean merge of the base", "couldn't run here"):
             self.assertIn(words, " ".join(self.said.split()))
 
     def test_a_later_round_reviews_only_what_changed(self):
@@ -4530,6 +4531,9 @@ class VerifyStartsTheRound(unittest.TestCase):
         self.git(self.wt, "add", "x.txt")
         with self.assertRaisesRegex(Fail, "uncommitted"):
             self.verify()
+        self.git(self.wt, "reset", "-q")
+        with self.assertRaisesRegex(Fail, "isn't a commit"):
+            self.verify(since="nope")
         self.assertEqual(self.hc, [])
 
 
