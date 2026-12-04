@@ -270,7 +270,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | After a restart: read your plan and news | `assistant.md` | SessionStart `resume`, `compact` (a Guide) |
 | Reacting, suggested replies | session note, `worker.md` | SessionStart, one line each, only when the setting is on |
 | Reading a reaction, a reply-to, a task or space mention | session note, both role files | UserPromptSubmit when the message holds that tag |
-| Task news, GitHub news after `ready` | both role files | UserPromptSubmit when the message holds `<ouroboros-task` or `<ouroboros-github>` |
+| Task news, GitHub news after `ready` | both role files | UserPromptSubmit when the message holds `<ouroboros-news>` (its event) or `<ouroboros-github>` |
 | Stream and sidecar memory | — | UserPromptSubmit, matched to the message |
 | What Stop found | the hook | UserPromptSubmit |
 | Saying how it's going | `worker.md` | one Settings line; PostToolUse (any tool) once 5 minutes pass without a status |
