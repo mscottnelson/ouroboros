@@ -365,13 +365,11 @@ def bearings(w):
 
 # A worker's and a helper's at every start: what its last message ends with, and when to stop trying (agentic-dev-
 # configs' B4). Stop checks the line; under 2,000 characters with the bearings.
-PINNED = ("Report contract: end your final message with one line of its own, before any <hc suggest/> lines: "
-          "`Status: done|partial|blocked|needs-input after <n> passes: <reason>`. done: the exit test passed, with its "
-          "evidence; partial: you stopped short (a stall, below), saying what passed and what remains; blocked: it needs "
-          "a change outside your scope or say; needs-input: a question for your Guide, above the line (sent there; "
-          "no question card). A final message without the line counts as partial.\n"
-          "Stall rule: when the same check fails the same way after two different fixes, or still fails after 3 fix "
-          "rounds, stop and report partial with what you tried. Never repeat a fix hoping for another result.")
+PINNED = ("Report contract: end your final message with a line `Status: done|partial|blocked|needs-input after <n> "
+          "passes: <reason>` (before any <hc suggest/>): done, exit test passed (evidence); partial, stopped short "
+          "(say what remains); blocked, needs what is outside your scope; needs-input, a question for your Guide above "
+          "it, no card. No line: partial.\n"
+          "Stall rule: same failure after two different fixes, or 3 fix rounds: stop, report partial.")
 MISSING = ("Your last message ended without its Status line, so it counts as partial. End each report with one line of "
            "its own: `Status: done|partial|blocked|needs-input after <n> passes: <reason>`.")
 WORKERS = ("worker", "helper")
