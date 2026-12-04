@@ -2800,7 +2800,7 @@ class MergedOnlyWithOwnWork(unittest.TestCase):
                 mock.patch.object(self.commands, "task_settings", lambda *a: []), \
                 mock.patch.object(self.commands, "ready_turns", lambda *a: {}), \
                 mock.patch.object(self.commands, "pr_open", lambda *a: (_ for _ in ()).throw(AssertionError("a pull request opened"))):
-            self.commands.cmd_ready(argparse.Namespace(id="SHEP-1", json=True, folder=None, summary="Done.", details=None,
+            self.commands.cmd_ready(argparse.Namespace(id="SHEP-1", json=True, folder=None, summary="Done.", details="- Checked.",
                                                        proof=None, agents_md=None))
         return self.task["state"], bool(self.task.get("merged"))
 
@@ -2929,6 +2929,18 @@ class MergedOnlyWithOwnWork(unittest.TestCase):
         self.assertTrue(self.task["nothing_to_merge"])
         self.assertFalse(os.path.isdir(self.task["worktree"]))
         self.assertEqual(self.git(self.main, "branch", "--list", "task/1"), "")
+
+    def test_ready_without_an_exit_test_asks_for_details(self):
+        self.github([])
+        with self.assertRaisesRegex(self.commands.Fail, r"no exit test.*--details"):
+            self.ready_said(details=None)
+        self.assertEqual(self.task["state"], "running")
+        # an earlier ready's details don't count for a new summary, which drops them
+        self.task.update(state="running", details="- Read five sources")
+        with self.assertRaisesRegex(self.commands.Fail, r"no exit test"):
+            self.ready_said(summary="Second try.", details=None)
+        self.task["exit"] = "the options page lists three"
+        self.assertEqual(self.ready_said(details=None), "ready")
 
     def test_ready_only_caught_up_with_main_waits_for_accept(self):
         self.github([])
@@ -7779,7 +7791,7 @@ class ReadyMergeGit(unittest.TestCase):
         return loc, f"{prefix}-1"
 
     def ready_args(self, ref, **kw):
-        return self.args(id=ref, folder=self.main, summary="Done.", details=None, proof=None, agents_md=None, pr=None,
+        return self.args(id=ref, folder=self.main, summary="Done.", details="- Checked.", proof=None, agents_md=None, pr=None,
                          nothing=False, told=None, **kw)
 
     def reviewed_args(self, ref, commit):
@@ -9935,7 +9947,7 @@ class ReadyAndPrFlow(unittest.TestCase):
             self.patch(self.commands, name, lambda *a, **k: None)
         self.patch(self.commands, "task_settings", lambda *a: [])
         self.patch(self.commands, "merge_policy", lambda *a: "ask")
-        self.commands.cmd_ready(self.args(summary="Done.", details=None, agents_md=None))
+        self.commands.cmd_ready(self.args(summary="Done.", details="- Checked.", agents_md=None))
         self.assertEqual(self.task["pr"]["number"], 99)
         create = next(a for a in asked if a[:2] == ("pr", "create"))
         self.assertEqual(create[create.index("--base") + 1], "feature")
@@ -9954,7 +9966,7 @@ class ReadyAndPrFlow(unittest.TestCase):
         self.patch(self.commands, "task_settings", lambda *a: [])
         self.patch(self.commands, "finish", lambda s, t, **k: t.update(state="done"))
         self.patch(github, "pr_push", lambda *a: self.fail("a merged PR must not be pushed to"))
-        args = self.args(pr="13", summary="Done.", details=None, agents_md=None)
+        args = self.args(pr="13", summary="Done.", details="- Checked.", agents_md=None)
         with self.assertRaisesRegex(self.commands.Fail, "is merged"):
             self.commands.cmd_ready(args)
         args.pr = "12"
@@ -10949,7 +10961,7 @@ class Schedules32(unittest.TestCase):
         self.assertEqual(self.au.EVENTS, ["added", "ready", "failed", "checks-fail", "needs-you", "done", "merged", "stalled"])
 
     def ready(self, **kw):
-        base = dict(summary=None, details=None, proof=None, agents_md=None, pr=None, pr_title=None, pr_body=None, draft=False, nothing=False, told=None)
+        base = dict(summary=None, details="- Checked.", proof=None, agents_md=None, pr=None, pr_title=None, pr_body=None, draft=False, nothing=False, told=None)
         return self.run_cmd(self.commands.cmd_ready, **{**base, **kw})
 
     def test_nothing_to_do_is_done_at_once(self):
@@ -11108,7 +11120,7 @@ class ParallelCollisions(unittest.TestCase):
 
     def ready_args(self, **kw):
         import argparse
-        return argparse.Namespace(id=f"SHEP-{kw.pop('n', 2)}", json=False, folder=None, summary="Fixed it", details=None, pr=None,
+        return argparse.Namespace(id=f"SHEP-{kw.pop('n', 2)}", json=False, folder=None, summary="Fixed it", details="- Checked.", pr=None,
                                   agents_md=None, proof=None, nothing=False, told=None, **kw)
 
     def test_ready_refuses_a_branch_that_conflicts_with_its_base(self):
@@ -12105,7 +12117,7 @@ class StackedTasks(unittest.TestCase):
         self.write(self.other, "app.txt", "title\nA\nmain end\n")
         self.commit(self.other, "main changes the end")
         self.git(self.other, "push", "-q", "origin", "main")
-        self.patch(self.commands, "ready_words", lambda args: ("Done", None))
+        self.patch(self.commands, "ready_words", lambda args: ("Done", "- Checked."))
         self.patch(self.commands, "review_refusal", lambda s, t, wt: None)
         args = types.SimpleNamespace(id="2", nothing=False, told=None, pr=None, pr_title=None, pr_body=None, draft=False)
         with self.assertRaises(self.commands.Fail) as e:
@@ -12266,6 +12278,21 @@ class Archetypes(unittest.TestCase):
             b = launch.brief(s, t, space="sp1", argv=["claude"])
             h = launch.handoff(s, t, None, argv=["claude"])
             return b, h, dict(t)
+
+    def test_an_exit_test_is_in_its_brief_handoff_and_edits(self):
+        v = self.add("Fix login", exit="pytest test/test_login.py passes")
+        b, h, t = self.brief(v["ref"])
+        self.assertEqual(t["exit"], "pytest test/test_login.py passes")
+        self.assertIn("Exit test: pytest test/test_login.py passes", b)
+        self.assertIn("Exit test: pytest test/test_login.py passes", h)
+        self.assertIn("(optionally `--details", b)
+        self.run_cmd(self.commands.cmd_edit, id=v["ref"], exit="")
+        b, h, t = self.brief(v["ref"])
+        self.assertNotIn("exit", t)
+        self.assertNotIn("Exit test:", b)
+        self.assertIn("(with `--details", b)
+        r = subprocess.run([sys.executable, os.path.join(BIN, "ouroboros-task"), "add", "--help"], capture_output=True, text=True)
+        self.assertIn("--exit", r.stdout)
 
     def test_the_brief_starts_as_its_archetype_and_the_task_records_it(self):
         plain = self.add("Plain one")

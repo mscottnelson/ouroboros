@@ -286,7 +286,9 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 ### Budgets
 
 Tokens are characters ÷ 4, measured on `main` at `2b642397` (file sizes; the brief and SessionStart from a live task's
-own). A seed's budget is enforced by a test that fails when it is exceeded, never by prose.
+own). A seed's budget is enforced by a test that fails when it is exceeded, never by prose: `test/test_repo.py`'s
+SeedBudgets holds each seed over its budget to a ceiling in `test/seed-ceilings.json`, and GuidanceInventory holds
+every row above to the rule or file `test/guidance-inventory.json` names.
 
 | Seed | Today | Budget |
 |---|---|---|
@@ -490,7 +492,8 @@ launch, with bearings. 3.2: context rules by layer, the report contract, agent-w
 a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 4.0: the sidebar's
 groups named streams, display only. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code,
-Codex and pi session logs.
+Codex and pi session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for
+`--details`.
 
 ### The knowledge graph
 
@@ -512,7 +515,7 @@ Codex and pi session logs.
 
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
-| L1 Exit tests | `cli.py`, `launch.py`, `commands.py`, `web/plugins/tasks/` | a task added with `--exit` has it in its brief and card; `ready` on a task without one and without `--details` evidence refuses | — |
+| L1 Exit tests | `cli.py`, `launch.py`, `commands.py`, `web/plugins/tasks/`, the task's fields in `service/model.ts`, `service/compat.ts`, `web/shared/types.ts` | a task added with `--exit` has it in its brief and card; `ready` on a task without one and without `--details` evidence refuses | — |
 | L2 `ouroboros-task verify` | `reviewers.py`, `cli.py`, new `archetypes/verifier.md`, `shipped_archetypes.py` (`bin/sync-shared`), `templates/worker.md` | with a fake hc, it starts one reviewer per Reviewer line plus a verifier, named and labelled as today; the review bullet becomes one line | — |
 | L3 Pass or fail, then the adversary | `commands.py` (`reviewed`, `ready`), `reviewers.py`, settings, new `archetypes/adversary.md`, `shipped_archetypes.py` | `reviewed` takes pass or fail and `ready` counts only a pass; after a passing round, `verify` starts the adversary when `review.adversary` is on and not when off; its rounds count in Review rounds | L2 |
 | L4 Exit states move tasks | `ouro.py`, `commands.py` | a Stop with `Status: blocked …` sets Needs you with the reason; `needs-input` reaches the Guide, not a card | 3.2 |
