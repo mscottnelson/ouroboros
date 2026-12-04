@@ -30,6 +30,10 @@ class Dreams(unittest.TestCase):
         p = mock.patch.dict(os.environ, env)
         p.start()
         self.addCleanup(p.stop)
+        files = {"rule", "retire rule", "archetype", "retire archetype"}   # 6.1's dreams: the checker, not a row
+        rows = mock.patch.dict(dreams.ROWS, {"gardener": files, "router": files, "ouroboros": files})
+        rows.start()
+        self.addCleanup(rows.stop)
         self.moder = mock.patch.object(dreams, "_mode", return_value="apply")
         self.mode = self.moder.start()
         self.addCleanup(self.moder.stop)
@@ -697,6 +701,134 @@ class Router(unittest.TestCase):
         with open(routing.path(), "w") as f:
             f.write("{")
         self.assertEqual(routing.pick(self.rows, "rev", "T-1")["harness"], "claude")
+
+
+
+class Rows(unittest.TestCase):
+    """6.5: each dream's journal entry proposes or applies only what its row of "Dreamers" allows."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.arch = os.path.join(self.tmp, "archetypes")
+        os.makedirs(self.arch)
+        env = {"OUROBOROS_TASK_ARCHETYPES": self.arch, "OUROBOROS_TASK_RULES": os.path.join(self.tmp, "rules"),
+               "OUROBOROS_DREAMS": os.path.join(self.tmp, "dreams")}
+        self.doc = {"value": {"spaces-chat": {"sections": [
+            {"id": "dreamers", "name": "Dreamers", "spaces": []},
+            {"id": "web", "name": "Web", "spaces": ["sp1", "sp2"]},
+            {"id": "infra", "name": "Infra", "spaces": ["sp3"]}]}}, "version": 3}
+
+        def put(value, version):
+            self.assertEqual(version, self.doc["version"])
+            self.doc = {"value": value, "version": version + 1}
+
+        for p in (mock.patch.dict(os.environ, env), mock.patch.object(dreams, "_mode", return_value="apply"),
+                  mock.patch.object(dreams, "_sidebar", lambda: (self.doc["value"], self.doc["version"])),
+                  mock.patch.object(dreams, "_set_sidebar", put)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.now = 1_800_000_000_000
+        old = (self.now - 30 * dreams.DAY) / 1000
+        for name, parent, body in (("base-w", "worker", "Base line."), ("idle-w", "base-w", "Idle line.")):
+            with open(os.path.join(self.arch, name + ".md"), "w") as f:
+                f.write(WORKER.format(n=name, p=parent, body=body))
+            os.utime(os.path.join(self.arch, name + ".md"), (old, old))
+
+    def spaces(self, sid):
+        return next(s for s in self.doc["value"]["spaces-chat"]["sections"] if s["id"] == sid)["spaces"]
+
+    def row(self, dreamer, changes):
+        e = dreams.dream(dreamer, changes)
+        self.assertEqual(e["state"], "refused", f"{dreamer} was let through: {changes}")
+        self.assertIn("row", [c["check"] for c in e["counterexamples"]])
+        return e
+
+    # ---- the exit test ----
+
+    def test_the_cartographer_moves_spaces_and_only_proposes_nesting_merges_splits_and_streams(self):
+        e = dreams.chart([{"space": "sp2", "stream": "infra", "why": "its tasks are all deploys"}],
+                         [{"propose": "nest", "stream": "infra", "parent": "web", "why": "infra serves web"}])
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertEqual((self.spaces("web"), self.spaces("infra")), (["sp1"], ["sp3", "sp2"]))
+        self.assertEqual(e["changes"], [{"space": "sp2", "before": "web", "after": "infra"}])
+        self.assertEqual([p["propose"] for p in e["proposals"]], ["nest"])
+        self.assertIn("deploys", e["evidence"])
+        dreams.undo(e["id"])
+        self.assertEqual((self.spaces("web"), self.spaces("infra")), (["sp1", "sp2"], ["sp3"]))
+        # a file, a Guide, or a space into the Dreamers is outside its row
+        self.row("dreamer-cartographer", [{"path": os.path.join(self.arch, "base-w.md"), "text": None}])
+        self.row("dreamer-cartographer", [{"propose": "guide", "stream": "web", "why": "x"}])
+        bad = dreams.chart([{"space": "sp1", "stream": "dreamers", "why": "x"}])
+        self.assertEqual(bad["state"], "refused")
+        self.assertEqual(self.spaces("web"), ["sp1", "sp2"])
+
+    def test_the_ouroboros_retires_what_no_task_used_and_proposes_code_as_a_task(self):
+        evs = [{"e": "task.started", "t": self.now - dreams.DAY, "archetype": "base-w"}]
+        e = dreams.shed(self.now, [{"propose": "task", "title": "Drop the old sync path", "why": "no call in 30 days"}],
+                        evs=evs)
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertEqual([(os.path.basename(c["path"]), c["after"]) for c in e["changes"]], [("idle-w.md", None)])
+        self.assertFalse(os.path.exists(os.path.join(self.arch, "idle-w.md")))
+        self.assertEqual([p["propose"] for p in e["proposals"]], ["task"])
+        self.assertIn("idle-w", e["evidence"])
+        # it only retires: new words, a move or a new Guide are outside its row
+        self.row("dreamer-ouroboros", [{"path": os.path.join(self.arch, "base-w.md"),
+                                        "text": WORKER.format(n="base-w", p="worker", body="New.")}])
+        self.row("dreamer-ouroboros", [{"space": "sp1", "stream": "infra"}])
+        self.row("dreamer-ouroboros", [{"propose": "guide", "stream": "web", "why": "x"}])
+
+    def test_the_architect_changes_who_is_told_what_and_only_proposes_new_guides(self):
+        evs = [{"e": "task.ready", "t": self.now - dreams.DAY, "space": "sp1"}] * 3
+        e = dreams.arrange(self.now, {"web": ["done", "working-again"]},
+                           [{"propose": "guide", "stream": "web", "why": "web's chat carries most news"}], evs=evs)
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        with open(dreams.channels_path()) as f:
+            self.assertEqual(json.load(f), {"quiet": {"web": ["done", "working-again"]}})
+        self.assertEqual([p["propose"] for p in e["proposals"]], ["guide"])
+        self.assertIn("web: 3", e["evidence"])
+        # what needs the person is always told
+        bad = dreams.arrange(self.now, {"web": ["needs-you"]}, evs=evs)
+        self.assertEqual(bad["state"], "refused")
+        self.assertIn("needs-you", bad["counterexamples"][0]["counterexample"])
+        self.row("dreamer-architect", [{"space": "sp1", "stream": "infra"}])
+        self.row("dreamer-architect", [{"path": os.path.join(self.arch, "idle-w.md"), "text": None}])
+
+    def test_the_earlier_dreamers_keep_to_their_rows_too(self):
+        from ouroboros_task import routing
+        self.row("dreamer-router", [{"path": os.path.join(self.arch, "idle-w.md"), "text": None}])
+        self.row("dreamer-gardener", [{"path": routing.path(), "text": None}])
+        self.row("dreamer-reassessor", [{"space": "sp1", "stream": "infra"}])
+
+    def test_its_copies_match_their_sources(self):
+        from ouroboros_task import news
+        from types import SimpleNamespace
+        s = SimpleNamespace(ref=lambda t: "T-1", name=lambda t: "A task")
+        for e in dreams.NEWS:
+            news.news_line(s, {}, {}, e, "words")
+        import inspect
+        import re
+        self.assertEqual(set(re.findall(r'"([a-z-]+)": f"', inspect.getsource(news.news_line))), set(dreams.NEWS))
+        with open(os.path.join(ROOT, "core", "spaces.js")) as f:
+            self.assertIn(f'export const DREAMERS = "{dreams.STREAM}";', f.read())
+
+    def test_a_row_is_kept_in_its_manner_and_an_unknown_dreamer_is_refused(self):
+        a = os.path.join(self.arch, "idle-w.md")
+        self.row("dreamer-x", [{"path": a, "text": None}])
+        self.row("dreamer-reassessor", [{"path": a, "text": WORKER.format(n="idle-w", p="base-w", body="Rewritten.")}])
+        self.row("dreamer-gardener", [{"path": a, "text": WORKER.format(n="idle-w", p="base-w", body="Idle line, longer.")}])
+        e = dreams.dream("dreamer-cartographer", [{"space": "sp1", "stream": "infra"}, {"space": "sp1", "stream": None}])
+        self.assertEqual(e["state"], "refused")
+        self.assertEqual(self.spaces("web"), ["sp1", "sp2"])
+
+    def test_the_ouroboros_keeps_the_parent_of_an_archetype_that_stays(self):
+        os.makedirs(os.path.join(self.arch, "variants"))
+        with open(os.path.join(self.arch, "variants", "idle-w.md"), "w") as f:
+            f.write(WORKER.format(n="idle-w", p="base-w", body="Idle line, said better."))
+        e = dreams.shed(self.now, evs=[{"e": "task.started", "t": self.now - dreams.DAY, "archetype": "worker"}])
+        self.assertNotEqual(e["state"], "refused", e.get("counterexamples"))
+        self.assertEqual(e["changes"], [])
+        self.assertIn("base-w", e["saw"])
 
 
 if __name__ == "__main__":
