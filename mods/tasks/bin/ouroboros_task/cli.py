@@ -656,6 +656,31 @@ def main():
     c.add_argument("--since", type=int)
     c.add_argument("--settled", choices=["yes", "no"])
     c.set_defaults(fn=lambda a: __import__("ouroboros_task.graph", fromlist=["cmd_graph"]).cmd_graph(a), json=True)
+    pl = sub.add_parser("plan", help="L6: a Guide's plan record in the knowledge graph: its tasks, the batch's answers, your "
+                        "own decisions and what is parked; show reads its tasks' states from the task lists").add_subparsers(dest="what")
+
+    def plan_cmd(name, help, *pos):
+        c = pl.add_parser(name, help=help)
+        for a in pos:
+            c.add_argument(a)
+        c.add_argument("--json", action="store_true")
+        c.set_defaults(fn=lambda a: __import__("ouroboros_task.plan", fromlist=["cmd_plan"]).cmd_plan(a), what=name)
+        return c
+
+    c = plan_cmd("new", "a plan over tasks; prints its id", "text")
+    c.add_argument("--space", required=True)
+    c.add_argument("--tasks", help="its tasks' keys: SHOP-1,SHOP-2")
+    plan_cmd("add", "add tasks to a plan", "id", "tasks")
+    c = plan_cmd("decide", "log a decision: --by me (the batch's answer) or self (yours, with --why)", "id", "text")
+    c.add_argument("--by", required=True, choices=["me", "self"])
+    c.add_argument("--why")
+    c = plan_cmd("park", "a question only the person can answer, and the tasks it holds", "id", "text")
+    c.add_argument("--tasks")
+    c.add_argument("--options", help="comma-separated")
+    c.add_argument("--recommend")
+    plan_cmd("show", "the plan, its tasks' states as the task lists have them now, its decisions and what is parked", "id")
+    plan_cmd("close", "the plan is finished", "id")
+    plan_cmd("list", "a space's open plans").add_argument("--space", required=True)
     c = sub.add_parser("_track")
     c.add_argument("id")
     c.add_argument("address")

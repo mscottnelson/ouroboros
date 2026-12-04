@@ -405,10 +405,21 @@ def _flag(st, w, hits):
     return new
 
 
+def _plans(w):
+    """L6: a Guide's open plans, named only; a graph that doesn't answer in time leaves the line out."""
+    if w.get("kind") != "guide":
+        return ""
+    from . import plan
+    try:
+        return plan.bearings(w.get("space"))
+    except Exception:  # the graph never holds up a start
+        return ""
+
+
 def session_start(data, harness="claude"):
     """-> (who, pieces): bearings; a worker's or helper's report contract; a helper's word on the agent-workflow files
-    its task's work changed; after compaction the archetype's identity paragraph. Only the archetype's present words
-    are kept, so when they changed since launch the bearings name the version given."""
+    its task's work changed; after compaction the archetype's identity paragraph; a Guide's open plans. Only the
+    archetype's present words are kept, so when they changed since launch the bearings name the version given."""
     from . import archetypes, rules
     w = who(os.environ.get("HC_TERMINAL_ID"))
     ident = ""
@@ -436,7 +447,8 @@ def session_start(data, harness="claude"):
               ("workflow", f"Agent-workflow files changed during this task's work: {', '.join(changed)}. Review those "
                            "changes as such: they are flagged, and never ride along with other work. One outside the "
                            "repo may be another program's doing." if changed else ""),
-              ("identity", "Who you are, again: " + ident if ident else "")]
+              ("identity", "Who you are, again: " + ident if ident else ""),
+              ("plans", _plans(w))]
     return w, [(r, t, None) for r, t in pieces if t]
 
 

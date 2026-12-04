@@ -13226,6 +13226,23 @@ class ContextHooks(unittest.TestCase):
         self.assertIn('"Fix login"', text)
         self.assertIn(f"reviewer archetype, version {self.arch.compose('reviewer')['version']}", text)
 
+    def test_a_guides_bearings_after_compaction_name_its_open_plans_and_nothing_more(self):
+        from ouroboros_task import graph, plan
+        g = os.path.join(self.tmp, "graph")
+        with self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": g, "HC_TERMINAL_ID": "t5"}):
+            mine = plan.new(graph.client(), "Ship checkout", "sp1", ["SHOP-2"])
+            plan.decide(graph.client(), mine, "Stripe", "me")
+            other = plan.new(graph.client(), "Not this space's", "sp2", [])
+            closed = plan.new(graph.client(), "Old plan", "sp1", [])
+            plan.close(graph.client(), closed)
+            self.terminals["t5"] = {"address": "t5", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+            text = self.context("SessionStart", {"session_id": "g-2", "source": "compact"})
+        self.assertIn(mine, text)
+        self.assertIn('"Ship checkout"', text)
+        self.assertIn("plan show", text)
+        for no in (other, closed, "Stripe", "SHOP-2", "Old plan"):
+            self.assertNotIn(no, text)
+
     def test_what_it_adds_is_capped(self):
         with open(os.path.join(self.store, "app.json"), "w") as f:
             json.dump({"folder": self.folder, "prefix": "SHOP", "tasks": [{"id": 2, "title": "T" * 5000, "space": "sp1"}]}, f)
