@@ -235,11 +235,11 @@ class Outcomes(Base):
             env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = f"@{self.T0 + at * 86400} +0000"
         return subprocess.run(["git", "-C", self.repo, *a], env=env, check=True, capture_output=True, text=True).stdout.strip()
 
-    def edit(self, line, text, msg, at):
-        with open(os.path.join(self.repo, "a.txt")) as f:
+    def edit(self, line, text, msg, at, name="a.txt"):
+        with open(os.path.join(self.repo, name)) as f:
             rows = f.read().splitlines()
         rows[line - 1] = text
-        with open(os.path.join(self.repo, "a.txt"), "w") as f:
+        with open(os.path.join(self.repo, name), "w") as f:
             f.write("\n".join(rows) + "\n")
         self.git("commit", "-qam", msg, at=at)
         return self.git("rev-parse", "HEAD")
@@ -306,6 +306,72 @@ class Outcomes(Base):
         self.assertEqual((got["S-5"]["follow_up_fix"], got["S-5"]["reverted"]), (None, None))
         self.assertEqual(A.outcomes(self.t1, evs, None, now_ms=now)["reverted"], None)  # no repo to read
 
+
+    def test_only_its_own_commits_and_its_squash(self):
+        # task 6 merges main mid-work: someone else's commit there, fixed and reverted later, is not its own
+        start = self.git("rev-parse", "main")
+        self.git("checkout", "-qb", "t6", at=50)
+        self.edit(16, "task 6", "task 6", 50)
+        self.git("checkout", "-q", "main")
+        self.edit(10, "other", "someone else's", 50)
+        other = self.edit(6, "other", "someone else's too", 50)
+        self.git("checkout", "-q", "t6")
+        self.git("merge", "-q", "--no-ff", "-m", "main into t6", "main", at=51)
+        t6 = {"ref": "S-6", "base": "main", "start": start, "own": self.git("rev-parse", "HEAD"), "done_at": (self.T0 + 51 * 86400) * 1000 + 1}
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "merge t6", "t6", at=51)
+        self.edit(10, "fix other", "fix someone else's", 52)
+        self.git("revert", "--no-edit", other, at=53)
+        self.git("mv", "a.txt", "c.txt")
+        self.git("commit", "-qm", "only a rename", at=54)
+        # task 7 is squash-merged, as GitHub's squash does, then its line is fixed and the squash reverted
+        start = self.git("rev-parse", "main")
+        self.git("checkout", "-qb", "t7", at=60)
+        self.edit(17, "task 7", "task 7a", 60, name="c.txt")
+        own = self.edit(18, "task 7", "task 7b", 60, name="c.txt")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--squash", "t7", at=60)
+        self.git("commit", "-qm", "task 7 (#7)", at=60)
+        t7 = {"ref": "S-7", "base": "main", "start": start, "own": own, "done_at": (self.T0 + 60 * 86400) * 1000 + 1}
+        self.edit(18, "fixed", "fix task 7", 61, name="c.txt")
+        now = (self.T0 + 90 * 86400) * 1000
+        got = A.outcomes(t6, [], self.repo, now_ms=now)
+        self.assertEqual((got["follow_up_fix"], got["reverted"]), (False, False))
+        self.assertEqual(A.outcomes(t7, [], self.repo, now_ms=now)["follow_up_fix"], True)
+        self.assertFalse(A.outcomes(t7, [], self.repo, now_ms=now)["reverted"])
+        # a revert by hand (the fix collides with git revert), with git's own words naming the squash
+        self.edit(17, "line 17", f"Revert task 7\n\nThis reverts commit {self.git('rev-parse', 'main~1')}.", 62, name="c.txt")
+        self.assertTrue(A.outcomes(t7, [], self.repo, now_ms=now)["reverted"])
+
+    def test_reactions_in_each_harness_and_taken_in_mid_turn(self):
+        line = lambda e, to, on=True: f'<hc from="person" {"reaction" if on else "reaction-removed"}="{e}" to="{to}"/>'
+        claude = os.path.join(self.tmp, "c.jsonl")
+        with open(claude, "w") as f:
+            for o in [
+                # typed while the agent worked: taken in mid-turn, then handed back by the stopped turn
+                {"type": "attachment", "uuid": "q1", "attachment": {"type": "queued_command", "commandMode": "prompt", "prompt": line("👎", "a")}},
+                {"type": "user", "uuid": "u1", "message": {"role": "user", "content": line("👎", "a")}},
+                {"type": "attachment", "uuid": "q2", "attachment": {"type": "queued_command", "commandMode": "task-notification", "prompt": line("👎", "b")}},
+                {"type": "user", "uuid": "u2", "isCompactSummary": True, "message": {"role": "user", "content": line("👎", "c")}},
+                {"type": "user", "uuid": "u3", "message": {"role": "user", "content": [{"type": "text", "text": {"x": 1}}]}},
+            ]:
+                f.write(json.dumps(o) + "\n")
+        codex = os.path.join(self.tmp, "x.jsonl")
+        with open(codex, "w") as f:
+            for o in [{"type": "event_msg", "payload": {"type": "user_message", "message": line("👍", "d")}},
+                      {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": line("👍", "d")}]}}]:
+                f.write(json.dumps(o) + "\n")
+        start = calendar.timegm((2026, 12, 4, 9, 0, 0)) * 1000
+        pi = os.path.join(self.tmp, "pi", "sessions", "--dev-shop-wt--", "2026-12-04T09-00-00-000Z_y.jsonl")
+        os.makedirs(os.path.dirname(pi))
+        with open(pi, "w") as f:
+            f.write(json.dumps({"type": "message", "id": "a", "message": {"role": "user", "content": line("👍", "e")}}) + "\n")
+        t = {"ref": "S-8", "worktree": "/dev/shop-wt", "agents": [{"agent": "claude", "log": claude}, {"agent": "codex", "log": codex},
+                                                                 {"agent": "pi", "at": start - 1000}, "junk"]}
+        with mock.patch.dict(os.environ, {"PI_CODING_AGENT_DIR": os.path.join(self.tmp, "pi")}):
+            got = A.outcomes(t, [{"e": "task.sent_back"}, "junk"], None)
+        self.assertEqual((got["thumbs_up"], got["thumbs_down"], got["sent_back"]), (2, 1, 0))
+        self.assertEqual(A.outcomes("junk", None, None)["sent_back"], 0)  # never raises
 
 class Retention(Base):
     def test_old_days_fold_into_a_months_rollup_and_old_rollups_go(self):

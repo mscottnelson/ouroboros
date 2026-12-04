@@ -458,10 +458,10 @@ def pi_logs(a, folder):
     return out
 
 
-def task_tokens(t):
-    """{"tokens_in", "tokens_out"} over task `t`'s agents' logs, or {} when none has one. Never raises."""
+def task_logs(t):
+    """Task `t`'s agents' session logs on this machine. Never raises."""
     logs = []
-    for a in t.get("agents") or []:
+    for a in (t.get("agents") if isinstance(t, dict) else None) or []:
         try:
             if a.get("agent") == "pi":  # never a log another harness's search gave it
                 logs += pi_logs(a, a.get("cwd") or t.get("worktree"))
@@ -472,8 +472,13 @@ def task_tokens(t):
                 logs.append(log_by_session(a["agent"], a["session"]))
         except Exception:
             continue
+    return [x for x in logs if isinstance(x, str)]
+
+
+def task_tokens(t):
+    """{"tokens_in", "tokens_out"} over task `t`'s agents' logs, or {} when none has one. Never raises."""
     try:
-        n = tokens_of([x for x in logs if x])
+        n = tokens_of(task_logs(t))
     except Exception:
         n = None
     return {"tokens_in": n["in"], "tokens_out": n["out"]} if n else {}
@@ -627,51 +632,75 @@ REACTION = re.compile(r'^<hc from="person" (reaction|reaction-removed)="([^"]+)"
 
 def outcomes(t, evs, folder, now_ms=None):
     """Task `t`'s outcomes: from its history (`evs`, the record's events), its agents' session logs, and the repo at
-    `folder`. follow_up_fix and reverted are None when not known: no repo, not merged, or its 14 days aren't over."""
+    `folder`. follow_up_fix and reverted are None when not known: no repo, not merged, or (a follow-up fix) its 14
+    days aren't over. History older than KEEP_DAYS has folded into rollups and counts no more. Never raises."""
+    t = t if isinstance(t, dict) else {}
     now_ms = now_ms or int(time.time() * 1000)
-    mine = [e for e in evs if e.get("task") == t.get("ref")]
-    n = lambda name: sum(e["e"] == name for e in mine)
-    up, down = thumbs([a.get("log") for a in t.get("agents") or [] if isinstance(a, dict)])
-    out = {"sent_back": n("task.sent_back"), "review_rounds": max([e.get("round") or 0 for e in mine if e["e"] == "review.done"] or [0]),
-           "reopened": n("task.reopened"), "follow_up_fix": None, "reverted": None, "thumbs_up": up, "thumbs_down": down}
+    ref = t.get("ref")
+    mine = [e for e in evs or [] if ref and isinstance(e, dict) and e.get("task") == ref]
+    n = lambda name: sum(e.get("e") == name for e in mine)
+    rounds = [e.get("round") for e in mine if e.get("e") == "review.done" and isinstance(e.get("round"), int)]
+    up, down = thumbs(task_logs(t))
+    out = {"sent_back": n("task.sent_back"), "review_rounds": max(rounds or [0]), "reopened": n("task.reopened"),
+           "follow_up_fix": None, "reverted": None, "thumbs_up": up, "thumbs_down": down}
     try:
         out.update(_git_outcomes(t, folder, now_ms))
-    except (OSError, subprocess.SubprocessError):
+    except Exception:
         pass
     return out
 
 
-def _git(folder, *a):
-    r = subprocess.run(["git", "-C", folder, *a], capture_output=True, text=True, timeout=60)
+def _git(folder, *a, stdin=None):
+    # never a fetch: a partial clone would fetch a missing blob from its remote
+    r = subprocess.run(["git", "-C", folder, "-c", "core.quotePath=false", *a], input=stdin, capture_output=True, text=True,
+                       timeout=60, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"})
     return r.stdout if r.returncode == 0 else None
 
 
 def _git_outcomes(t, folder, now_ms):
     start, own, base, at = t.get("start"), t.get("own"), t.get("base"), t.get("done_at")
-    if not (isinstance(folder, str) and start and own and base) or _git(folder, "merge-base", "--is-ancestor", own, base) is None:
+    if not (isinstance(folder, str) and all(isinstance(x, str) and x for x in (start, own, base))):
         return {}
-    work = set((_git(folder, "rev-list", f"{start}..{own}") or "").split())
-    merges = {c[0] for c in (x.split() for x in (_git(folder, "rev-list", "--merges", "--parents", f"{own}..{base}") or "").splitlines()) if own in c[1:]}
+    if _git(folder, "merge-base", "--is-ancestor", own, base) is not None:
+        # its own commits: the branch's first parents, without the base merged in mid-work
+        work = set((_git(folder, "rev-list", "--first-parent", "--no-merges", f"{start}..{own}") or "").split())
+        tip = own
+        merges = {c[0] for c in (x.split() for x in (_git(folder, "rev-list", "--merges", "--parents", f"{own}..{base}") or "").splitlines())
+                  if own in c[1:]}
+    else:
+        tip = _squash(folder, own, base, at)
+        if not tip:
+            return {}
+        work, merges = {tip}, set()
     # every later commit but merges (a revert is never one): sha, commit time, message
-    later = [x.strip().split("\0") for x in (_git(folder, "log", "--no-merges", "--format=%H%x00%ct%x00%B%x01", f"{own}..{base}") or "").split("\x01") if "\0" in x]
+    later = [x.strip().split("\0") for x in (_git(folder, "log", "--no-merges", "--format=%H%x00%ct%x00%B%x01", f"{tip}..{base}") or "").split("\x01")
+             if "\0" in x]
     reverts = {c: re.findall(r"This reverts commit ([0-9a-f]{7,40})", body) for c, _, body in later}
-    full = lambda s: _git(folder, "rev-parse", "--verify", "--quiet", s + "^{commit}") or ""
-    reverted = any(full(s).strip() in work | merges for ss in reverts.values() for s in ss)
+    full = lambda s: (_git(folder, "rev-parse", "--verify", "--quiet", s + "^{commit}") or "").strip()
+    reverted = any(full(s) in work | merges for ss in reverts.values() for s in ss)
     if not isinstance(at, (int, float)):
         return {"reverted": reverted}
     end = at + FOLLOW_UP_DAYS * 86400_000
-    touched = (_git(folder, "diff", "--name-only", start, own, "--") or "").split("\n")
-    fix = any(not reverts[c] and _changes_lines_of(folder, c, work, [f for f in touched if f])
-              for c, ct, _ in later if at < int(ct) * 1000 <= end)
+    fix = any(not reverts[c] and _changes_lines_of(folder, c, work) for c, ct, _ in later if at < int(ct) * 1000 <= end)
     return {"reverted": reverted, "follow_up_fix": True if fix else False if now_ms >= end else None}
 
 
-def _changes_lines_of(folder, c, work, files):
-    """Commit `c` changes a line one of `work`'s commits last wrote (blamed at its parent)."""
-    if not files:
-        return False
+def _squash(folder, own, base, at):
+    """The base's commit that squashed the branch at `own` (as GitHub's squash merge does): the one whose patch is the
+    branch's own change since it last met the base. None when there's none."""
+    mb = (_git(folder, "merge-base", own, base) or "").strip()
+    want = (_git(folder, "patch-id", "--stable", stdin=_git(folder, "diff", mb, own) or "") or "").split() if mb else []
+    if not want:
+        return None
+    since = [f"--since={int(at / 1000) - 7 * 86400}"] if isinstance(at, (int, float)) else ["-500"]
+    pids = _git(folder, "patch-id", "--stable", stdin=_git(folder, "log", "-p", "--no-merges", "--format=commit %H", *since, f"{mb}..{base}") or "") or ""
+    return next((c for p, c in (x.split() for x in pids.splitlines() if len(x.split()) == 2) if p == want[0]), None)
+
+
+def _changes_lines_of(folder, c, work):
+    """Commit `c` changes a line one of `work`'s commits last wrote (blamed at its parent, which follows a rename)."""
     path = None
-    for line in (_git(folder, "diff", "-U0", "--no-color", "--no-renames", f"{c}^", c, "--", *files) or "").splitlines():
+    for line in (_git(folder, "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", f"{c}^", c) or "").splitlines():
         if line.startswith("--- "):
             path = line[6:] if line.startswith("--- a/") else None
         m = re.match(r"@@ -(\d+)(?:,(\d+))? ", line)
@@ -683,27 +712,32 @@ def _changes_lines_of(folder, c, work, files):
 
 
 def thumbs(paths):
-    """(👍, 👎) the person left on the agents' messages, read from the user messages of their session logs (a removed
-    reaction takes one back). Claude Code's replayed lines count once by uuid."""
-    seen, net = set(), {"👍": 0, "👎": 0}
+    """(👍, 👎) the person left on the agents' messages, read from the person's messages in their session logs (a
+    removed reaction takes one back). A message Claude Code logs twice (taken in mid-turn, then handed back by a
+    stopped turn) and its replayed lines count once."""
+    net = {"👍": 0, "👎": 0}
     for p in dict.fromkeys(os.path.realpath(x) for x in paths if isinstance(x, str)):
         try:
             f = open(p, errors="replace")
         except OSError:
             continue
+        seen, last = set(), None
         with f:
             for line in f:
-                if 'from=\\"person' not in line:  # JSON escapes the tag's quotes
-                    continue
                 try:
                     o = json.loads(line)
                 except ValueError:
                     continue
-                text, key = _user_text(o)
-                if not text or key in seen:
+                if _agent_said(o):
+                    last = None  # the agent answered: the same words again are a message of their own
                     continue
-                if key:
-                    seen.add(key)
+                if 'from=\\"person' not in line:  # JSON escapes the tag's quotes
+                    continue
+                text, key = _person_text(o)
+                if not text or key in seen or text == last:
+                    continue
+                seen.add(key)
+                last = text
                 for kind, emoji in REACTION.findall(text):
                     for e in net:
                         if emoji.startswith(e):
@@ -711,16 +745,33 @@ def thumbs(paths):
     return max(net["👍"], 0), max(net["👎"], 0)
 
 
-def _user_text(o):
-    """A user message's text and its id, in Claude Code's, Codex's or pi's shape; ("", None) for anything else."""
+def _agent_said(o):
+    """A line of the agent's own words, in Claude Code's, Codex's or pi's shape."""
+    m, p = (o.get("message"), o.get("payload")) if isinstance(o, dict) else (None, None)
+    return isinstance(o, dict) and (o.get("type") == "assistant" or isinstance(m, dict) and m.get("role") == "assistant"
+                                    or isinstance(p, dict) and p.get("type") == "agent_message")
+
+
+def _text(c):
+    if isinstance(c, str):
+        return c
+    return "\n".join(x["text"] for x in c if isinstance(x, dict) and x.get("type") == "text" and isinstance(x.get("text"), str)) \
+        if isinstance(c, list) else ""
+
+
+def _person_text(o):
+    """A message the person sent and a key it is logged under, in Claude Code's (typed, or taken in mid-turn), Codex's
+    or pi's shape; ("", None) for anything else (the agent's words, a hook's, a compaction summary)."""
     if not isinstance(o, dict):
         return "", None
-    p = o.get("payload")
+    p, m, a = o.get("payload"), o.get("message"), o.get("attachment")
     if isinstance(p, dict) and p.get("type") == "user_message":  # Codex (its response_item copy is skipped)
-        return str(p.get("message") or ""), None
-    m = o.get("message")
-    if o.get("type") not in ("user", "message") or not isinstance(m, dict) or m.get("role") != "user":
+        return _text(p.get("message")), id(o)
+    human = lambda x: not (isinstance(x.get("origin"), dict) and x["origin"].get("kind") not in (None, "human"))
+    if o.get("type") == "attachment" and isinstance(a, dict) and a.get("type") == "queued_command":
+        return (_text(a.get("prompt")), o.get("uuid") or id(o)) if a.get("commandMode") == "prompt" and human(a) else ("", None)
+    if not isinstance(m, dict) or m.get("role") != "user" or o.get("isCompactSummary") or o.get("isMeta") or not human(o):
         return "", None
-    c = m.get("content")
-    text = c if isinstance(c, str) else "\n".join(x.get("text") or "" for x in c if isinstance(x, dict) and x.get("type") == "text") if isinstance(c, list) else ""
-    return text, o.get("uuid") if o.get("type") == "user" else None
+    if o.get("type") == "user":
+        return _text(m.get("content")), o.get("uuid") or id(o)
+    return (_text(m.get("content")), id(o)) if o.get("type") == "message" else ("", None)  # pi
