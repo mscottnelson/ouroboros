@@ -17,7 +17,7 @@ import * as HC from "../core/host.js";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
 import { GUIDE_ARCHETYPE, guideArchetypes, guideOf, putGuide } from "./guide-archetype.ts";
 
-const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, BUDGET, budgetWord, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
+const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, BUDGET, budgetWord, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, WORKTREE_ROOT, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
   WEB, CODEX_PERMS, CODEX_PERM, codexPermOf, LEFTOVERS, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, fromWord, LOADING_AGENTS, RESET, machineLabel } = C as any;
 const { HOLD } = M as any;
 const TEMPLATES = join(HOME, ".config", "herdr-core", "templates");
@@ -194,6 +194,8 @@ export class Settings {
   /** Every page at every level: Agents and Tasks (Everywhere and each space), Machines (all and each machine), Web.
    *  web: what the service last said of the web app (web.json: on, link, why, its QR picture's SVG). */
   sections(web: { on: boolean; link: string | null; why: string | null; qr?: string | null; serve?: Serve } | string | null, spaces: Scope[] = [], machines: string[] = [], host = LOCAL): SettingSection[] {
+    // a change made in the file by hand or by ouroboros-task shows at once, not at the next watch event
+    this.fresh();
     this.host = host;
     this.scopes = spaces;
     this.machineNames = machines;
@@ -226,6 +228,9 @@ export class Settings {
     }
     const shown = w.on && w.link && !w.why;
     if (shown) rows.push({ label: WEB.link, key: "web.link", value: "", hint: w.link!, copy: w.link!, fixed: true });
+    // trusted macOS service accounts: changed in the file only (docs/settings.md), so a refused web app can't be the way in
+    const ign = this.file.everywhere?.web?.ignore_accounts;
+    rows.push({ label: WEB.ignore.title, key: "web.ignore_accounts", value: Array.isArray(ign) && ign.length ? ign.join(", ") : WEB.ignore.none, hint: WEB.ignore.about, fixed: true });
     return { name: title("web"), global: true, rows, ...(shown && w.qr ? { qr: w.qr, qrTitle: WEB.phone } : {}) };
   }
 
@@ -286,6 +291,10 @@ export class Settings {
     const bu = this.pick(scope, "agents", "budget");
     rows.push({ label: BUDGET.title, key: "agents.budget", value: budgetWord(bu.value), hint: BUDGET.about,
       steps: ["Off", ...range(1, 16, 1, (n) => budgetWord(n / 4))], ...this.follows(s, bu, budgetWord, "agents", "budget") });
+    const w = this.pick(scope, "agents", "weights");
+    const weights = (v: any) => (v ? JSON.stringify(v) : "");
+    rows.push({ label: BUDGET.weightsTitle, key: "agents.weights", value: weights(w.value), text: true, hint: BUDGET.weightsAbout,
+      placeholder: BUDGET.weightsExample, ...this.follows(s, w, weights, "agents", "weights") });
     if (s) {
       // the Guide archetype, a space's only: what its Guide starts as (guide-archetype.ts)
       const g = guideOf(this.file, s.id, !!s.root);
@@ -342,6 +351,13 @@ export class Settings {
       const at = rows.findIndex((r) => r.key === "automations.enabled");
       rows.splice(at, 0, { label, key: `tasks.${cli}_flags`, value: words(p.value), text: true, hint: FLAGS.about(label.replace(/ flags$/, "")),
         placeholder: FLAGS.example[cli], ...this.follows(s, p, (v) => words(v) || FLAGS.none, "tasks", `${cli}_flags`) });
+    }
+    // Worktrees folder: where new task worktrees go (empty: Ouroboros's own folder)
+    {
+      const p = this.pick(scope, "tasks", "worktree_root");
+      const at = rows.findIndex((r) => r.key === "automations.enabled");
+      rows.splice(at, 0, { label: WORKTREE_ROOT.title, key: "tasks.worktree_root", value: String(p.value ?? ""), text: true, hint: WORKTREE_ROOT.about,
+        placeholder: WORKTREE_ROOT.example, ...this.follows(s, p, (v) => v || WORKTREE_ROOT.empty, "tasks", "worktree_root") });
     }
     for (const n of NOTES) {
       const p = this.pick(scope, "tasks", n.field);
@@ -519,6 +535,10 @@ export class Settings {
         if (!Array.isArray(v) || v.some((x) => typeof x !== "string" || !x.startsWith("-"))) throw new Error("Not a list of flags.");
       }
       put("tasks", field, v);
+    } else if (key === "tasks.worktree_root") {
+      const f = (word ?? "").trim().replace(/(.)\/+$/, "$1");
+      if (f && !/^(~(\/|$)|\/.)/.test(f)) throw new Error(MACHINES.start.notPath);
+      put("tasks", "worktree_root", f || null);
     } else if (key === "tasks.branch") {
       // a pattern ouroboros-task can fill in (core/settings.js branchPattern); empty: back to the level above
       const v = word?.trim() ?? "";
