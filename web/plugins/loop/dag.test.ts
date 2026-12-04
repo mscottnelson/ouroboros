@@ -1,0 +1,101 @@
+import { expect, test } from 'bun:test'
+import { dagOf, flat, layout, targetOf, type Graph } from './dag.ts'
+
+// the knowledge graph's loop scope as `graph --scope loop` answers it: two machines, a stream, Okeanos's own space
+export const FIXTURE: Graph = {
+  at: 7,
+  nodes: [
+    { id: 'okeanos', kind: 'okeanos', scope: 'loop', state: 'working', machine: 'mini', address: 't1', space: 'home', name: 'Home' },
+    { id: 'guide:t3', kind: 'guide', scope: 'loop', state: 'idle', machine: 'mini', address: 't3', space: 'sp1', name: 'shop' },
+    { id: 'guide:vm/t4', kind: 'guide', scope: 'loop', state: 'blocked', machine: 'vm', address: 'vm/t4', space: 'vm/sp2', name: 'garden' },
+    { id: 'guide:t9', kind: 'guide', scope: 'loop', state: 'gone', machine: 'mini', address: 't9', space: 'sp9', name: 'old' },
+    { id: 'space:home', kind: 'space', scope: 'loop', name: 'Home', machine: 'mini' },
+    { id: 'space:sp1', kind: 'space', scope: 'loop', name: 'shop', machine: 'mini' },
+    { id: 'space:vm/sp2', kind: 'space', scope: 'loop', name: 'garden', machine: 'vm' },
+    { id: 'stream:store', kind: 'stream', scope: 'loop', machine: 'mini' },
+    { id: 'task:SHOP-1', kind: 'task', scope: 'loop', state: 'running', title: 'Checkout', machine: 'mini', space: 'sp1' },
+    { id: 'task:SHOP-2', kind: 'task', scope: 'loop', state: 'queued', title: 'Receipts', machine: 'mini', space: 'sp1' },
+    { id: 'task:SHOP-3', kind: 'task', scope: 'loop', state: 'ready', title: 'Search', machine: 'mini', space: 'sp1' },
+    { id: 'task:SHOP-4', kind: 'task', scope: 'loop', state: 'done', title: 'Old', machine: 'mini', space: 'sp1' },
+    { id: 'task:GARDEN-1', kind: 'task', scope: 'loop', state: 'running', title: 'Photos', machine: 'mini', space: 'sp1' },
+    { id: 'agent:mini/t8', kind: 'agent', scope: 'loop', state: 'working', machine: 'mini', address: 't8' },
+    { id: 'agent:mini/t10', kind: 'agent', scope: 'loop', state: 'gone', machine: 'mini', address: 't10' },
+    { id: 'agent:mini/t11', kind: 'agent', scope: 'loop', state: 'blocked', machine: 'mini', address: 't11' },
+    { id: 'agent:mini/t12', kind: 'agent', scope: 'loop', state: 'gone', machine: 'mini', address: 't12' },
+    { id: 'agent:mini/t20', kind: 'subagent', scope: 'loop', state: 'working', machine: 'mini', address: 't20', name: 'shop-1-review' },
+    { id: 'agent:mini/t21', kind: 'subagent', scope: 'loop', state: 'idle', machine: 'mini', address: 't21' },
+    { id: 'agent:mini/t22', kind: 'subagent', scope: 'loop', state: 'gone', machine: 'mini', address: 't22' },
+  ],
+  edges: [
+    { from: 'okeanos', type: 'in-space', to: 'space:home' },
+    { from: 'okeanos', type: 'oversees', to: 'guide:t3' },
+    { from: 'okeanos', type: 'oversees', to: 'guide:vm/t4' },
+    { from: 'okeanos', type: 'oversees', to: 'guide:t9' },
+    { from: 'guide:t3', type: 'in-space', to: 'space:sp1' },
+    { from: 'guide:vm/t4', type: 'in-space', to: 'space:vm/sp2' },
+    { from: 'space:sp1', type: 'in-stream', to: 'stream:store' },
+    { from: 'guide:t3', type: 'oversees', to: 'task:SHOP-1' },
+    { from: 'guide:t3', type: 'oversees', to: 'task:SHOP-2' },
+    { from: 'guide:t3', type: 'oversees', to: 'task:SHOP-3' },
+    { from: 'guide:t3', type: 'oversees', to: 'task:SHOP-4' },
+    // a task in one space started by another space's Guide (its agent's parent): it hangs under that Guide
+    { from: 'guide:vm/t4', type: 'oversees', to: 'task:GARDEN-1' },
+    { from: 'task:SHOP-1', type: 'oversees', to: 'agent:mini/t8' },
+    { from: 'task:SHOP-4', type: 'oversees', to: 'agent:mini/t10' },
+    { from: 'task:GARDEN-1', type: 'oversees', to: 'agent:mini/t11' },
+    { from: 'task:SHOP-3', type: 'oversees', to: 'agent:mini/t12' },
+    { from: 'agent:mini/t8', type: 'oversees', to: 'agent:mini/t20' },
+    { from: 'agent:mini/t20', type: 'oversees', to: 'agent:mini/t21' },
+    { from: 'agent:mini/t8', type: 'oversees', to: 'agent:mini/t22' },
+    { from: 'task:SHOP-2', type: 'after', to: 'task:SHOP-1' },
+  ],
+}
+
+const shape = (n: ReturnType<typeof dagOf>): unknown => ({ [n.id]: n.kids.map(shape) })
+
+test('the tree: Okeanos › stream › Guides › tasks › subagents, across spaces and machines', () => {
+  const root = dagOf(FIXTURE)
+  expect(shape(root)).toEqual({
+    okeanos: [
+      { 'stream:store': [{ 'guide:t3': [{ 'task:SHOP-1': [{ 'agent:mini/t20': [{ 'agent:mini/t21': [] }] }] }, { 'task:SHOP-2': [] }, { 'task:SHOP-3': [] }] }] },
+      { 'guide:vm/t4': [{ 'task:GARDEN-1': [] }] },
+    ],
+  })
+  expect([root.label, root.role]).toEqual(['Okeanos', 'Guide of Guides'])
+})
+
+test('every node says its state and machine', () => {
+  const by = Object.fromEntries(flat(dagOf(FIXTURE)).map((n) => [n.id, n]))
+  expect(Object.fromEntries(Object.entries(by).map(([k, n]) => [k, n.level]))).toEqual({
+    okeanos: 'work', 'stream:store': 'ready', 'guide:t3': 'idle', 'guide:vm/t4': 'need',
+    'task:SHOP-1': 'work', 'task:SHOP-2': 'queued', 'task:SHOP-3': 'ready', 'task:GARDEN-1': 'need',
+    'agent:mini/t20': 'work', 'agent:mini/t21': 'idle',
+  })
+  expect([by['guide:vm/t4'].machine, by['guide:vm/t4'].label, by['task:SHOP-1'].label, by['task:SHOP-1'].role]).toEqual(['vm', 'garden', 'Checkout', 'SHOP-1'])
+  expect(by['agent:mini/t20'].label).toBe('shop-1-review')
+})
+
+test('a task whose agent is gone has stopped; Okeanos is there even before the graph knows it', () => {
+  const g: Graph = { at: 1, nodes: [{ id: 'task:A-1', kind: 'task', scope: 'loop', state: 'running', title: 'A' }, { id: 'agent:m/t1', kind: 'agent', scope: 'loop', state: 'gone' }], edges: [{ from: 'task:A-1', type: 'oversees', to: 'agent:m/t1' }] }
+  const root = dagOf(g)
+  expect([root.id, root.level, root.kids[0].id, root.kids[0].level]).toEqual(['okeanos', 'stopped', 'task:A-1', 'stopped'])
+})
+
+test('a click goes to a Guide\'s chat, a task, or a subagent\'s task', () => {
+  const by = Object.fromEntries(flat(dagOf(FIXTURE)).map((n) => [n.id, n]))
+  expect(targetOf(by.okeanos)).toEqual({ place: 'home' })
+  expect(targetOf(by['guide:vm/t4'])).toEqual({ place: 'vm/sp2' })
+  expect(targetOf(by['task:GARDEN-1'])).toEqual({ task: 'GARDEN-1' })
+  expect(targetOf(by['agent:mini/t21'])).toEqual({ task: 'SHOP-1', chat: 't:t21' })
+  expect(targetOf(by['stream:store'])).toBeNull()
+})
+
+test('the layout: a column per kind, a row per leaf, after edges between tasks', () => {
+  const l = layout(dagOf(FIXTURE))
+  const at = Object.fromEntries(l.boxes.map((b) => [b.n.id, b]))
+  expect(at.okeanos.x).toBeLessThan(at['stream:store'].x)
+  expect(at['task:SHOP-1'].x).toBe(at['task:GARDEN-1'].x)
+  expect(new Set(l.boxes.map((b) => `${b.x},${b.y}`)).size).toBe(l.boxes.length)
+  expect(l.links.filter((k) => k.after).map((k) => [k.from.n.id, k.to.n.id])).toEqual([['task:SHOP-2', 'task:SHOP-1']])
+  expect(l.w).toBeGreaterThan(0)
+})
