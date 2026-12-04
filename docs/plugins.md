@@ -72,7 +72,9 @@ Settings › Plugins has the switches. They are kept as `everywhere.plugins_off`
   holds it, else a new space there). Pick some and Adopt: each becomes a task in its folder (Review and Proof off) whose
   agent resumes it with the CLI's own `claude --resume <id>` or `codex resume <id>`.
 - Left out: sessions running now (Claude Code's own record of its live processes, hc's `agent.session` labels), ones a
-  task already holds, task worktrees', `claude -p`/SDK runs, `codex exec` runs and subagents'.
+  task already holds, task worktrees', `claude -p`/SDK runs, `codex exec` runs and subagents'; also ones run in another
+  worktree or a subfolder of a repo, since a task runs in the repo's main folder and a session resumes only from its own.
+  The resumed agent gets no brief: move its card yourself when the work is done.
 - First run: while there are no tasks and there is something to adopt, the modal opens once, with this switch off too
   (the Tasks plugin offers it). Not now, closing it or adopting is remembered (`everywhere.adopt_offered`).
 - `ouroboros-task sessions` lists them, `ouroboros-task adopt <id> --agent claude|codex` takes one (`service/adopt.ts`,

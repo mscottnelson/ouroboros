@@ -27,7 +27,7 @@ export function itemsOf(rows: Session[], picks: Record<string, Pick>) {
     .map((r) => ({ agent: r.agent, session: r.session, cwd: r.cwd, title: (picks[r.session].title.trim() || r.title).slice(0, TITLE_MAX), space: picks[r.session].space || null }))
 }
 
-/** "Claude Code · 3 hours ago" */
+/** "3 h ago" */
 export function ago(at: number, now = Date.now()): string {
   const m = Math.max(0, Math.round((now - at) / 60000))
   const w = m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`

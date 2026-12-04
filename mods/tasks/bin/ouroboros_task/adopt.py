@@ -6,10 +6,11 @@ import glob
 import json
 import os
 import re
+import shutil
 
-from .base import Fail, HOME, hc_json, now, WHERE
+from .base import Fail, HOME, hc_json, now, run, WHERE
 from .output import say
-from .sessions import _start, _words, claude_homes, subagent_rollout
+from .sessions import _words, claude_homes, subagent_rollout
 
 DAYS = 14             # sessions last active this recently are offered
 TITLE_MAX = 30
@@ -105,12 +106,36 @@ def _codex(path, names):
     p = (meta.get("payload") or {}) if isinstance(meta, dict) and meta.get("type") == "session_meta" else {}
     if not p.get("id") or p.get("source") not in ("cli", "vscode") or subagent_rollout(path):
         return None
-    cwd = []
-    _, said = _start(path, cwd)
-    said = _said(said)
-    if not said or not (cwd or p.get("cwd")):
+    if not p.get("cwd"):
         return None
-    return {"agent": "codex", "session": p["id"], "cwd": (cwd or [p["cwd"]])[0], "title": names.get(p["id"]), "said": said, "log": path}
+    said = _codex_prompt(path)
+    if not said:
+        return None
+    return {"agent": "codex", "session": p["id"], "cwd": p["cwd"], "title": names.get(p["id"]), "said": said, "log": path}
+
+
+def _codex_prompt(path):
+    """The person's first prompt in a rollout: its first user message that isn't Codex's own context (AGENTS.md
+    instructions, <environment_context> and the like)."""
+    try:
+        with open(path, errors="replace") as f:
+            for i, line in enumerate(f):
+                if i > 200:
+                    break
+                if '"user"' not in line:
+                    continue
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                q = o.get("payload") or {}
+                if o.get("type") == "response_item" and q.get("role") == "user":
+                    w = _said(_words(q.get("content")))
+                    if w and not w.startswith("# AGENTS.md instructions"):
+                        return w
+    except OSError:
+        pass
+    return ""
 
 
 def _files(cut):
@@ -146,6 +171,7 @@ def running():
                 continue
             if isinstance(d, dict) and d.get("sessionId"):
                 out.add(d["sessionId"])
+    out |= open_rollouts()
     try:
         rows = (hc_json("ls") or {}).get("terminals") or []
     except Exception:
@@ -162,6 +188,29 @@ def running():
             pass
     out.discard(None)
     return out
+
+
+ROLLOUT_ID = re.compile(r"/rollout-.*?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$")
+
+
+def open_rollouts():
+    """Session ids of the rollouts a Codex process holds open now (its terminal CLI, the IDE's or the app's), wherever
+    it runs: Codex keeps its own session's rollout open (sessions.session_of)."""
+    pids = [ln.split(None, 1)[0] for ln in run(["ps", "-axo", "pid=,comm="]).stdout.splitlines()
+            if len(ln.split(None, 1)) == 2 and "codex" in os.path.basename(ln.split(None, 1)[1]).lower()]
+    files = []
+    for pid in pids:
+        fd = f"/proc/{pid}/fd"
+        if os.path.isdir(fd):
+            for n in os.listdir(fd):
+                try:
+                    files.append(os.readlink(os.path.join(fd, n)))
+                except OSError:
+                    pass
+    lsof = shutil.which("lsof") or shutil.which("/usr/sbin/lsof")
+    if pids and not files and lsof:
+        files = [ln[1:] for ln in run([lsof, "-p", ",".join(pids), "-Fn"]).stdout.split("\n") if ln.startswith("n")]
+    return {m.group(1) for f in files if (m := ROLLOUT_ID.search(f))}
 
 
 def adopted():
@@ -204,7 +253,7 @@ def discover(days=DAYS, spaces=None):
     roots = WHERE.worktree_roots(str(tasks.get("worktree_root") or "").strip() or None)
     skip = running() | adopted()
     names = None
-    rows = {}
+    rows, homes = {}, {}
     for kind, f, at in _files(now() / 1000 - days * 86400):
         if kind == "codex":
             names = _codex_names() if names is None else names
@@ -213,6 +262,10 @@ def discover(days=DAYS, spaces=None):
             r = _claude(f)
         if not r or r["session"] in skip or not os.path.isdir(r["cwd"]) or any(_inside(x, r["cwd"]) for x in roots):
             continue
+        if r["cwd"] not in homes:
+            homes[r["cwd"]] = home_of(r["cwd"])
+        if not homes[r["cwd"]]:
+            continue
         r["at"] = at
         r["title"] = short_title(r["title"] or r["said"])
         r["said"] = " ".join(r["said"].split())[:300]
@@ -220,6 +273,17 @@ def discover(days=DAYS, spaces=None):
         if r["session"] not in rows or rows[r["session"]]["at"] < at:
             rows[r["session"]] = r
     return sorted(rows.values(), key=lambda r: -r["at"])
+
+
+def home_of(cwd):
+    """Whether a task can resume a session from cwd: a task runs in its folder's task folder (a repo's main checkout),
+    and a session resumes only from its own folder, so a session in another worktree or a repo's subfolder can't be
+    adopted (it would carry on in the main checkout)."""
+    from .store import locate
+    try:
+        return os.path.realpath(locate(cwd)["folder"]) == os.path.realpath(cwd)
+    except Exception:
+        return False
 
 
 def cmd_sessions(args):
@@ -257,7 +321,10 @@ def cmd_adopt(args):
         raise Fail("That session is a task already.")
     if r["session"] in running():
         raise Fail("That session is running now. Close it first, then adopt it.")
-    args.folder = args.folder or r["cwd"]
+    if not home_of(r["cwd"]):
+        raise Fail(f"That session ran in {r['cwd']}, inside another checkout or a subfolder of its repo: a task there would "
+                   f"run in the repo's main folder instead. Resume it there yourself.")
+    args.folder = r["cwd"]
     with open_store(args) as s:
         t = s.new(short_title(args.title or r["title"] or r["said"]), r["said"], "here")
         space = bare(args.space) if args.space else (space_for_folder(s.loc["folder"]) or space_for(r["cwd"], _spaces())[0])

@@ -17,8 +17,8 @@ test("adopt runs ouroboros-task per session; a folder without a space gets one, 
   const items = [row("11111111-aaaa", "/w/app", "sp-app"), row("22222222-bbbb", "/w/new"), row("33333333-cccc", "/w/new"), row("bad-session-1", "/w/app", "sp-app")].map((x) => itemOf(x)!);
   const done = await adoptAll(items, run, async (cwd) => { made.push(cwd); return "sp-new"; });
   expect(made).toEqual(["/w/new"]);
-  expect(ran[0]).toEqual(["ouroboros-task", "adopt", "11111111-aaaa", "--agent", "claude", "--title", "Fix login", "--space", "sp-app", "--folder", "/w/app", "--json"]);
-  expect(ran[1].slice(7, 9)).toEqual(["--space", "sp-new"]);
+  expect(ran[0]).toEqual(["ouroboros-task", "adopt", "11111111-aaaa", "--agent", "claude", "--title=Fix login", "--space", "sp-app", "--folder", "/w/app", "--json"]);
+  expect(ran[1].slice(6, 8)).toEqual(["--space", "sp-new"]);
   expect(done.map((d) => [d.ok, d.error ?? null])).toEqual([[true, null], [true, null], [true, null], [false, "That session is a task already."]]);
 });
 

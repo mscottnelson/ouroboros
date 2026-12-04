@@ -13761,7 +13761,7 @@ class AdoptSessions(unittest.TestCase):
         self.app, self.web, self.wt = (os.path.join(self.tmp, x) for x in ("app", "web", "wt/app/task-1"))
         for d in (self.app, self.web, self.wt):
             os.makedirs(d)
-        self.launched = []
+        self.launched, self.open_codex = [], []
 
         def fake_launch(s, t, argv, space, message=None, parent=None, resume=None, **kw):
             self.launched.append({"argv": argv, "resume": resume, "message": message, "space": space})
@@ -13774,6 +13774,7 @@ class AdoptSessions(unittest.TestCase):
         patches = [mock.patch.object(adopt, "claude_homes", lambda: [self.claude]),
                    mock.patch.object(adopt, "codex_home", lambda: self.codex),
                    mock.patch.object(adopt, "hc_json", lambda *a: None),
+                   mock.patch.object(adopt, "open_rollouts", lambda: set(self.open_codex)),
                    mock.patch.object(adopt, "WHERE", types.SimpleNamespace(worktree_roots=lambda setting=None: [os.path.join(self.tmp, "wt")])),
                    mock.patch.object(adopt, "_spaces", lambda: [{"id": "sp-app", "folder": self.app, "name": "app"},
                                                                 {"id": "home", "folder": os.path.expanduser("~")}]),
@@ -13802,12 +13803,14 @@ class AdoptSessions(unittest.TestCase):
             os.utime(p, (time.time() - 30 * 86400,) * 2)
         return p
 
-    def codex_log(self, sid, cwd, source="cli", prompt="Speed up the search"):
+    def codex_log(self, sid, cwd, source="cli", prompt="Speed up the search", agents_md=False):
         d = os.path.join(self.codex, "sessions", "2026", "12", "01")
         os.makedirs(d, exist_ok=True)
         rows = [{"type": "session_meta", "timestamp": "2026-12-01T10:00:00Z", "payload": {"id": sid, "cwd": cwd, "source": source}},
                 {"type": "response_item", "timestamp": "2026-12-01T10:00:01Z", "payload": {"role": "user", "content": [{"text": "<environment_context>x"}]}},
                 {"type": "response_item", "timestamp": "2026-12-01T10:00:02Z", "payload": {"role": "user", "content": [{"text": prompt}]}}]
+        if agents_md:  # current Codex: the folder's AGENTS.md goes first, as a user message
+            rows.insert(1, {"type": "response_item", "payload": {"role": "user", "content": [{"text": "# AGENTS.md instructions\n\n<INSTRUCTIONS>x"}]}})
         with open(os.path.join(d, f"rollout-2026-12-01T10-00-00-{sid}.jsonl"), "w") as f:
             f.write("".join(json.dumps(r) + "\n" for r in rows))
 
@@ -13874,3 +13877,32 @@ class AdoptSessions(unittest.TestCase):
             with self.assertRaises(self.Fail):
                 self.adopt_cmd(sid)
         self.assertEqual(self.launched, [])
+
+    def test_codex_prompt_skips_agents_md_and_a_codex_held_open_is_running(self):
+        self.codex_log("019a0000-0000-7000-8000-000000000003", self.app, agents_md=True)
+        self.codex_log("019a0000-0000-7000-8000-000000000004", self.app)
+        self.open_codex = ["019a0000-0000-7000-8000-000000000004"]   # open in the IDE, outside hc
+        rows = {r["session"]: r for r in self.adopt.discover()}
+        self.assertEqual(list(rows), ["019a0000-0000-7000-8000-000000000003"])
+        self.assertEqual((rows["019a0000-0000-7000-8000-000000000003"]["said"], rows["019a0000-0000-7000-8000-000000000003"]["title"]),
+                         ("Speed up the search", "Speed up the search"))
+        with self.assertRaises(self.Fail):
+            self.adopt_cmd("019a0000-0000-7000-8000-000000000004", agent="codex")
+
+    def test_only_a_session_in_its_repos_own_folder(self):
+        """A task runs in its repo's main checkout: a session from another worktree or a subfolder isn't offered or taken."""
+        repo, other, sub = (os.path.join(self.tmp, x) for x in ("repo", "repo-feat", "repo/src"))
+        subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)
+        subprocess.run(["git", "-C", repo, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+        subprocess.run(["git", "-C", repo, "worktree", "add", "-q", "-b", "feat", other], check=True)
+        os.makedirs(sub)
+        self.claude_log("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", repo)
+        self.claude_log("bbbbbbbb-aaaa-4aaa-8aaa-bbbbbbbbbbbb", other)
+        self.claude_log("cccccccc-aaaa-4aaa-8aaa-cccccccccccc", sub)
+        self.assertEqual([r["session"] for r in self.adopt.discover()], ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"])
+        for sid in ("bbbbbbbb-aaaa-4aaa-8aaa-bbbbbbbbbbbb", "cccccccc-aaaa-4aaa-8aaa-cccccccccccc"):
+            with self.assertRaises(self.Fail):
+                self.adopt_cmd(sid)
+        self.assertEqual(self.launched, [])
+        self.adopt_cmd("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        self.assertEqual(len(self.launched), 1)

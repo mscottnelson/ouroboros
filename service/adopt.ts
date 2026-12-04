@@ -41,7 +41,7 @@ export async function adoptAll(items: Item[], run: (cmd: string[]) => Promise<Ra
         space = await made.get(it.cwd)!;
       }
       const bare = space.slice(space.lastIndexOf("/") + 1);
-      const r = await run(["ouroboros-task", "adopt", it.session, "--agent", it.agent, ...(it.title ? ["--title", it.title] : []),
+      const r = await run(["ouroboros-task", "adopt", it.session, "--agent", it.agent, ...(it.title ? [`--title=${it.title}`] : []),
         "--space", bare, "--folder", it.cwd, "--json"]);
       out.push(r.code === 0 ? { session: it.session, ok: true, space } : { session: it.session, ok: false, error: lastLine(r, "It wasn't adopted.") });
     } catch (e) {
