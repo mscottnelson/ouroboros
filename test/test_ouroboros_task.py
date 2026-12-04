@@ -13013,7 +13013,7 @@ class ContextHooks(unittest.TestCase):
             got = self.ouro.hooks_argv(given)
             [v] = values(got)
             self.assertEqual(commands(v), [cmd, "mine"], got)
-            self.assertEqual(len(got), len(given) + 2 * (len(self.ouro.EVENTS) - 1), got)   # joined: no second -c on the key
+            self.assertEqual(len(got), len(given) + 2 * (len(self.ouro.EVENTS) - len(self.ouro.CODEX_LACKS) - 1), got)   # joined: no second -c on the key
             self.assertEqual(self.ouro.hooks_argv(got), got)
         # two of the person's: Codex reads the last, so ours joins that one and the first stays as it was
         a, b = 'hooks.SessionStart=[{hooks=[{type="command",command="a"}]}]', 'hooks.SessionStart=[{hooks=[{type="command",command="b"}]}]'
@@ -13034,7 +13034,7 @@ class ContextHooks(unittest.TestCase):
         for value in (f"hooks.SessionStart=[{mine}] # mine", f"hooks.SessionStart=[\n{mine},\n# trailing\n]"):
             got = self.ouro.hooks_argv(["codex", "-c", value])
             [v] = values(got)
-            self.assertEqual((commands(v), len(got)), ([cmd, "mine"], 1 + 2 * len(self.ouro.EVENTS)), got)
+            self.assertEqual((commands(v), len(got)), ([cmd, "mine"], 1 + 2 * (len(self.ouro.EVENTS) - len(self.ouro.CODEX_LACKS))), got)
             self.assertEqual(self.ouro.hooks_argv(got), got)
 
     def test_a_template_command_keeps_its_shell_words(self):
@@ -13685,7 +13685,7 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(st["PreToolUse"][0]["matcher"], "Read|Edit|Write|MultiEdit|NotebookEdit|Bash")
         got = self.ouro.hooks_argv(["codex"])
         vals = {v.split("=", 1)[0]: tomllib.loads("x = " + v.split("=", 1)[1])["x"] for v in got if v.startswith("hooks.")}
-        self.assertEqual(sorted(vals), sorted(f"hooks.{e}" for e in self.ouro.EVENTS))
+        self.assertEqual(sorted(vals), sorted(f"hooks.{e}" for e in self.ouro.EVENTS if e not in self.ouro.CODEX_LACKS))
         self.assertEqual(vals["hooks.PreToolUse"][0]["matcher"], "Bash|apply_patch")
         self.assertEqual(self.ouro.hooks_argv(got), got)   # resumed: each once
 
@@ -13840,6 +13840,45 @@ class ContextRules(unittest.TestCase):
         self.context("SessionStart", {"session_id": "g-1", "source": "startup", "cwd": self.folder})
         for clock[0] in (9000.0, 9999.0):
             self.assertEqual(self.context("PostToolUse", {"session_id": "g-1", "tool_name": "Grep", "tool_input": {}}), "")
+
+    # ---- 3.4: known remedies ----------------------------------------------------------------------------------
+    def failed(self, command, output, session="s-1", harness="claude", interrupted=False):
+        """A command that failed, as each harness reports it: Claude Code's PostToolUseFailure with its error text,
+        Codex's PostToolUse with its output as a plain string and no exit code (codex 0.173.0's
+        post_tool_use_response)."""
+        if harness == "claude":
+            return self.context("PostToolUseFailure", {"session_id": session, "cwd": self.folder, "tool_name": "Bash",
+                                                       "tool_input": {"command": command}, "error": output,
+                                                       "is_interrupt": interrupted})
+        return self.context("PostToolUse", {"session_id": session, "cwd": self.folder, "tool_name": "Bash",
+                                            "tool_input": {"command": command},
+                                            "tool_response": output}, harness)
+
+    def test_a_failing_command_whose_output_matches_a_rules_errors_gets_its_remedy_once(self):
+        self.rule(self.ruledir, "port", 'errors: ["EADDRINUSE"]', "Another server holds the port: pick a free one.")
+        self.assertEqual(self.run_cmd("bun run dev"), "")   # never before the failure
+        self.assertEqual(self.failed("bun run dev", "Error: something else broke"), "")
+        self.assertIn("pick a free one", self.failed("bun run dev", "listen eaddrinuse: address already in use :::3000"))
+        self.assertEqual(self.failed("bun run dev", "listen EADDRINUSE :::3000"), "")   # once
+        self.assertEqual(self.failed("bun run dev", "listening on :3000", session="s-2", harness="codex"), "")
+        self.assertEqual(self.failed("bun run dev", "listen EADDRINUSE", session="s-3", interrupted=True), "")
+        self.assertIn("pick a free one", self.failed("bun run dev", "listen EADDRINUSE", session="s-2", harness="codex"))
+        self.assertEqual([(r["rule"], r["hook"]) for r in self.log("injected")],
+                         [("port", "PostToolUseFailure"), ("port", "PostToolUse")])
+
+    def test_a_remedy_with_commands_fires_only_for_those_commands(self):
+        self.rule(self.ruledir, "tsc", 'errors: ["Cannot find module"]\ncommands: ["bunx tsc"]', "Run bun install first.")
+        self.assertEqual(self.run_cmd("bunx tsc --noEmit"), "")
+        self.assertEqual(self.failed("node x.js", "Error: Cannot find module 'y'"), "")
+        self.assertIn("bun install", self.failed("bunx tsc --noEmit", "error TS2307: Cannot find module 'react'"))
+
+    def test_the_shipped_remedies_fire_on_their_errors(self):
+        out = "fatal: Unable to create '/w/app/.git/index.lock': File exists.\n\nAnother git process seems to be running"
+        self.assertIn("Rule \"git-lock\" (shipped)", self.failed("git commit -m x", out))
+        st = json.loads(self.ouro.hooks_argv(["claude"])[2])["hooks"]
+        self.assertNotIn("matcher", st["PostToolUseFailure"][0])
+        got = self.ouro.hooks_argv(["codex"])   # Codex has no such event: its PostToolUse sees the failure
+        self.assertFalse([v for v in got if v.startswith("hooks.PostToolUseFailure")], got)
 
     def test_a_mode_change_or_a_link_is_judged_by_what_git_would_commit(self):
         repo = self.repo()

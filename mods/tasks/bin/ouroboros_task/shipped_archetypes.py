@@ -98,6 +98,13 @@ RULES = {
         '---\n'
         'Once per problem, with `--details "<goal, what was tried, what went wrong, expected, suggested fix>"`, then carry on: the Guide asks the person whether to file it. Never file an issue yourself; no secrets, private paths or whole logs.\n'
     ),
+    'git-lock': (
+        '---\n'
+        'id: git-lock\n'
+        'errors: ["index.lock\': File exists"]\n'
+        '---\n'
+        'Another git command holds the lock, or one died holding it: retry first; remove the lock file the error names only once no git process runs.\n'
+    ),
     'github-news': (
         '---\n'
         'id: github-news\n'

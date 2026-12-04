@@ -225,11 +225,12 @@ a guard's "not the live session") is the cheapest hook of all: the rule arrives 
 | PreToolUse on a command | Rules keyed to it (`gh pr create`, `hc`, a repo's tool) |
 | PostToolUse after an edit | An agent-workflow file flagged for review |
 | PostToolUse (any tool) | A worker's status nudge, once 5 minutes pass without a status |
-| PostToolUse after a failure | The known remedy for a matching error |
+| PostToolUse after a failure (Claude Code: PostToolUseFailure) | The known remedy for a matching error |
 | Stop | The report-contract check and a sweep for agent-workflow changes; the task's outcome for the ledger. It adds nothing to the context, so it never blocks |
 
 - **Context rules** are small files: frontmatter `id`, `paths:` (globs from the repo root), `commands:` (a command's
-  first words) or `when:` (words in a message), then a few lines. **Precedence:** `user`, `sidecar`, `repo`, `stream`,
+  first words), `when:` (words in a message) or `errors:` (words in a failed tool's output: a known remedy, its
+  `commands:` narrowing which), then a few lines. **Precedence:** `user`, `sidecar`, `repo`, `stream`,
   `space`, `archetype`, then `shipped`. When two layers give a rule of one id, the first one's words go in and the
   text names the other: never one picked silently. Under the cap the last are left out first, and how many is said.
   The person's are in `~/.config/ouroboros/rules/` (a space's in `rules/spaces/<id>/`), a sidecar's in its `rules/`, a
@@ -284,7 +285,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | Feedback for Ouroboros | both role files | one SessionStart line; PreToolUse on `ouroboros-task feedback` |
 | Never touch the live session | `worker.md` | the guard's refusal; PreToolUse on `hc server`, `kill`, `pkill`, `systemctl` |
 | A tool or folder's own rules | repo `.claude/rules`, the person's rules | PreToolUse by path or command (built) |
-| The known remedy for an error | — | PostToolUse after a failure |
+| The known remedy for an error | — | PostToolUse after a failure (built) |
 
 ### Budgets
 
@@ -342,7 +343,7 @@ launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for
 | SessionStart: `startup`, `resume`, `clear`, `compact` | yes | yes (and `fork`) | the launch brief |
 | UserPromptSubmit | yes | yes | none: memory waits for the next prompt |
 | PreToolUse | yes: Read, Edit, Write, MultiEdit, NotebookEdit (`file_path`), Bash (`command`) | yes: Bash, `apply_patch` (`command`); files are read with shell commands | PostToolUse |
-| PostToolUse | yes: every tool | yes: every local and MCP tool | Stop's sweep of the turn |
+| PostToolUse | yes: every tool that succeeded; a failure is PostToolUseFailure (`error`) | yes: every local and MCP tool, failed too, a command's output as a string without its exit code (so remedies match any command's output), none while it still runs | Stop's sweep of the turn |
 | Stop | yes: `last_assistant_message`; `additionalContext` there continues the turn, so ours gives none | yes: `last_assistant_message`; no `additionalContext` | — |
 | A worker's read-only reviewer | hooks on: `--settings` JSON inline in its start line, allowed word for word for an install's own entry, never one found on PATH; never a file, which the worker under review could swap | hooks off (`--disable hooks`, so the person's hooks and trust screen stay away from a reviewer nobody watches) | its worker's prompt |
 
@@ -492,7 +493,7 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 (`ouroboros-task archetypes`), `--archetype` on tasks, ledger columns in analytics, the person's archetypes synced with
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 3.3: a command rule fires on its program's full path,
-a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 4.0: the sidebar's
+a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 3.4: known remedies, a rule's `errors:` matched to a failed tool's output. 4.0: the sidebar's
 groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
