@@ -22,6 +22,8 @@ import { Markdown } from '@plugins/chat/markdown.tsx'
 import { readable, words as saidWords } from '@core/accept.js'
 import { replyToTask, SlideHint, useSlide } from '@plugins/chat/slide.tsx'
 import { StatusIcon } from './icon.tsx'
+import { listSessions, openAdopt } from '@plugins/adopt/modal.tsx'
+import { offerNow } from '@plugins/adopt/groups.ts'
 import { chipsOf, choices, clean, filterCount, filterOn, filterTasks, hereOn, NO_FILTER, toggle, type GroupKey, type TaskFilter } from '@shared/task-filter.ts'
 
 export { StatusIcon }
@@ -817,9 +819,23 @@ function TasksButton() {
   )
 }
 
+// First run: no tasks yet and sessions of your own to adopt: the Adopt modal once (here, so it shows with the Adopt
+// sessions plugin off too). Seen, adopted or dismissed, the service remembers it (everywhere.adopt_offered).
+let adoptAsked = false
+function FirstRunAdopt() {
+  const n = useSnap()?.tasks.length
+  useEffect(() => {
+    if (n !== 0 || adoptAsked) return
+    adoptAsked = true
+    void listSessions(true).then((got) => offerNow(getState().snap?.tasks.length ?? 1, got) && openAdopt({ firstRun: true, found: got }))
+  }, [n])
+  return null
+}
+
 export default definePlugin({
   name: 'tasks',
   setup(reg) {
+    reg.overlays.push(FirstRunAdopt)
     reg.header.push({ order: 50, View: TasksButton })
     reg.bar.push({ order: 10, pane: 'tasks', label: 'Tasks', icon: 'tasks', count: (snap, place) => filterCount(snap, getState().ui.tf, place) })
     reg.panes.push({ id: 'tasks', View: TasksPane })

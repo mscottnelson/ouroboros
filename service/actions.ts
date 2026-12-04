@@ -186,7 +186,7 @@ export function firstWhenIdle(hub: Hub, addr: string, text: string, every = 2000
   return timer;
 }
 
-async function run(cmd: string[]) {
+export async function run(cmd: string[]) {
   // a program that isn't there fails as any other: its code, not a throw
   let p: ReturnType<typeof spawn<"ignore", "pipe", "pipe">>;
   try { p = spawn(cmd, { stdout: "pipe", stderr: "pipe", stdin: "ignore" }); }

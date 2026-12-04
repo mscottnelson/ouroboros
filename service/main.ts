@@ -36,7 +36,8 @@ import type { Snapshot } from "../web/shared/types.ts";
 import { catalogOf, configOf, enrich, offPlugins, pluginOn, plansOf, reposOf, scheduleAgentArgs, scheduleOf, setConfig, spaceRepo } from "./next.ts";
 import { ensureShell, shellFolder, shellOf, type ShellAt } from "./shells.ts";
 import { Chats } from "./chats.ts";
-import { act, findMachines, hc as hcRun } from "./actions.ts";
+import { act, findMachines, hc as hcRun, run as runCmd } from "./actions.ts";
+import * as ADOPT from "./adopt.ts";
 import { analyticsAction, howOf, noteVersion, record as note } from "./analytics.ts";
 import { AgentWatch } from "./watch.ts";
 import { Compat, activity, helperTurns, newsKey, placeKey } from "./compat.ts";
@@ -1153,6 +1154,27 @@ const server = Bun.serve<{ who: string }>({
       const m = url.searchParams.get("machine"), machine = !m || m === me?.host ? null : m;
       const sp = compat.spaceOf(url.searchParams.get("place") ?? "");
       try { return json(await newSpaceInfo(hub, machine, sp && (sp.machine ?? null) === machine ? sp.folder : null, settings.startFolder(machine))); } catch (err) { return json({ error: (err as Error).message }, 400); }
+    }
+    // Adopt sessions (service/adopt.ts): GET lists them (?offer=1: nothing once the first-run offer was seen), POST
+    // adopts the rows picked ({items}) or only marks the offer seen ({dismiss})
+    if (path === "/api/adopt") {
+      if (req.method !== "POST") {
+        if (url.searchParams.get("offer") && ADOPT.offered()) return json({ sessions: [], offered: true });
+        return json({ ...(await ADOPT.sessions(runCmd)), offered: ADOPT.offered() });
+      }
+      const b = await req.json().catch(() => null);
+      try {
+        ADOPT.markOffered();
+        if (b?.dismiss) return json({ ok: true });
+        const items = (Array.isArray(b?.items) ? b.items.slice(0, 200) : []).map(ADOPT.itemOf);
+        if (!items.length || items.some((x: unknown) => !x)) return json({ error: "Pick sessions to adopt." }, 400);
+        const done = await ADOPT.adoptAll(items, runCmd, async (cwd) => {
+          const made = await newSpace(hub, { machine: null, path: cwd, others: model.hasOthers(), store: compat.shared!, pick: compat.assistantPick });
+          await model.waitSpace(made.place);
+          return made.place;
+        });
+        return json({ done });
+      } catch (err) { return json({ error: (err as Error).message }, 400); }
     }
     if (path === "/api/spaces" && req.method === "POST") {
       const b = await req.json().catch(() => null);

@@ -351,6 +351,16 @@ Bun.serve<Sock['data'], never>({
       return Response.json({ error: 'Ask for diff or patch.' })
     }
     // New space's recent folders and whether a folder is in a git repo (service/spaces.ts newSpaceInfo, folders)
+    // Adopt sessions (web/plugins/adopt): a fictional machine's own Claude Code and Codex sessions; Adopt takes them all
+    if (path === '/api/adopt') {
+      if (req.method === 'POST') { const b = (await req.json()) as any; return Response.json(b.dismiss ? { ok: true } : { done: (b.items ?? []).map((x: any) => ({ session: x.session, ok: true })) }) }
+      const ago = (h: number) => Date.now() - h * 3600000
+      return Response.json({ offered: false, sessions: [
+        { agent: 'claude', session: 'c1', cwd: '/Users/sam/dev/shop', title: 'Checkout totals off by a cent', said: 'The checkout total is one cent off when a coupon and tax both apply. Find out why and fix it.', at: ago(2), space: 'sp-shop', space_name: 'shop' },
+        { agent: 'codex', session: 'x1', cwd: '/Users/sam/dev/shop', title: 'Product images load slowly', said: 'Product images take seconds to show on phones. Make them lazy and smaller.', at: ago(26), space: 'sp-shop', space_name: 'shop' },
+        { agent: 'claude', session: 'c2', cwd: '/Users/sam/dev/recipes', title: 'Recipe search by ingredient', said: 'Add search by ingredient to the recipes page.', at: ago(5), space: null, space_name: null },
+      ] })
+    }
     if (path === '/api/newspace') return Response.json({ home: '/Users/sam', recent: ['/Users/sam/dev/shop', '/Users/sam/dev/recipes', '/Users/sam/dev/blog', '/Users/sam/dev/portfolio', '/Users/sam/notes'], base: '/Users/sam/dev', start: '/Users/sam/dev' })
     if (path === '/api/folders') {
       const p = url.searchParams.get('path') ?? '~'

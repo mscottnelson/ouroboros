@@ -22,6 +22,7 @@ export const PLUGINS: { id: string; name: string; always?: boolean; offByDefault
   { id: "files", name: "Files", offByDefault: true },
   { id: "diff", name: "Diff viewer", offByDefault: true },
   { id: "fleet", name: "Fleet" },
+  { id: "adopt", name: "Adopt sessions", offByDefault: true },
 ];
 
 function file(): any { try { return readSettings(); } catch { return {}; } }
