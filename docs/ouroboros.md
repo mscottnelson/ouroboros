@@ -221,6 +221,7 @@ a guard's "not the live session") is the cheapest hook of all: the rule arrives 
 | PreToolUse on a path (read, edit, patch) | Context rules whose `paths:` match, once per session |
 | PreToolUse on a command | Rules keyed to it (`gh pr create`, `hc`, a repo's tool) |
 | PostToolUse after an edit | An agent-workflow file flagged for review |
+| PostToolUse (any tool) | A worker's status nudge, once 5 minutes pass without a status |
 | PostToolUse after a failure | The known remedy for a matching error |
 | Stop | The report-contract check and a sweep for agent-workflow changes; the task's outcome for the ledger. It adds nothing to the context, so it never blocks |
 
@@ -336,7 +337,7 @@ launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for
 | SessionStart: `startup`, `resume`, `clear`, `compact` | yes | yes (and `fork`) | the launch brief |
 | UserPromptSubmit | yes | yes | none: memory waits for the next prompt |
 | PreToolUse | yes: Read, Edit, Write, MultiEdit, NotebookEdit (`file_path`), Bash (`command`) | yes: Bash, `apply_patch` (`command`); files are read with shell commands | PostToolUse |
-| PostToolUse | yes: Edit, Write, MultiEdit, NotebookEdit | yes: `apply_patch` | Stop's sweep of the turn |
+| PostToolUse | yes: every tool | yes: every tool | Stop's sweep of the turn |
 | Stop | yes: `last_assistant_message`; `additionalContext` there continues the turn, so ours gives none | yes: `last_assistant_message`; no `additionalContext` | — |
 | A worker's read-only reviewer | hooks on: `--settings` JSON inline in its start line, allowed word for word for an install's own entry, never one found on PATH; never a file, which the worker under review could swap | hooks off (`--disable hooks`, so the person's hooks and trust screen stay away from a reviewer nobody watches) | its worker's prompt |
 
@@ -485,7 +486,8 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 **Built.** 1: names (Guide and Okeanos, display only). 2: the archetype registry over the role files
 (`ouroboros-task archetypes`), `--archetype` on tasks, ledger columns in analytics, the person's archetypes synced with
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
-launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 4.0: the sidebar's
+launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 3.3: a command rule fires on its program's full path,
+a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 4.0: the sidebar's
 groups named streams, display only. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code,
 Codex and pi session logs.

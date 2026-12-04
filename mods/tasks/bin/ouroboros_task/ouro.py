@@ -5,7 +5,7 @@ in ~/.claude or ~/.codex. It reads the hook's JSON on stdin and answers with hoo
 shape both harnesses take for these events. SessionStart gives bearings, read from the agent's terminal labels and its
 task list, a worker's or helper's report contract (PINNED), and after compaction its archetype's identity paragraph.
 PreToolUse gives the context rules a file or command calls up (rules.py); PostToolUse flags an edit to an
-agent-workflow file; Stop checks the report's Status line and sweeps the turn for agent-workflow changes, adding
+agent-workflow file and nudges a worker QUIET seconds without a status; Stop checks the report's Status line and sweeps the turn for agent-workflow changes, adding
 nothing (so it never blocks), and UserPromptSubmit gives what Stop found. Never a token count, budget or score: the
 acting agent never sees a meter. At most CAP characters an answer. Each injection is a personal-analytics event and a
 line in the context log, ids and numbers only.
@@ -20,18 +20,21 @@ import os
 import re
 import shlex
 import sys
+import time
 
 from . import base
 from .base import ENTRY
 
 EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop")
 # The tools each tool event is for (both harnesses read a matcher as a regex on the tool's name)
-MATCHERS = {"claude": {"PreToolUse": "Read|Edit|Write|MultiEdit|NotebookEdit|Bash", "PostToolUse": "Edit|Write|MultiEdit|NotebookEdit"},
-            "codex": {"PreToolUse": "Bash|apply_patch", "PostToolUse": "apply_patch"}}
+# (PostToolUse: every tool, for the status nudge)
+MATCHERS = {"claude": {"PreToolUse": "Read|Edit|Write|MultiEdit|NotebookEdit|Bash"}, "codex": {"PreToolUse": "Bash|apply_patch"}}
 TIMEOUT = 10        # seconds a harness waits on it; part of what Codex trusts, so it never changes per launch
 MARK = " ouro-hook "
 CAP = 2000          # characters one hook adds at most, well under both harnesses' caps (docs/ouroboros.md)
 TITLE_MAX = 120
+QUIET = 300         # seconds a worker goes without a status before PostToolUse nudges it
+now = time.time
 BYPASS = "--dangerously-bypass-hook-trust"
 # A shell start's words with the hooks on, after the shell has expanded them; no ouroboros-task or any failure: as they
 # were. The same line is core/clean-env.js HOOK_WRAP and service/restart.sh's hookwrap (tests keep them equal).
@@ -371,6 +374,8 @@ PINNED = ("Report contract: end your final message with one line of its own, bef
 MISSING = ("Your last message ended without its Status line, so it counts as partial. End each report with one line of "
            "its own: `Status: done|partial|blocked|needs-input after <n> passes: <reason>`.")
 WORKERS = ("worker", "helper")
+NUDGE = ("Five minutes without a status: run your `ouroboros-task status` command with what you're doing now, "
+         "--done and --left.")
 
 
 def _who(st):
@@ -418,6 +423,8 @@ def session_start(data, harness="claude"):
         if data.get("source") in ("compact", "clear"):
             for k in [k for k in st if k.startswith("fired")]:   # their words left the context with it
                 del st[k]
+        if w.get("kind") == "worker":
+            st.setdefault("said", now())
         if w.get("kind") in WORKERS and data.get("cwd") and "start" not in st:   # a Claude reviewer has Bash: not read-only
             st["start"] = rules.git_start(data["cwd"])
             rules.own_start(data.get("session_id"))
@@ -446,21 +453,29 @@ def pre_tool(data, harness):
 
 
 def post_tool(data, harness):
-    """An edit to an agent-workflow file: flagged for review, never reverted."""
+    """An edit to an agent-workflow file: flagged for review, never reverted. A worker QUIET seconds past its last
+    status (or its start): nudged once, and the clock starts again."""
     from . import rules
-    if data.get("tool_name") not in rules.EDITS:
-        return {}, []
-    paths, _ = rules.touched(data.get("tool_name"), data.get("tool_input"))
+    paths, command = rules.touched(data.get("tool_name"), data.get("tool_input"))
     with rules.session(data.get("session_id")) as st:
         w = _who(st)
-        st["top"] = st.get("top") or rules.top(data.get("cwd"))
-        new = _flag(st, w, rules.workflow(paths, data.get("cwd"), st["top"]))
+        nudge = []
+        if w.get("kind") == "worker":
+            t = now()
+            if command and any(rules.calls(s, "ouroboros-task status") for s in rules.segments(command)):
+                st["said"] = t
+            elif t - st.setdefault("said", t) >= QUIET:
+                st["said"], nudge = t, [("status-nudge", NUDGE, None)]
+        new = []
+        if data.get("tool_name") in rules.EDITS:
+            st["top"] = st.get("top") or rules.top(data.get("cwd"))
+            new = _flag(st, w, rules.workflow(paths, data.get("cwd"), st["top"]))
     if not new:
-        return w, []
+        return w, nudge
     rules.log("workflow", hook="PostToolUse", n=len(new), session=data.get("session_id"), task=w.get("task"),
               kind=w.get("kind"), agent=harness)
     return w, [("workflow", f"{', '.join(new)}: an agent-workflow file. The edit is flagged for review (never undone): "
-                            "keep it in a commit of its own and name it in your report.", None)]
+                            "keep it in a commit of its own and name it in your report.", None)] + nudge
 
 
 def stop(data, harness):
