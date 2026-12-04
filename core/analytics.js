@@ -36,13 +36,14 @@ export const EVENTS = {
 export const FIELDS = [
   "task", "space", "machine", "chat", "agent", "model", "effort", "how", "device", "by", "mode", "key", "kind",
   "merged", "auto", "n", "ms", "wait_ms", "worked_ms", "waited_ms", "blocked_ms", "round", "version", "archetype",
-  "archetype_version", "hook", "rule", "session", "tokens_in", "tokens_out",
+  "archetype_version", "hook", "rule", "session", "tokens_in", "tokens_out", "routed",
 ];
 
 export const CHOICES = {
   how: ["typed", "dictated", "bubble", "talk", "pick"],
   device: ["phone", "tablet", "desktop"],
   by: ["you", "error", "limit"],
+  routed: ["top", "next"],
 };
 
 const WORD = /^[A-Za-z0-9_.:@/\[\]-]{1,80}$/;

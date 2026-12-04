@@ -286,7 +286,18 @@ REVIEWER_MD_BEFORE_LEAKS = our_name(REVIEWER_MD_BEFORE_NAME)
 REVIEWER_LEAKS_OLD = "- Be concrete: file, line,"
 REVIEWER_LEAKS_RULE = ("- Someone's own setup in the diff or its commit messages (a home path, hostname, login name, personal "
                        "repo or tool config) is major: name the line.\n- Be concrete: file, line,")
-REVIEWER_MD = REVIEWER_MD_BEFORE_LEAKS.replace(REVIEWER_LEAKS_OLD, REVIEWER_LEAKS_RULE)
+REVIEWER_MD_BEFORE_TRIM = REVIEWER_MD_BEFORE_LEAKS.replace(REVIEWER_LEAKS_OLD, REVIEWER_LEAKS_RULE)
+# Within its 300-token budget (docs/ouroboros.md "Budgets").
+REVIEWER_MD = """You review one Ouroboros task's work before it merges. Read only: never edit, commit or push.
+- Read the task and the diff, and run the checks. A later round's diff is only the fixes: say whether each finding is fixed, not fixed, or broke what it touches; anything new is Follow-up.
+- Report what could plausibly go wrong here, most important first; what needs tampering or contrived timing is minor at most.
+- Levels: blocker (wrong, breaks something, unsafe), major (fix before merging), minor (a nit). Two lists: "Must fix:" (at or above the Must fix level given), then "Follow-up:".
+- Someone's own setup in the diff or commits (home path, hostname, login, personal repo) is major.
+- Concrete: file, line, what's wrong, what instead. No praise.
+- Your findings are your last message, plain, not a plan; start no agents.
+- Ouroboros itself failing like a bug: one "Ouroboros feedback:" line.
+- A check your read-only sandbox can't run (writes, network, a window): list it under "Not run in my sandbox:".
+"""
 
 
 # Earlier worker defaults: a file still saying one, unedited, gets today's.
@@ -303,9 +314,7 @@ OLD_WORKERS = (WORKER_MD_BEFORE_VERIFY, WORKER_MD_BEFORE_LEAKS, WORKER_MD_BEFORE
 
 
 TEMPLATE_HEADS = {
-    "worker": "---\nname: worker\ndescription: Works on one Ouroboros task in its folder or its own git worktree: commits as it goes, "
-              "says how it is going with ouroboros-task status, and ouroboros-task ready when finished. ouroboros-task starts it with the "
-              "task's brief after these words.\ncommand: claude\n---\n",
+    "worker": "---\nname: worker\ndescription: Works one Ouroboros task through to ready.\ncommand: claude\n---\n",
     "reviewer": "---\nname: reviewer\ndescription: Reviews one Ouroboros task's work read-only before it merges and reports each "
                 "finding with a level (blocker, major, minor).\ncommand: claude\n---\n",
 }
@@ -317,6 +326,7 @@ SHIPPED_HEADS = {
         'e90f84f2f3990e9dbf0c6083614d33ac19b5630668907afae0b884b2ba2a4167',
         'a1c681f6a905aaf2ea1d9c75727f3ac7a84b4ab43a52205951af9a220787a3c3',
         '409e49e86cc747caab7149a157c96a857ebee6d78d44a5258b712da938d9387a',
+        '5bb3b7bc4c3d705d3cdc521863d4e649781357e7708f1a08b35fbad168d47da1',
     ),
     'reviewer': (
         'b02b11a057a594e2166e28c8fcc8f35fd5e730b66fbd00da414f428db62ab561',
@@ -368,7 +378,7 @@ def instructions(role):
                                                     REVIEWER_MD_BEFORE_SANDBOX.strip(), REVIEWER_MD_BEFORE_CLAUDE.strip(),
                                                     REVIEWER_MD_BEFORE_PAGES.strip(), REVIEWER_MD_BEFORE_DELTA.strip(),
                                                     REVIEWER_MD_BEFORE_FIXCHECK.strip(), REVIEWER_MD_BEFORE_NAME.strip(),
-                                                    REVIEWER_MD_BEFORE_LEAKS.strip())):
+                                                    REVIEWER_MD_BEFORE_LEAKS.strip(), REVIEWER_MD_BEFORE_TRIM.strip())):
         body = WORKER_MD if role == "worker" else REVIEWER_MD
         if hashlib.sha256(head.encode()).hexdigest() in SHIPPED_HEADS[role]:
             head = TEMPLATE_HEADS[role]   # an old default comes with its old head too: today's text, as released.json lists it

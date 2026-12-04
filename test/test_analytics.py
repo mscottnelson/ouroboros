@@ -136,6 +136,17 @@ class TaskChanges(Base):
                          {"archetype": "db-worker", "archetype_version": "1a2b3c4d"})
         self.assertEqual(A.clean({"archetype": "You review one task's work. Read only."}), {})   # never its words
 
+    def test_a_default_pick_is_named_from_the_agent_it_ran_on(self):
+        """5.5: a task with no own agent, model or effort names what its last agent started on, so routing can rank
+        Settings' default beside own picks; its own fields win."""
+        argv = ["codex", "--no-daemon", "-m", "gpt-5", "-c", 'model_reasoning_effort="low"']
+        t = {"id": 4, "state": "ready", "ready_at": 1000, "agents": [{"agent": "claude", "argv": ["claude"]}, {"agent": "codex", "argv": argv}]}
+        prev = A.snapshot([t])
+        done = A.changes(prev, [dict(t, state="done", done_at=2000, ref="T-4")], now_ms=2000)[0][1]
+        self.assertEqual((done["agent"], done["model"], done["effort"]), ("codex", "gpt-5", "low"))
+        own = A.changes(prev, [dict(t, state="done", done_at=2000, model="gpt-5-mini", ref="T-4")], now_ms=2000)[0][1]
+        self.assertEqual((own["agent"], own["model"], own["effort"]), ("codex", "gpt-5-mini", "low"))
+
     def test_saved_records_refs_and_needs_you_wait(self):
         before = A.snapshot([{"id": 2, "state": "running"}])
         A.saved(before, {"prefix": "SHOP", "tasks": [{"id": 2, "state": "running", "attention": "Couldn't start: x"}]})

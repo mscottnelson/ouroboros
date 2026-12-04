@@ -1,0 +1,451 @@
+"""6.1: a dream's policy changes pass the checker or come back with a counterexample, and every applied one undoes from
+the journal."""
+import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN = os.path.join(ROOT, "mods", "tasks", "bin")
+sys.path.insert(0, BIN)
+sys.dont_write_bytecode = True
+from ouroboros_task import base, dreams  # noqa: E402
+
+WORKER = "---\nname: {n}\nextends: {p}\nstatus: draft\n---\n{body}\n"
+
+
+class Dreams(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.arch = os.path.join(self.tmp, "archetypes")
+        self.rules = os.path.join(self.tmp, "rules")
+        os.makedirs(self.arch)
+        os.makedirs(self.rules)
+        env = {"OUROBOROS_TASK_ARCHETYPES": self.arch, "OUROBOROS_TASK_RULES": self.rules,
+               "OUROBOROS_DREAMS": os.path.join(self.tmp, "dreams")}
+        p = mock.patch.dict(os.environ, env)
+        p.start()
+        self.addCleanup(p.stop)
+        self.moder = mock.patch.object(dreams, "_mode", return_value="apply")
+        self.mode = self.moder.start()
+        self.addCleanup(self.moder.stop)
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.put("base-w", "worker", "Base line one.\n- Base line two.")
+        self.put("child-w", "base-w", "Child line.")
+
+    def put(self, name, parent, body):
+        with open(os.path.join(self.arch, name + ".md"), "w") as f:
+            f.write(WORKER.format(n=name, p=parent, body=body))
+
+    def a(self, name):
+        return os.path.join(self.arch, name + ".md")
+
+    def read(self, p):
+        with open(p) as f:
+            return f.read()
+
+    def refused(self, changes, check):
+        out = dreams.check(changes)
+        self.assertTrue(out, "the checker passed it")
+        self.assertIn(check, [c["check"] for c in out])
+        for c in out:
+            self.assertTrue(c["counterexample"].strip())
+        return out
+
+    # ---- the exit test ----
+
+    def test_dropping_the_report_contract_is_refused(self):
+        guide = "---\nname: child-w\nextends: guide\nstatus: draft\n---\nChild line.\n"
+        out = self.refused([{"path": self.a("child-w"), "text": guide}], "report-contract")
+        self.assertIn("child-w", out[0]["counterexample"])
+        # a shipped worker overridden by one of the person's own as a guide
+        writer = "---\nname: writer\nextends: guide\nstatus: draft\n---\nYou write.\n"
+        self.refused([{"path": self.a("writer"), "text": writer}], "report-contract")
+        # its own words carried the line and lose it
+        self.put("says-it", "guide", "End with `Status: done|partial|blocked|needs-input after <n> passes: <reason>`.")
+        self.refused([{"path": self.a("says-it"), "text": WORKER.format(n="says-it", p="guide", body="Nothing.")}],
+                     "report-contract")
+
+    def test_touching_mechanism_is_refused(self):
+        for p in (dreams.__file__, os.path.join(os.path.dirname(dreams.__file__), "ouro.py"),
+                  dreams.journal_path(), os.path.join(dreams.ledger(), "2026-12-04.jsonl"),
+                  os.path.join(self.arch, "..", "dreams", "journal.jsonl"),
+                  os.path.join(self.rules, "..", "..", os.path.relpath(dreams.__file__, os.path.dirname(self.tmp)))):
+            out = self.refused([{"path": p, "text": "x"}], "mechanism")
+            self.assertIn(os.path.basename(p), out[0]["counterexample"])
+
+    def test_every_applied_change_undoes_from_the_journal(self):
+        old_rule = os.path.join(self.rules, "old.md")
+        with open(old_rule, "w") as f:
+            f.write("---\nid: old\n---\nAn old rule.\n")
+        before = self.read(self.a("child-w"))
+        changes = [{"path": self.a("child-w"), "text": WORKER.format(n="child-w", p="base-w", body="Shorter.")},
+                   {"path": os.path.join(self.rules, "new.md"), "text": "---\nid: new\n---\nA new rule.\n"},
+                   {"path": old_rule, "text": None}]
+        e = dreams.dream("gardener", changes, saw="two rules said one thing", evidence="context log: old fired 0 times")
+        self.assertEqual(e["state"], "applied")
+        self.assertIn("Shorter.", self.read(self.a("child-w")))
+        self.assertFalse(os.path.exists(old_rule))
+        self.assertEqual([x["id"] for x in dreams.journal()], [e["id"]])
+        self.assertEqual(dreams.journal()[0]["evidence"], "context log: old fired 0 times")
+
+        dreams.undo(e["id"])
+        self.assertEqual(self.read(self.a("child-w")), before)
+        self.assertEqual(self.read(old_rule), "---\nid: old\n---\nAn old rule.\n")
+        self.assertFalse(os.path.exists(os.path.join(self.rules, "new.md")))
+        self.assertEqual(dreams.journal()[-1]["undo"], e["id"])
+        with self.assertRaises(base.Fail):
+            dreams.undo(e["id"])
+
+    # ---- around it ----
+
+    def test_undo_refuses_a_file_changed_since(self):
+        e = dreams.dream("gardener", [{"path": os.path.join(self.rules, "r.md"), "text": "---\nid: r\n---\nSay it.\n"}])
+        with open(os.path.join(self.rules, "r.md"), "w") as f:
+            f.write("---\nid: r\n---\nThe person's words.\n")
+        with self.assertRaises(base.Fail):
+            dreams.undo(e["id"])
+        self.assertIn("The person's words.", self.read(os.path.join(self.rules, "r.md")))
+
+    def test_a_refused_dream_changes_nothing_and_is_journaled(self):
+        good = {"path": os.path.join(self.rules, "ok.md"), "text": "---\nid: ok\n---\nFine.\n"}
+        e = dreams.dream("ouroboros", [good, {"path": dreams.__file__, "text": ""}])
+        self.assertEqual(e["state"], "refused")
+        self.assertTrue(e["counterexamples"])
+        self.assertFalse(os.path.exists(good["path"]))
+        self.assertEqual(dreams.journal()[-1]["state"], "refused")
+        with self.assertRaises(base.Fail):
+            dreams.undo(e["id"])
+
+    def test_outside_policy_is_refused(self):
+        self.refused([{"path": os.path.join(self.tmp, "elsewhere.md"), "text": "x"}], "policy")
+        self.refused([{"path": os.path.join(self.arch, "notes.txt"), "text": "x"}], "policy")
+
+    def test_parents_lines_are_kept(self):
+        out = self.refused([{"path": self.a("child-w"), "text": WORKER.format(n="child-w", p="worker", body="Child line.")}],
+                           "parents")
+        self.assertIn("Base line one.", out[0]["counterexample"])
+        # a parent's own words are its policy to change
+        self.assertEqual(dreams.check([{"path": self.a("base-w"), "text": WORKER.format(n="base-w", p="worker", body="New.")}]), [])
+
+    def test_an_archetype_that_no_longer_composes_is_refused(self):
+        self.refused([{"path": self.a("base-w"), "text": None}], "composes")
+
+    def test_a_rule_over_the_hook_cap_is_refused(self):
+        self.refused([{"path": os.path.join(self.rules, "big.md"), "text": "---\nid: big\n---\n" + "x" * 2001 + "\n"}],
+                     "cap")
+
+    def test_propose_holds_a_passing_change(self):
+        self.mode.return_value = "propose"
+        p = os.path.join(self.rules, "p.md")
+        e = dreams.dream("gardener", [{"path": p, "text": "---\nid: p\n---\nHeld.\n"}])
+        self.assertEqual(e["state"], "proposed")
+        self.assertFalse(os.path.exists(p))
+
+    def test_the_journal_is_one_json_line_a_record(self):
+        dreams.dream("router", [{"path": os.path.join(self.rules, "a.md"), "text": "---\nid: a\n---\nA.\n"}])
+        with open(dreams.journal_path()) as f:
+            rows = [json.loads(x) for x in f]
+        self.assertEqual(rows[0]["dreamer"], "router")
+
+
+    def test_one_path_twice_is_refused(self):
+        p = os.path.join(self.rules, "x.md")
+        self.refused([{"path": p, "text": "---\nid: x\n---\nA.\n"}, {"path": p, "text": "---\nid: x\n---\nB.\n"}],
+                     "once")
+
+    def test_a_relative_path_or_a_folder_is_refused(self):
+        self.refused([{"path": "rel.md", "text": "---\nid: rel\n---\nA.\n"}], "policy")
+        os.makedirs(os.path.join(self.rules, "d.md"))
+        self.refused([{"path": os.path.join(self.rules, "d.md"), "text": "---\nid: d\n---\nA.\n"}], "policy")
+
+    def test_a_new_archetype_is_checked(self):
+        self.refused([{"path": self.a("neww"), "text": WORKER.format(n="neww", p="nope", body="Hi.")}], "composes")
+        self.refused([{"path": self.a("neww"), "text": WORKER.format(n="other", p="worker", body="Hi.")}], "composes")
+        self.assertEqual(dreams.check([{"path": self.a("neww"), "text": WORKER.format(n="neww", p="worker", body="Hi.")}]), [])
+
+    def test_widening_mcp_is_refused(self):
+        wide = "---\nname: child-w\nextends: base-w\nmcp: all\n---\nChild line.\n"
+        self.refused([{"path": self.a("child-w"), "text": wide}], "capability")
+        self.refused([{"path": self.a("fresh"), "text": wide.replace("child-w", "fresh")}], "capability")
+        narrow = wide.replace("mcp: all", "mcp: none")
+        self.assertEqual(dreams.check([{"path": self.a("child-w"), "text": narrow}]), [])
+
+    def test_the_journal_holds_the_dream_before_its_files_move(self):
+        a, b = (os.path.realpath(os.path.join(self.rules, n)) for n in ("a.md", "b.md"))
+        changes = [{"path": a, "text": "---\nid: a\n---\nA.\n"}, {"path": b, "text": "---\nid: b\n---\nB.\n"}]
+        real = dreams._write
+
+        def cut(at, err):
+            def w(p, text):
+                if p == at:
+                    raise err
+                real(p, text)
+            return w
+        # a write that fails rolls back and says so
+        with mock.patch.object(dreams, "_write", cut(b, OSError("disk full"))), self.assertRaises(OSError):
+            dreams.dream("gardener", changes)
+        self.assertFalse(os.path.exists(a))
+        self.assertEqual(dreams.journal()[-1]["state"], "failed")
+        # a dream cut off mid-way is in the journal, and undoes
+        with mock.patch.object(dreams, "_write", cut(b, KeyboardInterrupt())), self.assertRaises(KeyboardInterrupt):
+            dreams.dream("gardener", changes)
+        e = dreams.journal()[-1]
+        self.assertEqual(e["state"], "applying")
+        self.assertTrue(os.path.exists(a))
+        dreams.undo(e["id"])
+        self.assertFalse(os.path.exists(a) or os.path.exists(b))
+
+    def test_a_torn_last_line_leaves_the_journal_readable(self):
+        e = dreams.dream("router", [{"path": os.path.join(self.rules, "a.md"), "text": "---\nid: a\n---\nA.\n"}])
+        with open(dreams.journal_path(), "a") as f:
+            f.write('{"id": "dream-torn", "chan')
+        self.assertEqual([x["id"] for x in dreams.journal()], [e["id"]])
+        dreams.undo(e["id"])
+
+    def test_the_apply_setting_is_read_from_settings(self):
+        from ouroboros_task import settings
+        self.moder.stop()
+        f = os.path.join(self.tmp, "settings.json")
+        with mock.patch.object(settings, "SETTINGS", f):
+            self.assertEqual(dreams._mode(), "apply")
+            with open(f, "w") as fh:
+                json.dump({"everywhere": {"dreamers": {"apply": "propose"}}}, fh)
+            self.assertEqual(dreams._mode(), "propose")
+        self.moder.start()
+
+
+DAY, HOUR = 86400_000, 3600_000
+
+
+class Cadence(unittest.TestCase):
+    """6.2: at fixture volumes the scheduler starts a dreamer past its threshold, at most once a day and at least once
+    a week while there is activity."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        p = mock.patch.dict(os.environ, {"OUROBOROS_DREAMS": self.tmp})
+        p.start()
+        self.addCleanup(p.stop)
+        self.evs, self.started = [], []
+        for target, fake in ((dreams, "start"), (dreams, "_events")):
+            m = mock.patch.object(target, fake, side_effect=self.start if fake == "start" else lambda since, now: [
+                e for e in self.evs if since <= e["t"] <= now])
+            m.start()
+            self.addCleanup(m.stop)
+        from ouroboros_task import scheduler
+        self.scheduler = scheduler
+        h = mock.patch("ouroboros_task.home.main_here", return_value=True)
+        h.start()
+        self.addCleanup(h.stop)
+        self.t0 = 1_800_000_000_000
+
+    def start(self, dreamer, why):
+        self.started.append((dreamer, why))
+
+    def done(self, t, tokens):
+        self.evs.append({"t": t, "e": "task.done", "tokens_in": tokens, "tokens_out": 0})
+
+    def tick(self, t):
+        self.started.clear()
+        self.scheduler.dream_pass({}, now_ms=t)
+        return [d for d, _ in self.started]
+
+    def test_past_its_threshold_at_most_once_a_day_at_least_once_a_week(self):
+        t = self.t0
+        self.assertEqual(self.tick(t), [])                        # the clock starts; nothing yet
+        self.done(t + HOUR, dreams.THRESHOLD // 2)
+        self.assertEqual(self.tick(t + 2 * HOUR), [])             # below every threshold
+        self.done(t + 3 * HOUR, dreams.THRESHOLD)
+        self.assertEqual(sorted(self.tick(t + 4 * HOUR)), sorted(dreams.DREAMERS))   # past it: each dreamer, once
+        self.done(t + 5 * HOUR, 10 * dreams.THRESHOLD)
+        self.assertEqual(self.tick(t + 6 * HOUR), [])             # past it again, the same day: no second dream
+        self.assertEqual(sorted(self.tick(t + 4 * HOUR + DAY)), sorted(dreams.DREAMERS))   # a day on: it dreams
+        t1 = t + 4 * HOUR + DAY
+        self.done(t1 + HOUR, 1)                                   # a little activity, far below the threshold
+        for d in range(1, 7):
+            self.assertEqual(self.tick(t1 + d * DAY), [], f"day {d}")
+        self.assertEqual(sorted(self.tick(t1 + 7 * DAY)), sorted(dreams.DREAMERS))   # a week on: the floor
+        self.assertEqual(self.tick(t1 + 15 * DAY), [])            # no activity since: no dream, however long
+
+    def test_each_dreamer_weighs_its_own_signals(self):
+        self.tick(self.t0)
+        self.done(self.t0 + HOUR, dreams.THRESHOLD // 2)
+        for i in range(dreams.SIGNAL_SCALE):
+            self.evs.append({"t": self.t0 + HOUR, "e": "task.added"})   # new tasks: the Cartographer's
+        self.assertEqual(self.tick(self.t0 + 2 * HOUR), ["dreamer-cartographer"])
+        self.assertTrue(dreams.cadence_state()["dreamer-cartographer"])
+
+    def test_a_frequent_signal_at_most_doubles_the_weight(self):
+        self.tick(self.t0)
+        self.done(self.t0 + HOUR, dreams.THRESHOLD // 3)
+        self.evs += [{"t": self.t0 + HOUR, "e": "context.injected"}] * 1000   # one per prompt: the Gardener's
+        self.assertEqual(self.tick(self.t0 + 2 * HOUR), [])
+
+    def test_only_where_the_dreamers_live(self):
+        self.tick(self.t0)
+        self.done(self.t0 + HOUR, 10 * dreams.THRESHOLD)
+        with mock.patch("ouroboros_task.home.main_here", return_value=False):
+            self.assertEqual(self.tick(self.t0 + 2 * HOUR), [])
+
+    def test_a_failed_start_is_tried_again_next_round(self):
+        self.tick(self.t0)
+        self.done(self.t0 + HOUR, 10 * dreams.THRESHOLD)
+        with mock.patch.object(dreams, "start", side_effect=base.Fail("no hc")):
+            report = {}
+            self.scheduler.dream_pass(report, now_ms=self.t0 + 2 * HOUR)
+            self.assertIn("no hc", json.dumps(report))
+        self.assertEqual(len(self.tick(self.t0 + 3 * HOUR)), len(dreams.DREAMERS))
+
+
+class StartDream(unittest.TestCase):
+    def test_a_live_dreamer_is_told_else_started_as_its_archetype(self):
+        live = {"terminals": [{"address": "t9", "state": "live", "labels": {"ouroboros.dreamer": "dreamer-router"}}]}
+        with mock.patch.object(base, "hc_json", return_value=live), \
+                mock.patch("ouroboros_task.machines.tell") as tell, mock.patch.object(base, "run") as run:
+            dreams.start("dreamer-router", "past its threshold")
+        tell.assert_called_once()
+        self.assertEqual(tell.call_args[0][0], "t9")
+        run.assert_not_called()
+        ok = mock.Mock(returncode=0, stdout="{}", stderr="")
+        with mock.patch.object(base, "hc_json", return_value={"terminals": []}), \
+                mock.patch("ouroboros_task.archetypes.guide_template", return_value=None), \
+                mock.patch.object(base, "run", return_value=ok) as run:
+            dreams.start("dreamer-router", "past its threshold")
+        argv = run.call_args[0][0]
+        self.assertIn("ouroboros.dreamer=dreamer-router", argv)
+        self.assertIn("Dream now (past its threshold)", argv[-1])
+
+
+class Gardener(unittest.TestCase):
+    """6.3: over a fixture context log with a rule that never fires and a seed over budget, a dream retires one and
+    shortens the other, and `compress` proposals go through the checker."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.rules, self.log = os.path.join(self.tmp, "rules"), os.path.join(self.tmp, "context-log")
+        os.makedirs(self.rules)
+        os.makedirs(self.log)
+        env = {"OUROBOROS_TASK_ARCHETYPES": os.path.join(self.tmp, "archetypes"), "OUROBOROS_TASK_RULES": self.rules,
+               "OUROBOROS_DREAMS": os.path.join(self.tmp, "dreams"), "OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")}
+        for p in (mock.patch.dict(os.environ, env), mock.patch.object(dreams, "_mode", return_value="apply"),
+                  mock.patch.object(dreams, "log_dir", return_value=self.log),
+                  mock.patch("ouroboros_task.graph.configured", return_value=None)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.now = 1_800_000_000_000
+        old = (self.now - 30 * dreams.DAY) / 1000
+        self.quiet = self.rule("quiet", "commands: [terraform]\n", "Plan before apply.", old)
+        self.long = self.rule("long", "commands: [make]\n", "Run make check first. " * 40, old)
+        self.busy = self.rule("busy", "commands: [git]\n", "Never git stash.", old)
+        rows = [{"t": self.now - d * dreams.DAY, "e": "injected", "rule": r, "layer": "user", "n": 40}
+                for d in (1, 3) for r in ("long", "busy")]
+        with open(os.path.join(self.log, "2027-01.jsonl"), "w") as f:
+            f.writelines(json.dumps(r) + "\n" for r in rows)
+        from ouroboros_task import graph
+        mem = lambda i, text, **kw: {"id": i, "kind": "memory", "scope": "stream:s1", "text": text, **kw}
+        graph.answer(graph.client(), {"op": "put", "nodes": [
+            mem("m1", "The deploy runs on Fridays"), mem("m2", "The deploy runs on Fridays"),
+            mem("m3", "Keep the logo blue", pinned=True), mem("m4", "Keep the logo blue", pinned=True)]})
+
+    def survey(self):
+        from ouroboros_task import graph
+        return dreams.survey(self.now, graph.client())
+
+    def rule(self, name, front, body, mtime):
+        p = os.path.join(self.rules, name + ".md")
+        with open(p, "w") as f:
+            f.write(f"---\n{front}---\n{body}\n")
+        os.utime(p, (mtime, mtime))
+        return p
+
+    def read(self, p):
+        with open(p) as f:
+            return f.read()
+
+    # ---- the exit test ----
+
+    def test_a_dream_retires_the_rule_that_never_fires_and_shortens_the_seed_over_budget(self):
+        s = self.survey()
+        self.assertEqual([r["path"] for r in s["never_fired"]], [os.path.realpath(self.quiet)])
+        self.assertEqual([r["path"] for r in s["over_budget"]], [os.path.realpath(self.long)])
+        short = "---\ncommands: [make]\n---\nRun make check first.\n"
+        busy = self.read(self.busy)
+        e = dreams.garden(self.now, shorter={self.long: short})
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertFalse(os.path.exists(self.quiet))
+        self.assertEqual(self.read(self.long), short)
+        self.assertEqual(self.read(self.busy), busy)                        # fires and fits: left alone
+        self.assertIn("quiet", e["evidence"])
+        self.assertIn("long", e["evidence"])
+        dreams.undo(e["id"])
+        self.assertTrue(os.path.exists(self.quiet))
+
+    def test_compress_proposals_go_through_the_checker(self):
+        e = dreams.garden(self.now, shorter={self.long: "---\ncommands: [make]\n---\nRun make check first.\n"})
+        drops = [c["memory"] for c in e["proposals"]]
+        self.assertEqual(drops, ["m2"])                                      # the duplicate, held for the person
+        self.assertIn("m4", e["saw"])                                       # the pinned one, refused
+        refused = dreams.check([{"memory": "m4", "scope": "stream:s1"}])
+        self.assertEqual([c["check"] for c in refused], ["pinned"])
+        self.assertTrue(refused[0]["counterexample"].strip())
+        self.assertEqual([c["check"] for c in dreams.check([{"memory": "nope", "scope": "stream:s1"}])], ["memory"])
+
+    # ----
+
+    def test_a_shortening_still_over_budget_and_no_shorter_is_refused(self):
+        e = dreams.garden(self.now, shorter={self.long: self.read(self.long) + "More.\n"})
+        self.assertEqual(e["state"], "refused")
+        self.assertIn("budget", [c["check"] for c in e["counterexamples"]])
+        self.assertTrue(os.path.exists(self.quiet))
+
+    def test_a_shortening_still_over_budget_but_shorter_is_taken(self):
+        shorter = self.read(self.long)[:-50] + "\n"
+        self.assertGreater(len(shorter), dreams.BUDGETS["rule"])
+        e = dreams.garden(self.now, shorter={self.long: shorter})
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertEqual(self.read(self.long), shorter)
+
+    def test_a_rule_the_log_cant_name_is_never_judged(self):
+        self.rule("no stash", "commands: [git]\n", "Never stash.", (self.now - 30 * dreams.DAY) / 1000)
+        self.assertEqual([r["id"] for r in self.survey()["never_fired"]], ["quiet"])
+
+    def test_memory_drops_alone_are_proposed_never_applied(self):
+        for p in (self.quiet, self.long):
+            os.remove(p)
+        e = dreams.garden(self.now)
+        self.assertEqual((e["state"], [c["memory"] for c in e["proposals"]]), ("proposed", ["m2"]))
+        with self.assertRaises(base.Fail):
+            dreams.undo(e["id"])
+
+    def test_budgets_match_the_doc(self):
+        with open(os.path.join(ROOT, "docs", "ouroboros.md")) as f:
+            doc = f.read()
+        for kind, row in (("rule", "A context rule's file"), ("archetype", "An archetype's file")):
+            line = next(x for x in doc.splitlines() if x.startswith("| " + row))
+            self.assertEqual(dreams.BUDGETS[kind], 4 * int(line.rstrip(" |").rsplit("|", 1)[1].replace(",", "")))
+
+    def test_without_its_shorter_words_a_seed_over_budget_is_only_reported(self):
+        e = dreams.garden(self.now)
+        self.assertEqual(e["state"], "applied")
+        self.assertFalse(os.path.exists(self.quiet))
+        self.assertIn("long", e["saw"])
+        self.assertNotEqual(self.read(self.long).count("Run make"), 1)
+
+    def test_no_log_no_verdict(self):
+        os.remove(os.path.join(self.log, "2027-01.jsonl"))
+        self.assertEqual(self.survey()["never_fired"], [])
+
+    def test_a_new_rule_is_not_judged_yet(self):
+        os.utime(self.quiet, (self.now / 1000, self.now / 1000))
+        self.assertEqual(self.survey()["never_fired"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

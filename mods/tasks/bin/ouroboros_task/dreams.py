@@ -1,0 +1,484 @@
+"""Dreams (docs/ouroboros.md, "Dreamers"): a dream's policy changes go through check(), apply together on their own
+when every one passes (held for the person under `dreamers.apply: propose`), and land in the journal, from which
+undo() reverses them. A change is {path, text}, text None to delete. Policy is a file in the person's archetypes or
+rules folder; everything else is out of reach, and mechanism (MECHANISM) is named as such in the counterexample.
+due() is the cadence the scheduler checks (scheduler.dream_pass), and start() starts a dream. garden() is the Gardener's
+dream: survey() finds the rules that never fire and the seeds over BUDGETS, and memory drops (graph `compress`, a change
+{memory, scope}) are checked and journaled as proposals, never applied.
+"""
+
+import json
+import os
+import re
+import secrets
+
+from . import archetypes, base, rules, templates
+from .base import Fail
+
+# docs/ouroboros.md "Budgets", in characters (tokens x 4): mechanism, which no dream changes
+BUDGETS = {"rule": 600, "archetype": 800}
+CONTRACT = re.compile(r"Status: done\|partial\|blocked\|needs-input")
+
+
+def root():
+    if os.environ.get("OUROBOROS_DREAMS"):
+        return os.environ["OUROBOROS_DREAMS"]
+    if os.environ.get("OUROBOROS_TASK_STORE"):
+        return os.path.join(os.path.dirname(base.STORE.rstrip("/")), "dreams")
+    return os.path.join(base.WHERE.roots["data"], "dreams")
+
+
+def journal_path():
+    return os.path.join(root(), "journal.jsonl")
+
+
+def log_dir():
+    return os.path.join(base.WHERE.roots["data"], "context-log")
+
+
+def ledger():
+    from . import analytics
+    return analytics.folder()
+
+
+def mechanism():
+    """What measures and enforces, by what it is: a dreamer that could edit these could make itself look good."""
+    from . import settings
+    return [(os.path.dirname(os.path.abspath(__file__)), "Ouroboros's code: hooks, sync, the ledger and this checker"),
+            (root(), "the dream journal"), (ledger(), "the ledger"),
+            (log_dir(), "the context log"),
+            (base.STORE, "the task list"), (settings.SETTINGS, "the settings file")]
+
+
+def _real(p):
+    return os.path.realpath(os.path.abspath(p))
+
+
+def _under(p, d):
+    d = _real(d)
+    return p == d or p.startswith(d.rstrip("/") + "/")
+
+
+def _kind(p):
+    """'archetype' or 'rule' for a policy file (its folder's own .md, by its real path), else None."""
+    for kind, d in (("archetype", archetypes.own_dir()), ("rule", rules.root())):
+        if os.path.dirname(p) == _real(d) and p.endswith(".md") and \
+                (kind == "rule" or archetypes.NAME.fullmatch(os.path.basename(p)[:-3])):
+            return kind
+    return None
+
+
+def _composed(name, found):
+    """(settings, bodies by level, level names) as an agent would start from it with `found` as the files."""
+    levels = archetypes.chain(name, found)
+    bodies = [lv["body"] if lv["body"] is not None else templates.instructions(archetypes.BASES[lv["name"]][0])
+              for lv in levels]
+    return archetypes.settings(levels), bodies, [lv["name"] for lv in levels]
+
+
+def _contract(kind, bodies):
+    # A task's terminal is a worker or helper, which ouro.py pins the contract for; a guide archetype can't be a task's
+    from .ouro import WORKERS
+    return kind in WORKERS or any(CONTRACT.search(b or "") for b in bodies)
+
+
+def _archetypes(changes):
+    """Counterexamples for the archetype changes taken together: every archetype that composed still composes, keeps
+    the report contract, and a changed one keeps every line its unchanged parents give it."""
+    old = archetypes.files()
+    new, changed = dict(old), set()
+    for p, text in changes:
+        name = os.path.basename(p)[:-3]
+        changed.add(name)
+        if text is not None:
+            new[name] = (text, "yours", p)
+        elif name in archetypes.SHIPPED:
+            new[name] = (archetypes.SHIPPED[name], "shipped", None)
+        else:
+            new.pop(name, None)
+    out = []
+    for name in sorted(set(old) | changed):
+        try:
+            conf, bodies, chain = _composed(name, old)
+        except Fail:
+            if name not in changed:
+                continue   # already broken and untouched: not this dream's doing
+            conf, bodies, chain = {"kind": "guide"}, [], [name]   # new, or mended: nothing to keep
+        if name not in new:
+            continue   # retired outright; a child it leaves broken is caught here
+        try:
+            conf2, bodies2, chain2 = _composed(name, new)
+        except Fail as e:
+            out.append(("composes", f"{name} doesn't compose: {e}"))
+            continue
+        kind, kind2 = conf["kind"], conf2["kind"]
+        if conf2.get("mcp", "guides") not in (conf.get("mcp", "guides"), "none", []):
+            out.append(("capability", f"{name}'s mcp would be {conf2.get('mcp')!r} (was {conf.get('mcp', 'guides')!r}): "
+                                      "a dream never widens what tools an agent gets"))
+        if _contract(kind, bodies) and not _contract(kind2, bodies2):
+            out.append(("report-contract", f"{name}: a {kind2} started as it gets no report contract (it was a {kind} "
+                                           "whose start pins it, and its words don't carry the Status line)"))
+        if name in changed:
+            have = {x.strip() for b in bodies2 for x in (b or "").splitlines()}
+            for parent, body in zip(chain[:-1], bodies[:-1]):
+                lost = [x.strip() for x in (body or "").splitlines() if x.strip() and x.strip() not in have]
+                if parent not in changed and lost:
+                    out.append(("parents", f"{name} loses {parent}'s line: {lost[0]}"))
+    return out
+
+
+def _memory(c, g):
+    """A memory drop's counterexample, or None: only an unpinned memory entry, never the journal or the loop."""
+    from . import graph
+    i = c.get("memory")
+    n = (graph.ask(g, {"op": "node", "id": i}) or {}).get("node") if isinstance(i, str) else None
+    if not n or n.get("kind") != "memory" or n.get("scope") != c.get("scope"):
+        return "memory", f"{i!r} is no memory entry in {c.get('scope')!r}"
+    if n.get("pinned"):
+        return "pinned", f"{i} is pinned memory: pruning never touches it"
+    return None
+
+
+def check(changes, g=None):
+    """[{check, path, counterexample}] for a dream's changes; [] when all pass. `g`: a graph client for memory drops."""
+    from .ouro import CAP
+    out, arch, seen = [], [], set()
+    if g is None and any("memory" in c for c in changes):
+        from . import graph
+        g = graph.client()
+        try:
+            return check(changes, g)
+        finally:
+            _close(g)
+    for c in changes:
+        if "memory" in c:
+            bad = _memory(c, g)
+            if bad:
+                out.append({"check": bad[0], "path": "", "counterexample": bad[1]})
+            continue
+        p, text = _real(c["path"]), c.get("text")
+        hit = next((what for d, what in mechanism() if _under(p, d)), None)
+        kind = None if hit or not os.path.isabs(c["path"]) or os.path.isdir(p) else _kind(p)
+        if p in seen:
+            out.append({"check": "once", "path": p, "counterexample": f"{p} is changed twice in one dream, so undo "
+                        "couldn't tell which text to expect"})
+        seen.add(p)
+        if kind and text is not None and len(text) > BUDGETS[kind] and len(text) >= len(_read(p) or ""):
+            out.append({"check": "budget", "path": p, "counterexample": f"{p} would be {len(text)} characters, over "
+                        f"a {kind} file's budget of {BUDGETS[kind]}, and no shorter than it was"})
+        if hit:
+            out.append({"check": "mechanism", "path": p, "counterexample": f"{p} is {hit}: no dream changes it"})
+        elif not kind:
+            out.append({"check": "policy", "path": p, "counterexample": f"{p} is not policy: only an .md file, by its "
+                        "absolute path, in the person's archetypes or rules folder"})
+        elif kind == "archetype":
+            arch.append((p, text))
+        elif text is not None:
+            r = rules.rule(text, "user", p, os.path.basename(p)[:-3])
+            if not r:
+                out.append({"check": "rule", "path": p, "counterexample": f"{p} has no words, so it never fires"})
+            elif len(r["body"]) > CAP:
+                out.append({"check": "cap", "path": p, "counterexample": f"{p}'s words are {len(r['body'])} characters, "
+                            f"over a hook's {CAP}"})
+    if arch:
+        out += [{"check": k, "path": "", "counterexample": why} for k, why in _archetypes(arch)]
+    return out
+
+
+def _close(g):
+    if hasattr(g, "close"):
+        g.close()
+
+
+def _read(p):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def _write(p, text):
+    if text is None:
+        try:
+            os.remove(p)
+        except FileNotFoundError:
+            pass
+        return
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = f"{p}.dream-{secrets.token_hex(3)}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, p)
+
+
+def _record(entry):
+    os.makedirs(root(), mode=0o700, exist_ok=True)
+    fd = os.open(journal_path(), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        os.write(fd, (json.dumps(entry, separators=(",", ":")) + "\n").encode())
+    finally:
+        os.close(fd)
+    return entry
+
+
+def journal():
+    """Every entry, oldest first: dreams (applied, proposed, refused, or applying when cut off) and undos. A dream's
+    later state line updates its entry; a torn line is skipped."""
+    out, by = [], {}
+    try:
+        with open(journal_path(), encoding="utf-8") as f:
+            for x in f:
+                try:
+                    e = json.loads(x)
+                except ValueError:
+                    continue
+                if e.get("id") in by and set(e) == {"id", "state"}:
+                    by[e["id"]]["state"] = e["state"]
+                elif isinstance(e, dict):
+                    by[e.get("id")] = e
+                    out.append(e)
+    except FileNotFoundError:
+        pass
+    return out
+
+
+def _mode():
+    from .settings import read_settings
+    d = (read_settings().get("everywhere") or {}).get("dreamers") or {}
+    return "propose" if isinstance(d, dict) and d.get("apply") == "propose" else "apply"
+
+
+def dream(dreamer, changes, saw="", evidence="", g=None):
+    """Check, then apply all or none, and journal it. -> the entry; its counterexamples go back to the dreamer. A
+    memory drop is only ever a proposal: it is checked and journaled, and the person applies it."""
+    bad = check(changes, g)
+    files = [c for c in changes if "memory" not in c]
+    state = "refused" if bad else "proposed" if changes and (_mode() == "propose" or not files) else "applied"
+    done = [{"path": _real(c["path"]), "before": None if bad else _read(_real(c["path"])), "after": c.get("text")}
+            for c in files]
+    t = base.now()
+    entry = {"id": f"dream-{t}-{secrets.token_hex(2)}", "t": t, "dreamer": dreamer, "saw": saw, "evidence": evidence,
+             "state": "applying" if state == "applied" else state, "changes": done,
+             "proposals": [] if bad else [c for c in changes if "memory" in c], "counterexamples": bad}
+    _record(entry)   # before any file moves, so a crash mid-way still leaves what undo needs
+    if state == "applied":
+        written = []
+        try:
+            for c in done:
+                _write(c["path"], c["after"])
+                written.append(c)
+        except OSError:
+            for c in reversed(written):
+                _write(c["path"], c["before"])
+            _record({"id": entry["id"], "state": "failed"})
+            raise
+        _record({"id": entry["id"], "state": "applied"})
+    return {**entry, "state": state}
+
+
+def undo(dream_id):
+    """Put back what an applied dream changed, refused if any of its files changed since. -> the undo's entry."""
+    entries = journal()
+    e = next((x for x in entries if x.get("id") == dream_id), None)
+    if not e or e.get("state") not in ("applied", "applying"):
+        raise Fail(f"No applied dream {dream_id} in the journal.")
+    if any(x.get("undo") == dream_id for x in entries):
+        raise Fail(f"{dream_id} is already undone.")
+    # a file already at its before (a dream cut off mid-way) needs nothing
+    moved = [c["path"] for c in e["changes"] if _read(c["path"]) not in (c["after"], c["before"])]
+    if moved:
+        raise Fail(f"Changed since {dream_id}: {', '.join(moved)}. Nothing was undone.")
+    for c in reversed(e["changes"]):
+        if _read(c["path"]) != c["before"]:
+            _write(c["path"], c["before"])
+    t = base.now()
+    return _record({"id": f"undo-{t}-{secrets.token_hex(2)}", "t": t, "undo": dream_id, "state": "undone",
+                    "changes": [{"path": c["path"], "before": c["after"], "after": c["before"]} for c in e["changes"]]})
+
+
+# ---- the Gardener: rules that never fire, seeds over budget, memory compress proposals ---------------------------
+
+WINDOW = 14 * 86400_000   # a rule older than this with no injection in it never fires
+
+
+def _log(since):
+    out = []
+    try:
+        names = sorted(f for f in os.listdir(log_dir()) if f.endswith(".jsonl"))
+    except OSError:
+        return out
+    for f in names:
+        try:
+            with open(os.path.join(log_dir(), f), encoding="utf-8") as fh:
+                for x in fh:
+                    try:
+                        e = json.loads(x)
+                    except ValueError:
+                        continue
+                    if isinstance(e, dict) and isinstance(e.get("t"), int) and e["t"] >= since:
+                        out.append(e)
+        except OSError:
+            continue
+    return out
+
+
+def survey(now, g):
+    """{never_fired, over_budget: [{path, id, n}], memory: [compress proposals]}. No log rows in the window, no
+    verdict on firing: an empty log is no evidence; nor for an id the log can't hold (rules.WORD)."""
+    from . import graph
+    rows = _log(now - WINDOW)
+    fired = {e.get("rule") for e in rows if e.get("e") == "injected" and e.get("layer") == "user"}
+    never, over = [], []
+    for kind, d in (("rule", rules.root()), ("archetype", archetypes.own_dir())):
+        try:
+            names = sorted(f for f in os.listdir(d) if f.endswith(".md") and not f.startswith("."))
+        except OSError:
+            continue
+        for f in names:
+            p = _real(os.path.join(d, f))
+            if _kind(p) != kind:
+                continue
+            text = _read(p) or ""
+            r = rules.rule(text, "user", p, f[:-3]) if kind == "rule" else None
+            if r and rows and rules.WORD.match(r["id"]) and r["id"] not in fired and os.path.getmtime(p) * 1000 <= now - WINDOW:
+                never.append({"path": p, "id": r["id"], "n": len(text)})
+            elif len(text) > BUDGETS[kind]:
+                over.append({"path": p, "id": f[:-3], "n": len(text)})
+    mem = {n["id"]: n["scope"] for n in (graph.ask(g, {"op": "nodes", "kind": "memory"}) or {}).get("nodes") or []}
+    memory = [{"memory": x["drop"], "scope": sc, "why": x.get("why"), "of": x.get("of")} for sc in sorted(set(mem.values()))
+              for x in (graph.ask(g, {"op": "compress", "scope": sc}) or {}).get("proposals") or [] if x.get("drop") in mem]
+    return {"never_fired": never, "over_budget": over, "memory": memory, "rows": len(rows)}
+
+
+def garden(now, shorter=None):
+    """One Gardener dream: retire the person's rules that never fire, put in the shorter words the Gardener wrote for
+    each seed over budget ({path: text}), and propose compress's memory drops that pass the checker. -> its entry."""
+    from . import graph
+    g = graph.client()
+    try:
+        return _garden(now, {_real(p): t for p, t in (shorter or {}).items()}, g)
+    finally:
+        _close(g)
+
+
+def _garden(now, shorter, g):
+    s = survey(now, g)
+    changes = [{"path": r["path"], "text": None} for r in s["never_fired"]]
+    changes += [{"path": r["path"], "text": shorter[r["path"]]} for r in s["over_budget"] if r["path"] in shorter]
+    kept, held = [], []
+    for m in s["memory"]:
+        bad = check([m], g)
+        (held if bad else kept).append((m, bad))
+    days = WINDOW // DAY
+    evidence = "; ".join([f"{r['id']}: no injection in {days} days ({s['rows']} log rows)" for r in s["never_fired"]] +
+                         [f"{r['id']}: {r['n']} characters, budget {BUDGETS[_kind(r['path'])]}" for r in s["over_budget"]])
+    over = {r["path"] for r in s["over_budget"]}
+    saw = "; ".join([f"{r['id']} over budget, no shorter words given" for r in s["over_budget"] if r["path"] not in shorter] +
+                    [f"{p}: shorter words given but it is not over budget, left as is" for p in shorter if p not in over] +
+                    [f"compress proposed dropping {m['memory']}, refused: {bad[0]['counterexample']}" for m, bad in held])
+    return dream("dreamer-gardener", changes + [m for m, _ in kept], saw=saw, evidence=evidence, g=g)
+
+
+# ---- cadence: the scheduler starts each dreamer past its threshold, at most once a day, at least once a week ---------
+
+DAY, WEEK = 86400_000, 7 * 86400_000
+THRESHOLD = 20_000_000   # tokens, weighted, since a dreamer's last dream
+SIGNAL_SCALE = 10        # this many of a dreamer's own signals since its last dream double its weight, at most
+SIGNALS = {   # what each prunes, as the record's events (analytics.EVENTS)
+    "dreamer-cartographer": ("task.added",),
+    "dreamer-reassessor": ("task.started",),
+    "dreamer-router": ("task.done",),
+    "dreamer-gardener": ("context.injected",),
+    "dreamer-ouroboros": ("settings.changed", "ouroboros.updated"),
+    "dreamer-architect": ("task.ready", "task.needs_you", "task.stopped"),
+}
+DREAMERS = tuple(SIGNALS)
+
+
+def _cadence_path():
+    return os.path.join(root(), "cadence.json")
+
+
+def cadence_state():
+    """{"since": when the clock started, <dreamer>: its last dream's start}, ms."""
+    try:
+        with open(_cadence_path()) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_cadence(d):
+    os.makedirs(root(), mode=0o700, exist_ok=True)
+    tmp = f"{_cadence_path()}.{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(d, f)
+    os.replace(tmp, _cadence_path())
+
+
+def _events(since, now):
+    from . import analytics
+    days = min(analytics.KEEP_DAYS, (now - since) // DAY + 2)
+    return [e for e in analytics.events(days, now_ms=now) if since <= e.get("t", 0) <= now]
+
+
+def budget(dreamer, evs):
+    """The fleet's tokens in `evs`, weighted by the dreamer's own signals among them: at most double, so a frequent
+    signal (a context injection per prompt) can't make every day's tokens a dream."""
+    tokens = sum(_n(e.get("tokens_in")) + _n(e.get("tokens_out")) for e in evs if e.get("e") == "task.done")
+    signals = sum(e.get("e") in SIGNALS[dreamer] for e in evs)
+    return tokens * (1 + min(signals, SIGNAL_SCALE) / SIGNAL_SCALE)
+
+
+def _n(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+
+def due(now):
+    """[(dreamer, why)] to start now. The first call starts the clock."""
+    st = cadence_state()
+    if not isinstance(st.get("since"), int):
+        _save_cadence({**st, "since": now})
+        return []
+    out, evs = [], None
+    for d in DREAMERS:
+        dreamt = isinstance(st.get(d), int)
+        last = st[d] if dreamt else st["since"]
+        if dreamt and now - last < DAY:
+            continue
+        evs = evs if evs is not None else _events(min(st[x] if isinstance(st.get(x), int) else st["since"] for x in DREAMERS), now)
+        mine = [e for e in evs if e.get("t", 0) > last]
+        if budget(d, mine) >= THRESHOLD:
+            out.append((d, "past its threshold"))
+        elif mine and now - last >= WEEK:
+            out.append((d, "a week since the last"))
+    return out
+
+
+def started(dreamer, now):
+    _save_cadence({**cadence_state(), dreamer: now})
+
+
+def start(dreamer, why):
+    """Starts a dream: tells the dreamer's live Guide, else starts it as its archetype with the word to dream."""
+    from . import archetypes, templates
+    text = f"Dream now ({why}): one pass of your concern."
+    ls = (base.hc_json("ls", "--label", f"ouroboros.dreamer={dreamer}") or {}).get("terminals") or []
+    live = next((t["address"] for t in ls if t.get("state") == "live" and "/" not in t["address"]), None)
+    if live:
+        from .machines import tell
+        tell(live, text)
+        return live
+    one = archetypes.guide_template(None, name=dreamer)
+    try:
+        r = base.run(["hc", "run", "--bg", "--json", "--keep", "--no-parent", "--cwd", base.HOME,
+                      "--label", "ouroboros.role=coordinator", "--label", f"ouroboros.dreamer={dreamer}",
+                      one or "assistant", text])
+    finally:
+        if one:
+            os.remove(os.path.join(templates.TEMPLATES, f"{one}.md"))
+    if r.returncode != 0:
+        raise Fail(f"{dreamer} didn't start: {(r.stderr or r.stdout).strip() or 'hc failed'}")
+    return dreamer

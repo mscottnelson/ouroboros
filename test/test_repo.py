@@ -27,6 +27,16 @@ def text_files():
 
 
 class Repo(unittest.TestCase):
+    def test_readme_stands_on_its_own(self):
+        with open(J("README.md")) as f:
+            readme = f.read()
+        footer = "Built on [Shepherdr](https://github.com/eliasstravik/shepherdr)."
+        self.assertTrue(readme.rstrip().endswith(footer))
+        self.assertNotIn("shepherdr", readme.rstrip()[:-len(footer)].lower())
+        self.assertNotIn("snakeherdr", readme.lower())
+        self.assertNotRegex(readme.lower(), r"\bfork\b|\bupstream\b|/users/|~/")
+        self.assertIn("## Where it's heading", readme)
+
     def test_the_window_is_gone(self):
         """3.2 is one web app: no layout, no window mods, no keys of Ouroboros's own, no shared-module copies, no
         add-on or feature manifest, no herdr.dev listing. Of mods/, only the helpers that keep their 3.1 paths stay
@@ -642,7 +652,7 @@ class NoTaskNumbers(unittest.TestCase):
         for gone in ("PREFIX-n", "by its ID", "config --prefix", "The prefix is yours to pick", "by ID (", "PREFIX-An"):
             self.assertNotIn(gone, a)
         self.assertIn("name a task by its title, never by a key or a number", a)
-        self.assertIn("Every `ouroboros-task` command takes a task by its title", a)
+        self.assertIn("Each `ouroboros-task` command takes a task by its title", a)
         self.assertIn("never write it in anything the person reads", a)
         self.assertIn("which wait, by title.", _read("archetypes", "rules", "task-start.md"))   # with `start` (T5)
         # the news it gets: the title in its words, the key only in the tag
@@ -659,8 +669,8 @@ class NoTaskNumbers(unittest.TestCase):
 
     def test_the_worker_names_tasks_by_title(self):
         w = self.read("worker.md")
-        self.assertIn("Name tasks by their titles in everything you write", w)
-        self.assertIn("is for commands only: never write it anywhere the person reads", w)
+        self.assertIn("Name tasks by title wherever the person reads", w)
+        self.assertIn("is for commands only", w)
         self.assertIn("[@Fix login](task:", _read("archetypes", "rules", "chat-tags.md"))   # when a task mention arrives
 
     def test_the_proof_rule_starts_with_for_you(self):
@@ -995,7 +1005,7 @@ class SeedBudgets(unittest.TestCase):
 
     def sizes(self):
         sys.path.insert(0, J("mods", "tasks", "bin"))
-        from ouroboros_task import ouro, reactions
+        from ouroboros_task import launch, ouro, reactions
         tail = _read(self.BRIEF)
         sb = tail[tail.index("Settings: "):]
         files = lambda d: {f[:-3]: len(_read(d, f)) for f in sorted(os.listdir(J(d))) if f.endswith(".md")}
@@ -1011,6 +1021,7 @@ class SeedBudgets(unittest.TestCase):
             "An archetype's file, frontmatter included": files("archetypes"),
             "A context rule's file": files(os.path.join("archetypes", "rules")),
             "One hook answer": ouro.CAP,
+            "A lean start's own flags": len(" ".join(launch.LEAN_CLAUDE)),
         }
 
     def base_ceilings(self):
@@ -1050,6 +1061,24 @@ class SeedBudgets(unittest.TestCase):
         budgets = self.budgets()
         self.assertEqual(set(ceilings) - set(budgets), set(), "a ceiling for a seed the doc's Budgets doesn't have")
         self.assertEqual(self.problems(self.sizes(), budgets, ceilings, self.base_ceilings()), [])
+
+    def test_the_worker_brief_is_within_its_budget(self):
+        """T4: a worker's brief without its task fits its budget, with no ceiling left to lean on."""
+        seed = "A worker's brief without its task"
+        with open(self.CEILINGS) as f:
+            self.assertNotIn(seed, json.load(f)["ceilings"])
+        self.assertLessEqual(self.sizes()[seed], self.budgets()[seed])
+
+    def test_the_rest_is_within_its_budget(self):
+        """T7: reviewer.md, the Settings block and every archetype file fit their budgets, with no ceilings left."""
+        seeds = ("`reviewer.md`", "The Settings block", "An archetype's file, frontmatter included")
+        with open(self.CEILINGS) as f:
+            ceilings = json.load(f)["ceilings"]
+        self.assertEqual([x for x in seeds if x in ceilings], [])
+        sizes, budgets = self.sizes(), self.budgets()
+        for seed in seeds:
+            for name, n in (sizes[seed].items() if isinstance(sizes[seed], dict) else [(seed, sizes[seed])]):
+                self.assertLessEqual(n, budgets[seed], name)
 
     def test_the_brief_fixture_is_rendered_from_todays_code(self):
         with open(self.CEILINGS) as f:

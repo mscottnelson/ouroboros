@@ -103,16 +103,20 @@ class BrowserPass(unittest.TestCase):
 
     def test_the_brief_and_the_workers_env(self):
         line = browsers.browser_line()
-        self.assertIn("your own tab in your space's browser", line)
-        self.assertIn('/fake/ouroboros-browser hands "', line)
-        self.assertIn("/fake/ouroboros-desktop snapshot", line)
-        # the agents' instructions say the same: their own tab, a desktop, and how to ask for the person's hands
-        for name in ("assistant.md", "worker.md"):
-            with open(os.path.join(ROOT, "templates", name)) as f:
-                words = f.read()
-            self.assertIn("`ouroboros-desktop <agent-desktop command>`", words, name)
-            self.assertIn('run `ouroboros-browser hands "<what, a few words>"` and wait. If a command says the person took over, stop until their message.', words, name)
-            self.assertNotIn("its sign-ins stay with the task", words, name)
+        self.assertIn("Check any page you change in your browser tab: `/fake/ouroboros-browser <agent-browser command>`", line)
+        self.assertIn("a desktop: `/fake/ouroboros-desktop <agent-desktop command>`", line)
+        # the rest arrives with the commands themselves (T4): how to look and act, the person's hands, a takeover
+        with open(os.path.join(ROOT, "archetypes", "rules", "browser.md")) as f:
+            rule = f.read()
+        self.assertIn('commands: ["ouroboros-browser", "ouroboros-desktop"]', rule)
+        for words in ("snapshot -i", "Never pass --session"):
+            self.assertIn(words, rule)
+        with open(os.path.join(ROOT, "archetypes", "rules", "browser-hands.md")) as f:   # T6's, on the same command
+            self.assertIn("took over: stop until their message", f.read())
+        with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
+            words = f.read()
+        self.assertIn("Your browser tab: `ouroboros-browser <agent-browser command>`", words)   # the Guide's start (T6)
+        self.assertNotIn("its sign-ins stay with the task", words)
         self.assertEqual(browsers.browser_env("shop#2", "sp1"), ["OUROBOROS_BROWSER_TASK=shop#2", "OUROBOROS_BROWSER_SPACE=sp1"])
         self.assertEqual(browsers.browser_env("shop#2", None), ["OUROBOROS_BROWSER_TASK=shop#2"])
 
