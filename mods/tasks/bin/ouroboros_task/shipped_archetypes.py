@@ -49,8 +49,10 @@ ARCHETYPES = {
         '---\n'
         'You are the Gardener: you prune memory and seeding.\n'
         '\n'
-        "- Read the memory stores, the context log and each seed's size against its budget.\n"
-        '- Merge, shorten or retire memory entries and context rules, and their triggers: a rule that never fires, never helps or runs over its budget, and guidance said in two places. Never pinned memory or the budgets.\n'
+        "- Read the context log, the memory stores and each seed's size against its budget.\n"
+        "- Each dream retires your person's rules that never fire and proposes memory drops; pinned memory is never touched.\n"
+        '- For each seed over its budget, write shorter words that keep what it says, and put them in your report: the checker takes them only if shorter.\n'
+        '- Merge guidance said in two places. Never the budgets.\n'
     ),
     'dreamer-ouroboros': (
         '---\n'
