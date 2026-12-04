@@ -59,13 +59,14 @@ EVENTS = {
 FIELDS = {
     "task", "space", "machine", "chat", "agent", "model", "effort", "how", "device", "by", "mode", "key", "kind",
     "merged", "auto", "n", "ms", "wait_ms", "worked_ms", "waited_ms", "blocked_ms", "round", "version", "archetype",
-    "archetype_version", "hook", "rule", "session", "tokens_in", "tokens_out",
+    "archetype_version", "hook", "rule", "session", "tokens_in", "tokens_out", "routed",
 }
 # fields whose words are one of a few, so nothing else fits there
 CHOICES = {
     "how": {"typed", "dictated", "bubble", "talk", "pick"},
     "device": {"phone", "tablet", "desktop"},
     "by": {"you", "error", "limit"},
+    "routed": {"top", "next"},
 }
 WORD = re.compile(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$")
 DAY = re.compile(r"^(\d{4}-\d{2}-\d{2})\.jsonl$")
@@ -361,7 +362,7 @@ def changes(before, tasks, space_of=None, now_ms=None):
         was, now = before.get(i), _snap(t)
         base = {"task": t.get("ref") or (str(i) if i is not None else None), "space": t.get("space"), "mode": t.get("mode")}
         who = {**_ran_on(t), **{k: t[k] for k in ("agent", "model", "effort") if t.get(k)},
-               "archetype": t.get("archetype"), "archetype_version": t.get("archetype_version")}
+               "archetype": t.get("archetype"), "archetype_version": t.get("archetype_version"), "routed": t.get("routed")}
         if was is None:
             out.append(("task.added", {**base, "auto": bool(t.get("automation"))}))
             was = {"state": None, "stopped_by": None, "stopped_at": None, "attention": False, "reviews": 0, "merge_failed": False}
@@ -822,7 +823,7 @@ def ledger(lists, evs, since_ms=0, now_ms=None):
         folder, t = found.get(ref, (None, {"ref": ref}))
         rows.append(_row({"task": ref, "kind": t.get("kind") or e.get("archetype"), "archetype": e.get("archetype"),
                           "version": e.get("archetype_version"), "harness": e.get("agent"), "model": e.get("model"),
-                          "effort": e.get("effort"), "tokens_in": e.get("tokens_in"), "tokens_out": e.get("tokens_out"),
+                          "effort": e.get("effort"), "routed": e.get("routed"), "tokens_in": e.get("tokens_in"), "tokens_out": e.get("tokens_out"),
                           **outcomes(t, evs, folder, now_ms)}))
     return rows
 
@@ -836,7 +837,7 @@ def _row(r):
     if not isinstance(r, dict):
         return None
     out = {k: v if isinstance(v, str) and WORD.match(v) else None for k, v in r.items()
-           if k in ("task", "kind", "archetype", "version", "harness", "model", "effort", "machine")}
+           if k in ("task", "kind", "archetype", "version", "harness", "model", "effort", "machine", "routed")}
     out.update({k: _n(r.get(k)) for k in COUNTS + ("tokens_in", "tokens_out")})
     out.update({k: r.get(k) if isinstance(r.get(k), bool) else None for k in ("follow_up_fix", "reverted")})
     for k in ("tokens_in", "tokens_out"):

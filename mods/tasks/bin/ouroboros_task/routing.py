@@ -5,6 +5,7 @@ import hashlib
 import math
 
 from . import analytics
+from .settings import AGENTS
 
 MIN_TASKS = 5
 SHARE = 0.1
@@ -31,7 +32,7 @@ def _good(r):
 def ranked(rows, kind):
     """The kind's routes, best first: the lower bound of their share of good tasks (one lucky task never outranks a
     long record), then fewer tokens a task. [] below MIN_TASKS."""
-    mine = [r for r in rows if r.get("kind") == kind and r.get("harness")]
+    mine = [r for r in rows if r.get("kind") == kind and r.get("harness") in AGENTS]  # never a custom argv's binary
     if len(mine) < MIN_TASKS:
         return []
     groups = {}

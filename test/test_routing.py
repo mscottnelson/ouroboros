@@ -47,6 +47,19 @@ class Pick(unittest.TestCase):
                [row("worker", "codex", "gpt-5-mini", "low")]
         self.assertEqual(R.pick(rows, "worker", "S-1")["harness"], "claude")
 
+    def test_a_custom_argvs_binary_is_no_route(self):
+        rows = [row("worker", "sh", None, None) for _ in range(12)] + [row("worker", "claude", "opus", "high") for _ in range(5)]
+        self.assertEqual([r["harness"] for r in R.ranked(rows, "worker")], ["claude"])
+
+    def test_routed_reaches_the_ledger_and_an_own_pick_clears_it(self):
+        from ouroboros_task import analytics as A, settings
+        t = {"id": 4, "state": "ready", "ready_at": 1000, "agent": "codex", "routed": "next"}
+        done = A.changes(A.snapshot([t]), [dict(t, state="done", done_at=2000, ref="T-4")], now_ms=2000)[0][1]
+        self.assertEqual(A.clean(done)["routed"], "next")
+        self.assertIsNone(A.clean({"routed": "sideways"}).get("routed"))
+        settings.set_task(t, "model", "opus")
+        self.assertNotIn("routed", t)
+
     def test_only_a_usable_harness(self):
         p = R.pick(ROWS, "worker", "S-1", usable=lambda h: h != "codex")
         self.assertEqual(p["harness"], "claude")
