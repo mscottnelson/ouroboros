@@ -1,8 +1,8 @@
 # ouroboros: a team that measures itself
 
-Ouroboros runs coding agents as a team: archetypes in place of a fixed Guide, worker and reviewer, arranged into
-streams, with context arriving when it is needed, and a permanent group that watches how well it all works and changes
-it. This page is the design. Nothing on it is built until "Build units" says so.
+Ouroboros runs coding agents as a team: archetypes in place of fixed roles, arranged into streams, with context
+arriving when it is needed, and a permanent group that watches how well it all works and changes it. This page is the
+design. Nothing on it is built until "Build units" says so.
 
 ## Names
 
