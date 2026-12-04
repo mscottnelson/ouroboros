@@ -13758,6 +13758,28 @@ class ContextRules(unittest.TestCase):
         self.assertIn("For AGENTS.md", news("ready", "e"))
         self.assertIn("never approve on their behalf", news("needs-you", "e"))
 
+    def test_the_guides_schedules_machines_secrets_and_usage_arrive_with_their_command_or_words(self):
+        """docs/ouroboros.md T6: each comes with its command or the person's words; assistant.md, the Guide's first
+        message, keeps none of them and fires no rule of words, so none is spent before it is needed."""
+        prompt = lambda text, sid: self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
+            guide = f.read()
+        for gone in ("--when", "machines find", "ouroboros-secret ask", "--period", "--dry-run", "df -h", '"ok": true'):
+            self.assertNotIn(gone, guide)
+        self.assertEqual(prompt(guide, "a"), "")
+        for words, said in (("remind me on Friday to renew the domain", "auto add"),
+                            ("check the deps every morning", "auto add"), ("how are my machines?", "machines reach"),
+                            ("here is the API key for the shop", "ouroboros-secret ask"),
+                            ("what does my usage look like?", "ouroboros-task analytics")):
+            self.assertIn(said, prompt(words, words), words)   # a rule fires once a session: one each
+        auto = self.run_cmd('ouroboros-task auto add "Dependency check" --prompt "…" --when "weekdays 9:00"', session="s-2")
+        for words in ("--match", "`told`", "--here"):
+            self.assertIn(words, auto)
+        self.assertNotIn("left out", auto)   # all of it under the cap
+        for cmd, said in (("ouroboros-task tell-assistant vm-demo/t3 hi", "can-reply"), ("ouroboros-task home", "worktree"),
+                          ("ouroboros-desktop --status", "--install"), ("ouroboros-task feedback --key k x --file", "--dry-run")):
+            self.assertIn(said, self.run_cmd(cmd, session="s-3"), cmd)
+
     def test_a_when_rule_fires_on_the_words_of_a_message(self):
         self.rule(self.ruledir, "release", 'when: ["release", "cut a version"]', "Releases go through the person.")
         prompt = lambda text, sid="s-1": self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
