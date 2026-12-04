@@ -1,9 +1,7 @@
 {
   "brief renderers": "81b2d36b74a6f8a4",
   "ceilings": {
-    "A worker's SessionStart, all hooks": 3348,
-    "A Guide's SessionStart, without its Settings block": 1974,
-    "A worker's brief without its task": 19333,
+    "A worker's brief without its task": 16693,
     "A Guide's start": 40390,
     "`reviewer.md`": 2375,
     "The Settings block": 662,

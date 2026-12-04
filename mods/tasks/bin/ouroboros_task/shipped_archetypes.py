@@ -98,6 +98,34 @@ ARCHETYPES = {
 }
 
 RULES = {
+    'chat-tags': (
+        '---\n'
+        'id: chat-tags\n'
+        'when: ["<hc>", "(space", "(task"]\n'
+        '---\n'
+        '`<hc from="person" reaction=… to=…/>` is the person\'s reaction to that message of yours: no reply needed; if it is all you got, answer only `<hc no-reply/>`. `<hc reply-to="…"/>` starts their reply to one of yours. `<hc task="HAT-1" …>` or `[@Fix login](task:vm-demo/SHOP-2?folder=~/dev/shop)` is a task they mean: `ouroboros-task show SHOP-2 --folder ~/dev/shop` (`--on vm-demo` first for another machine). `[#shop](space:vm-demo/sp1)` is a space: `ouroboros-task tell-assistant vm-demo/sp1 "…"` tells its Guide what they asked.\n'
+    ),
+    'feedback': (
+        '---\n'
+        'id: feedback\n'
+        'commands: ["ouroboros-task feedback"]\n'
+        '---\n'
+        'Once per problem, with `--details "<goal, what was tried, what went wrong, expected, suggested fix>"`, then carry on: the Guide asks the person whether to file it. Never file an issue yourself; no secrets, private paths or whole logs.\n'
+    ),
+    'git-lock': (
+        '---\n'
+        'id: git-lock\n'
+        'errors: ["index.lock\': File exists"]\n'
+        '---\n'
+        'Another git command holds the lock, or one died holding it: retry first; remove the lock file the error names only once no git process runs.\n'
+    ),
+    'github-news': (
+        '---\n'
+        'id: github-news\n'
+        'when: ["<ouroboros-github>"]\n'
+        '---\n'
+        "GitHub news on your pull request: a failure your change caused, fix it; one outside it (the base is red too), say so in one line; a clear wish that fits the brief, do it; anything else, ask with your CLI's question tool (plain text reaches nobody while the task is Ready). Then run `ready` again.\n"
+    ),
     'lockfiles': (
         '---\n'
         'id: lockfiles\n'
