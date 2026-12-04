@@ -270,7 +270,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | After a restart: read your plan and news | `assistant.md` | SessionStart `resume`, `compact` (a Guide) |
 | Reacting, suggested replies | session note, `worker.md` | SessionStart, one line each, only when the setting is on |
 | Reading a reaction, a reply-to, a task or space mention | session note, both role files | UserPromptSubmit when the message holds that tag |
-| Task news, GitHub news after `ready` | both role files | UserPromptSubmit when the message holds `<ouroboros-task` or `<ouroboros-github>` |
+| Task news, GitHub news after `ready` | both role files | UserPromptSubmit when the message holds `<ouroboros-news>` (its event) or `<ouroboros-github>` |
 | Stream and sidecar memory | the hook | UserPromptSubmit, matched to the message |
 | What Stop found | the hook | UserPromptSubmit |
 | Saying how it's going | `worker.md` | one Settings line; PostToolUse (any tool) once 5 minutes pass without a status |
@@ -583,6 +583,6 @@ inventory names every row's rule id, or the file it stays in, so dropped guidanc
 | T2 The worker's chat words | `templates/worker.md`, `hooks/session-note.sh`, shipped rules, the start's words in `reactions.py`, `feedback.py` and `ouro.py` (`PINNED`) | reactions, mentions, suggested replies and news move to their tags; a worker's SessionStart is at most 250 tokens | T1, 3.3 |
 | T3 The worker's finish | `templates/worker.md`, `launch.py` closing line, shipped rules | review, proof, pages and finishing move to their commands; the closing line is one sentence | T1, 3.3, L2 |
 | T4 The worker's tools | `templates/worker.md`, shipped rules | browser, desktop, secrets, the live session and the Herdr mods move to their commands and paths; a worker's brief without its task is at most 600 tokens | T1, 3.3 |
-| T5 The Guide's workers and news | `templates/assistant.md`, shipped rules | starting workers and task news move to their command and tag | T1, 3.3, L6 |
+| T5 The Guide's workers and news | `templates/assistant.md`, shipped rules, `core/chat-log.test.js`'s fixture template | starting workers and task news move to their command and tag | T1, 3.3, L6 |
 | T6 The Guide's schedules, machines, secrets, usage | `templates/assistant.md`, shipped rules | each moves to its command or words; `assistant.md` is at most 1,500 tokens | T5 |
 | T7 The rest | `templates/reviewer.md`, `launch.py` Settings block, `archetypes/lead.md` | each within its budget | T1 |
