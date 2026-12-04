@@ -152,9 +152,9 @@ which attacks every change on a budget of its own, the person sets one number fo
 attacked. Findings come back as fixes. Today `ready` refuses a final commit no round was recorded on while rounds are
 left, whatever the round found; new, `reviewed` records pass or fail, and only a passing round counts.
 
-**Side fixes.** An unrelated problem found mid-task never rides along. The worker runs `ouroboros-task side "<title>"
---why "<what and where>"`, which adds a todo task in the same space linked to its own, and carries on; the Guide decides
-when it starts. One that is a hard prerequisite makes the worker report `blocked`, naming it. A pre-existing security
+**Side fixes.** An unrelated problem found mid-task never rides along. The worker runs `ouroboros-task side <its key> "<title>"
+--why "<what and where>"`, which adds a todo task in the same space linked to its own (listed on its card's details),
+and carries on; the Guide decides when it starts. One that is a hard prerequisite makes the worker report `blocked`, naming it. A pre-existing security
 hole in a public repo gets no pull request or public issue: it goes to the person.
 
 ## The knowledge graph: a provider contract
@@ -497,6 +497,7 @@ groups named streams, display only. 4.1: streams nest, by a stream's `parent` in
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
 session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L4: a worker's Status line moves its task at Stop.
+L5: `ouroboros-task side`, a todo linked to the task that found it.
 
 ### The knowledge graph
 
