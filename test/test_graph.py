@@ -405,5 +405,91 @@ class SchedulerPass(unittest.TestCase):
         self.assertGreater(report.get("graph", 0), 0)
 
 
+class ProviderFaults(unittest.TestCase):
+    """A provider that hangs, dies or is down never stalls a caller, reorders writes or loses a retraction."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.local, self.pstore = os.path.join(self.tmp.name, "local"), os.path.join(self.tmp.name, "provider")
+        os.makedirs(self.pstore)
+        from unittest import mock
+        p = mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": self.pstore})
+        p.start()
+        self.addCleanup(p.stop)
+        self.serve = {"command": sys.executable, "args": [os.path.join(BIN, "ouroboros-task"), "graph", "serve"],
+                      "env": {"OUROBOROS_GRAPH": "${OUROBOROS_GRAPH}"}}
+
+    def script(self, body):
+        p = os.path.join(self.tmp.name, "p.py")
+        with open(p, "w") as f:
+            f.write("import sys, json, time\nl = sys.stdin.readline()\n"
+                    "print(json.dumps({'contract': '1', 'ops': ['hello', 'put', 'node']}), flush=True)\n" + body)
+        return {"command": sys.executable, "args": [p]}
+
+    def client(self, spec):
+        c = graph.Client(spec, self.local)
+        self.addCleanup(c.close)
+        return c
+
+    def test_a_provider_that_stops_reading_never_holds_a_hook(self):
+        import threading
+        c = self.client(self.script("time.sleep(30)\n"))
+        c._hello(time.monotonic() + 5)
+        big = {"op": "put", "nodes": [{"id": f"n{i}", "kind": "memory", "scope": "s", "text": "x" * 200} for i in range(2000)]}
+        got, t = [], time.monotonic()
+        th = threading.Thread(target=lambda: got.append(c.ask(big, wait=graph.HOOK_WAIT)), daemon=True)
+        th.start()
+        th.join(3)
+        self.assertEqual(got, [{"queued": 1}])
+        self.assertLess(time.monotonic() - t, 1)
+
+    def test_a_provider_that_died_is_no_answer(self):
+        c = self.client(self.script(""))
+        c._hello(time.monotonic() + 5)
+        time.sleep(0.3)
+        self.assertIsNone(c.ask({"op": "node", "id": "x"}, wait=graph.HOOK_WAIT))
+        self.assertIsNone(c.proc)
+
+    def test_a_write_queued_during_a_replay_never_overtakes_a_newer_one(self):
+        put = lambda t: {"op": "put", "nodes": [{"id": "m", "kind": "memory", "scope": "s", "text": t}]}
+        sched, hook = self.client(self.serve), self.client(self.serve)
+        sched._queue(put("A"))
+        real = graph.Client._deliver
+
+        def deliver(c, p, dl):
+            r = real(c, p, dl)
+            if p["nodes"][0]["text"] == "A":
+                self.assertIn("queued", hook.ask(put("B"), wait=graph.HOOK_WAIT))
+            return r
+        from unittest import mock
+        with mock.patch.object(graph.Client, "_deliver", deliver):
+            sched.ask(put("C"))
+        self.assertEqual(sched._queued(), [])
+        self.assertEqual(sched.ask({"op": "node", "id": "m"})["node"]["text"], "C")
+
+    def test_a_missed_read_loses_no_retraction(self):
+        c = self.client(self.serve)
+        graph.sync(c, graph.derive(LISTS, GUIDES, TERMS, "vm-demo"))
+        later = graph.derive(LISTS, GUIDES, [t for t in TERMS if t["address"] != "t9"], "vm-demo")
+        real = c.ask
+        c.ask = lambda req, wait=None: None if req.get("op") == "nodes" else real(req, wait)
+        with self.assertRaises(RuntimeError):  # the scheduler's log says so
+            graph.sync(c, later)
+        c.ask = real
+        graph.sync(c, later)
+        self.assertEqual(c.ask({"op": "node", "id": "agent:vm-demo/t9"})["node"]["state"], "gone")
+        self.assertFalse([e for e in c.ask({"op": "subtree", "id": "okeanos"})["edges"] if "t9" in json.dumps(e)])
+
+    def test_a_down_provider_keeps_one_queued_write(self):
+        c = self.client({"command": os.path.join(self.tmp.name, "no-such-provider")})
+        for t in ("A", "B", "C"):
+            c.ask({"op": "put", "nodes": [{"id": "m" + t, "kind": "memory", "scope": "s", "text": t}]})
+        self.assertEqual(len(c._queued()), 1)
+        c.spec = self.serve
+        self.assertEqual(c.ask({"op": "nodes", "scope": "s"})["nodes"][0]["id"], "mA")
+        self.assertEqual(len(c.ask({"op": "nodes", "scope": "s"})["nodes"]), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

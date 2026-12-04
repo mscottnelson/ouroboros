@@ -198,8 +198,8 @@ contract's tests against the configured provider: a fixture in scope `graph-chec
 
 **No provider:** the default is a file store in the data folder (JSON lines per scope) that serves every operation
 plainly: memory by word match, `compress` by exact duplicates and `supersedes` edges. A provider that is down or
-slow never holds up an agent: a hook waits at most 300 ms and then goes without, and writes queue locally and replay
-when it answers. The contract, the adapter and the default are mechanism; what is stored is policy a dream may
+slow never holds up an agent: a hook waits at most 300 ms and then goes without, and writes queue locally and replay,
+in order, on the next unhurried request (the scheduler's minute) that it answers. The contract, the adapter and the default are mechanism; what is stored is policy a dream may
 change through the checker.
 
 ## Context, just in time, the same in every harness

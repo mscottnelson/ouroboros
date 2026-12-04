@@ -276,28 +276,37 @@ class Client:
     """The graph as the rest of Ouroboros asks it: the provider, started on first use and killed when it misses a
     deadline (a late answer would answer the next request). An operation its `hello` leaves out goes to the default
     store, which then also keeps every write. A write it doesn't take in time waits in `pending/`, one file each,
-    and replays in order before the next unhurried request; while any wait, a new write queues behind them."""
+    and replays in order, under pending/.lock, before the next unhurried request; while any wait, a new write queues
+    behind them, folded into the newest when no replay is running (a provider down for a day leaves one file)."""
 
     def __init__(self, spec, path):
         self.spec, self.local, self.proc, self.buf, self.ops = spec, Store(path), None, b"", None
         self.pending = os.path.join(path, "pending")
 
     def close(self):
-        if self.proc:
-            self.proc.kill()
-            self.proc.wait()
-            self.proc.stdin.close()
-            self.proc.stdout.close()
-            self.proc = None
+        p, self.proc = self.proc, None
+        if p:
+            with contextlib.suppress(OSError):
+                p.kill()
+            p.wait()
+            for f in (p.stdin, p.stdout):
+                with contextlib.suppress(OSError):
+                    f.close()
 
     def _call(self, req, deadline):
         try:
             if not self.proc:
                 self.proc, self.buf = subprocess.Popen([self.spec["command"], *map(str, self.spec.get("args") or [])],
-                                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
                                                        stderr=subprocess.DEVNULL, env=provider_env(self.spec)), b""
-            self.proc.stdin.write((json.dumps(req) + "\n").encode())
-            self.proc.stdin.flush()
+                os.set_blocking(self.proc.stdin.fileno(), False)
+            data = (json.dumps(req) + "\n").encode()
+            while data:  # a provider that stops reading holds no one past the deadline
+                left = deadline - time.monotonic()
+                if left <= 0 or not select.select([], [self.proc.stdin], [], left)[1]:
+                    raise TimeoutError
+                with contextlib.suppress(BlockingIOError):
+                    data = data[os.write(self.proc.stdin.fileno(), data):]
             while b"\n" not in self.buf:
                 left = deadline - time.monotonic()
                 if left <= 0 or not select.select([self.proc.stdout], [], [], left)[0]:
@@ -333,30 +342,44 @@ class Client:
     def _queued(self):
         return sorted(f for f in os.listdir(self.pending) if f.endswith(".json")) if os.path.isdir(self.pending) else []
 
-    def _queue(self, put):
+    @contextlib.contextmanager
+    def _lock(self):
+        """Yields whether this process now holds pending/.lock (False: another is replaying)."""
         os.makedirs(self.pending, exist_ok=True)
-        tmp = os.path.join(self.pending, f".{os.getpid()}.tmp")
-        with open(tmp, "w") as fh:
-            json.dump(put, fh)
-        os.replace(tmp, os.path.join(self.pending, f"{time.time_ns():020d}-{os.getpid()}.json"))
-        return {"queued": len(self._queued())}
-
-    def _replay(self, deadline):
-        """Deliver what waits, oldest first; False if any still waits."""
-        if not self._queued():
-            return True
         with open(os.path.join(self.pending, ".lock"), "a") as lk:
             try:
                 fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
-                return False  # another replays
-            for f in self._queued():
-                p = os.path.join(self.pending, f)
+                yield False
+                return
+            yield True
+
+    def _queue(self, put, held=False):
+        """Queue a write: folded into the newest queued one when no replay can be reading it, else a file of its own."""
+        with (contextlib.nullcontext(True) if held else self._lock()) as mine:
+            q = self._queued()
+            if mine and q:
+                p = os.path.join(self.pending, q[-1])
                 with open(p) as fh:
-                    put = json.load(fh)
-                if not self._deliver(put, deadline):
-                    return False
-                os.unlink(p)
+                    put = _fold(json.load(fh), put)
+            else:
+                p = os.path.join(self.pending, f"{time.time_ns():020d}-{os.getpid()}.json")
+            tmp = os.path.join(self.pending, f".{os.getpid()}.tmp")
+            with open(tmp, "w") as fh:
+                json.dump(put, fh)
+            os.replace(tmp, p)
+        return {"queued": len(self._queued())}
+
+    def _drain(self, deadline):
+        """Deliver what waits, oldest first, until none does (one queued meanwhile too); False if any still waits.
+        Call with the lock held."""
+        while q := self._queued():
+            p = os.path.join(self.pending, q[0])
+            with open(p) as fh:
+                put = json.load(fh)
+            if not self._deliver(put, deadline):
+                return False
+            os.unlink(p)
         return True
 
     def ask(self, req, wait=None):
@@ -367,23 +390,37 @@ class Client:
         if op == "put":
             if _refused(req):
                 return _refused(req)
-            if (self._queued() if wait is not None else not self._replay(deadline)):
+            if wait is not None and self._queued():
                 return self._queue(req)
-            ops = self._hello(deadline)
-            a = self._call(req, deadline) if ops else None
-            if a is None:
-                return self._queue(req)
-            if "error" not in a and set(OPS) - ops:
-                self.local.write(req.get("nodes") or [], req.get("edges") or [])
-            return a
-        if wait is None:
-            self._replay(deadline)
+            with self._lock() as mine:
+                if not mine:
+                    return self._queue(req)
+                if not self._drain(deadline):
+                    return self._queue(req, held=True)
+                ops = self._hello(deadline)
+                a = self._call(req, deadline) if ops else None
+                if a is None:
+                    return self._queue(req, held=True)
+                if "error" not in a and set(OPS) - ops:
+                    self.local.write(req.get("nodes") or [], req.get("edges") or [])
+                return a
+        if wait is None and self._queued():
+            with self._lock() as mine:
+                if mine:
+                    self._drain(deadline)
         ops = self._hello(deadline)
         if ops is None:
             return None
         if op not in ops:
             return answer(self.local, req)
         return self._call(req, deadline)
+
+
+def _fold(old, new):
+    """Two writes as one, the newer winning by id (nodes) and by from, type and to (edges)."""
+    nodes = {n["id"]: n for n in (old.get("nodes") or []) + (new.get("nodes") or [])}
+    edges = {_ekey(e): e for e in (old.get("edges") or []) + (new.get("edges") or [])}
+    return {"op": "put", "nodes": list(nodes.values()), "edges": list(edges.values())}
 
 
 def client():
@@ -550,12 +587,15 @@ def derive(lists, guides, terms, machine):
 
 def sync(g, derived):
     """Put the derived loop: a loop node it no longer holds stays, as state gone; a loop edge it no longer derives goes.
-    Through a provider, the loop edges sync last put are kept in loop-edges.json, as the contract can't list edges.
+    Through a provider, the loop edges not yet retracted are kept in loop-edges.json, as the contract can't list edges.
     Returns how many records changed."""
     have = {n["id"] for n in derived["nodes"]}
     keep = {_ekey(e) for e in derived["edges"]}
     if isinstance(g, Client):
-        old = (g.ask({"op": "nodes", "scope": LOOP}) or {}).get("nodes") or []
+        a = g.ask({"op": "nodes", "scope": LOOP})
+        if not a or "nodes" not in a:
+            raise RuntimeError(f"the graph provider didn't answer: {a!r}" if a else "the graph provider didn't answer")
+        old = a["nodes"]
         last = os.path.join(os.path.dirname(g.pending), "loop-edges.json")
         try:
             with open(last) as fh:
@@ -573,10 +613,14 @@ def sync(g, derived):
     if not isinstance(g, Client):
         return g.write(derived["nodes"] + gone, derived["edges"] + stale)
     a = g.ask({"op": "put", "nodes": derived["nodes"] + gone, "edges": derived["edges"] + stale}) or {}
-    tmp = last + ".tmp"
+    if "error" in a:
+        raise RuntimeError(f"the graph provider refused the loop: {a['error']}")
+    dropped = {_ekey(e) for e in stale}
+    left = [_edge(e) for e in before if e["type"] in LOOP_EDGES and _ekey(e) not in keep and _ekey(e) not in dropped]
+    tmp = f"{last}.{os.getpid()}.tmp"
     os.makedirs(os.path.dirname(last), exist_ok=True)
     with open(tmp, "w") as fh:
-        json.dump(derived["edges"], fh)
+        json.dump(derived["edges"] + left, fh)
     os.replace(tmp, last)
     return a.get("changed", 0)
 
@@ -586,7 +630,7 @@ def live():
     from . import base, machines, store
     lists = [d for d in (store.read_list(p) for p in store.store_files()) if store.is_task_list(d)]
     try:
-        _, guides = machines.directory()
+        _, guides = machines.directory(max_age=machines.REACH_EVERY_MS * 2)  # the cached map: never a probe
     except Exception:  # an unreachable link still leaves this machine's own loop
         guides = []
     terms = [t for t in ((base.hc_json("ls") or {}).get("terminals") or []) if "/" not in t["address"]]
@@ -608,7 +652,11 @@ def cmd_graph(args):
             print(json.dumps({"ok": not bad, "failures": bad}))
             return 1 if bad else 0
         if args.op == "sync":
-            print(json.dumps({"changed": sync(g, live())}))
+            try:
+                print(json.dumps({"changed": sync(g, live())}))
+            except RuntimeError as e:
+                print(json.dumps({"error": str(e)}))
+                return 1
             return 0
         req = {"op": args.op}
         if args.op == "put":
