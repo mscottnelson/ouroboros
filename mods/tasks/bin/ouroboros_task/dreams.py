@@ -8,7 +8,8 @@ dream: survey() finds the rules that never fire and the seeds over BUDGETS, and 
 or idle archetype's rewrite runs as a variant beside it (variant(), a share of picks) until the scores separate, and a
 role file's is a proposal ({role, text}). route() is the Router's: the scorecards' ranking as routing.json's weights.
 chart() is the Cartographer's (a move {space, stream} in the sidebar), shed() the Ouroboros's (retire what no task
-started as), arrange() the Architect's (channels.json: news a stream's Guides aren't told). ROWS holds each dreamer to
+started as), arrange() the Architect's (channels.json: news a stream's Guides aren't told). policy() reads the
+execution policies (policies.json) the hooks follow, which the Reassessor tunes. ROWS holds each dreamer to
 its row of "Dreamers": what it applies, and what it only proposes ({propose: <kind>, why}).
 """
 
@@ -65,12 +66,15 @@ def _under(p, d):
 
 
 def _kind(p):
-    """'archetype', 'rule', 'variant', 'routing' or 'channels' for a policy file (by its real path), else None."""
+    """'archetype', 'rule', 'variant', 'routing', 'channels' or 'policies' for a policy file (by its real path), else
+    None."""
     from . import routing
     if p == _real(routing.path()):
         return "routing"
     if p == _real(channels_path()):
         return "channels"
+    if p == _real(policies_path()):
+        return "policies"
     for kind, d in (("archetype", archetypes.own_dir()), ("rule", rules.root()), ("variant", variant_dir())):
         if os.path.dirname(p) == _real(d) and p.endswith(".md") and \
                 (kind == "rule" or archetypes.NAME.fullmatch(os.path.basename(p)[:-3])):
@@ -152,7 +156,7 @@ def _memory(c, g):
 # docs/ouroboros.md "Dreamers": what each dreamer may apply, and what it only proposes ("propose <kind>")
 ROWS = {
     "dreamer-cartographer": {"membership", "propose nest", "propose merge", "propose split", "propose stream"},
-    "dreamer-reassessor": {"variant", "retire variant", "archetype", "role"},
+    "dreamer-reassessor": {"variant", "retire variant", "archetype", "role", "policies", "retire policies"},
     "dreamer-router": {"routing", "retire routing"},
     "dreamer-gardener": {"rule", "retire rule", "archetype", "memory"},
     "dreamer-ouroboros": {"retire archetype", "retire rule", "retire variant", "propose task", "propose setting",
@@ -258,6 +262,11 @@ def check(changes, g=None, dreamer=None):
                 text is None or parse_channels(text)
             except ValueError as e:
                 out.append({"check": "told", "path": p, "counterexample": f"{p}: {e}"})
+        elif kind == "policies":
+            try:
+                text is None or parse_policies(text)
+            except ValueError as e:
+                out.append({"check": "policies", "path": p, "counterexample": f"{p}: {e}"})
         elif kind == "routing":
             from . import routing
             try:
@@ -788,6 +797,65 @@ def arrange(now, quiet, proposals=None, evs=None):
                          ([_whys(proposals)] if proposals else []))
     return dream("dreamer-architect", changes, saw="; ".join(f"{k}: no such stream now" for k in unknown),
                  evidence=evidence)
+
+
+# ---- execution policies (docs/ouroboros.md "Execution policies a dream may tune") ------------------------------------
+
+# The shipped policy. What PreCompact keeps of the task and the pinned report contract is mechanism, never a field.
+POLICY = {"failures": 3,     # recent failures the compaction summary keeps
+          "output": 0,       # characters of an oversized tool output that enter context, the rest saved; 0: never cut
+          "hold": False}     # hold a worker's first attempt to finish once
+# output: 0, or the range; failures: what fits a hook's CAP beside the pinned contract
+BOUNDS = {"failures": range(0, 7), "output": (0, 2000, 100000)}
+SCOPES = ("archetypes", "kinds")   # then "all": an archetype's policy, then its task kind's, then everyone's
+
+
+def policies_path():
+    """policies.json, beside the person's archetypes folder."""
+    return os.path.join(os.path.dirname(archetypes.own_dir().rstrip("/")), "policies.json")
+
+
+def _fields(where, d):
+    if not isinstance(d, dict):
+        raise ValueError(f"{where} isn't a map of {', '.join(POLICY)}")
+    for k, v in d.items():
+        num = isinstance(v, int) and not isinstance(v, bool)
+        ok = isinstance(v, bool) if k == "hold" else num and v in BOUNDS["failures"] if k == "failures" else \
+            num and (v == 0 or BOUNDS["output"][1] <= v <= BOUNDS["output"][2]) if k == "output" else False
+        if not ok:
+            raise ValueError(f"{where}'s {k} = {v!r}: " + (
+                "hold is true or false" if k == "hold" else
+                f"failures is a whole number from 0 to {BOUNDS['failures'].stop - 1}" if k == "failures" else
+                f"output is 0 (never cut) or from {BOUNDS['output'][1]} to {BOUNDS['output'][2]}" if k == "output" else
+                f"no such policy, only {', '.join(POLICY)}"))
+    return d
+
+
+def parse_policies(text):
+    """{"all": fields, "archetypes": {name: fields}, "kinds": {kind: fields}}; ValueError, saying why, for anything
+    else."""
+    d = json.loads(text)
+    if not isinstance(d, dict) or set(d) - {"all", *SCOPES}:
+        raise ValueError(f"it holds only all, {', '.join(SCOPES)}")
+    _fields("all", d.get("all", {}))
+    for s in SCOPES:
+        if not isinstance(d.get(s, {}), dict):
+            raise ValueError(f"{s} isn't a map")
+        for k, v in d.get(s, {}).items():
+            _fields(f"{s}.{k}", v)
+    return d
+
+
+def policy(w):
+    """The execution policy for an agent (ouro.who's): its archetype's, then its task kind's, then all, over POLICY. A
+    file that doesn't parse gives way to the shipped policy."""
+    try:
+        with open(policies_path(), encoding="utf-8") as f:
+            d = parse_policies(f.read())
+    except (OSError, ValueError):
+        return dict(POLICY)
+    return {**POLICY, **d.get("all", {}), **d.get("kinds", {}).get(w.get("task_kind") or w.get("archetype"), {}),
+            **d.get("archetypes", {}).get(w.get("archetype"), {})}
 
 
 # ---- cadence: the scheduler starts each dreamer past its threshold, at most once a day, at least once a week ---------

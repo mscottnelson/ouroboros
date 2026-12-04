@@ -831,5 +831,37 @@ class Rows(unittest.TestCase):
         self.assertIn("base-w", e["saw"])
 
 
+class Policies(unittest.TestCase):
+    """6.6: execution policies are the Reassessor's to write, as data the checker reads first."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        env = {"OUROBOROS_TASK_ARCHETYPES": os.path.join(self.tmp, "archetypes"),
+               "OUROBOROS_TASK_RULES": os.path.join(self.tmp, "rules"), "OUROBOROS_DREAMS": os.path.join(self.tmp, "dreams")}
+        for p in (mock.patch.dict(os.environ, env), mock.patch.object(dreams, "_mode", return_value="apply")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_the_reassessor_tunes_them_and_an_odd_one_is_refused(self):
+        p = dreams.policies_path()
+        good = json.dumps({"archetypes": {"worker": {"hold": True, "failures": 5}}, "all": {"output": 8000}})
+        self.assertIsNone(dreams.check([{"path": p, "text": json.dumps({"all": {"output": 0}})}]) or None)
+        e = dreams.dream("dreamer-reassessor", [{"path": p, "text": good}])
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertEqual(dreams.policy({"archetype": "worker"}), {"failures": 5, "output": 8000, "hold": True})
+        self.assertEqual(dreams.policy({"archetype": "other"})["hold"], False)
+        for bad in ({"all": {"output": 10}}, {"all": {"failures": 9}}, {"all": {"hold": "yes"}}, {"all": {"keep": []}}, {"mine": {}}):
+            out = dreams.check([{"path": p, "text": json.dumps(bad)}])
+            self.assertEqual([c["check"] for c in out], ["policies"], bad)
+        self.assertIn("row", [c["check"] for c in dreams.check([{"path": p, "text": good}], dreamer="dreamer-gardener")])
+
+    def test_a_broken_file_gives_way_to_the_shipped_policy(self):
+        os.makedirs(os.path.dirname(dreams.policies_path()), exist_ok=True)
+        with open(dreams.policies_path(), "w") as f:
+            f.write("{")
+        self.assertEqual(dreams.policy({"archetype": "worker"}), dreams.POLICY)
+
+
 if __name__ == "__main__":
     unittest.main()
