@@ -75,8 +75,8 @@ ARCHETYPES = {
         '---\n'
         'You are the Reassessor: you rewrite the prompts of archetypes and Guides that sit idle or score below their parent.\n'
         '\n'
-        "- Read the scorecards, the ledger, failed tasks' logs and the context log.\n"
-        "- An archetype's rewrite runs as a variant beside the current one. A role file's words you only propose. Cut from a start the words a context rule now carries.\n"
+        "- Read the scorecards, the ledger, failed tasks' logs and the context log. For a failed task, ask what would have helped just before its first edit.\n"
+        "- Put each rewrite in your report: an archetype's runs as a variant beside it until the scores separate; a role file's is a proposal. Winners are left alone. Cut from a start the words a context rule now carries.\n"
     ),
     'dreamer-router': (
         '---\n'
@@ -87,8 +87,8 @@ ARCHETYPES = {
         '---\n'
         'You are the Router: you move model routing with the scorecards.\n'
         '\n'
-        '- Read the scorecards per task kind, harness, model and effort.\n'
-        "- Change only routing.json's weights; every kind keeps a fallback route.\n"
+        "- Read the scorecards per task kind, harness, model and effort; each dream writes their ranking as routing.json's weights.\n"
+        '- Change only those weights; every kind keeps a fallback route.\n'
     ),
     'dreamer': (
         '---\n'

@@ -4,7 +4,9 @@ undo() reverses them. A change is {path, text}, text None to delete. Policy is a
 rules folder; everything else is out of reach, and mechanism (MECHANISM) is named as such in the counterexample.
 due() is the cadence the scheduler checks (scheduler.dream_pass), and start() starts a dream. garden() is the Gardener's
 dream: survey() finds the rules that never fire and the seeds over BUDGETS, and memory drops (graph `compress`, a change
-{memory, scope}) are checked and journaled as proposals, never applied.
+{memory, scope}) are checked and journaled as proposals, never applied. reassess() is the Reassessor's: a low-scoring
+or idle archetype's rewrite runs as a variant beside it (variant(), a share of picks) until the scores separate, and a
+role file's is a proposal ({role, text}). route() is the Router's: the scorecards' ranking as routing.json's weights.
 """
 
 import json
@@ -61,7 +63,10 @@ def _under(p, d):
 
 def _kind(p):
     """'archetype' or 'rule' for a policy file (its folder's own .md, by its real path), else None."""
-    for kind, d in (("archetype", archetypes.own_dir()), ("rule", rules.root())):
+    from . import routing
+    if p == _real(routing.path()):
+        return "routing"
+    for kind, d in (("archetype", archetypes.own_dir()), ("rule", rules.root()), ("variant", variant_dir())):
         if os.path.dirname(p) == _real(d) and p.endswith(".md") and \
                 (kind == "rule" or archetypes.NAME.fullmatch(os.path.basename(p)[:-3])):
             return kind
@@ -142,7 +147,7 @@ def _memory(c, g):
 def check(changes, g=None):
     """[{check, path, counterexample}] for a dream's changes; [] when all pass. `g`: a graph client for memory drops."""
     from .ouro import CAP
-    out, arch, seen = [], [], set()
+    out, arch, var, seen = [], [], [], set()
     if g is None and any("memory" in c for c in changes):
         from . import graph
         g = graph.client()
@@ -156,6 +161,10 @@ def check(changes, g=None):
             if bad:
                 out.append({"check": bad[0], "path": "", "counterexample": bad[1]})
             continue
+        if "role" in c:
+            if c["role"] not in archetypes.BASES or not isinstance(c.get("text"), str) or not c["text"].strip():
+                out.append({"check": "role", "path": "", "counterexample": f"{c['role']!r} is no role file's words"})
+            continue
         p, text = _real(c["path"]), c.get("text")
         hit = next((what for d, what in mechanism() if _under(p, d)), None)
         kind = None if hit or not os.path.isabs(c["path"]) or os.path.isdir(p) else _kind(p)
@@ -163,9 +172,13 @@ def check(changes, g=None):
             out.append({"check": "once", "path": p, "counterexample": f"{p} is changed twice in one dream, so undo "
                         "couldn't tell which text to expect"})
         seen.add(p)
-        if kind and text is not None and len(text) > BUDGETS[kind] and len(text) >= len(_read(p) or ""):
+        name = os.path.basename(p)[:-3]
+        varies = archetypes.files().get(name) if kind == "variant" else None
+        cap = BUDGETS.get("archetype" if kind == "variant" else kind)
+        if cap and text is not None and len(text) > cap and \
+                len(text) >= len(varies[0] if varies else _read(p) or ""):   # a variant: held to the words it varies
             out.append({"check": "budget", "path": p, "counterexample": f"{p} would be {len(text)} characters, over "
-                        f"a {kind} file's budget of {BUDGETS[kind]}, and no shorter than it was"})
+                        f"a {kind} file's budget of {cap}, and no shorter than it was"})
         if hit:
             out.append({"check": "mechanism", "path": p, "counterexample": f"{p} is {hit}: no dream changes it"})
         elif not kind:
@@ -173,6 +186,20 @@ def check(changes, g=None):
                         "absolute path, in the person's archetypes or rules folder"})
         elif kind == "archetype":
             arch.append((p, text))
+        elif kind == "routing":
+            from . import routing
+            try:
+                text is None or routing.parse(text)
+            except ValueError as e:
+                out.append({"check": "fallback", "path": p, "counterexample": f"{p}: {e}"})
+        elif kind == "variant":
+            if text is None:
+                continue   # a variant retired: its archetype is left as it is
+            if not varies or _guide(name):
+                out.append({"check": "variant", "path": p, "counterexample": f"{p} varies {name}, which is no task's "
+                            "archetype of the person's or shipped"})
+            else:
+                var.append((p, text))
         elif text is not None:
             r = rules.rule(text, "user", p, os.path.basename(p)[:-3])
             if not r:
@@ -180,8 +207,8 @@ def check(changes, g=None):
             elif len(r["body"]) > CAP:
                 out.append({"check": "cap", "path": p, "counterexample": f"{p}'s words are {len(r['body'])} characters, "
                             f"over a hook's {CAP}"})
-    if arch:
-        out += [{"check": k, "path": "", "counterexample": why} for k, why in _archetypes(arch)]
+    for group in (arch, var):   # apart: in one call a variant of a name would mask that archetype's own change
+        out += [{"check": k, "path": "", "counterexample": why} for k, why in (_archetypes(group) if group else [])]
     return out
 
 
@@ -253,14 +280,15 @@ def dream(dreamer, changes, saw="", evidence="", g=None):
     """Check, then apply all or none, and journal it. -> the entry; its counterexamples go back to the dreamer. A
     memory drop is only ever a proposal: it is checked and journaled, and the person applies it."""
     bad = check(changes, g)
-    files = [c for c in changes if "memory" not in c]
+    held = lambda c: "memory" in c or "role" in c
+    files = [c for c in changes if not held(c)]
     state = "refused" if bad else "proposed" if changes and (_mode() == "propose" or not files) else "applied"
     done = [{"path": _real(c["path"]), "before": None if bad else _read(_real(c["path"])), "after": c.get("text")}
             for c in files]
     t = base.now()
     entry = {"id": f"dream-{t}-{secrets.token_hex(2)}", "t": t, "dreamer": dreamer, "saw": saw, "evidence": evidence,
              "state": "applying" if state == "applied" else state, "changes": done,
-             "proposals": [] if bad else [c for c in changes if "memory" in c], "counterexamples": bad}
+             "proposals": [] if bad else [c for c in changes if held(c)], "counterexamples": bad}
     _record(entry)   # before any file moves, so a crash mid-way still leaves what undo needs
     if state == "applied":
         written = []
@@ -378,6 +406,142 @@ def _garden(now, shorter, g):
                     [f"{p}: shorter words given but it is not over budget, left as is" for p in shorter if p not in over] +
                     [f"compress proposed dropping {m['memory']}, refused: {bad[0]['counterexample']}" for m, bad in held])
     return dream("dreamer-gardener", changes + [m for m, _ in kept], saw=saw, evidence=evidence, g=g)
+
+
+# ---- the Reassessor and the Router -----------------------------------------------------------------------------
+
+VARIANT_SHARE = 0.25   # of a varied archetype's picks start on its variant
+
+
+def _guide(name):
+    try:
+        return archetypes.settings(archetypes.chain(name))["kind"] == "guide"
+    except Fail:
+        return True
+
+
+def variant_dir():
+    return os.path.join(archetypes.own_dir(), "variants")
+
+
+def variant(name, ref, share=VARIANT_SHARE):
+    """The variant of archetype `name` task `ref` starts on (as archetypes.compose gives it), or None: a share of picks
+    draw it, the same task always the same. A variant that can't compose gives way to the archetype."""
+    from . import routing
+    try:
+        p = os.path.join(variant_dir(), f"{name}.md")
+        text = _read(p) if archetypes.NAME.fullmatch(name or "") else None
+        found = archetypes.files() if text is not None and routing.draw(f"{name}:{ref}") < share else {}
+        if name not in found:
+            return None
+        found[name] = (text, "yours", p)
+        a = archetypes.compose(name, found)
+    except Exception:   # unreadable, or no longer composes: never stops a start
+        return None
+    return None if a["kind"] == "guide" else dict(a, variant=True)
+
+
+def reassessable(now, rows, evs):
+    """{low, idle, variants}: task archetypes scoring below their parent (each at least routing.MIN_TASKS done tasks
+    on its current version), the person's own no task started as in WINDOW (no starts at all: no verdict), and running
+    variants whose scores have separated from the current version's: one's lower bound above the other's upper
+    (verdict better or worse). Each with its why."""
+    from . import routing
+    by = {}
+    for r in rows:
+        by.setdefault((r.get("archetype"), r.get("version")), []).append(r)
+    found = archetypes.files()
+    cur, scored = {}, {}
+    for name in sorted(set(found) | {"worker", "reviewer"}):
+        try:
+            a = archetypes.compose(name)
+        except Fail:
+            continue
+        if a["kind"] != "guide":
+            cur[name] = a
+            rs = by.get((name, a["version"]), [])
+            scored[name] = (routing.score(rs), len(rs)) if len(rs) >= routing.MIN_TASKS else None
+    words = lambda name, v, sc: f"{name}@{v}: {sc[0]:.2f} over {sc[1]} tasks"
+    low = [{"name": n, "why": f"{words(n, a['version'], scored[n])}, below {words(a['chain'][-2], cur[a['chain'][-2]]['version'], scored[a['chain'][-2]])}"}
+           for n, a in cur.items() if len(a["chain"]) > 1 and scored[n] and scored.get(a["chain"][-2])
+           and scored[n][0] < scored[a["chain"][-2]][0]]
+    starts = [e for e in evs if e.get("e") == "task.started" and e.get("t", 0) >= now - WINDOW]
+    picked = {e.get("archetype") for e in starts}
+    idle = [{"name": n, "why": f"{n}: no task started as it in {WINDOW // DAY} days ({len(starts)} starts)"}
+            for n, a in cur.items() if starts and a["origin"] == "yours" and n not in picked
+            and os.path.getmtime(found[n][2]) * 1000 <= now - WINDOW]
+    variants = []
+    names = sorted(_names(variant_dir()))
+    for n in names:
+        v = variant(n, "", share=1)
+        if not v or n not in cur:
+            variants.append({"name": n, "verdict": "worse", "why": f"{n}'s variant no longer composes as a task's archetype"})
+            continue
+        rs, cs = by.get((n, v["version"]), []), by.get((n, cur[n]["version"]), [])
+        if len(rs) < routing.MIN_TASKS or len(cs) < routing.MIN_TASKS or v["version"] == cur[n]["version"]:
+            continue
+        (lo, hi), (clo, chi) = routing.bounds(rs), routing.bounds(cs)
+        if lo > chi or hi < clo:
+            variants.append({"name": n, "verdict": "better" if lo > chi else "worse",
+                             "why": f"variant {n}@{v['version']}: {lo:.2f}-{hi:.2f} over {len(rs)} tasks, current "
+                                    f"{cur[n]['version']}: {clo:.2f}-{chi:.2f} over {len(cs)}"})
+    return {"low": low, "idle": idle, "variants": variants}
+
+
+def reassess(now, rewrites=None, rows=None, evs=None):
+    """One Reassessor dream: a variant whose scores separated replaces its archetype or retires; the Reassessor's
+    rewrite ({name: text}) of a low-scoring or idle archetype runs as a variant beside it, and of a role file
+    (worker, reviewer, guide) is proposed. Winners are left alone. -> its entry."""
+    from . import routing
+    rows = routing.rows() if rows is None else rows
+    evs = _events(now - WINDOW, now) if evs is None else evs
+    s = reassessable(now, rows, evs)
+    changes, saw = [], []
+    for v in s["variants"]:
+        p = _real(os.path.join(variant_dir(), f"{v['name']}.md"))
+        if v["verdict"] == "better":
+            changes.append({"path": os.path.join(archetypes.own_dir(), f"{v['name']}.md"), "text": _read(p)})
+        changes.append({"path": p, "text": None})
+    settled = {v["name"] for v in s["variants"]}
+    running = set(_names(variant_dir())) - settled
+    listed = {x["name"] for x in s["low"] + s["idle"]}
+    for name, text in (rewrites or {}).items():
+        if name in archetypes.BASES:
+            changes.append({"role": name, "text": text})
+        elif name in running or name in settled:
+            saw.append(f"{name}: a variant {'already runs' if name in running else 'settles this dream'}, rewrite left")
+        elif name not in listed:
+            saw.append(f"{name}: neither low-scoring nor idle, left alone")
+        else:
+            changes.append({"path": os.path.join(variant_dir(), f"{name}.md"), "text": text})
+    saw += [f"{x['name']}: no rewrite given" for x in s["low"] + s["idle"] if x["name"] not in (rewrites or {})]
+    evidence = "; ".join(x["why"] for x in s["low"] + s["idle"] + s["variants"])
+    return dream("dreamer-reassessor", changes, saw="; ".join(saw), evidence=evidence)
+
+
+def _names(d):
+    try:
+        return [f[:-3] for f in os.listdir(d) if f.endswith(".md") and archetypes.NAME.fullmatch(f[:-3])]
+    except OSError:
+        return []
+
+
+def route(rows=None):
+    """One Router dream: each kind's routes as routing.ranked orders them from the scorecards, its score as the
+    weight, written to routing.json when they moved. -> its entry."""
+    from . import routing
+    rows = routing.rows() if rows is None else rows
+    kinds = {}
+    for k in sorted({r["kind"] for r in rows if isinstance(r.get("kind"), str)}):
+        rs = routing.ranked(rows, k)
+        if rs and rs[0]["score"] > 0:
+            kinds[k] = [{"harness": x["harness"], "model": x["model"], "effort": x["effort"],
+                         "weight": round(x["score"], 3), "tasks": x["tasks"]} for x in rs]
+    p = routing.path()
+    text = json.dumps({"kinds": kinds}, indent=1) + "\n" if kinds else None
+    evidence = "; ".join(f"{k}: " + ", ".join(f"{x['harness']} {x['model'] or '-'} {x['effort'] or '-'} {x['weight']} "
+                                              f"({x['tasks']} tasks)" for x in rs) for k, rs in kinds.items())
+    return dream("dreamer-router", [] if _read(p) == text else [{"path": p, "text": text}], evidence=evidence)
 
 
 # ---- cadence: the scheduler starts each dreamer past its threshold, at most once a day, at least once a week ---------
