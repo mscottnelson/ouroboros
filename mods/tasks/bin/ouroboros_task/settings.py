@@ -443,16 +443,15 @@ def argv_speed(agent, argv):
 # changed it. The coordinator changes one task's with `add --set key=value` (and --model, --effort,
 # --reviewer...). The brief's own words win over the block.
 
-SETTINGS_HEAD = "Settings: (from ouroboros-task show; where the brief above says otherwise, it wins)"
-SET_BY = {"task": "set by the assistant for this task", "repo": "this repo's setting", "space": "its space's setting",
-          "folder": "this repo's setting", "machine": "this machine's setting", "all": "your setting everywhere",
-          "routed": "picked from how its kind's tasks went"}
+SETTINGS_HEAD = "Settings: (the brief's own words win)"
+SET_BY = {"task": "set for this task", "repo": "this repo's", "space": "its space's", "folder": "this repo's",
+          "machine": "this machine's", "all": "yours, everywhere", "routed": "picked from how its kind's tasks went"}
 # Where a value comes from, in one word (ouroboros-task show and config, SHEP-335): by -> word; None is Herdr's default.
 FROM_WORDS = {"task": "task", "repo": "repo", "folder": "repo", "space": "space", "machine": "machine", "all": "Everywhere",
               "routed": "routed", None: "default"}
-MERGE_WORDS = {"ask": "ask the person first: they mark it as done on its card, which merges it",
-               "checks": "after checks: once you say ready, Ouroboros merges it when all its checks pass",
-               "auto": "on its own: once you say ready, Ouroboros merges it, waiting only on checks its base branch requires"}
+MERGE_WORDS = {"ask": "ask first: the person marks it done, which merges it",
+               "checks": "after checks: once you say ready, it merges when its checks pass",
+               "auto": "on its own: once you say ready, it merges, waiting only on its base branch's required checks"}
 MUST_WORDS = {"blocker": "blocker", "major": "major and up (blocker, major)", "minor": "everything (blocker, major, minor)"}
 # --set's keys (Ouroboros's spellings too) and the task fields they set.
 SET_KEYS = {"review": "review", "brief.review": "review", "merge": "merge", "brief.merge": "merge",
@@ -468,10 +467,8 @@ SET_KEYS = {"review": "review", "brief.review": "review", "merge": "merge", "bri
             "task.permission": "perm",
             "flags": "flags", "task.flags": "flags", "extra-flags": "flags", "extra_flags": "flags"}
 # The Proof line (as Ouroboros's skill asks of its task agents), on and off.
-PROOF_WORDS = {"on": "show verifiable proof in one artifact: it opens with a short \"For you\" part (what to check or decide, "
-                     "what is not proven, what you decided on your own), then each proof with a one-line caption, real and "
-                     "from this work now, plus a \"Not proven\" list; then say ready with --proof <its id>",
-               "off": "not needed for this task: no proof artifact; say in your summary how you checked it"}
+PROOF_WORDS = {"on": "on: one proof page, as `ouroboros-artifact guide` says (`publish <dir> --task <key> --proof`), then ready with --proof <its id>",
+               "off": "none: say in your summary how you checked it"}
 MERGE_VALUES = {"ask": "ask", "ask me first": "ask", "ask first": "ask", "ask the person first": "ask", "wait": "ask",
                 "checks": "checks", "after checks": "checks", "after github checks": "checks", "after checks pass": "checks", "after all checks": "checks", "after all checks pass": "checks", "right away": "auto",
                 "auto": "auto", "on its own": "auto", "merge it": "auto", "at once": "auto"}
@@ -903,7 +900,7 @@ def task_settings(s, t, space=None, argv=None, live=False):
     policy = sets.get("merge") or (k.get("merge") if k.get("merge") in MERGE_WORDS else "ask")
     m_by = "task" if "merge" in sets else by_layer(s, space, "tasks", "merge", policy, "ask")
     if here:
-        add("Merge", "nothing to merge: you work in the folder itself, and the person marks it as done", policy, m_by)
+        add("Merge", "nothing to merge: you work in the folder; the person marks it done", policy, m_by)
     else:
         add("Merge", MERGE_WORDS[policy], policy, m_by)
         if t.get("base_set"):
@@ -929,10 +926,9 @@ def task_settings(s, t, space=None, argv=None, live=False):
     fell = archetype_fallback(t)
     if fell:
         lines[-1].update(notice=fell, text=f"{text} ({fell})")
-    # Suggested replies (SHEP-186): the reply ends with one to three replies the person would likely send next (templates/worker.md)
+    # Suggested replies (SHEP-186): how is SessionStart's line (reactions.SUGGEST), not the brief's.
     sug = (cfg.get("agents") or {}).get("suggestions") is not False
-    add("Suggested replies", "on (your reply ends with one to three replies the person would likely send next, or one per option, up to five, when it asks a question with options; each at most 30 characters; shown as bubbles to tap)" if sug
-        else "off (no suggested replies)", sug, by_layer(s, space, "agents", "suggestions", sug, True))
+    add("Suggested replies", "on" if sug else "off", sug, by_layer(s, space, "agents", "suggestions", sug, True))
     return lines
 
 
