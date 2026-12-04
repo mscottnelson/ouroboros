@@ -273,7 +273,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | Task news, GitHub news after `ready` | both role files | UserPromptSubmit when the message holds `<ouroboros-news>` (its event) or `<ouroboros-github>` |
 | Stream and sidecar memory | the hook | UserPromptSubmit, matched to the message |
 | What Stop found | the hook | UserPromptSubmit |
-| Saying how it's going | `worker.md` | one Settings line; PostToolUse (any tool) once 5 minutes pass without a status |
+| Saying how it's going | `worker.md` | the closing line's status command; PreToolUse on `ouroboros-task status`; PostToolUse (any tool) once 5 minutes pass without a status |
 | Starting workers, archetypes, flags | `assistant.md` | PreToolUse on `ouroboros-task add`, `start` |
 | Schedules | `assistant.md` | PreToolUse on `ouroboros-task auto`; UserPromptSubmit on "remind", "every day" |
 | Other machines | `assistant.md` | PreToolUse on `ouroboros-task machines`, `hc exec`; UserPromptSubmit on "my machines", "ssh"; `--on`'s own refusals |
@@ -285,6 +285,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | Finishing: rebase, stop servers, one pull request, `--agents-md` | `worker.md`, closing line | PreToolUse on `ouroboros-task ready`, and its refusals |
 | Feedback for Ouroboros | both role files | one SessionStart line; PreToolUse on `ouroboros-task feedback` |
 | Never touch the live session | `worker.md` | the guard's refusal; PreToolUse on `hc server`, `kill`, `pkill`, `systemctl` |
+| Editing a Herdr mod: one save, `herdr-app check` | `worker.md` | PreToolUse on a mod's path (`mods/*/*.js`, `mods/*/mod.json`) |
 | A tool or folder's own rules | repo `.claude/rules`, the person's rules | PreToolUse by path or command (built) |
 | The known remedy for an error | — | PostToolUse after a failure (built) |
 
@@ -584,7 +585,7 @@ inventory names every row's rule id, or the file it stays in, so dropped guidanc
 | T1 Budget and inventory gates | `test/test_repo.py`, a ceilings file, an inventory file, a rendered-brief fixture | a fixture seed over its ceiling fails, and so does an inventory row whose rule id or phrase is in neither a rule nor its file; ceilings start at today's sizes and only go down | — |
 | T2 The worker's chat words | `templates/worker.md`, `hooks/session-note.sh`, shipped rules, the start's words in `reactions.py`, `feedback.py` and `ouro.py` (`PINNED`) | reactions, mentions, suggested replies and news move to their tags; a worker's SessionStart is at most 250 tokens | T1, 3.3 |
 | T3 The worker's finish | `templates/worker.md`, `launch.py` closing line, shipped rules | review, proof, pages and finishing move to their commands; the closing line's ready part is one sentence | T1, 3.3, L2 |
-| T4 The worker's tools | `templates/worker.md`, shipped rules | browser, desktop, secrets, the live session and the Herdr mods move to their commands and paths; a worker's brief without its task is at most 600 tokens | T1, 3.3 |
+| T4 The worker's tools | `templates/worker.md`, `launch.py` closing line, `browsers.py` browser line, shipped rules | browser, desktop, secrets, the live session and the Herdr mods move to their commands and paths; a worker's brief without its task is at most 600 tokens | T1, 3.3 |
 | T5 The Guide's workers and news | `templates/assistant.md`, shipped rules, `core/chat-log.test.js`'s fixture template | starting workers and task news move to their command and tag | T1, 3.3, L6 |
 | T6 The Guide's schedules, machines, secrets, usage | `templates/assistant.md`, shipped rules | each moves to its command or words; `assistant.md` is at most 1,500 tokens | T5 |
 | T7 The rest | `templates/reviewer.md`, `launch.py` Settings block, `archetypes/lead.md` | each within its budget | T1 |

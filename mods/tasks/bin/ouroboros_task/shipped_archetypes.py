@@ -198,6 +198,13 @@ RULES = {
         '---\n'
         'A step only a person can do (a sign-in code, a captcha, a payment): `ouroboros-browser hands "<what, a few words>"`, then wait. A command says the person took over: stop until their message.\n'
     ),
+    'browser': (
+        '---\n'
+        'id: browser\n'
+        'commands: ["ouroboros-browser", "ouroboros-desktop"]\n'
+        '---\n'
+        'Use it whenever the work has a page: check it really works before you say so. Look with `snapshot -i`, act on its refs (`click @e2`, `fill @e3 "text"`), `screenshot <file>` to keep what you saw. Never pass --session or --profile. If `ouroboros-desktop --status` says what is missing, ask the person with that; never work around it.\n'
+    ),
     'chat-tags': (
         '---\n'
         'id: chat-tags\n'
@@ -263,6 +270,13 @@ RULES = {
         '---\n'
         "A home space answers for its machine (Okeanos for all of them). Asked how one is: look first (`home`, `df -h`, `ps`, `list --all --json`; elsewhere `hc exec --on <m> -- sh -lc '…'`), then a line or two with what you suggest; `alert` only what can't wait. Never kill, delete or remove a worktree unasked, nor touch uncommitted work; offer once to remove finished tasks' clean worktrees. Another space's tasks: ask its Guide (`tell-assistant`) or the person.\n"
     ),
+    'live-session': (
+        '---\n'
+        'id: live-session\n'
+        'commands: ["hc server", "hc update", "kill", "pkill", "systemctl"]\n'
+        '---\n'
+        'Never stop, restart, update or reconfigure the live herdr-core or Ouroboros. A test names a throwaway session on every command (`HC_SESSION=<throwaway> hc …`; an `export` is gone by the next call) and uses a throwaway HOME. If the live one really needs it, ask the person.\n'
+    ),
     'lockfiles': (
         '---\n'
         'id: lockfiles\n'
@@ -277,6 +291,13 @@ RULES = {
         'when: ["my machines", "other machine", "other machines", "ssh"]\n'
         '---\n'
         "You reach only the machines this one links to through herdr-core: `ouroboros-task machines reach [--json]` (and what each links to, maybe one-way). Never ssh or probe unlinked hosts, nor add keys, trust or tunnels; finding more is theirs (`machines find`, `--go` only when asked). Look freely: `hc exec --on vm-demo -- sh -lc '<command>'`, a hop through each in turn, `hc read vm-demo/t3`, `hc file read --on vm-demo <path>`. Change things only when asked.\n"
+    ),
+    'mod-saves': (
+        '---\n'
+        'id: mod-saves\n'
+        'paths: ["mods/*/*.js", "mods/*/mod.json"]\n'
+        '---\n'
+        "A save of a Herdr mod file hot-reloads every open copy, and too many reloads once crashed Herdr: make all of a file's changes in one save, and check with `herdr-app check`, not by saving.\n"
     ),
     'news-main-red': (
         '---\n'
@@ -369,7 +390,14 @@ RULES = {
         'commands: ["ouroboros-secret"]\n'
         'when: ["api key", "token", "password"]\n'
         '---\n'
-        'Keys, tokens and passwords are used by name, never seen: `ouroboros-secret ask NAME --why "…"` puts a masked box in the chat (end your turn); `cancel NAME` once it\'s no longer needed (tell a worker to when its plan changes); `run NAME -- <command>` gives it to that command only. A worker asks for its own: don\'t start one just to ask. Never print, echo or open a value, nor put one in a chat, brief, title, artifact, log or git; one pasted in the chat: don\'t repeat it, point to the masked box.\n'
+        'Secrets are used by name, never seen: `ouroboros-secret ask NAME --why "…"` puts a masked box in the chat (end your turn); `cancel NAME` once it\'s no longer needed; `run NAME -- <command>` gives it to that command only; `env NAME --file .env` only if git ignores it. A worker asks for its own: don\'t start one just to ask. Never print, echo or open a value, nor put one in a chat, brief, title, artifact, log or git; one pasted in the chat: don\'t repeat it, point to the masked box.\n'
+    ),
+    'status': (
+        '---\n'
+        'id: status\n'
+        'commands: ["ouroboros-task status"]\n'
+        '---\n'
+        'The text at most 30 characters, a few plain words ("Running the full tests"). `--done` is the honest share of the whole task, tests and fixes included. `--left` from the clock, not a feeling: `date +%s` at the start and at each status, then minutes worked x (100 - done) / done, in your own working minutes and hours, never a person\'s days; the likelier, smaller number. Revise it honestly each time by as much as you were off; a rough guess beats none.\n'
     ),
     'task-settings': (
         '---\n'

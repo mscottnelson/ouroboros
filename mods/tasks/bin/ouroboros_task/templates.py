@@ -303,9 +303,7 @@ OLD_WORKERS = (WORKER_MD_BEFORE_VERIFY, WORKER_MD_BEFORE_LEAKS, WORKER_MD_BEFORE
 
 
 TEMPLATE_HEADS = {
-    "worker": "---\nname: worker\ndescription: Works on one Ouroboros task in its folder or its own git worktree: commits as it goes, "
-              "says how it is going with ouroboros-task status, and ouroboros-task ready when finished. ouroboros-task starts it with the "
-              "task's brief after these words.\ncommand: claude\n---\n",
+    "worker": "---\nname: worker\ndescription: Works one Ouroboros task through to ready.\ncommand: claude\n---\n",
     "reviewer": "---\nname: reviewer\ndescription: Reviews one Ouroboros task's work read-only before it merges and reports each "
                 "finding with a level (blocker, major, minor).\ncommand: claude\n---\n",
 }
@@ -317,6 +315,7 @@ SHIPPED_HEADS = {
         'e90f84f2f3990e9dbf0c6083614d33ac19b5630668907afae0b884b2ba2a4167',
         'a1c681f6a905aaf2ea1d9c75727f3ac7a84b4ab43a52205951af9a220787a3c3',
         '409e49e86cc747caab7149a157c96a857ebee6d78d44a5258b712da938d9387a',
+        '5bb3b7bc4c3d705d3cdc521863d4e649781357e7708f1a08b35fbad168d47da1',
     ),
     'reviewer': (
         'b02b11a057a594e2166e28c8fcc8f35fd5e730b66fbd00da414f428db62ab561',
