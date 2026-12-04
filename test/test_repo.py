@@ -32,8 +32,9 @@ class Repo(unittest.TestCase):
             readme = f.read()
         footer = "Built on [Shepherdr](https://github.com/eliasstravik/shepherdr)."
         self.assertTrue(readme.rstrip().endswith(footer))
-        self.assertNotIn("shepherdr", readme[:-len(footer) - 1].lower())
+        self.assertNotIn("shepherdr", readme.rstrip()[:-len(footer)].lower())
         self.assertNotIn("snakeherdr", readme.lower())
+        self.assertNotRegex(readme.lower(), r"\bfork\b|\bupstream\b|/users/|~/")
         self.assertIn("## Where it's heading", readme)
 
     def test_the_window_is_gone(self):

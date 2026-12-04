@@ -18,12 +18,12 @@ The outer loop belongs to the Guide and you; the inner loop belongs to the task'
 
 ```text
 intake → orient → plan → build → verify → ship → report
-└──── Guide ─────┘   └── task ──┘    you    task → Guide
+└───── Guide ────────┘   └── task ────┘   you    task → Guide
 ```
 
 The Guide gathers context and plans the work. A task acts, checks real evidence—tests, command output, files and independent review—and tries again until it meets its goal, stalls or needs input. Review and merge settings govern how it reaches you. A task reports its outcome and evidence, not just that it finished.
 
-Tasks can carry explicit exit tests. A plan record keeps decisions and linked tasks in a knowledge graph, and a verification command starts reviewers and a verifier. The direction draws on [agentic-dev-configs' Claude workflow](https://github.com/ericlakich/agentic-dev-configs/tree/main/Claude); the [design and build status](docs/ouroboros.md) track what is built.
+Tasks can carry explicit exit tests. A plan record keeps decisions and linked tasks in a knowledge graph, and a verification command starts reviewers and a verifier, then, after a passing round, an adversary that attacks the change. The direction draws on [agentic-dev-configs' Claude workflow](https://github.com/ericlakich/agentic-dev-configs/tree/main/Claude); the [design and build status](docs/ouroboros.md) track what is built.
 
 ## Context when it matters
 
@@ -38,9 +38,9 @@ Rule injections are logged locally. Hooks are supplied at launch; harnesses with
 
 ## Where it's heading
 
-**Dreamers** will watch and improve the team: arranging streams, tending memory and context, reassessing archetypes and choosing models from measured outcomes. Task token counts and outcomes are recorded today; scorecards, model routing and checked, reversible policy changes are still planned.
+**Dreamers** will watch and improve the team: arranging streams, tending memory and context, reassessing archetypes and choosing models from measured outcomes. Token counts, outcomes and scorecards per archetype and per model are recorded today, and a checker and journal already refuse unsafe policy changes and undo applied ones; the Dreamers' cadence, their dreams and model routing are still planned.
 
-The verification loop will gain an adversary to attack changes after review. **pi** is the planned harness for direct control of per-turn context and loop budgets; its context extension is not built. The [design](docs/ouroboros.md) lists each build unit and its exit test.
+**pi** is the planned harness for direct control of per-turn context and loop budgets; it runs tasks today but gets no context hooks, and its extension is not built. The [design](docs/ouroboros.md) lists each build unit and its exit test.
 
 ## Install
 
