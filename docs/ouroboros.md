@@ -427,7 +427,7 @@ checked before they load. snakeherdr takes the same split:
   entries, cadence thresholds, and the execution policies below.
 - **Checked before it loads.** A deterministic checker runs each policy change against built-in invariants and the
   person's own rules, and a failure goes back to the dreamer as a concrete counterexample. Built-ins: an archetype
-  keeps the report contract and its parents' pinned lines; every task kind keeps a fallback route; a context rule
+  keeps the report contract and every line its parents give it; every task kind keeps a fallback route; a context rule
   fits the hook caps; pruning never touches pinned memory or the journal. The person's rules are written as checks
   where they can be. A prose rule goes to a reviewer only with the before and after beside it, because prose-only
   review rejected harmless changes.
@@ -503,7 +503,7 @@ the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ou
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 3.3: a command rule fires on its program's full path,
 a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 3.4: known remedies, a rule's `errors:` matched to a failed tool's output. 3.5: sidecars' scope, rules and identity. 3.6: a prompt gets the stream's and the sidecar's memory it matches (graph scopes
 `stream:<id>` and `sidecar:<name>`), once a session. 4.0: the sidebar's
-groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. 4.2: a stream's lead Guide (`ouroboros-task stream`, labelled `ouroboros.stream`), its bearings naming its stream, and stream memory (`ouroboros-task memory add|find`, graph scope `stream:<id>`). 4.3: the Dreamers stream (`dreamers` in the sidebar's shared data), kept by the service, never deleted or nested, listing its six Guides (`archetypes/dreamer-*.md`). K1: the knowledge graph's contract and default store, with the loop's
+groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. 4.2: a stream's lead Guide (`ouroboros-task stream`, labelled `ouroboros.stream`), its bearings naming its stream, and stream memory (`ouroboros-task memory add|find`, graph scope `stream:<id>`). 4.3: the Dreamers stream (`dreamers` in the sidebar's shared data), kept by the service, never deleted or nested, listing its six Guides (`archetypes/dreamer-*.md`). 6.1: `dreams.py`'s checker (policy is a file in the person's archetypes or rules folder; mechanism is refused with a counterexample) and the dream journal, from which `undo` reverses an applied dream. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
 session logs. 5.3: each task's outcomes (`analytics.outcomes`): sent back, review rounds and reopened from its
