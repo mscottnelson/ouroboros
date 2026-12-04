@@ -493,7 +493,7 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 3.3: a command rule fires on its program's full path,
 a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 4.0: the sidebar's
-groups named streams, display only. K1: the knowledge graph's contract and default store, with the loop's
+groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
 session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L4: a worker's Status line moves its task at Stop.
@@ -530,7 +530,7 @@ L5: `ouroboros-task side`, a todo linked to the task that found it.
 
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
-| 4.1 Nesting | `service/settings.ts`, `service/spaces.ts`, `web/src/` | a stream with a parent shows under it; moving a space between streams persists and syncs | — |
+| 4.1 Nesting | `core/spaces.js` (a stream's `parent` in the sidebar's shared data, which already syncs), `service/actions.ts`, `service/compat.ts`, `web/shared/`, `web/src/` | a stream with a parent shows under it; moving a space between streams persists and syncs | — |
 | 4.2 Stream Guides and memory | `service/spaces.ts`, `ouroboros_task/` Guide start, `ouro.py` bearings | a stream's Guide starts with bearings naming its stream, and writes and reads its stream's memory | 4.1 |
 | 4.3 Dreamers | `service/spaces.ts`, new `archetypes/dreamer-*.md`, `shipped_archetypes.py` | the Dreamers stream can't be removed or archived; it lists six Guides, each composed from `dreamer` | 4.2 |
 
