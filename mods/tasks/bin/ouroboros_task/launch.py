@@ -687,7 +687,7 @@ def ready_line(s, task):
     ouroboros-task by its full path: only that form runs without asking (own_argv)."""
     done = "finished and committed" if task.get("mode") == "worktree" else "finished"
     ht, at = own_path(), f"{s.ref(task)} --folder {shlex.quote(s.loc['folder'])}"
-    return (f"When the work is {done}, run `{ht} ready {at} --summary \"<what the person can now do, in plain words>\"` "
+    return (f"When the work is {done}, run `{ht} ready {at} --summary \"<what the person can now do, plainly>\"` "
             f"({'optionally' if task.get('exit') else 'with'} `--details \"<what changed, how it was checked>\"`; `--proof <id>` "
             f"when the Proof line asks); when Review is on, first commit and run `{ht} verify {at}`.")
 

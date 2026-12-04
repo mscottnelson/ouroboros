@@ -103,14 +103,16 @@ class BrowserPass(unittest.TestCase):
 
     def test_the_brief_and_the_workers_env(self):
         line = browsers.browser_line()
-        self.assertIn("Your browser tab: `/fake/ouroboros-browser <agent-browser command>`", line)
+        self.assertIn("Check any page you change in your browser tab: `/fake/ouroboros-browser <agent-browser command>`", line)
         self.assertIn("a desktop: `/fake/ouroboros-desktop <agent-desktop command>`", line)
         # the rest arrives with the commands themselves (T4): how to look and act, the person's hands, a takeover
         with open(os.path.join(ROOT, "archetypes", "rules", "browser.md")) as f:
             rule = f.read()
         self.assertIn('commands: ["ouroboros-browser", "ouroboros-desktop"]', rule)
-        for words in ("snapshot -i", 'hands "<what>"', "took over, stop until their message", "Never pass --session"):
+        for words in ("snapshot -i", "Never pass --session"):
             self.assertIn(words, rule)
+        with open(os.path.join(ROOT, "archetypes", "rules", "browser-hands.md")) as f:   # T6's, on the same command
+            self.assertIn("took over: stop until their message", f.read())
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             words = f.read()
         self.assertIn("Your browser tab: `ouroboros-browser <agent-browser command>`", words)   # the Guide's start (T6)

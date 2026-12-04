@@ -50,7 +50,7 @@ def browser_line():
     bp = browser_path()
     if not bp:
         return ""
-    text = f" Your browser tab: `{bp} <agent-browser command>`"
+    text = f" Check any page you change in your browser tab: `{bp} <agent-browser command>`"
     dp = desktop_path()
     if dp:
         text += f"; a desktop: `{dp} <agent-desktop command>`"
