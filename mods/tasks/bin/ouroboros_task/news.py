@@ -98,7 +98,8 @@ def guide_blocks(told, spaces, every, outbox, current):
         k = hc_json("get", addr) or {}
         lb = k.get("labels") or {}
         sid = lb.get("ouroboros.space") or lb.get("ouroboros.coordinator.space")
-        if k.get("state") != "live" or not sid or sid == every:
+        # Only a space the person has, by its own name: a label is any terminal's to set.
+        if k.get("state") != "live" or sid not in names or sid == every:
             continue
         startup = startup_asked([k])
         key = f"guide:{sid}"
@@ -109,7 +110,7 @@ def guide_blocks(told, spaces, every, outbox, current):
         if told.get(sid) == startup[0]:
             continue
         told[sid] = startup[0]
-        name = names.get(sid) or sid
+        name = re.sub(r"[`<>\s]+", " ", str(names[sid] or sid)).strip()
         attr = lambda x: str(x).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
         text = f"The Guide of {name} {start_words(startup)}".replace("<", "‹").replace(">", "›")
         outbox.append({"key": key, "space": every, "folder": None, "event": "start-blocked", "status": "needs", "stall": None,

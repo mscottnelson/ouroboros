@@ -1962,6 +1962,10 @@ class NoFalseNeedsYou(unittest.TestCase):
         with open(log, "w") as f:
             f.write(json.dumps(call) + "\n")
         self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), "Use exec")  # which one asks: unknown
+        call["payload"]["input"] = 'const c = "rm -rf x"; await tools.exec_command({cmd:"ls"}, c);'
+        with open(log, "w") as f:
+            f.write(json.dumps(call) + "\n")
+        self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), "Use exec")  # more than the one call
 
     def test_a_question_on_the_card_needs_you_while_it_reads_working(self):
         """#995: a worker sat on its AskUserQuestion card, the task Working (needs None) and then stalled. The card's
@@ -9318,13 +9322,14 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
         """A space's Guide on Claude Code's folder trust (as one sat this week, herdr-core saying working): Okeanos
         hears it once, with the keys; Okeanos's own Guide is never checked (it can't be told)."""
         guides = {"g1": {"address": "g1", "state": "live", "turn": 0, "status": {"state": "working"}, "labels": {"ouroboros.space": "sp1"}},
+                  "g2": {"address": "g2", "state": "live", "turn": 0, "status": {"state": "working"}, "labels": {"ouroboros.space": "made-up"}},
                   "g0": {"address": "g0", "state": "live", "turn": 0, "status": {"state": "working"}, "labels": {"ouroboros.space": "home"}}}
         checked = []
 
         def asked(live, task=None):
             checked.append(live[0]["address"])
             return ("g1", "Waiting at Claude Code's folder trust", {"dialog": "folder trust", "keys": "enter", "cli": "claude"})
-        with self.mock.patch.object(self.news, "coordinators", lambda: ["g0", "g1"]), \
+        with self.mock.patch.object(self.news, "coordinators", lambda: ["g0", "g1", "g2"]), \
                 self.mock.patch.object(self.news, "hc_json", lambda *a: guides.get(a[-1], {})), \
                 self.mock.patch.object(self.news, "startup_asked", side_effect=asked):
             for _ in range(3):

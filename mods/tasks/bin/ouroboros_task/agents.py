@@ -780,7 +780,8 @@ def ask_reason(task, address, req=None, kind=None, msg=None):
                 # Codex's code-mode exec: JavaScript whose tools.exec_command({cmd: "…"}) is what asks; named only when
                 # it is the one call there (a script could show one command and run another).
                 code = str(p.get("input") or "")
-                m = re.search(r'exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")', code) if code.count("exec_command") == 1 else None
+                m = re.fullmatch(r'\s*(?:text\()?\s*(?:await\s+)?tools\.exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")'
+                                 r'(?:\s*,\s*\w+:\s*(?:"(?:[^"\\]|\\.)*"|\d+|true|false))*\s*\}\)\)?;?\s*', code)
                 if m:
                     try:
                         args = {"command": json.loads(m.group(1))}
