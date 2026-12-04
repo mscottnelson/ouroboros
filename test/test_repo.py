@@ -27,6 +27,16 @@ def text_files():
 
 
 class Repo(unittest.TestCase):
+    def test_readme_stands_on_its_own(self):
+        with open(J("README.md")) as f:
+            readme = f.read()
+        footer = "Built on [Shepherdr](https://github.com/eliasstravik/shepherdr)."
+        self.assertTrue(readme.rstrip().endswith(footer))
+        self.assertNotIn("shepherdr", readme.rstrip()[:-len(footer)].lower())
+        self.assertNotIn("snakeherdr", readme.lower())
+        self.assertNotRegex(readme.lower(), r"\bfork\b|\bupstream\b|/users/|~/")
+        self.assertIn("## Where it's heading", readme)
+
     def test_the_window_is_gone(self):
         """3.2 is one web app: no layout, no window mods, no keys of Ouroboros's own, no shared-module copies, no
         add-on or feature manifest, no herdr.dev listing. Of mods/, only the helpers that keep their 3.1 paths stay
@@ -642,7 +652,7 @@ class NoTaskNumbers(unittest.TestCase):
         for gone in ("PREFIX-n", "by its ID", "config --prefix", "The prefix is yours to pick", "by ID (", "PREFIX-An"):
             self.assertNotIn(gone, a)
         self.assertIn("name a task by its title, never by a key or a number", a)
-        self.assertIn("Every `ouroboros-task` command takes a task by its title", a)
+        self.assertIn("Each `ouroboros-task` command takes a task by its title", a)
         self.assertIn("never write it in anything the person reads", a)
         self.assertIn("which wait, by title.", _read("archetypes", "rules", "task-start.md"))   # with `start` (T5)
         # the news it gets: the title in its words, the key only in the tag
