@@ -34,8 +34,13 @@ function app(server) {
   return w ? w[0].toUpperCase() + w.slice(1) : String(server);
 }
 
-// { title, detail, cut, kind: "permission" | "question" | "plan", options?, question? }
+// { title, detail, cut, kind: "permission" | "question" | "plan", options?, question? }; ask-hook.sh's note on why it asks first.
 export function words(req) {
+  const w = toolWords(req), note = typeof req?.ouroboros_note === "string" ? req.ouroboros_note : "";
+  return note ? { ...w, detail: w.detail ? `${note}\n${w.detail}` : note } : w;
+}
+
+function toolWords(req) {
   const tool = String(req?.tool_name ?? "");
   const v = req?.tool_input && typeof req.tool_input === "object" ? req.tool_input : {};
   const cwd = String(req?.cwd ?? "");
