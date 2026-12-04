@@ -392,10 +392,13 @@ class Scores(Base):
         self.store = os.path.join(self.tmp, "store")
         os.makedirs(self.store)
         with open(os.path.join(self.store, "shop.json"), "w") as f:
-            json.dump({"folder": self.repo, "tasks": [self.t1, self.t2, self.t3, self.t4, self.t5]}, f)
+            # stored as store.py keeps them: an id and the list's prefix, never a ref
+            json.dump({"folder": self.repo, "prefix": "S", "tasks": [{k: v for k, v in t.items() if k != "ref"}
+                                                                     for t in (self.t1, self.t2, self.t3, self.t4, self.t5)]}, f)
         now = time.time() * 1000
         rec = lambda e, ref, **f: A.record(e, at=now - DAY, task=ref, **f)
         rec("task.sent_back", "S-1")
+        rec("task.sent_back", "S-1")  # twice: one task sent back
         for r in (1, 2):
             rec("review.done", "S-1", round=r)
         rec("task.reopened", "S-3")
@@ -435,6 +438,18 @@ class Scores(Base):
         self.assertEqual(rc, 0)
         self.assertIn("worker@aaa: 3 tasks, 1 first time", text)
         self.assertIn("claude opus high (worker)", text)
+
+
+    def test_days_pick_the_tasks_not_their_history(self):
+        ev = lambda t, e, ref, **f: {"t": t * DAY, "e": e, "task": ref, **f}
+        evs = [ev(1, "task.sent_back", "S-1"), ev(1, "task.reopened", "S-2"), ev(9, "task.done", "S-1", archetype="worker"),
+               ev(9, "task.done", "S-2"), ev(2, "task.done", "S-3"), ev(9, "task.done", "S-4"), ev(9, "task.reopened", "S-4")]
+        rows = {r["task"]: r for r in A.ledger([None, {"folder": self.repo}], evs, since_ms=5 * DAY, now_ms=10 * DAY)}
+        self.assertEqual(sorted(rows), ["S-1", "S-2"])  # S-3 done before the window, S-4 reopened since
+        self.assertEqual((rows["S-1"]["sent_back"], rows["S-1"]["kind"], rows["S-2"]["reopened"]), (1, "worker", 1))
+        self.assertEqual(A._row({"task": "a b", "sent_back": "x", "reverted": 1, "tokens_in": 5}),
+                         {"task": None, "sent_back": 0, "review_rounds": 0, "reopened": 0, "thumbs_up": 0, "thumbs_down": 0,
+                          "tokens_in": 5, "tokens_out": None, "follow_up_fix": None, "reverted": None})
 
 
 class Retention(Base):

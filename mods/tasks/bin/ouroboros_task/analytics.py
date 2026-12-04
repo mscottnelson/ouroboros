@@ -12,6 +12,7 @@ One file per day, `YYYY-MM-DD.jsonl`, one event a line: {"t": ms, "e": name, ...
 fold into one small `rollup-YYYY-MM.json` per month (counts and summed timings), and rollups older than KEEP_MONTHS
 go. A day's file stops growing at DAY_MAX. Off (Settings › Personal analytics) records nothing at all.
 """
+import functools
 import glob
 import json
 import os
@@ -550,11 +551,11 @@ def _others():
         return []
 
 
-def _theirs(machine, argv, cmd="analytics"):
+def _theirs(machine, argv, cmd="analytics", timeout=60):
     """ouroboros-task `cmd` on one of the person's own machines, over its herdr-core link: its JSON, or None."""
     from .cli import remote_run
     try:
-        r = remote_run(machine, [cmd, *argv, "--here", "--json"], timeout=60)
+        r = remote_run(machine, [cmd, *argv, "--here", "--json"], timeout=timeout)
         return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 and r.stdout.strip() else None
     except Exception:
         return None
@@ -698,17 +699,23 @@ def _squash(folder, own, base, at):
 
 
 def _changes_lines_of(folder, c, work):
-    """Commit `c` changes a line one of `work`'s commits last wrote (blamed at its parent, which follows a rename)."""
-    path = None
+    """Commit `c` changes a line one of `work`'s commits last wrote."""
+    return bool(_blamed(folder, c) & work)
+
+
+@functools.lru_cache(maxsize=4096)
+def _blamed(folder, c):
+    """The commits that last wrote the lines `c` changes, blamed at its parent (which follows a rename): one blame per
+    file, kept by commit, as every task whose 14 days take in `c` asks again."""
+    ranges, path = {}, None
     for line in (_git(folder, "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", f"{c}^", c) or "").splitlines():
         if line.startswith("--- "):
             path = line[6:] if line.startswith("--- a/") else None
         m = re.match(r"@@ -(\d+)(?:,(\d+))? ", line)
         if m and path and m.group(2) != "0":
-            blame = _git(folder, "blame", "--porcelain", "-L", f"{m.group(1)},+{m.group(2) or 1}", f"{c}^", "--", path) or ""
-            if any(x.split(" ", 1)[0] in work for x in blame.splitlines() if re.match(r"^[0-9a-f]{40} ", x)):
-                return True
-    return False
+            ranges.setdefault(path, []).append(f"-L{m.group(1)},+{m.group(2) or 1}")
+    return frozenset(x[:40] for p, ls in ranges.items()
+                     for x in (_git(folder, "blame", "--porcelain", *ls, f"{c}^", "--", p) or "").splitlines() if re.match(r"^[0-9a-f]{40} ", x))
 
 
 def thumbs(paths):
@@ -783,27 +790,57 @@ def _now_ms():
     return int(time.time() * 1000)
 
 
-def ledger(lists, evs, now_ms=None):
-    """One row per task done in `evs` (its last task.done): who did it, its tokens and its outcomes, ids and numbers
-    only. `lists` is [(repo folder, tasks)]: a task still there is read in its repo and session logs too."""
-    found = {t["ref"]: (folder, t) for folder, tasks in lists for t in tasks if isinstance(t, dict) and isinstance(t.get("ref"), str)}
-    done = {e["task"]: e for e in evs if isinstance(e, dict) and e.get("e") == "task.done" and isinstance(e.get("task"), str)}
+def ledger(lists, evs, since_ms=0, now_ms=None):
+    """One row per task done since `since_ms` and not reopened after (its last task.done): who did it, its tokens and
+    its outcomes from all of `evs`, ids and numbers only. `lists` are task lists: a task still in one is read in its
+    repo and session logs too."""
+    from .store import is_task_list
+    found = {}
+    for d in lists:
+        for t in d["tasks"] if is_task_list(d) else []:
+            if isinstance(t, dict) and t.get("id") is not None:
+                ref = f"{d['prefix']}-{t['id']}" if d.get("prefix") else str(t["id"])  # as saved() records it
+                found[ref] = (d["folder"], dict(t, ref=ref))
+    last = {}
+    for e in evs:
+        if isinstance(e, dict) and e.get("e") in ("task.done", "task.reopened") and isinstance(e.get("task"), str):
+            last[e["task"]] = e
     rows = []
-    for ref, e in done.items():
+    for ref, e in last.items():
+        if e["e"] != "task.done" or e.get("t", 0) < since_ms:
+            continue
         folder, t = found.get(ref, (None, {"ref": ref}))
-        rows.append({"task": ref, "kind": t.get("kind") or e.get("archetype"), "archetype": e.get("archetype"),
-                     "version": e.get("archetype_version"), "harness": e.get("agent"), "model": e.get("model"),
-                     "effort": e.get("effort"), "tokens_in": e.get("tokens_in"), "tokens_out": e.get("tokens_out"),
-                     **outcomes(t, evs, folder, now_ms)})
+        rows.append(_row({"task": ref, "kind": t.get("kind") or e.get("archetype"), "archetype": e.get("archetype"),
+                          "version": e.get("archetype_version"), "harness": e.get("agent"), "model": e.get("model"),
+                          "effort": e.get("effort"), "tokens_in": e.get("tokens_in"), "tokens_out": e.get("tokens_out"),
+                          **outcomes(t, evs, folder, now_ms)}))
     return rows
 
 
+COUNTS = ("sent_back", "review_rounds", "reopened", "thumbs_up", "thumbs_down")
+
+
+def _row(r):
+    """A ledger row as the record's own rules allow (also another machine's): short id-like words, whole counts,
+    true/false/None for what may be unknown. None when it isn't one."""
+    if not isinstance(r, dict):
+        return None
+    out = {k: v if isinstance(v, str) and WORD.match(v) else None for k, v in r.items()
+           if k in ("task", "kind", "archetype", "version", "harness", "model", "effort", "machine")}
+    out.update({k: _n(r.get(k)) for k in COUNTS + ("tokens_in", "tokens_out")})
+    out.update({k: r.get(k) if isinstance(r.get(k), bool) else None for k in ("follow_up_fix", "reverted")})
+    for k in ("tokens_in", "tokens_out"):
+        out[k] = out[k] if isinstance(r.get(k), int) else None
+    return out
+
+
 def card(rows):
-    """A group's figures. A not-yet-known outcome counts in neither part of its [yes, known]."""
+    """A group's figures: counts of tasks, except review_rounds (a task's average) and tokens_per_accepted (the average
+    over the tasks whose logs gave tokens). A not-yet-known outcome counts in neither part of its [yes, known]."""
     n = len(rows)
     known = lambda k: [r[k] for r in rows if isinstance(r.get(k), bool)]
-    tokens = [r["tokens_in"] + (r.get("tokens_out") or 0) for r in rows if isinstance(r.get("tokens_in"), int)]
-    return {"tasks": n, "first_time": sum(not r["sent_back"] for r in rows), "sent_back": sum(r["sent_back"] for r in rows),
+    tokens = [r["tokens_in"] + (r["tokens_out"] or 0) for r in rows if r["tokens_in"] is not None]
+    return {"tasks": n, "first_time": sum(not r["sent_back"] for r in rows), "sent_back": sum(r["sent_back"] > 0 for r in rows),
             "review_rounds": round(sum(r["review_rounds"] for r in rows) / n, 1) if n else 0,
             "reopened": sum(r["reopened"] > 0 for r in rows),
             "follow_up_fix": [sum(known("follow_up_fix")), len(known("follow_up_fix"))],
@@ -839,14 +876,15 @@ def cmd_scores(args):
     days = max(1, min(int(args.days or KEEP_DAYS), 3660))
     now = _now_ms()
     from .store import read_list, store_files
-    lists = [(d["folder"], d["tasks"]) for d in map(read_list, store_files())]
-    rows, unreached = ledger(lists, events(days, now), now), []
+    # --days picks the tasks; their history is all the record keeps
+    rows = ledger(map(read_list, store_files()), events(KEEP_DAYS, now), now - days * 86400_000, now)
+    unreached = []
     for m in [] if args.here else _others():
-        r = _theirs(m, ["--days", str(days)], cmd="scores")
+        r = _theirs(m, ["--days", str(days)], cmd="scores", timeout=300)  # git reads every task's repo
         if r is None:
             unreached.append(m)
         else:
-            rows += [dict(x, machine=m) for x in r.get("rows") or [] if isinstance(x, dict)]
+            rows += [x for x in (_row(dict(x, machine=m)) if isinstance(x, dict) else None for x in r.get("rows") or []) if x]
     out = {"days": days, **scores(rows), "rows": rows, "unreached": unreached}
     if args.json:
         print(json.dumps(out, separators=(",", ":")))
