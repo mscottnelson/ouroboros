@@ -11,7 +11,7 @@ import { confirm, openDialog, openForm, openMenu } from './overlay.tsx'
 import { AgentField, MachineField, pickFor, type Pick } from './picker.tsx'
 import { Btn, Cnt, I, IB, MenuGroup, Row, Tgl } from './ui.tsx'
 import { offersRepo, suggestions, tilde, untilde } from '@core/newspace.js'
-import { ROOT } from '@core/spaces.js'
+import { DREAMERS, ROOT } from '@core/spaces.js'
 import { attr } from './attr.ts'
 import { copyText } from './copy.ts'
 import { DictateButton } from './dictate.tsx'
@@ -438,7 +438,9 @@ export function groupRows(id: string, name: string, spaces: Space[]): MenuRow[] 
     for (const s of all) if (s.parent && inside.has(s.parent) && !inside.has(s.id)) grew = !!inside.add(s.id)
   }
   const nest = (parent: string | null) => void tryAct({ type: 'section', op: 'nest', id, parent })
-  const into = [
+  // the Dreamers stream is permanent (4.3): never moved into another or removed
+  const kept = id === `s:${DREAMERS}`
+  const into = kept ? [] : [
     ...all.filter((s) => !inside.has(s.id) && s.id !== me?.parent && (s.machine ?? '') === (me?.machine ?? '')).map((s) => ({ label: s.name, run: () => nest(s.id) })),
     ...(me?.parent ? [{ label: 'Top level', run: () => nest(null) }] : []),
   ]
@@ -447,7 +449,7 @@ export function groupRows(id: string, name: string, spaces: Space[]): MenuRow[] 
     { icon: 'pen', label: 'Rename', run: () => renameDialog(name, (n) => tryAct({ type: 'rename', id, name: n })) },
     ...(into.length ? [{ icon: 'folder' as const, label: 'Move into stream', sub: into }] : []),
     // removing a group keeps its spaces, ungrouped, and its streams, one level up
-    { icon: 'bin', label: 'Remove stream', danger: true, line: true, run: () => void removeGroup(id, name) },
+    ...(kept ? [] : [{ icon: 'bin' as const, label: 'Remove stream', danger: true, line: true, run: () => void removeGroup(id, name) }]),
   ]
 }
 

@@ -12757,6 +12757,17 @@ class Archetypes(unittest.TestCase):
         self.assertIn("model and effort are ignored", next(x for x in lines if x.startswith("lost ")))
         self.assertNotIn("ignored", next(x for x in lines if x.startswith("kept ")))
 
+    def test_the_dreamers_six_guides_each_compose_from_dreamer(self):
+        """4.3: the Dreamers stream's Guides (core/spaces.js DREAMER_GUIDES, gated against archetypes/ by
+        service/dreamers.test.ts) are shipped Guide archetypes, each composed from `dreamer`."""
+        names = sorted(n for n in self.arch.files() if n.startswith("dreamer-"))
+        self.assertEqual(len(names), 6)
+        dreamer = self.arch.compose("dreamer")["text"]
+        for n in names:
+            a = self.arch.compose(n)
+            self.assertEqual((a["kind"], a["chain"], a["origin"]), ("guide", ["guide", "dreamer", n], "shipped"))
+            self.assertTrue(a["text"].startswith(dreamer + "\n\n"), n)
+
     def test_the_list_and_one_composed(self):
         self.write("fixer", "extends: worker\npick-when: a small fix\nstatus: draft", "FIX THINGS")
         self.write("broken", "extends: nowhere", "B")
