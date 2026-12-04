@@ -1958,6 +1958,10 @@ class NoFalseNeedsYou(unittest.TestCase):
             f.write(json.dumps(call) + "\n")
         task = {**self.task, "agents": [{"address": "t1", "log": log}]}
         self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), 'Run: ouroboros-task status X "Reading"…')
+        call["payload"]["input"] = 'await tools.exec_command({cmd:"ls"}); await tools.exec_command({cmd:"rm -rf x"});'
+        with open(log, "w") as f:
+            f.write(json.dumps(call) + "\n")
+        self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), "Use exec")  # which one asks: unknown
 
     def test_a_question_on_the_card_needs_you_while_it_reads_working(self):
         """#995: a worker sat on its AskUserQuestion card, the task Working (needs None) and then stalled. The card's
@@ -7515,7 +7519,7 @@ class TaskFlow(unittest.TestCase):
         self.assertEqual(agents.task_status(self.task, live)[0], "working")
 
     def test_each_start_up_dialog_and_what_clears_it(self):
-        """Fixture screens (made up, after each CLI's own words): the dialog, a line of it, and the keys that would clear
+        """Fixture screens (made up, after each CLI's own words): the dialog and the keys that would clear
         it, or None where only the person can (sign-in, an update, an MCP sign-in)."""
         from ouroboros_task import agents
         claude_trust = ("Accessing workspace:\n\n/home/me/dev/shop\n\nQuick safety check: Is this a project you created or one you "
@@ -7539,7 +7543,6 @@ class TaskFlow(unittest.TestCase):
             b = agents.startup_block(cli, screen)
             self.assertEqual((b or {}).get("dialog"), dialog, screen)
             self.assertEqual(b["keys"], keys, screen)
-            self.assertTrue(b["excerpt"], screen)
         self.assertIsNone(agents.startup_block("claude", "❯ \n  ? for shortcuts"))
         self.assertIsNone(agents.startup_block("claude", codex_trust))  # another CLI's words
 
@@ -7554,7 +7557,6 @@ class TaskFlow(unittest.TestCase):
         self.assertEqual(agents.task_status(self.task, live), ("needs", "asks", "Waiting at Codex's start screen"))
         address, why, b = agents.startup_asked(live, self.task)
         self.assertEqual((address, b["keys"]), ("t3", None))
-        self.assertIn("Go on", b["excerpt"])
 
     def test_low_priority_says_nothing_without_proc(self):
         """#755: no "oom_score_adj: No such file" line where /proc isn't (a Mac)."""
@@ -9214,7 +9216,7 @@ class AcceptCommandNews(unittest.TestCase):
                                  (news, "NEWS_SETTLE_MS", -1), (news, "store_files", lambda folder=None: ["/f.json"]),
                                  (news, "read_list", lambda p: {"folder": self.tmp, "tasks": self.store.data["tasks"]}),
                                  (news, "locate", lambda f: self.store.loc), (news, "Store", lambda loc, write=True: self.store),
-                                 (news, "coordinator_in", lambda space: "asst-1"), (news, "hc_json", lambda *a: {}),
+                                 (news, "coordinator_in", lambda space: "asst-1"), (news, "hc_json", lambda *a: {}), (news, "coordinators", lambda: []),
                                  (news, "news_send", lambda to, text, **k: self.sent.append((to, text)) or True),
                                  (assistant_settings, "settings_pass", lambda *a: None), (reactions, "reactions_pass", lambda *a: None)):
             p = mock.patch.object(mod, name, value)
@@ -9292,10 +9294,10 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
         self.assertEqual([to for to, _ in self.sent], ["asst-sp1"])
 
     def test_a_start_up_block_goes_to_its_guide_and_okeanos_once(self):
-        """A task's agent stopped at its CLI's start screen: start-blocked news, with its screen and the answer that
+        """A task's agent stopped at its CLI's start screen: start-blocked news, with the dialog and the answer that
         would clear it, to its space's Guide and to Okeanos (its Guide may be the one stuck), told once; no needs-you."""
         self.task.update(state="running", merged=False)
-        block = ("t7", "Waiting at Codex's hooks review", {"dialog": "hooks review", "excerpt": "Hooks need review", "keys": "t", "cli": "codex"})
+        block = ("t7", "Waiting at Codex's hooks review", {"dialog": "hooks review", "keys": "t", "cli": "codex"})
         asked = [None]
         state = lambda *a: ({"status": "needs", "needs": "asks", "why": block[1]}, "needs-you", None)  # noqa: E731
         with self.mock.patch.object(self.news, "live_agents", return_value=[]), \
@@ -9311,6 +9313,26 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
         self.assertIn("is waiting at Codex's hooks review (t7)", line)
         self.assertIn("`hc keys t7 t` would clear it", line)
         self.assertEqual(self.task["trust_ask"], "t7")
+
+    def test_a_guide_stuck_at_its_start_is_told_to_okeanos_once(self):
+        """A space's Guide on Claude Code's folder trust (as one sat this week, herdr-core saying working): Okeanos
+        hears it once, with the keys; Okeanos's own Guide is never checked (it can't be told)."""
+        guides = {"g1": {"address": "g1", "state": "live", "turn": 0, "status": {"state": "working"}, "labels": {"ouroboros.space": "sp1"}},
+                  "g0": {"address": "g0", "state": "live", "turn": 0, "status": {"state": "working"}, "labels": {"ouroboros.space": "home"}}}
+        checked = []
+
+        def asked(live, task=None):
+            checked.append(live[0]["address"])
+            return ("g1", "Waiting at Claude Code's folder trust", {"dialog": "folder trust", "keys": "enter", "cli": "claude"})
+        with self.mock.patch.object(self.news, "coordinators", lambda: ["g0", "g1"]), \
+                self.mock.patch.object(self.news, "hc_json", lambda *a: guides.get(a[-1], {})), \
+                self.mock.patch.object(self.news, "startup_asked", side_effect=asked):
+            for _ in range(3):
+                self.news.news_pass({})
+        self.assertEqual(set(checked), {"g1"})
+        told = [(to, line) for to, line in self.sent if 'event="start-blocked"' in line]
+        self.assertEqual([to for to, _ in told], ["asst-home"])
+        self.assertIn("The Guide of sp1 is waiting at Claude Code's folder trust (g1). `hc keys g1 enter` would clear it", told[0][1])
 
 
 class DiskHoldSaysWhatFillsIt(unittest.TestCase):

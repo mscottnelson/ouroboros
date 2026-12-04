@@ -17,7 +17,7 @@ from .agents import (
     STATUSES, startup_asked,
 )
 from .sessions import session_of
-from .launch import coordinator_in, everything_of, home_spaces, tilde_of
+from .launch import coordinator_in, coordinators, everything_of, home_spaces, tilde_of
 from .store import locate, read_list, Store, store_files
 from .output import line, minutes, view
 
@@ -88,6 +88,32 @@ def news_line(s, t, v, event, words=None):
             "done": f"{title} is done" + (": merged" if t.get("merged") else ": nothing to merge" if t.get("nothing_to_merge")
                                           else ": accepted" if t.get("accepted_at") else "")}[event]
     return f'<ouroboros-news task="{attr(ref)}" event="{event}">{text.replace("<", "‹").replace(">", "›")}</ouroboros-news>'
+
+
+def guide_blocks(told, spaces, every, outbox, current):
+    """A space's Guide stopped at its CLI's start screen: start-blocked news to Okeanos, once per block (told: {space:
+    address}). Okeanos's own can't be told: its chat's start-screen card is the person's."""
+    names = {str(sp.get("id")): sp.get("name") for sp in spaces}
+    for addr in coordinators() if every else []:
+        k = hc_json("get", addr) or {}
+        lb = k.get("labels") or {}
+        sid = lb.get("ouroboros.space") or lb.get("ouroboros.coordinator.space")
+        if k.get("state") != "live" or not sid or sid == every:
+            continue
+        startup = startup_asked([k])
+        key = f"guide:{sid}"
+        if not startup:
+            told.pop(sid, None)
+            continue
+        current[key] = {"status": "needs", "why": startup[1], "stall": None}
+        if told.get(sid) == startup[0]:
+            continue
+        told[sid] = startup[0]
+        name = names.get(sid) or sid
+        attr = lambda x: str(x).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
+        text = f"The Guide of {name} {start_words(startup)}".replace("<", "‹").replace(">", "›")
+        outbox.append({"key": key, "space": every, "folder": None, "event": "start-blocked", "status": "needs", "stall": None,
+                       "text": f'<ouroboros-news guide="{attr(name)}" event="start-blocked">{text}</ouroboros-news>', "at": now()})
 
 
 def start_words(startup):
@@ -267,6 +293,10 @@ def news_pass(report, folder=None):
             ids = {str(t["id"]) for t in s.data["tasks"]}
             for k in [k for k in mine if k not in ids and k != "_init"]:
                 mine.pop(k)
+    try:
+        guide_blocks(state.setdefault("guide_blocks", {}), here, every, outbox, current)
+    except Exception as e:  # never stops the news
+        report["guide_blocks_error"] = str(e)
     report.setdefault("news", [])
     # Still true? A line whose task moved on since (or was removed) goes unsaid.
     def holds(x):

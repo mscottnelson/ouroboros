@@ -485,18 +485,15 @@ def _keys_to(lines, label):
 
 
 def startup_block(cli, screen):
-    """{dialog, excerpt, keys} when screen's last lines are one of cli's start-up dialogs; keys: what would clear it
-    (hc keys words), None when only the person can (a sign-in, an error)."""
+    """{dialog, keys} when screen's last lines are one of cli's start-up dialogs; keys: what would clear it (hc keys
+    words), None when only the person can (a sign-in, an error)."""
     lines = [l.replace("│", " ").rstrip() for l in str(screen or "").split("\n")]
     lines = [l for l in lines if l.strip()][-25:]
     words = " ".join(" ".join(lines).split())
     for c, dialog, pattern, choice in DIALOGS:
-        m = c == cli and pattern.search(words)
-        if not m:
-            continue
-        keys = _keys_to(lines, choice[1]) if choice and choice[0] == "label" else choice[1] if choice else None
-        line = next((l.strip() for l in lines if pattern.search(" ".join(l.split()))), None) or m.group(0)
-        return {"dialog": dialog, "excerpt": fit(line, 120), "keys": keys}
+        if c == cli and pattern.search(words):
+            keys = _keys_to(lines, choice[1]) if choice and choice[0] == "label" else choice[1] if choice else None
+            return {"dialog": dialog, "keys": keys}
     return None
 
 
@@ -532,7 +529,8 @@ def startup_asked(live, task=None):
     log NO_START_MS after launch (block's dialog "start screen"). Its screen read at most every 5 seconds."""
     from .base import run
     for k in live:
-        cli = (k.get("labels") or {}).get("ouroboros.agent", "claude")
+        lb = k.get("labels") or {}
+        cli = lb.get("ouroboros.agent") or lb.get("agent.harness") or "claude"
         address = k.get("address")
         log = agent_log(task or {}, address) or resume_log(k)
         if cli not in CLI_NAMES or not before_session(k, log):
@@ -543,8 +541,7 @@ def startup_asked(live, task=None):
             b = startup_block(cli, screen)
             born = k.get("created_ms") or ((task or {}).get("agents") or [{}])[-1].get("at") or now()
             if not b and not (log and os.path.exists(log)) and now() - born > NO_START_MS:
-                tail = [l.strip() for l in screen.split("\n") if l.strip()][-3:]
-                b = {"dialog": "start screen", "excerpt": fit(" · ".join(tail), 120), "keys": None}
+                b = {"dialog": "start screen", "keys": None}
             seen = _startup_seen[address] = (now(), b and {**b, "cli": cli})
         if seen[1]:
             return address, block_why(cli, seen[1]), seen[1]
@@ -780,8 +777,10 @@ def ask_reason(task, address, req=None, kind=None, msg=None):
                     args = json.loads(p.get("arguments") or "{}")
                 except (TypeError, ValueError):
                     args = {}
-                # Codex's code-mode exec: JavaScript whose tools.exec_command({cmd: "…"}) is what asks.
-                m = re.search(r'exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")', str(p.get("input") or ""))
+                # Codex's code-mode exec: JavaScript whose tools.exec_command({cmd: "…"}) is what asks; named only when
+                # it is the one call there (a script could show one command and run another).
+                code = str(p.get("input") or "")
+                m = re.search(r'exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")', code) if code.count("exec_command") == 1 else None
                 if m:
                     try:
                         args = {"command": json.loads(m.group(1))}
