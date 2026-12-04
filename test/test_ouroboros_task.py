@@ -9440,6 +9440,7 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
         self.assertIn('event="start-blocked"', line)
         self.assertIn("is waiting at Codex's hooks review (t7)", line)
         self.assertIn("`hc keys t7 t` would clear it", line)
+        self.assertIn("trusts every hook listed, the folder's own too", line)
         self.assertEqual(self.task["trust_ask"], "t7")
 
     def test_a_guide_stuck_at_its_start_is_told_to_okeanos_once(self):
