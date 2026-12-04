@@ -158,15 +158,22 @@ hole in a public repo gets no pull request or public issue: it goes to the perso
 
 ## The knowledge graph: a provider contract
 
-What the loop and the Dreamers remember lives behind one interface, so any store can hold it. Ouroboros defines the
-contract and ships a plain default; a person plugs in their own provider from their own settings. No provider is named
-in this repo.
+The graph is the foundation: the loop itself and everything it remembers live behind one interface, so any store
+can hold it, and every later unit (the loop DAG minimap, the plan record, memory, scorecards, dreams) reads and writes
+through it rather than keeping a store of its own. Ouroboros defines the contract and ships a plain default; a person
+plugs in their own provider from their own settings. No provider is named in this repo.
 
-**What it stores:** nodes with an id, a kind, a scope (stream, space, sidecar) and a few fields, and typed edges
-between them. Kinds: `task` (a mirror of its state; the task list stays the truth), `plan`, `decision` (`me` or
-`self`, with why; settled or open), `question` (open, answered or parked, with its options), `memory` (pinned or not),
-`evidence` (a commit, a command's result, a journal entry). Edges: `in-plan`, `decides`, `answers`, `side-of`,
-`after`, `supersedes`, `cites`.
+**What it stores:** nodes with an id, a kind, a scope (`loop`, stream, space, sidecar) and a few fields, and typed
+edges between them. The loop's kinds, in scope `loop`, each with its live `state` and `machine`: `okeanos`, `stream`,
+`space`, `guide`, `task` (a mirror; the task list stays the truth), `agent`, `subagent`. What it remembers: `plan`,
+`decision` (`me` or `self`, with why; settled or open), `question` (open, answered or parked, with its options),
+`memory` (pinned or not), `evidence` (a commit, a command's result, a journal entry). Edges: `oversees` (Okeanos →
+Guide → task → agent → subagent), `in-space`, `in-stream`, `after`, `in-plan`, `decides`, `answers`, `side-of`,
+`supersedes`, `cites`.
+
+**Who keeps the loop current:** `ouroboros-task graph sync` derives the loop's nodes from the task lists, the Guides
+and this machine's terminals and puts them; a node it no longer finds stays, as state `gone`. The scheduler's pass
+runs it (K2). Streams arrive with 4.1.
 
 **What it answers.** Every operation is one JSON request and one JSON answer:
 
@@ -174,6 +181,8 @@ between them. Kinds: `task` (a mirror of its state; the task list stays the trut
 |---|---|
 | `hello` | the contract version and which operations it serves; the default serves the rest |
 | `put` | add or update nodes and edges, idempotent by id |
+| `node(id)`, `nodes(scope?, kind?, state?)` | one node; nodes by kind or state (the minimap's running tasks) |
+| `subtree(id, edge?)` | what a node oversees, all the way down, with the edges among them (the minimap) |
 | `open_questions(scope)` | a Guide's batch and its report |
 | `decisions(scope, settled?)` | a Guide rebuilding a plan; a worker's brief naming what is already settled |
 | `memory(scope, text, limit)` | UserPromptSubmit's memory match |
@@ -477,14 +486,15 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 (`ouroboros-task archetypes`), `--archetype` on tasks, ledger columns in analytics, the person's archetypes synced with
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 4.0: the sidebar's
-groups named streams, display only.
+groups named streams, display only. K1: the knowledge graph's contract and default store, with the loop's
+nodes (`ouroboros-task graph`).
 
 ### The knowledge graph
 
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
-| K1 Contract and default store | new `graph.py`, `cli.py`, new `test/test_graph.py` | the contract's tests pass against the default store: `put` is idempotent, each query answers from fixture nodes, `hello` lists the operations | — |
-| K2 Providers | `graph.py`, settings | a fake provider named in `graph` gets the requests; one that sleeps past 300 ms leaves the hook answering without it and its writes replay later; `graph check` fails a provider that breaks the contract | K1 |
+| K1 Contract and default store | new `graph.py`, `cli.py`, new `test/test_graph.py` | the contract's tests pass against the default store: `put` is idempotent, each query answers from fixture nodes, `hello` lists the operations; fixture tasks and terminals derive the loop's nodes and `oversees` edges | — |
+| K2 Providers | `graph.py`, settings, `scheduler.py` | a fake provider named in `graph` gets the requests; one that sleeps past 300 ms leaves the hook answering without it and its writes replay later; `graph check` fails a provider that breaks the contract; the scheduler's pass runs `graph sync` | K1 |
 
 ### 3. Hooks, context rules, sidecars
 
