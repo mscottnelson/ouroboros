@@ -6,7 +6,7 @@ shape both harnesses take for these events. SessionStart gives bearings, read fr
 task list, a worker's or helper's report contract (PINNED), and after compaction its archetype's identity paragraph.
 PreToolUse gives the context rules a file or command calls up (rules.py); PostToolUse flags an edit to an
 agent-workflow file and nudges a worker QUIET seconds without a status; after a failed tool (Claude Code's
-PostToolUseFailure, Codex's PostToolUse) the rules whose `errors:` its output holds give their remedy; Stop checks the report's Status line and sweeps the turn for agent-workflow changes, adding
+PostToolUseFailure; Codex gives no exit code, so after any command) the rules whose `errors:` its output holds give their remedy; Stop checks the report's Status line and sweeps the turn for agent-workflow changes, adding
 nothing (so it never blocks), and UserPromptSubmit gives what Stop found. Never a token count, budget or score: the
 acting agent never sees a meter. At most CAP characters an answer. Each injection is a personal-analytics event and a
 line in the context log, ids and numbers only.
@@ -482,8 +482,9 @@ def post_tool(data, harness):
         if data.get("tool_name") in rules.EDITS:
             st["top"] = st.get("top") or rules.top(data.get("cwd"))
             new = _flag(st, w, rules.workflow(paths, data.get("cwd"), st["top"]))
-    if not _ran(data):
-        nudge += _remedies(data, harness, _output(data.get("tool_response")))[1]
+    r = data.get("tool_response")
+    if harness == "codex" and command and not (isinstance(r, dict) and _ran(data)):   # no exit code: any output
+        nudge += _remedies(data, harness, _output(r))[1]
     if not new:
         return w, nudge
     rules.log("workflow", hook="PostToolUse", n=len(new), session=data.get("session_id"), task=w.get("task"),
@@ -493,7 +494,7 @@ def post_tool(data, harness):
 
 
 def _output(r):
-    """A tool response's words (Codex's keys are ASSUMED: its session log's exec output holds `output`)."""
+    """A tool response's words: Codex's is a string (codex 0.173.0); a dict's keys are a guess."""
     if isinstance(r, dict):
         return "\n".join(str(r[k]) for k in ("output", "aggregated_output", "stdout", "stderr", "error") if r.get(k))
     return r if isinstance(r, str) else ""
@@ -512,8 +513,9 @@ def _remedies(data, harness, output):
 
 
 def post_failure(data, harness):
-    """Claude Code's word that a tool failed (`error`: its output): the known remedies for it."""
-    return _remedies(data, harness, data.get("error"))
+    """Claude Code's word that a tool failed (`error`: its output): the known remedies for it, unless the person
+    interrupted it."""
+    return ({}, []) if data.get("is_interrupt") else _remedies(data, harness, data.get("error"))
 
 
 def stop(data, harness):

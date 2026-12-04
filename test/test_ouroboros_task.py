@@ -13687,15 +13687,17 @@ class ContextRules(unittest.TestCase):
             self.assertEqual(self.context("PostToolUse", {"session_id": "g-1", "tool_name": "Grep", "tool_input": {}}), "")
 
     # ---- 3.4: known remedies ----------------------------------------------------------------------------------
-    def failed(self, command, output, session="s-1", harness="claude", code=1):
+    def failed(self, command, output, session="s-1", harness="claude", interrupted=False):
         """A command that failed, as each harness reports it: Claude Code's PostToolUseFailure with its error text,
-        Codex's PostToolUse with the exit code in its response."""
+        Codex's PostToolUse with its output as a plain string and no exit code (codex 0.173.0's
+        post_tool_use_response)."""
         if harness == "claude":
             return self.context("PostToolUseFailure", {"session_id": session, "cwd": self.folder, "tool_name": "Bash",
-                                                       "tool_input": {"command": command}, "error": output})
+                                                       "tool_input": {"command": command}, "error": output,
+                                                       "is_interrupt": interrupted})
         return self.context("PostToolUse", {"session_id": session, "cwd": self.folder, "tool_name": "Bash",
                                             "tool_input": {"command": command},
-                                            "tool_response": {"exit_code": code, "output": output}}, harness)
+                                            "tool_response": output}, harness)
 
     def test_a_failing_command_whose_output_matches_a_rules_errors_gets_its_remedy_once(self):
         self.rule(self.ruledir, "port", 'errors: ["EADDRINUSE"]', "Another server holds the port: pick a free one.")
@@ -13703,7 +13705,8 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(self.failed("bun run dev", "Error: something else broke"), "")
         self.assertIn("pick a free one", self.failed("bun run dev", "listen eaddrinuse: address already in use :::3000"))
         self.assertEqual(self.failed("bun run dev", "listen EADDRINUSE :::3000"), "")   # once
-        self.assertEqual(self.failed("bun run dev", "listen EADDRINUSE", session="s-2", harness="codex", code=0), "")
+        self.assertEqual(self.failed("bun run dev", "listening on :3000", session="s-2", harness="codex"), "")
+        self.assertEqual(self.failed("bun run dev", "listen EADDRINUSE", session="s-3", interrupted=True), "")
         self.assertIn("pick a free one", self.failed("bun run dev", "listen EADDRINUSE", session="s-2", harness="codex"))
         self.assertEqual([(r["rule"], r["hook"]) for r in self.log("injected")],
                          [("port", "PostToolUseFailure"), ("port", "PostToolUse")])

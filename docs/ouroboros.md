@@ -283,7 +283,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | Feedback for Ouroboros | both role files | one SessionStart line; PreToolUse on `ouroboros-task feedback` |
 | Never touch the live session | `worker.md` | the guard's refusal; PreToolUse on `hc server`, `kill`, `pkill`, `systemctl` |
 | A tool or folder's own rules | repo `.claude/rules`, the person's rules | PreToolUse by path or command (built) |
-| The known remedy for an error | — | PostToolUse after a failure |
+| The known remedy for an error | — | PostToolUse after a failure (built) |
 
 ### Budgets
 
@@ -341,7 +341,7 @@ launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for
 | SessionStart: `startup`, `resume`, `clear`, `compact` | yes | yes (and `fork`) | the launch brief |
 | UserPromptSubmit | yes | yes | none: memory waits for the next prompt |
 | PreToolUse | yes: Read, Edit, Write, MultiEdit, NotebookEdit (`file_path`), Bash (`command`) | yes: Bash, `apply_patch` (`command`); files are read with shell commands | PostToolUse |
-| PostToolUse | yes: every tool that succeeded; a failure is PostToolUseFailure (`error`) | yes: every local and MCP tool, failed too | Stop's sweep of the turn |
+| PostToolUse | yes: every tool that succeeded; a failure is PostToolUseFailure (`error`) | yes: every local and MCP tool, failed too, a command's output as a string without its exit code (so remedies match any command's output), none while it still runs | Stop's sweep of the turn |
 | Stop | yes: `last_assistant_message`; `additionalContext` there continues the turn, so ours gives none | yes: `last_assistant_message`; no `additionalContext` | — |
 | A worker's read-only reviewer | hooks on: `--settings` JSON inline in its start line, allowed word for word for an install's own entry, never one found on PATH; never a file, which the worker under review could swap | hooks off (`--disable hooks`, so the person's hooks and trust screen stay away from a reviewer nobody watches) | its worker's prompt |
 
