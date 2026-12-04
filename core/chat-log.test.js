@@ -256,7 +256,7 @@ test("a task worker's reaction lands on the person's message in its task chat", 
 // SHEP-69 (#589): an Assistant's first message is its role template (with example <ouroboros-news> lines in a fence)
 // and the person's words: no news comes out of it, and the examples stay in its words.
 test("a template's example news lines are words, real news lines are news (#589)", async () => {
-  const tpl = readFileSync(join(import.meta.dir, "..", "templates", "assistant.md"), "utf8").split(/^---[ \t]*$/m).slice(2).join("---").trim();
+  const tpl = 'News comes as tagged lines:\n\n```\n<ouroboros-news task="HAT-4" event="ready">"Show hidden-folder tasks" is ready</ouroboros-news>\n```';
   const first = { ...person, uuid: "f1", message: { role: "user", content: `${tpl}\n\nDecisions: B1 = <yours>.` } };
   const news = { ...person, uuid: "n1", message: { role: "user", content: '<ouroboros-news task="SHOP-2" event="ready">SHOP-2 is ready: Fix login</ouroboros-news>' } };
   const github = { ...person, uuid: "g1", message: { role: "user", content: "<ouroboros-github pr=\"7\">Check failed:\n```\nerror <here>\n```\n</ouroboros-github>\nAnd look at `<ouroboros-news>` too" } };

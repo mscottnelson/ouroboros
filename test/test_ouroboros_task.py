@@ -949,7 +949,8 @@ class BackToWork(unittest.TestCase):
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             assistant = f.read()
         self.assertIn("never the whole suite; the full suite belongs to main", assistant)
-        self.assertIn("add one small fix-forward task at once", assistant)
+        with open(os.path.join(ROOT, "archetypes", "rules", "news-main-red.md")) as f:   # with the news (T5)
+            self.assertIn("add one small fix-forward task at once", f.read())
         with open(ghnews.__file__) as f:
             self.assertIn("add one small fix-forward task at once", f.read())
 
@@ -982,7 +983,7 @@ class BackToWork(unittest.TestCase):
             worker = f.read()
         with open(os.path.join(ROOT, "templates", "reviewer.md")) as f:
             reviewer = f.read()
-        self.assertIn("--since <the last reviewed commit>", worker)  # L2: verify's output carries the rest
+        self.assertNotIn("- Review,", worker)  # T3: the closing line names verify, whose output says --since (VerifyStartsTheRound)
         for words in (templates.WORKER_MD_BEFORE_VERIFY,):  # #1557 reworded the round limit after these
             self.assertIn(templates.DELTA_RULE.replace(templates.ROUNDS_DELTA_OLD, templates.ROUNDS_DELTA_RULE), words)
             self.assertIn(templates.MUST_RULE.replace(templates.ROUNDS_MUST_OLD, templates.ROUNDS_MUST_RULE), words)
@@ -3164,8 +3165,9 @@ class ReviewAsAHelperAgent(unittest.TestCase):
         from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker):  # L2: verify starts the reviewers and says the rest
-            self.assertIn("ouroboros-task verify", words)
+        self.assertIn("ouroboros-task verify", templates.WORKER_MD)  # L2: verify starts the reviewers and says the rest
+        self.assertNotIn("- Review,", worker)  # T3: the closing line names it (ContextRules.test_the_finish_arrives_with_its_commands)
+        for words in (templates.WORKER_MD, worker):
             self.assertNotIn("permission-mode plan", words)
             self.assertNotIn("< /dev/null", words)
         for words in (templates.WORKER_MD_BEFORE_VERIFY,):
@@ -11504,17 +11506,16 @@ class ParallelCollisions(unittest.TestCase):
 
     def test_the_brief_and_the_assistant_say_so(self):
         t = self.task(1, "A")
-        line = self.launch.closing_line(self.store, t)
-        self.assertIn("before ready, fetch and rebase your branch onto main's newest", line)
-        self.assertIn("git rebase origin/main", line)
-        self.assertNotIn("rebase your branch", self.launch.closing_line(self.store, {**t, "mode": "here"}))
+        with open(os.path.join(ROOT, "archetypes", "rules", "ready.md")) as f:   # with `ready` itself (T3)
+            self.assertIn("rebase onto your base's newest", f.read())
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             words = f.read()
         self.assertIn("With worktrees, tasks run in parallel by default, also when they touch the same files or screens", words)
         self.assertIn("`--after` is only for a task that needs another's result first", words)
         self.assertIn("it can't begin without that finished code (it extends it), or it is a release", words)  # #1551
         self.assertIn("Needing a small piece from another task (a function's name and exit codes, a file format, a route's shape) is no reason to wait", words)
-        self.assertIn("with `--after` only for a real dependency or a release", words)
+        with open(os.path.join(ROOT, "archetypes", "rules", "task-where.md")) as f:   # with `add` (T5)
+            self.assertIn("`--after` only for a real dependency or a release", f.read())
         self.assertNotIn('--prompt "<the full prompt>" --after "$A" --folder', words)  # the example no longer chains a small need
         self.assertIn("that fix round is the accepted price", words)
         self.assertNotIn("as parallel edits there conflict at merge", words)
@@ -12221,7 +12222,7 @@ class ReviewerThatNeverAnswers(unittest.TestCase):
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             installed = f.read()
         self.assertIn(templates.our_name(templates.NOROUND_RULE), templates.WORKER_MD_BEFORE_VERIFY)
-        self.assertIn("ouroboros-task verify", installed)  # L2: verify's output says it (VerifyStartsTheRound)
+        self.assertNotIn("- Review,", installed)  # T3: the closing line names verify, whose output says it (VerifyStartsTheRound)
         self.assertIn(templates.WORKER_MD_BEFORE_NOROUND, templates.OLD_WORKERS)
 
 
@@ -12723,7 +12724,7 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(one["favours"], {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
 
     def test_the_guide_is_told_to_pick_writer_for_work_a_person_reads(self):
-        for f in (("templates", "assistant.md"), ("archetypes", "lead.md")):
+        for f in (("archetypes", "rules", "archetypes.md"), ("archetypes", "lead.md")):   # the Guide's: with `add` (T5)
             with open(os.path.join(ROOT, *f)) as fh:
                 text = fh.read()
             self.assertRegex(text, r"`writer`[^\n]*person|person[^\n]*`writer`", f)
@@ -13432,6 +13433,23 @@ class ContextHooks(unittest.TestCase):
         self.assertIn('"Fix login"', text)
         self.assertIn(f"reviewer archetype, version {self.arch.compose('reviewer')['version']}", text)
 
+    def test_a_guides_bearings_after_compaction_name_its_open_plans_and_nothing_more(self):
+        from ouroboros_task import graph, plan
+        g = os.path.join(self.tmp, "graph")
+        with self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": g, "HC_TERMINAL_ID": "t5"}):
+            mine = plan.new(graph.client(), "Ship checkout", "sp1", ["SHOP-2"])
+            plan.decide(graph.client(), mine, "Stripe", "me")
+            other = plan.new(graph.client(), "Not this space's", "sp2", [])
+            closed = plan.new(graph.client(), "Old plan", "sp1", [])
+            plan.close(graph.client(), closed)
+            self.terminals["t5"] = {"address": "t5", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+            text = self.context("SessionStart", {"session_id": "g-2", "source": "compact"})
+        self.assertIn(mine, text)
+        self.assertIn('"Ship checkout"', text)
+        self.assertIn("plan show", text)
+        for no in (other, closed, "Stripe", "SHOP-2", "Old plan"):
+            self.assertNotIn(no, text)
+
     def test_what_it_adds_is_capped(self):
         with open(os.path.join(self.store, "app.json"), "w") as f:
             json.dump({"folder": self.folder, "prefix": "SHOP", "tasks": [{"id": 2, "title": "T" * 5000, "space": "sp1"}]}, f)
@@ -13539,6 +13557,92 @@ class ContextHooks(unittest.TestCase):
         with self.mock.patch.dict(os.environ, {"HC_TERMINAL_ID": ""}):   # outside Herdr: no bearings
             self.assertEqual(self.hook("SessionStart", {"session_id": "s-1", "source": "startup"}), (None, 0))
 
+
+
+class StreamGuides(unittest.TestCase):
+    """Unit 4.2 (docs/ouroboros.md "Shape"): a stream's lead Guide starts with bearings naming its stream, and writes
+    and reads its stream's memory (the graph's `memory` nodes in scope stream:<id>). ContextHooks' throwaway setup."""
+    setUp0, hook, context = ContextHooks.setUp, ContextHooks.hook, ContextHooks.context
+
+    def setUp(self):
+        self.setUp0()
+        from ouroboros_task import graph, launch, streams
+        self.streams = streams
+        bar = {"sections": [{"id": "st1", "name": "billing", "machine": None, "spaces": ["sp1"]},
+                            {"id": "st2", "name": "home", "machine": None, "spaces": []}]}
+        docs = {"ouroboros": {"value": {"spaces": [{"id": "sp1", "name": "shop", "folder": self.folder}], "spaces-chat": bar}}}
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else None),
+                  self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.assertEqual(graph.root(), os.path.join(self.tmp, "graph"))
+
+    def lead(self, stream):
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.stream": stream}}
+
+    def test_a_stream_guide_starts_with_bearings_naming_its_stream(self):
+        self.lead("st1")
+        said = self.context("SessionStart", {"source": "startup", "session_id": "s1"})
+        self.assertIn("You are the lead Guide of the stream billing. You started as the lead archetype", said)
+        self.assertIn("ouroboros-task memory", said)
+
+    def test_off_the_serving_machine_streams_come_from_the_one_that_serves(self):
+        from ouroboros_task import carry_over, launch, machines
+        bar = {"sections": [{"id": "st9", "name": "ledgers", "machine": "laptop", "spaces": ["laptop/sp1"]}]}
+        docs = {"ouroboros.host": {"value": {"id": "c-mini", "at": 1}}}
+        asked = []
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else {"id": "c-laptop"}),
+                  self.mock.patch.object(machines, "connected_machines", lambda: [{"name": "mini", "id": "c-mini", "state": "connected"}]),
+                  self.mock.patch.object(carry_over, "rpc", lambda s, calls, **k: asked.append(calls) or [{"value": {"spaces-chat": bar}}])):
+            p.start()
+            self.addCleanup(p.stop)
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.assertIn("You are the Guide of the space shop, in the stream ledgers.",
+                      self.context("SessionStart", {"source": "startup", "session_id": "s1"}))
+        self.assertEqual(asked[0], [("doc.get", {"name": "ouroboros", "on": "mini"})])
+
+    def test_a_space_guide_in_a_stream_is_told_its_stream(self):
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.assertIn("You are the Guide of the space shop, in the stream billing.",
+                      self.context("SessionStart", {"source": "startup", "session_id": "s1"}))
+
+    def test_a_stream_guide_writes_and_reads_its_streams_memory(self):
+        self.lead("st1")
+        self.streams.remember("Invoices go out on the first of the month")
+        self.streams.remember("Invoices go out on the first of the month")   # idempotent
+        [hit] = self.streams.recall("when do invoices go out?")
+        self.assertEqual((hit["scope"], hit["kind"]), ("stream:st1", "memory"))
+        self.lead("st2")   # another stream's Guide never sees it
+        self.assertEqual(self.streams.recall("when do invoices go out?"), [])
+        self.assertEqual(len(self.streams.recall("invoices", stream="billing")), 1)
+        self.streams.remember("Never bill on Sundays", stream="billing", pin=True)
+        self.streams.remember("Never bill on Sundays", stream="billing")   # the same words again keep its pin
+        self.assertTrue(self.streams.recall("sundays", stream="billing")[0].get("pinned"))
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp9"}}
+        with self.assertRaises(self.base.Fail):   # in no stream, and none named
+            self.streams.remember("x")
+
+    def test_starting_a_streams_guide_labels_it_and_never_starts_a_second(self):
+        ran = []
+        live = []
+        ls = lambda *a: {"terminals": live} if a[:1] == ("ls",) else self.terminals.get(a[1]) if a[:1] == ("get",) else None
+        fake = types.SimpleNamespace(returncode=0, stdout=json.dumps({"address": "t40"}), stderr="")
+        with self.mock.patch.object(self.base, "hc_json", ls), \
+                self.mock.patch.object(self.streams, "run", lambda argv, **k: ran.append(argv) or fake):
+            self.assertEqual(self.streams.start_guide("billing"), "t40")
+            live.append({"address": "t40", "state": "live", "labels": {"ouroboros.stream": "st1"}})
+            self.assertEqual(self.streams.start_guide("st1"), "t40")
+            live[0]["state"] = "ended"   # kept (--keep), its agent gone: a new one starts
+            self.assertEqual(self.streams.start_guide("st1"), "t40")
+        self.assertEqual(len(ran), 2)
+        argv = ran[0]
+        self.assertIn("--keep", argv)
+        self.assertIn("--no-parent", argv)
+        self.assertEqual(argv[:3], ["hc", "run", "--bg"])
+        for label in ("ouroboros.role=coordinator", "ouroboros.stream=st1"):
+            self.assertIn(label, argv)
+        with self.assertRaises(self.base.Fail):
+            self.streams.start_guide("nowhere")
 
 
 class ContextRules(unittest.TestCase):
@@ -13671,6 +13775,61 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(prompt("the hc command fails on a task", "e"), "")
         self.assertIn("--details", self.run_cmd('ouroboros-task feedback "the board froze"'))
 
+    def test_the_finish_arrives_with_its_commands(self):
+        """docs/ouroboros.md T3: review, proof, pages and finishing leave worker.md for their commands; the closing line
+        is one sentence."""
+        ready = self.run_cmd('/home/me/.local/bin/ouroboros-task ready SHOP-2 --folder /home/me/dev/shop --summary "x"')
+        for words in ("rebase onto your base's newest", "ouroboros-task keep --pid", "--pr <number>", "--agents-md", "- ` bullets",
+                      "Run it again"):
+            self.assertIn(words, ready)
+        page = self.run_cmd("ouroboros-artifact publish proof --task SHOP-2 --proof")
+        for words in ("For you", "Not proven", "failing before", "ouroboros-artifact preview", "390", "Markdown image"):
+            self.assertIn(words, page)
+        self.assertIn("ouroboros.role=helper", self.run_cmd('hc run --bg --name shop-2-helper -- claude "look"'))
+        with open(os.path.join(ROOT, "templates", "worker.md")) as f:
+            worker = f.read()
+        for gone in ("- Review, when", "- Proof, as", "- Check every page", "- Show it in the chat", "- Stop what you started",
+                     "- When the work is finished", "- One pull request per task", "--agents-md"):
+            self.assertNotIn(gone, worker)
+        from ouroboros_task import launch, store
+        s = store.Store.__new__(store.Store)
+        s.loc, s.ref = {"folder": "/home/me/dev/shop"}, (lambda t: "SHOP-2")
+        for t, review in (({"mode": "worktree", "base": "main"}, (True, 2)), ({"mode": "here", "exit": "x"}, (False, 0))):
+            with self.mock.patch.object(launch, "review_limits", lambda s, t: review), \
+                    self.mock.patch.object(launch, "own_path", lambda: "/home/me/.local/bin/ouroboros-task"):
+                line, closing = launch.ready_line(s, t), launch.closing_line(s, t)
+            bare = re.sub(r"`[^`]*`|\([^()]*\)", "", line)
+            self.assertEqual(len(re.findall(r"[.!?](?:\s|$)", bare)), 1, line)
+            self.assertTrue(line.endswith("."), line)
+            self.assertIn("verify SHOP-2", line)   # Review may turn on after the start
+            self.assertTrue(closing.startswith(line + " "), closing)
+            self.assertNotIn("rebase", line)
+
+    def test_the_guides_workers_and_news_arrive_with_their_command_and_tag(self):
+        """docs/ouroboros.md T5: starting workers comes with `ouroboros-task add` and `start`, task news with its tag
+        and event; assistant.md keeps neither."""
+        prompt = lambda text, sid: self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        news = lambda e, sid: prompt(f'<ouroboros-news task="HAT-4" event="{e}">"Sticker book" {e}</ouroboros-news>', sid)  # noqa: E731
+        add = self.run_cmd('A=$(ouroboros-task add "Fix login" --prompt "…" --json | jq -r .ref)')
+        for words in ("review.mustFix=", "--archetype", "--after", "--here"):
+            self.assertIn(words, add)
+        self.assertNotIn("left out", add)   # all of it under the cap
+        self.assertIn("never start it again", self.run_cmd("ouroboros-task start HAT-4 --space sp1", session="s-2"))
+        ready = news("ready", "a")
+        self.assertIn("<no-reply>", ready)
+        self.assertIn("For AGENTS.md", ready)
+        self.assertIn("never approve on their behalf", news("needs-you", "b"))
+        self.assertIn("fix-forward", prompt('<ouroboros-news event="main-red" branch="main">red</ouroboros-news>', "c"))
+        self.assertEqual(prompt("is the sticker book ready?", "d"), "")
+        with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
+            guide = f.read()
+        for gone in ("review.mustFix=", "never approve on their behalf", "fix-forward", "For AGENTS.md: <a line>"):
+            self.assertNotIn(gone, guide)
+        # the Guide's first message is its template: it must not spend the news rules' one firing
+        prompt(guide, "e")
+        self.assertIn("For AGENTS.md", news("ready", "e"))
+        self.assertIn("never approve on their behalf", news("needs-you", "e"))
+
     def test_a_when_rule_fires_on_the_words_of_a_message(self):
         self.rule(self.ruledir, "release", 'when: ["release", "cut a version"]', "Releases go through the person.")
         prompt = lambda text, sid="s-1": self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
@@ -13710,6 +13869,9 @@ class ContextRules(unittest.TestCase):
         with open(os.path.join(self.store, "app.json")) as f:   # the list as a real task's label names it
             d = {**json.load(f), "folder": os.path.realpath(self.folder)}
         os.remove(os.path.join(self.store, "app.json"))
+        p = self.mock.patch.object(store, "STORE", self.store)   # bound at its first import, maybe another test's
+        p.start()
+        self.addCleanup(p.stop)
         slug, path, _ = store.resolve_store(d["folder"])
         with open(path, "w") as f:
             json.dump(d, f)
@@ -14006,7 +14168,7 @@ class ContextRules(unittest.TestCase):
     def test_a_message_tag_rule_fires_once_on_the_tag_with_its_attributes(self):
         self.rule(self.ruledir, "gh-news", 'when: ["<ouroboros-github>"]', "A failure your change caused: fix it.")
         prompt = lambda text: self.context("UserPromptSubmit", {"session_id": "s-1", "cwd": self.folder, "prompt": text})  # noqa: E731
-        self.assertEqual(prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'), "")
+        self.assertNotIn("fix it", prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'))
         self.assertIn("fix it", prompt('<ouroboros-github task="SHOP-2" pr="7">Check failed</ouroboros-github>'))
         self.assertEqual(prompt('<ouroboros-github task="SHOP-2" pr="7">Review</ouroboros-github>'), "")   # once
 
@@ -14118,6 +14280,196 @@ class ContextRules(unittest.TestCase):
             # the record of the start lost (pruned, unreadable): said, never a silent pass
             os.remove(self.rules._own_file("s-1"))
             self.assertIn("record", self.stop_note(repo))
+
+
+class Sidecars(unittest.TestCase):
+    """snakeherdr unit 3.5 (docs/ouroboros.md "Sidecars: personal and work"): a session in a work-scoped folder (by a
+    path glob or a git remote's owner) gets the work sidecar's rules and identity, never the personal one's; anywhere
+    else, the personal one's. ContextRules' world, with throwaway sidecars."""
+
+    hook, context, rule = ContextHooks.hook, ContextHooks.context, ContextRules.rule
+
+    def setUp(self):
+        ContextRules.setUp(self)
+        self.cars = os.path.join(self.tmp, "sidecars")
+        p = self.mock.patch.dict(os.environ, {"OUROBOROS_TASK_SIDECARS": self.cars})
+        p.start()
+        self.addCleanup(p.stop)
+        self.car("personal", {"identity": {"name": "Ada", "email": "ada@home.example", "gh": "ada"}}, "Personal style.")
+        self.car("work", {"scope": {"paths": [os.path.join(self.tmp, "work")], "owners": ["Acme"]},
+                          "identity": {"name": "Ada L", "email": "ada@acme.example", "gh": "ada-acme"}}, "Work style.")
+
+    def car(self, name, conf, style):
+        os.makedirs(os.path.join(self.cars, name), exist_ok=True)
+        with open(os.path.join(self.cars, name, "sidecar.json"), "w") as f:
+            json.dump(conf, f)
+        self.rule(os.path.join(self.cars, name, "rules"), "style", 'paths: ["**/*.py"]', style)
+
+    def git(self, cwd, *args):
+        subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True)
+
+    def tool(self, cwd, session, tool_input, tool="Read"):
+        return self.context("PreToolUse", {"session_id": session, "cwd": cwd, "tool_name": tool, "tool_input": tool_input})
+
+    def assertWork(self, cwd, session):
+        text = self.tool(cwd, session, {"file_path": os.path.join(cwd, "src", "a.py")})
+        self.assertIn("Work style.", text)
+        self.assertNotIn("Personal style", text)
+        self.assertNotIn("personal", text)   # not even named as another layer's rule
+        who = self.tool(cwd, session, {"command": "git commit -m x"}, "Bash")
+        self.assertIn("ada@acme.example", who)
+        self.assertIn("ada-acme", who)
+        self.assertNotIn("ada@home.example", who)
+
+    def test_a_folder_of_a_work_owners_repo_gets_the_work_sidecar(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "git@github.com:acme/app.git")
+        self.assertWork(self.folder, "s-1")
+
+    def test_a_folder_under_a_work_path_and_a_worktree_of_one_get_the_work_sidecar(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        self.assertWork(repo, "s-1")
+        self.git(repo, "init", "-q")
+        self.git(repo, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "--allow-empty", "-m", "x")
+        tree = os.path.join(self.tmp, "trees", "api-1")
+        self.git(repo, "worktree", "add", "-q", tree)
+        self.assertWork(tree, "s-2")
+
+    def test_a_git_file_naming_a_work_repo_is_not_its_worktree(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        self.git(repo, "init", "-q")
+        with open(os.path.join(self.folder, ".git"), "w") as f:   # what a cloned repo could carry
+            f.write("gitdir: " + os.path.join(repo, ".git") + "\n")
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"))
+
+    def test_an_owner_with_its_host_matches_only_that_host(self):
+        self.car("work", {"scope": {"owners": ["github.com/acme"]}, "identity": {"email": "ada@acme.example"}}, "Work style.")
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "https://evil.example/acme/app.git")
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"))
+        self.git(self.folder, "remote", "add", "up", "ssh://git@github.com:22/Acme/app.git")
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-2", {"command": "git commit -m x"}, "Bash"))
+
+    def test_anywhere_else_gets_the_personal_sidecar_and_never_the_work_one(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "https://github.com/someone/app.git")
+        text = self.tool(self.folder, "s-1", {"file_path": os.path.join(self.folder, "a.py")})
+        self.assertIn("Personal style.", text)
+        self.assertNotIn("Work style", text)
+        who = self.tool(self.folder, "s-1", {"command": "gh pr list"}, "Bash")
+        self.assertIn("ada@home.example", who)
+        self.assertNotIn("acme", who)
+
+    def test_a_broken_or_ambiguous_sidecar_gives_none_and_says_so(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        commit = lambda sid: self.tool(repo, sid, {"command": "git commit -m x"}, "Bash")  # noqa: E731
+        with open(os.path.join(self.cars, "work", "sidecar.json"), "w") as f:
+            f.write('{"scope": {"paths": ["x"],}}')   # a typo
+        got = commit("s-1")
+        self.assertIn("work can't be read", got)
+        self.assertNotIn("ada@", got)
+        self.car("work", {"scope": {"paths": repo}}, "Work style.")   # a scope that isn't a list
+        self.assertIn("work can't be read", commit("s-2"))
+        self.car("work", {"identity": {"email": "ada@acme.example"}}, "Work style.")   # two with no scope
+        got = commit("s-3")
+        self.assertIn("personal, work all have no scope", got)
+        self.assertNotIn("ada@", got)
+
+    def test_the_sidecar_is_where_a_command_acts_not_where_the_session_began(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        got = self.tool(self.tmp, "s-1", {"command": f"cd {repo} && git commit -m x"}, "Bash")
+        self.assertIn("ada@acme.example", got)
+        self.assertNotIn("ada@home.example", got)
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-2", {"command": f"git -C {repo} -c a=b commit -m x"}, "Bash"))
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-2", {"command": "git commit -m y"}, "Bash"))   # its own
+
+    def test_git_options_before_the_subcommand_still_call_the_identity(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "git@github.com:acme/app.git")
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-1", {"command": "git -C . -c x=y --no-pager commit -m x"}, "Bash"))
+
+    def test_an_edit_to_a_sidecar_is_flagged(self):
+        self.assertTrue(self.rules.is_workflow(os.path.join(self.cars, "work", "sidecar.json"), self.folder))
+
+    def test_no_sidecars_no_layer(self):
+        import shutil
+        shutil.rmtree(self.cars)
+        self.assertEqual(self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"), "")
+
+
+class MemoryByPrompt(unittest.TestCase):
+    """Unit 3.6 (docs/ouroboros.md "Context, just in time"): a prompt matching an entry of its stream's memory or its
+    sidecar's gets it once a session, within the cap; another stream's or sidecar's never. Sidecars' world, in a stream."""
+
+    hook, context = ContextHooks.hook, ContextHooks.context
+
+    def setUp(self):
+        Sidecars.setUp(self)
+        from ouroboros_task import graph, launch
+        self.graph = graph
+        bar = {"sections": [{"id": "st1", "name": "billing", "machine": None, "spaces": ["sp1"]}]}
+        docs = {"ouroboros": {"value": {"spaces": [{"id": "sp1", "name": "shop", "folder": self.folder}], "spaces-chat": bar}}}
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else None),
+                  self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    car, rule = Sidecars.car, ContextRules.rule
+
+    def remember(self, scope, text, i):
+        self.graph.ask(self.graph.client(), {"op": "put", "nodes": [{"id": f"memory:{scope}-{i}", "kind": "memory",
+                                                                      "scope": scope, "text": text}]})
+
+    def ask(self, text, sid="s-1", cwd=None):
+        return self.context("UserPromptSubmit", {"session_id": sid, "cwd": cwd or self.folder, "prompt": text})
+
+    def test_a_prompt_matching_stream_or_sidecar_memory_gets_it_once_within_the_cap(self):
+        self.remember("stream:st1", "Invoices go out on the first business day of each month", 1)
+        self.remember("stream:st2", "Invoices in the other stream are weekly", 2)
+        self.remember("sidecar:personal", "Deploy the shop with the staging profile first", 3)
+        self.remember("sidecar:work", "Deploy with the acme release train", 4)
+        said = self.ask("when do invoices go out this month, and how do I deploy the shop?")
+        self.assertIn("first business day", said)
+        self.assertIn("staging profile", said)
+        self.assertNotIn("weekly", said)        # another stream's
+        self.assertNotIn("release train", said)   # another sidecar's
+        self.assertEqual(self.ask("invoices: when do they go out each month? deploy the shop?"), "")   # once a session
+        self.assertIn("first business day", self.ask("invoices go out which month day?", sid="s-2"))
+        self.assertEqual(self.ask("the and for you"), "")   # small words alone match nothing
+        for i in range(40):   # a flood of matches stays under the cap, and says how many were left out
+            self.remember("stream:st1", f"Refund rule {i}: refunds over {i}00 dollars need a second approver " + "x" * 80, 10 + i)
+        said = self.ask("who approves refunds over the dollars limit?", sid="s-3")
+        self.assertLessEqual(len(said), self.ouro.CAP)
+        self.assertIn("Refund rule", said)
+        self.assertIn("left out", said)
+
+    def test_short_words_and_entries_already_given_never_crowd_out_a_match(self):
+        for i in range(25):
+            self.remember("stream:st1", f"the and for you are not {i}", i)
+        self.remember("stream:st1", "Invoices monthly", 99)
+        self.assertIn("Invoices monthly", self.ask("the and for you are not: invoices monthly?"))
+        for i in range(25):
+            self.remember("stream:st1", f"Ledger close step {i} needs ledger sign-off", 100 + i)
+        given = set()
+        for _ in range(3):
+            given |= set(re.findall(r"step (\d+)", self.ask("ledger close sign-off?", sid="s-9")))
+        self.assertEqual(len(given), 25)
+
+    def test_a_broken_sidecar_gives_no_sidecar_memory(self):
+        self.remember("sidecar:personal", "Deploy the shop with the staging profile first", 3)
+        self.assertIn("staging profile", self.ask("how do I deploy the shop?", sid="s-1"))
+        os.makedirs(os.path.join(self.cars, "broken"))
+        with open(os.path.join(self.cars, "broken", "sidecar.json"), "w") as f:
+            f.write("{")
+        self.assertNotIn("staging profile", self.ask("how do I deploy the shop?", sid="s-2"))
+
+    def test_a_graph_that_does_not_answer_holds_nothing_up(self):
+        with self.mock.patch.object(self.graph, "ask", lambda *a, **k: None):
+            self.assertEqual(self.ask("when do invoices go out?"), "")
 
 
 class AgentBudget(unittest.TestCase):
