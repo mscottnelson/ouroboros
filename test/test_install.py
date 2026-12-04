@@ -1122,7 +1122,8 @@ class Install(unittest.TestCase):
         main = text[text.index("def main("):]
         self.assertLess(main.index("hand_over(a, argv)"), main.index("cmd_install(a, update="))
         body = text[text.index("def cmd_install("):text.index("def finish_install(")]
-        self.assertIn("stopped = stop_service(r, home)", body)
+        # only a gentle install (main lands live) that changes nothing the service holds skips it
+        self.assertIn('stopped = False if r.gentle and r.restart == "none" else stop_service(r, home)', body)
 
     def test_unit_path_has_hc(self):
         """GitHub #1048: the unit's PATH holds the folder hc was found in, wherever that is (a Nix profile, not
