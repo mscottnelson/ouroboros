@@ -370,13 +370,11 @@ def bearings(w):
 
 # A worker's and a helper's at every start: what its last message ends with, and when to stop trying (agentic-dev-
 # configs' B4). Stop checks the line; under 2,000 characters with the bearings.
-PINNED = ("Report contract: end your final message with one line of its own, before any <hc suggest/> lines: "
-          "`Status: done|partial|blocked|needs-input after <n> passes: <reason>`. done: the exit test passed, with its "
-          "evidence; partial: you stopped short (a stall, below), saying what passed and what remains; blocked: it needs "
-          "a change outside your scope or say; needs-input: a question for your Guide, above the line (sent there; "
-          "no question card). A final message without the line counts as partial.\n"
-          "Stall rule: when the same check fails the same way after two different fixes, or still fails after 3 fix "
-          "rounds, stop and report partial with what you tried. Never repeat a fix hoping for another result.")
+PINNED = ("Report contract: end your final message with a line `Status: done|partial|blocked|needs-input after <n> "
+          "passes: <reason>` (before any <hc suggest/>): done, exit test passed (evidence); partial, stopped short "
+          "(say what remains); blocked, needs what is outside your scope; needs-input, a question for your Guide above "
+          "it, no card. No line: partial.\n"
+          "Stall rule: same failure after two different fixes, or 3 fix rounds: stop, report partial.")
 MISSING = ("Your last message ended without its Status line, so it counts as partial. End each report with one line of "
            "its own: `Status: done|partial|blocked|needs-input after <n> passes: <reason>`.")
 WORKERS = ("worker", "helper")
@@ -613,6 +611,13 @@ def log(event, rule, text, data, w, harness, layer=None):
     rules.log("injected", layer=layer, **ids)
 
 
+def seed(hook, text, name=None, version=None, **ids):
+    """A seed's size in the context log (5.2 Seed sizes; a rule's is its "injected" row): ids and numbers, never the
+    words."""
+    from . import rules
+    rules.log("seed", hook=hook, n=len(text), archetype=f"{name}@{version}" if name and version else None, **ids)
+
+
 def answer(event, data, harness):
     """The hook's stdout for this event, "" for nothing to add."""
     if event not in HANDLERS:
@@ -629,6 +634,9 @@ def answer(event, data, harness):
             k = _fired(data)
             st[k] = sorted(set(st.get(k) or []) | {r for r, _, layer in kept if layer})
     words = "\n\n".join([p[1] for p in kept] + ([more] if more else []))
+    if event == "SessionStart":
+        seed(event, words, w.get("archetype"), w.get("version"), session=data.get("session_id"), task=w.get("task"),
+             space=w.get("space"), kind=w.get("kind"), agent=harness)
     return json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": words}})
 
 
