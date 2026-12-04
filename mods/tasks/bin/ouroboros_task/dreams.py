@@ -147,7 +147,7 @@ def _memory(c, g):
 def check(changes, g=None):
     """[{check, path, counterexample}] for a dream's changes; [] when all pass. `g`: a graph client for memory drops."""
     from .ouro import CAP
-    out, arch, seen = [], [], set()
+    out, arch, var, seen = [], [], [], set()
     if g is None and any("memory" in c for c in changes):
         from . import graph
         g = graph.client()
@@ -199,7 +199,7 @@ def check(changes, g=None):
                 out.append({"check": "variant", "path": p, "counterexample": f"{p} varies {name}, which is no task's "
                             "archetype of the person's or shipped"})
             else:
-                arch.append((p, text))
+                var.append((p, text))
         elif text is not None:
             r = rules.rule(text, "user", p, os.path.basename(p)[:-3])
             if not r:
@@ -207,8 +207,8 @@ def check(changes, g=None):
             elif len(r["body"]) > CAP:
                 out.append({"check": "cap", "path": p, "counterexample": f"{p}'s words are {len(r['body'])} characters, "
                             f"over a hook's {CAP}"})
-    if arch:
-        out += [{"check": k, "path": "", "counterexample": why} for k, why in _archetypes(arch)]
+    for group in (arch, var):   # apart: in one call a variant of a name would mask that archetype's own change
+        out += [{"check": k, "path": "", "counterexample": why} for k, why in (_archetypes(group) if group else [])]
     return out
 
 
@@ -428,15 +428,15 @@ def variant(name, ref, share=VARIANT_SHARE):
     """The variant of archetype `name` task `ref` starts on (as archetypes.compose gives it), or None: a share of picks
     draw it, the same task always the same. A variant that can't compose gives way to the archetype."""
     from . import routing
-    p = os.path.join(variant_dir(), f"{name}.md")
-    text = _read(p) if archetypes.NAME.fullmatch(name or "") else None
-    found = archetypes.files() if text is not None and routing.draw(f"{name}:{ref}") < share else {}
-    if name not in found:
-        return None
-    found[name] = (text, "yours", p)
     try:
+        p = os.path.join(variant_dir(), f"{name}.md")
+        text = _read(p) if archetypes.NAME.fullmatch(name or "") else None
+        found = archetypes.files() if text is not None and routing.draw(f"{name}:{ref}") < share else {}
+        if name not in found:
+            return None
+        found[name] = (text, "yours", p)
         a = archetypes.compose(name, found)
-    except Fail:
+    except Exception:   # unreadable, or no longer composes: never stops a start
         return None
     return None if a["kind"] == "guide" else dict(a, variant=True)
 
@@ -444,7 +444,8 @@ def variant(name, ref, share=VARIANT_SHARE):
 def reassessable(now, rows, evs):
     """{low, idle, variants}: task archetypes scoring below their parent (each at least routing.MIN_TASKS done tasks
     on its current version), the person's own no task started as in WINDOW (no starts at all: no verdict), and running
-    variants whose scores have separated from the current version's (verdict better or worse). Each with its why."""
+    variants whose scores have separated from the current version's: one's lower bound above the other's upper
+    (verdict better or worse). Each with its why."""
     from . import routing
     by = {}
     for r in rows:
@@ -470,20 +471,20 @@ def reassessable(now, rows, evs):
             for n, a in cur.items() if starts and a["origin"] == "yours" and n not in picked
             and os.path.getmtime(found[n][2]) * 1000 <= now - WINDOW]
     variants = []
-    try:
-        names = sorted(f[:-3] for f in os.listdir(variant_dir()) if f.endswith(".md"))
-    except OSError:
-        names = []
+    names = sorted(_names(variant_dir()))
     for n in names:
         v = variant(n, "", share=1)
         if not v or n not in cur:
             variants.append({"name": n, "verdict": "worse", "why": f"{n}'s variant no longer composes as a task's archetype"})
             continue
-        rs = by.get((n, v["version"]), [])
-        mine = (routing.score(rs), len(rs)) if len(rs) >= routing.MIN_TASKS else None
-        if mine and scored[n] and mine[0] != scored[n][0]:
-            variants.append({"name": n, "verdict": "better" if mine[0] > scored[n][0] else "worse",
-                             "why": f"variant {words(n, v['version'], mine)}, current {words(n, cur[n]['version'], scored[n])}"})
+        rs, cs = by.get((n, v["version"]), []), by.get((n, cur[n]["version"]), [])
+        if len(rs) < routing.MIN_TASKS or len(cs) < routing.MIN_TASKS or v["version"] == cur[n]["version"]:
+            continue
+        (lo, hi), (clo, chi) = routing.bounds(rs), routing.bounds(cs)
+        if lo > chi or hi < clo:
+            variants.append({"name": n, "verdict": "better" if lo > chi else "worse",
+                             "why": f"variant {n}@{v['version']}: {lo:.2f}-{hi:.2f} over {len(rs)} tasks, current "
+                                    f"{cur[n]['version']}: {clo:.2f}-{chi:.2f} over {len(cs)}"})
     return {"low": low, "idle": idle, "variants": variants}
 
 
@@ -501,13 +502,14 @@ def reassess(now, rewrites=None, rows=None, evs=None):
         if v["verdict"] == "better":
             changes.append({"path": os.path.join(archetypes.own_dir(), f"{v['name']}.md"), "text": _read(p)})
         changes.append({"path": p, "text": None})
-    running = {v["name"] for v in s["variants"]} ^ set(_names(variant_dir()))
+    settled = {v["name"] for v in s["variants"]}
+    running = set(_names(variant_dir())) - settled
     listed = {x["name"] for x in s["low"] + s["idle"]}
     for name, text in (rewrites or {}).items():
         if name in archetypes.BASES:
             changes.append({"role": name, "text": text})
-        elif name in running:
-            saw.append(f"{name}: a variant already runs beside it, rewrite left")
+        elif name in running or name in settled:
+            saw.append(f"{name}: a variant {'already runs' if name in running else 'settles this dream'}, rewrite left")
         elif name not in listed:
             saw.append(f"{name}: neither low-scoring nor idle, left alone")
         else:
@@ -519,7 +521,7 @@ def reassess(now, rewrites=None, rows=None, evs=None):
 
 def _names(d):
     try:
-        return [f[:-3] for f in os.listdir(d) if f.endswith(".md")]
+        return [f[:-3] for f in os.listdir(d) if f.endswith(".md") and archetypes.NAME.fullmatch(f[:-3])]
     except OSError:
         return []
 
@@ -532,7 +534,7 @@ def route(rows=None):
     kinds = {}
     for k in sorted({r["kind"] for r in rows if isinstance(r.get("kind"), str)}):
         rs = routing.ranked(rows, k)
-        if rs:
+        if rs and rs[0]["score"] > 0:
             kinds[k] = [{"harness": x["harness"], "model": x["model"], "effort": x["effort"],
                          "weight": round(x["score"], 3), "tasks": x["tasks"]} for x in rs]
     p = routing.path()

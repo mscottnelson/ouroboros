@@ -6,11 +6,13 @@ import hashlib
 import json
 import math
 import os
+import re
 
 from . import analytics
 from .settings import AGENTS
 
 MIN_TASKS = 5
+WORDS = {"model": re.compile(r"[\w.:\[\]-]{1,80}"), "effort": re.compile(r"\w{1,20}")}   # as launch.py's REVIEWERS
 SHARE = 0.1
 
 
@@ -36,9 +38,9 @@ def parse(text):
     kinds = d.get("kinds") if isinstance(d, dict) else None
     if not isinstance(kinds, dict):
         raise ValueError("it has no kinds map")
-    ok = lambda r: isinstance(r, dict) and r.get("harness") in AGENTS and isinstance(r.get("weight"), (int, float)) \
-        and not isinstance(r["weight"], bool) and 0 <= r["weight"] <= 1 and \
-        all(r.get(k) is None or isinstance(r[k], str) for k in ("model", "effort"))
+    ok = lambda r: isinstance(r, dict) and isinstance(r.get("harness"), str) and r["harness"] in AGENTS and \
+        isinstance(r.get("weight"), (int, float)) and not isinstance(r["weight"], bool) and 0 <= r["weight"] <= 1 and \
+        all(r.get(k) is None or isinstance(r[k], str) and w.fullmatch(r[k]) for k, w in WORDS.items())
     out = {}
     for k, rs in kinds.items():
         if not isinstance(rs, list) or not all(map(ok, rs)):
@@ -54,7 +56,7 @@ def weighted(kind):
     try:
         with open(path(), encoding="utf-8") as f:
             return parse(f.read()).get(kind)
-    except (OSError, ValueError):
+    except Exception:   # a start never fails on it: the ledger's ranking stands
         return None
 
 
@@ -88,6 +90,12 @@ def ranked(rows, kind):
 def score(rs):
     """The lower bound of the rows' share of good tasks."""
     return _wilson(sum(map(_good, rs)), len(rs))
+
+
+def bounds(rs):
+    """(lower, upper) of the rows' share of good tasks."""
+    good = sum(map(_good, rs))
+    return _wilson(good, len(rs)), 1 - _wilson(len(rs) - good, len(rs))
 
 
 def draw(key):

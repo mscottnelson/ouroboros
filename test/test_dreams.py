@@ -520,7 +520,7 @@ class Reassessor(unittest.TestCase):
         self.assertFalse(os.path.exists(self.vpath()))
         # a worse one
         self.rows = [row(i, "base-w", self.version("base-w")) for i in range(8)] + \
-                    [row(10 + i, "child-w", self.version("child-w"), sent_back=int(i < 3)) for i in range(6)]
+                    [row(10 + i, "child-w", self.version("child-w"), sent_back=int(i < 1)) for i in range(6)]
         worse = WORKER.format(n="child-w", p="base-w", body="Child line, said worse.")
         self.reassess({"child-w": worse})
         vv = dreams.variant("child-w", next(f"T-{i}" for i in range(400) if dreams.variant("child-w", f"T-{i}")))["version"]
@@ -530,6 +530,48 @@ class Reassessor(unittest.TestCase):
         self.assertFalse(os.path.exists(self.vpath()))
         with open(os.path.join(self.arch, "child-w.md")) as f:
             self.assertEqual(f.read(), self.variant)                      # the winner is left alone
+
+    def scored(self, sent_back):
+        """The variant in place, with rows of its own: `sent_back` of them sent back."""
+        self.reassess({"child-w": self.variant})
+        vv = dreams.variant("child-w", "x", share=1)["version"]
+        self.rows += [row(300 + i, "child-w", vv, sent_back=int(i < sent_back)) for i in range(6)]
+
+    def test_a_rewrite_beside_a_variant_this_dream_settles_is_left_for_the_next(self):
+        self.scored(0)
+        e = self.reassess({"child-w": WORKER.format(n="child-w", p="base-w", body="Again.")})
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertFalse(os.path.exists(self.vpath()))
+        self.assertIn("settles", e["saw"])
+
+    def test_scores_separate_only_when_their_bounds_do(self):
+        self.rows = [row(i, "base-w", self.version("base-w")) for i in range(30)] + \
+                    [row(100 + i, "child-w", self.version("child-w"), sent_back=int(i < 4)) for i in range(20)]
+        self.reassess({"child-w": self.variant})
+        vv = dreams.variant("child-w", "x", share=1)["version"]
+        self.rows += [row(300 + i, "child-w", vv) for i in range(5)]     # 5 of 5 against 16 of 20: not yet told apart
+        self.assertEqual(dreams.reassessable(self.now, self.rows, [])["variants"], [])
+
+    def test_an_unreadable_variant_never_stops_a_start(self):
+        from ouroboros_task import archetypes
+        os.makedirs(os.path.dirname(self.vpath()))
+        with open(self.vpath(), "wb") as f:
+            f.write(b"\xff\xfe")
+        a = archetypes.for_task(mock.Mock(dirty=False, ref=lambda t: "T-1"), {"archetype": "child-w"})
+        self.assertEqual(a["version"], self.version("child-w"))
+        self.assertIsNone(dreams.variant("child-w", "x", share=1))
+
+    def test_a_variant_cant_mask_its_archetypes_own_change(self):
+        bad = "---\nname: child-w\nextends: worker\nmcp: all\n---\nChild line.\n"
+        out = dreams.check([{"path": os.path.join(self.arch, "child-w.md"), "text": bad},
+                            {"path": self.vpath(), "text": self.variant}])
+        self.assertIn("parents", [c["check"] for c in out])
+
+    def test_a_stray_file_in_variants_is_ignored(self):
+        os.makedirs(os.path.dirname(self.vpath()))
+        with open(os.path.join(os.path.dirname(self.vpath()), "Notes.md"), "w") as f:
+            f.write("x")
+        self.assertEqual(self.reassess({"child-w": self.variant})["state"], "applied")
 
     def test_a_variant_that_drops_a_parents_line_or_the_contract_is_refused(self):
         bad = WORKER.format(n="child-w", p="worker", body="Child line.")   # loses base-w's line
@@ -630,6 +672,24 @@ class Router(unittest.TestCase):
         for d in bad:
             self.assertIn("fallback", [c["check"] for c in dreams.check([{"path": p, "text": json.dumps(d)}])], d)
         self.assertIn("fallback", [c["check"] for c in dreams.check([{"path": p, "text": "{"}])])
+
+    def test_a_kind_that_fails_everywhere_stays_out_and_the_rest_move(self):
+        from ouroboros_task import routing
+        self.rows += [row(80 + i, "bad", "v1", sent_back=1, kind="bad") for i in range(6)]
+        e = dreams.route(self.rows)
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertIsNone(routing.weighted("bad"))
+        self.assertIn(("claude", "opus", "high"), self.weights())
+
+    def test_an_odd_route_is_refused_and_never_stops_a_start(self):
+        from ouroboros_task import routing
+        for r in ({"harness": ["claude"], "weight": 0.5}, {"harness": "codex", "effort": 'max" z', "weight": 0.5}):
+            text = json.dumps({"kinds": {"rev": [r]}})
+            self.assertIn("fallback", [c["check"] for c in dreams.check([{"path": routing.path(), "text": text}])])
+            os.makedirs(os.path.dirname(routing.path()), exist_ok=True)
+            with open(routing.path(), "w") as f:
+                f.write(text)
+            self.assertEqual(routing.pick(self.rows, "rev", "T-1")["harness"], "claude")
 
     def test_a_broken_routing_file_falls_back_to_the_ledger(self):
         from ouroboros_task import routing
