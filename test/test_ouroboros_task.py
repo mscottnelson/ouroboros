@@ -983,7 +983,7 @@ class BackToWork(unittest.TestCase):
             worker = f.read()
         with open(os.path.join(ROOT, "templates", "reviewer.md")) as f:
             reviewer = f.read()
-        self.assertIn("--since <the last reviewed commit>", worker)  # L2: verify's output carries the rest
+        self.assertNotIn("- Review,", worker)  # T3: the closing line names verify, whose output says --since (VerifyStartsTheRound)
         for words in (templates.WORKER_MD_BEFORE_VERIFY,):  # #1557 reworded the round limit after these
             self.assertIn(templates.DELTA_RULE.replace(templates.ROUNDS_DELTA_OLD, templates.ROUNDS_DELTA_RULE), words)
             self.assertIn(templates.MUST_RULE.replace(templates.ROUNDS_MUST_OLD, templates.ROUNDS_MUST_RULE), words)
@@ -3165,8 +3165,9 @@ class ReviewAsAHelperAgent(unittest.TestCase):
         from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker):  # L2: verify starts the reviewers and says the rest
-            self.assertIn("ouroboros-task verify", words)
+        self.assertIn("ouroboros-task verify", templates.WORKER_MD)  # L2: verify starts the reviewers and says the rest
+        self.assertNotIn("- Review,", worker)  # T3: the closing line names it (ContextRules.test_the_finish_arrives_with_its_commands)
+        for words in (templates.WORKER_MD, worker):
             self.assertNotIn("permission-mode plan", words)
             self.assertNotIn("< /dev/null", words)
         for words in (templates.WORKER_MD_BEFORE_VERIFY,):
@@ -11433,10 +11434,8 @@ class ParallelCollisions(unittest.TestCase):
 
     def test_the_brief_and_the_assistant_say_so(self):
         t = self.task(1, "A")
-        line = self.launch.closing_line(self.store, t)
-        self.assertIn("before ready, fetch and rebase your branch onto main's newest", line)
-        self.assertIn("git rebase origin/main", line)
-        self.assertNotIn("rebase your branch", self.launch.closing_line(self.store, {**t, "mode": "here"}))
+        with open(os.path.join(ROOT, "archetypes", "rules", "ready.md")) as f:   # with `ready` itself (T3)
+            self.assertIn("rebase onto your base's newest", f.read())
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             words = f.read()
         self.assertIn("With worktrees, tasks run in parallel by default, also when they touch the same files or screens", words)
@@ -12151,7 +12150,7 @@ class ReviewerThatNeverAnswers(unittest.TestCase):
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             installed = f.read()
         self.assertIn(templates.our_name(templates.NOROUND_RULE), templates.WORKER_MD_BEFORE_VERIFY)
-        self.assertIn("ouroboros-task verify", installed)  # L2: verify's output says it (VerifyStartsTheRound)
+        self.assertNotIn("- Review,", installed)  # T3: the closing line names verify, whose output says it (VerifyStartsTheRound)
         self.assertIn(templates.WORKER_MD_BEFORE_NOROUND, templates.OLD_WORKERS)
 
 
@@ -13714,6 +13713,36 @@ class ContextRules(unittest.TestCase):
         self.assertIn("run `ready` again", prompt('<ouroboros-github task="SHOP-2" pr="4">a check failed</ouroboros-github>', "d"))
         self.assertEqual(prompt("the hc command fails on a task", "e"), "")
         self.assertIn("--details", self.run_cmd('ouroboros-task feedback "the board froze"'))
+
+    def test_the_finish_arrives_with_its_commands(self):
+        """docs/ouroboros.md T3: review, proof, pages and finishing leave worker.md for their commands; the closing line
+        is one sentence."""
+        ready = self.run_cmd('/home/me/.local/bin/ouroboros-task ready SHOP-2 --folder /home/me/dev/shop --summary "x"')
+        for words in ("rebase onto your base's newest", "ouroboros-task keep --pid", "--pr <number>", "--agents-md", "- ` bullets",
+                      "Run it again"):
+            self.assertIn(words, ready)
+        page = self.run_cmd("ouroboros-artifact publish proof --task SHOP-2 --proof")
+        for words in ("For you", "Not proven", "failing before", "ouroboros-artifact preview", "390", "Markdown image"):
+            self.assertIn(words, page)
+        self.assertIn("ouroboros.role=helper", self.run_cmd('hc run --bg --name shop-2-helper -- claude "look"'))
+        with open(os.path.join(ROOT, "templates", "worker.md")) as f:
+            worker = f.read()
+        for gone in ("- Review, when", "- Proof, as", "- Check every page", "- Show it in the chat", "- Stop what you started",
+                     "- When the work is finished", "- One pull request per task", "--agents-md"):
+            self.assertNotIn(gone, worker)
+        from ouroboros_task import launch, store
+        s = store.Store.__new__(store.Store)
+        s.loc, s.ref = {"folder": "/home/me/dev/shop"}, (lambda t: "SHOP-2")
+        for t, review in (({"mode": "worktree", "base": "main"}, (True, 2)), ({"mode": "here", "exit": "x"}, (False, 0))):
+            with self.mock.patch.object(launch, "review_limits", lambda s, t: review), \
+                    self.mock.patch.object(launch, "own_path", lambda: "/home/me/.local/bin/ouroboros-task"):
+                line, closing = launch.ready_line(s, t), launch.closing_line(s, t)
+            bare = re.sub(r"`[^`]*`|\([^()]*\)", "", line)
+            self.assertEqual(len(re.findall(r"[.!?](?:\s|$)", bare)), 1, line)
+            self.assertTrue(line.endswith("."), line)
+            self.assertIn("verify SHOP-2", line)   # Review may turn on after the start
+            self.assertTrue(closing.startswith(line + " "), closing)
+            self.assertNotIn("rebase", line)
 
     def test_the_guides_workers_and_news_arrive_with_their_command_and_tag(self):
         """docs/ouroboros.md T5: starting workers comes with `ouroboros-task add` and `start`, task news with its tag
