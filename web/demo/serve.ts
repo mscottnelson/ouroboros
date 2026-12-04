@@ -12,7 +12,7 @@ import { sandboxPage } from '../../service/mcp-apps.ts'
 import { cspOf } from '../../service/mcp/records.ts'
 import { loopbackLink, notRunning } from '../../service/local-pages.ts'
 import { VIEW_ID } from './data.ts'
-import { artifacts, catalog, chats as seed, config, EV, snapshot } from './data.ts'
+import { artifacts, catalog, chats as seed, config, EV, loopGraph, snapshot } from './data.ts'
 
 const dist = join(fileURLToPath(new URL('../', import.meta.url)), 'dist')
 const port = Number(process.argv[2] || 7799)
@@ -351,6 +351,8 @@ Bun.serve<Sock['data'], never>({
       return Response.json({ error: 'Ask for diff or patch.' })
     }
     // New space's recent folders and whether a folder is in a git repo (service/spaces.ts newSpaceInfo, folders)
+    // the loop map (web/plugins/loop): the same graph each time, only its `at` once the page has it
+    if (path === '/api/graph') return Response.json(url.searchParams.get('since') === String(loopGraph.at) ? { at: loopGraph.at } : loopGraph)
     // Adopt sessions (web/plugins/adopt): a fictional machine's own Claude Code and Codex sessions; Adopt takes them all
     if (path === '/api/adopt') {
       if (req.method === 'POST') { const b = (await req.json()) as any; return Response.json(b.dismiss ? { ok: true } : { done: (b.items ?? []).map((x: any) => ({ session: x.session, ok: true })) }) }

@@ -739,6 +739,7 @@ export function List({ snap }: { snap: Snapshot }) {
         ]
       })}
       <span className="vh" role="status">{said}</span>
+      {registry.sideFoot.length > 0 && <div className="sidefoot">{registry.sideFoot.map((V, i) => <V key={i} />)}</div>}
       <div className="foot">
         <Row icon="feedback" label="Feedback" onClick={() => { setUI({ drawer: false }); feedbackDialog() }} />
         <Row icon="gear" label="Settings" onClick={() => openSettings('all')} />
