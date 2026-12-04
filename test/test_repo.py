@@ -436,8 +436,9 @@ class ShippedArchetypes(unittest.TestCase):
             if f.endswith(".md"):
                 with open(J("archetypes", f), encoding="utf-8") as fh:
                     files[f[:-3]] = fh.read()
-        self.assertEqual(sorted(files), ["dreamer", "dreamer-architect", "dreamer-cartographer", "dreamer-gardener", "dreamer-ouroboros",
-                                        "dreamer-reassessor", "dreamer-router", "helper", "lead", "okeanos", "verifier", "writer"])
+        self.assertEqual(sorted(files), ["adversary", "dreamer", "dreamer-architect", "dreamer-cartographer", "dreamer-gardener",
+                                         "dreamer-ouroboros", "dreamer-reassessor", "dreamer-router", "helper", "lead", "okeanos",
+                                         "verifier", "writer"])
         self.assertEqual(mod.ARCHETYPES, files, "archetypes/ changed: run bin/sync-shared")
         r = subprocess.run([J("bin", "sync-shared"), "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -641,7 +642,7 @@ class NoTaskNumbers(unittest.TestCase):
         for gone in ("PREFIX-n", "by its ID", "config --prefix", "The prefix is yours to pick", "by ID (", "PREFIX-An"):
             self.assertNotIn(gone, a)
         self.assertIn("name a task by its title, never by a key or a number", a)
-        self.assertIn("Every `ouroboros-task` command takes a task by its title", a)
+        self.assertIn("Each `ouroboros-task` command takes a task by its title", a)
         self.assertIn("never write it in anything the person reads", a)
         self.assertIn("which wait, by title.", _read("archetypes", "rules", "task-start.md"))   # with `start` (T5)
         # the news it gets: the title in its words, the key only in the tag

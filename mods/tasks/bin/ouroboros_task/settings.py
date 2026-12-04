@@ -455,7 +455,7 @@ MERGE_WORDS = {"ask": "ask the person first: they mark it as done on its card, w
 MUST_WORDS = {"blocker": "blocker", "major": "major and up (blocker, major)", "minor": "everything (blocker, major, minor)"}
 # --set's keys (Ouroboros's spellings too) and the task fields they set.
 SET_KEYS = {"review": "review", "brief.review": "review", "merge": "merge", "brief.merge": "merge",
-            "rounds": "review_rounds", "review.rounds": "review_rounds", "review-rounds": "review_rounds", "review_rounds": "review_rounds",
+            "adversary": "adversary", "review.adversary": "adversary", "rounds": "review_rounds", "review.rounds": "review_rounds", "review-rounds": "review_rounds", "review_rounds": "review_rounds",
             "mustfix": "must_fix", "must-fix": "must_fix", "must_fix": "must_fix", "review.mustfix": "must_fix",
             "agent": "agent", "task.agent": "agent", "model": "model", "task.model": "model", "effort": "effort", "task.effort": "effort",
             "reviewer": "reviewer", "reviewer.agent": "reviewer", "reviewer.model": "reviewer_model", "reviewer.effort": "reviewer_effort",
@@ -493,7 +493,7 @@ def set_task(t, key, value, agent=None):
     the task's agent runs, whose extra flags `flags` sets (#1222; default: the task's own --agent, else claude)."""
     field = SET_KEYS.get(key.strip().lower())
     if not field:
-        raise Fail(f"--set takes review, review.rounds, review.mustFix, merge, proof, agent, model, effort, speed, permission, flags or reviewer settings, not {key!r}.")
+        raise Fail(f"--set takes review, review.rounds, review.mustFix, review.adversary, merge, proof, agent, model, effort, speed, permission, flags or reviewer settings, not {key!r}.")
     if field == "flags":
         set_flags(t, agent or t.get("agent") or "claude", value)
         return
@@ -518,7 +518,7 @@ def set_task(t, key, value, agent=None):
             t.pop("set", None)
         return
     low = v.lower()
-    if field in ("review", "proof"):
+    if field in ("review", "proof", "adversary"):
         if low not in ONOFF:
             raise Fail(f"{field} is on or off.")
         sets[field] = ONOFF[low]

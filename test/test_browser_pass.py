@@ -113,8 +113,7 @@ class BrowserPass(unittest.TestCase):
             self.assertIn(words, rule)
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             words = f.read()
-        self.assertIn("`ouroboros-desktop <agent-desktop command>`", words)
-        self.assertIn('run `ouroboros-browser hands "<what, a few words>"` and wait. If a command says the person took over, stop until their message.', words)
+        self.assertIn("Your browser tab: `ouroboros-browser <agent-browser command>`", words)   # the Guide's start (T6)
         self.assertNotIn("its sign-ins stay with the task", words)
         self.assertEqual(browsers.browser_env("shop#2", "sp1"), ["OUROBOROS_BROWSER_TASK=shop#2", "OUROBOROS_BROWSER_SPACE=sp1"])
         self.assertEqual(browsers.browser_env("shop#2", None), ["OUROBOROS_BROWSER_TASK=shop#2"])

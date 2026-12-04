@@ -379,9 +379,9 @@ export class Model {
         proof: task.proof?.id ?? null,
         reviewerNotice: task.brief_reviewer_fallback?.notice ?? null,
         agentNotice: task.agent_fallback ?? null,
-        // its last recorded review round (ouroboros-task reviews: report and pass passed, changes asked for changes), for the
+        // its last recorded review round (ouroboros-task reviews: report and pass passed, fail and changes asked for changes), for the
         // glance feed's Ready items (SHEP-447)
-        review: ((r) => (r === "changes" ? "changes" : r === "pass" || r === "report" ? "passed" : null))((Array.isArray(task.reviews) ? task.reviews : []).filter((x: any) => ["report", "pass", "changes"].includes(x?.result)).pop()?.result),
+        review: ((r) => (r === "changes" || r === "fail" ? "changes" : r === "pass" || r === "report" ? "passed" : null))((Array.isArray(task.reviews) ? task.reviews : []).filter((x: any) => ["report", "pass", "fail", "changes"].includes(x?.result)).pop()?.result),
         agents: (Array.isArray(task.agents) ? task.agents : []).map((a: any) => ({ address: a.address ?? null, at: a.at ?? 0, ended: a.ended ?? null })),
         logs: (Array.isArray(task.agents) ? task.agents : []).map((a: any) => a.log).filter((x: unknown) => typeof x === "string"),
       };
