@@ -280,7 +280,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | Secrets | both role files | PreToolUse on `ouroboros-secret`; UserPromptSubmit on "key", "token", "password" |
 | Browser and desktop | `worker.md` | PreToolUse on `ouroboros-browser`, `ouroboros-desktop` |
 | Proof, checking a page, showing it in the chat | `worker.md` | PreToolUse on `ouroboros-artifact`; the Proof line |
-| Review | `worker.md` | a clause of the closing line naming `ouroboros-task verify`, which says the rest; `ready`'s refusal |
+| Review | `worker.md` | a clause of the closing line naming `ouroboros-task verify` (every brief, as Review can turn on later), which says the rest; `ready`'s refusal |
 | Finishing: rebase, stop servers, one pull request, `--agents-md` | `worker.md`, closing line | PreToolUse on `ouroboros-task ready`, and its refusals |
 | Feedback for Ouroboros | both role files | one SessionStart line; PreToolUse on `ouroboros-task feedback` |
 | Never touch the live session | `worker.md` | the guard's refusal; PreToolUse on `hc server`, `kill`, `pkill`, `systemctl` |
@@ -567,7 +567,7 @@ inventory names every row's rule id, or the file it stays in, so dropped guidanc
 |---|---|---|---|
 | T1 Budget and inventory gates | `test/test_repo.py`, a ceilings file, an inventory file, a rendered-brief fixture | a fixture seed over its ceiling fails, and so does an inventory row whose rule id or phrase is in neither a rule nor its file; ceilings start at today's sizes and only go down | — |
 | T2 The worker's chat words | `templates/worker.md`, `hooks/session-note.sh`, shipped rules, the start's words in `reactions.py`, `feedback.py` and `ouro.py` (`PINNED`) | reactions, mentions, suggested replies and news move to their tags; a worker's SessionStart is at most 250 tokens | T1, 3.3 |
-| T3 The worker's finish | `templates/worker.md`, `launch.py` closing line, shipped rules | review, proof, pages and finishing move to their commands; the closing line is one sentence | T1, 3.3, L2 |
+| T3 The worker's finish | `templates/worker.md`, `launch.py` closing line, shipped rules | review, proof, pages and finishing move to their commands; the closing line's ready part is one sentence | T1, 3.3, L2 |
 | T4 The worker's tools | `templates/worker.md`, shipped rules | browser, desktop, secrets, the live session and the Herdr mods move to their commands and paths; a worker's brief without its task is at most 600 tokens | T1, 3.3 |
 | T5 The Guide's workers and news | `templates/assistant.md`, shipped rules | starting workers and task news move to their command and tag | T1, 3.3, L6 |
 | T6 The Guide's schedules, machines, secrets, usage | `templates/assistant.md`, shipped rules | each moves to its command or words; `assistant.md` is at most 1,500 tokens | T5 |

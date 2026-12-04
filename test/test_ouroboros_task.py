@@ -13602,7 +13602,8 @@ class ContextRules(unittest.TestCase):
         """docs/ouroboros.md T3: review, proof, pages and finishing leave worker.md for their commands; the closing line
         is one sentence."""
         ready = self.run_cmd('/home/me/.local/bin/ouroboros-task ready SHOP-2 --folder /home/me/dev/shop --summary "x"')
-        for words in ("rebase onto your base's newest", "ouroboros-task keep --pid", "--pr <number>", "--agents-md", "- ` bullets"):
+        for words in ("rebase onto your base's newest", "ouroboros-task keep --pid", "--pr <number>", "--agents-md", "- ` bullets",
+                      "Run it again"):
             self.assertIn(words, ready)
         page = self.run_cmd("ouroboros-artifact publish proof --task SHOP-2 --proof")
         for words in ("For you", "Not proven", "failing before", "ouroboros-artifact preview", "390", "Markdown image"):
@@ -13623,7 +13624,7 @@ class ContextRules(unittest.TestCase):
             bare = re.sub(r"`[^`]*`|\([^()]*\)", "", line)
             self.assertEqual(len(re.findall(r"[.!?](?:\s|$)", bare)), 1, line)
             self.assertTrue(line.endswith("."), line)
-            self.assertEqual("verify SHOP-2" in line, review[0], line)
+            self.assertIn("verify SHOP-2", line)   # Review may turn on after the start
             self.assertTrue(closing.startswith(line + " "), closing)
             self.assertNotIn("rebase", line)
 

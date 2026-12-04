@@ -14,7 +14,7 @@
   {"guidance": "Secrets", "file": "templates/worker.md", "phrase": "Secrets (API keys, tokens, passwords) are used by name"},
   {"guidance": "Browser and desktop", "file": "templates/worker.md", "phrase": "and a desktop for what a page can't do"},
   {"guidance": "Proof, checking a page, showing it in the chat", "rule": "proof"},
-  {"guidance": "Review", "file": "mods/tasks/bin/ouroboros_task/launch.py", "phrase": "Review is on, so first commit and run"},
+  {"guidance": "Review", "file": "mods/tasks/bin/ouroboros_task/launch.py", "phrase": "when Review is on, first commit and run"},
   {"guidance": "Finishing: rebase, stop servers, one pull request, `--agents-md`", "rule": "ready"},
   {"guidance": "Feedback for Ouroboros", "rule": "feedback"},
   {"guidance": "Never touch the live session", "file": "templates/worker.md", "phrase": "Never stop, restart, update or reconfigure the live session"},

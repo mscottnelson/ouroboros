@@ -653,7 +653,7 @@ class NoTaskNumbers(unittest.TestCase):
     def test_review_is_a_clause_of_the_closing_line(self):
         """L2, T3: verify starts the round and says the rest, so the brief only names it in its closing sentence."""
         self.assertNotIn("- Review,", self.read("worker.md"))
-        self.assertIn("Review is on, so first commit and run `{ht} verify {at}`", _read("mods", "tasks", "bin", "ouroboros_task", "launch.py"))
+        self.assertIn("when Review is on, first commit and run `{ht} verify {at}`", _read("mods", "tasks", "bin", "ouroboros_task", "launch.py"))
 
     def test_the_worker_names_tasks_by_title(self):
         w = self.read("worker.md")

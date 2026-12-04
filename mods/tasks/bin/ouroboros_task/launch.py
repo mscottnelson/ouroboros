@@ -687,11 +687,11 @@ def ready_line(s, task):
     ouroboros-task by its full path: only that form runs without asking (own_argv)."""
     done = "finished and committed" if task.get("mode") == "worktree" else "finished"
     ht, at = own_path(), f"{s.ref(task)} --folder {shlex.quote(s.loc['folder'])}"
-    review = f"; Review is on, so first commit and run `{ht} verify {at}`" if review_limits(s, task)[0] else ""
     return (f"When the work is {done}, run `{ht} ready {at} --summary \"<what the person now sees or can do, plain words, at "
             f"most {SUMMARY_MAX} characters>\"` ({'optionally' if task.get('exit') else 'with'} `--details \"<a few short "
             f"bullets: what changed, then how it was checked>\"`, and `--proof <id>` from `ouroboros-artifact publish <dir> "
-            f"--task {s.ref(task)} --proof` when the Proof line asks){review}.")
+            f"--task {s.ref(task)} --proof` when the Proof line asks; a bug fix's proof is its repro failing before the fix and "
+            f"passing after); when Review is on, first commit and run `{ht} verify {at}`.")
 
 
 def closing_line(s, task, parent=None, argv=None):

@@ -143,7 +143,7 @@ RULES = {
     'pages': (
         '---\n'
         'id: pages\n'
-        'commands: ["ouroboros-artifact"]\n'
+        'commands: ["ouroboros-artifact publish"]\n'
         '---\n'
         'Before ready, `ouroboros-artifact preview <id>` serves a page on 127.0.0.1: screenshot it in your browser at 390 844 and 1280 800 and fix what looks wrong. In the chat, show a picture or a short clip (better than a GIF) as a Markdown image of its file, `![After](/abs/path/after.png)`, cropped to what matters.\n'
     ),
@@ -157,7 +157,7 @@ RULES = {
     'proof': (
         '---\n'
         'id: proof\n'
-        'commands: ["ouroboros-artifact"]\n'
+        'commands: ["ouroboros-artifact publish"]\n'
         '---\n'
         'A proof page (`ouroboros-artifact guide`): a short "For you" first (what to check or decide, what you couldn\'t prove, what you decided alone, or "None"), what changed in 1-3 lines, each proof with a one-line caption, then "Not proven". Proof is real and from this work, never staged; a mocked test proves nothing people see; a bug fix shows its repro failing before and passing after. Its files stay out of your commits.\n'
     ),
@@ -166,13 +166,13 @@ RULES = {
         'id: ready-pr\n'
         'commands: ["ouroboros-task ready"]\n'
         '---\n'
-        'The summary: plain words on what the person now sees or can do, no file names, flags or jargon. `--details`: a few `- ` bullets, what changed first, then how it was checked. One pull request per task: `--pr <number>` takes one already open; `--pr-title`, `--pr-body`, `--draft` if the repo wants. What the next agent needs about setting up or testing the repo that AGENTS.md lacks: `--agents-md "<one line>"`.\n'
+        'The summary: plain words on what the person now sees or can do, no file names, flags or jargon. `--details`: a few `- ` bullets, what changed first, then how it was checked. One pull request per task: `--pr <number>` takes one already open; `--pr-title`, `--pr-body`, `--draft` if the repo wants. What the next agent needs about setting up or testing the repo that AGENTS.md lacks: `--agents-md "<one line>"`. Ready already ran? Run it again with them (`--draft` only at the first).\n'
     ),
     'ready': (
         '---\n'
         'id: ready\n'
         'commands: ["ouroboros-task ready"]\n'
         '---\n'
-        'Before ready: rebase onto your base\'s newest (`git fetch`, `git rebase origin/<base>`); ready refuses a branch that conflicts with it. Your own branch may be force-pushed with lease, never the base. Stop the servers, previews and watchers you started; one the person keeps using: `ouroboros-task keep --pid <pid> --why "…"`, said in your details. Never mark the task done, nor merge unless the Merge line says so.\n'
+        'In a worktree, rebase onto your base\'s newest (`git fetch`, `git rebase <remote>/<base>`, or `git rebase <base>` without a remote); ready refuses a branch that conflicts with it. Your own branch may be force-pushed with lease, never the base. Stop the servers, previews and watchers you started; one the person keeps using: `ouroboros-task keep --pid <pid> --why "…"`, said in your details. Never mark the task done, nor merge unless the Merge line says so.\n'
     ),
 }
