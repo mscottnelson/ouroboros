@@ -2,6 +2,7 @@
 when every one passes (held for the person under `dreamers.apply: propose`), and land in the journal, from which
 undo() reverses them. A change is {path, text}, text None to delete. Policy is a file in the person's archetypes or
 rules folder; everything else is out of reach, and mechanism (MECHANISM) is named as such in the counterexample.
+due() is the cadence the scheduler checks (scheduler.dream_pass), and start() starts a dream.
 """
 
 import json
@@ -251,3 +252,106 @@ def undo(dream_id):
     t = base.now()
     return _record({"id": f"undo-{t}-{secrets.token_hex(2)}", "t": t, "undo": dream_id, "state": "undone",
                     "changes": [{"path": c["path"], "before": c["after"], "after": c["before"]} for c in e["changes"]]})
+
+
+# ---- cadence: the scheduler starts each dreamer past its threshold, at most once a day, at least once a week ---------
+
+DAY, WEEK = 86400_000, 7 * 86400_000
+THRESHOLD = 20_000_000   # tokens, weighted, since a dreamer's last dream
+SIGNAL_SCALE = 10        # this many of a dreamer's own signals since its last dream double its weight
+SIGNALS = {   # what each prunes, as the record's events (analytics.EVENTS)
+    "dreamer-cartographer": ("task.added",),
+    "dreamer-reassessor": ("task.started",),
+    "dreamer-router": ("task.done",),
+    "dreamer-gardener": ("context.injected",),
+    "dreamer-ouroboros": ("settings.changed", "ouroboros.updated"),
+    "dreamer-architect": ("task.ready", "task.needs_you", "task.stopped"),
+}
+DREAMERS = tuple(SIGNALS)
+
+
+def _cadence_path():
+    return os.path.join(root(), "cadence.json")
+
+
+def cadence_state():
+    """{"since": when the clock started, <dreamer>: its last dream's start}, ms."""
+    try:
+        with open(_cadence_path()) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_cadence(d):
+    os.makedirs(root(), mode=0o700, exist_ok=True)
+    tmp = f"{_cadence_path()}.{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(d, f)
+    os.replace(tmp, _cadence_path())
+
+
+def _events(since, now):
+    from . import analytics
+    days = min(analytics.KEEP_DAYS, (now - since) // DAY + 2)
+    return [e for e in analytics.events(days, now_ms=now) if since <= e.get("t", 0) <= now]
+
+
+def budget(dreamer, evs):
+    """The fleet's tokens in `evs`, weighted by the dreamer's own signals among them."""
+    tokens = sum(_n(e.get("tokens_in")) + _n(e.get("tokens_out")) for e in evs if e.get("e") == "task.done")
+    signals = sum(e.get("e") in SIGNALS[dreamer] for e in evs)
+    return tokens * (1 + signals / SIGNAL_SCALE)
+
+
+def _n(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+
+def due(now):
+    """[(dreamer, why)] to start now. The first call starts the clock."""
+    st = cadence_state()
+    if not isinstance(st.get("since"), int):
+        _save_cadence({**st, "since": now})
+        return []
+    out, evs = [], None
+    for d in DREAMERS:
+        dreamt = isinstance(st.get(d), int)
+        last = st[d] if dreamt else st["since"]
+        if dreamt and now - last < DAY:
+            continue
+        evs = evs if evs is not None else _events(min(st[x] if isinstance(st.get(x), int) else st["since"] for x in DREAMERS), now)
+        mine = [e for e in evs if e.get("t", 0) > last]
+        if budget(d, mine) >= THRESHOLD:
+            out.append((d, "past its threshold"))
+        elif mine and now - last >= WEEK:
+            out.append((d, "a week since the last"))
+    return out
+
+
+def started(dreamer, now):
+    _save_cadence({**cadence_state(), dreamer: now})
+
+
+def start(dreamer, why):
+    """Starts a dream: tells the dreamer's live Guide, else starts it as its archetype with the word to dream."""
+    from . import archetypes, templates
+    text = f"Dream now ({why}): one pass of your concern."
+    ls = (base.hc_json("ls", "--label", f"ouroboros.dreamer={dreamer}") or {}).get("terminals") or []
+    live = next((t["address"] for t in ls if t.get("state") == "live" and "/" not in t["address"]), None)
+    if live:
+        from .machines import tell
+        tell(live, text)
+        return live
+    one = archetypes.guide_template(None, name=dreamer)
+    try:
+        r = base.run(["hc", "run", "--bg", "--json", "--keep", "--no-parent", "--cwd", base.HOME,
+                      "--label", "ouroboros.role=coordinator", "--label", f"ouroboros.dreamer={dreamer}",
+                      one or "assistant", text])
+    finally:
+        if one:
+            os.remove(os.path.join(templates.TEMPLATES, f"{one}.md"))
+    if r.returncode != 0:
+        raise Fail(f"{dreamer} didn't start: {(r.stderr or r.stdout).strip() or 'hc failed'}")
+    return dreamer
