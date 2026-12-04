@@ -1200,6 +1200,9 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
     a = {"address": out["address"], "agent": agent_key(argv), "argv": argv, "at": now()}
     if parent:
         a["parent"] = parent
+    if message:
+        ouro.seed("brief", message, None if role else task.get("archetype"), task.get("archetype_version"),
+                  task=s.ref(task), space=bare(space), kind=role or "worker", agent=agent_key(argv))
     s.dirty = True
     if role:
         task.setdefault("reviewers", []).append(a)

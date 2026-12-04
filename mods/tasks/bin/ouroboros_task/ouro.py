@@ -561,6 +561,13 @@ def log(event, rule, text, data, w, harness, layer=None):
     rules.log("injected", layer=layer, **ids)
 
 
+def seed(hook, text, name=None, version=None, **ids):
+    """A seed's size in the context log (5.2 Seed sizes; a rule's is its "injected" row): ids and numbers, never the
+    words."""
+    from . import rules
+    rules.log("seed", hook=hook, n=len(text), archetype=f"{name}@{version}" if name and version else None, **ids)
+
+
 def answer(event, data, harness):
     """The hook's stdout for this event, "" for nothing to add."""
     if event not in HANDLERS:
@@ -577,6 +584,9 @@ def answer(event, data, harness):
             k = _fired(data)
             st[k] = sorted(set(st.get(k) or []) | {r for r, _, layer in kept if layer})
     words = "\n\n".join([p[1] for p in kept] + ([more] if more else []))
+    if event == "SessionStart":
+        seed(event, words, w.get("archetype"), w.get("version"), session=data.get("session_id"), task=w.get("task"),
+             space=w.get("space"), kind=w.get("kind"), agent=harness)
     return json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": words}})
 
 

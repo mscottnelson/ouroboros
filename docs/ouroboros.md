@@ -237,7 +237,7 @@ a guard's "not the live session") is the cheapest hook of all: the rule arrives 
   matched first and their ids settled among those that fire, so a rule that doesn't fire never silences another. A
   rule fires once per agent a session (a subagent has its own), and again after compaction.
 - Every injection is logged by rule, layer and session in the context log (`context-log/` in the data folder: ids and
-  numbers only, kept whether or not personal analytics is on), so the Dreamers see which rules fire and whether firing
+  numbers only, kept whether or not personal analytics is on), and every brief and SessionStart answer by its size, so the Dreamers see which rules fire and whether firing
   goes with good outcomes. One that never fires, or never helps, is pruned.
 - A worker's and a helper's start pins the report contract and the stall rule (Harnesses, below). Stop reads the
   Status line into the context log; a message without one counts as partial, and the agent hears so with its next
