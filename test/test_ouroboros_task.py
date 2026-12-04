@@ -13486,6 +13486,92 @@ class ContextHooks(unittest.TestCase):
 
 
 
+class StreamGuides(unittest.TestCase):
+    """Unit 4.2 (docs/ouroboros.md "Shape"): a stream's lead Guide starts with bearings naming its stream, and writes
+    and reads its stream's memory (the graph's `memory` nodes in scope stream:<id>). ContextHooks' throwaway setup."""
+    setUp0, hook, context = ContextHooks.setUp, ContextHooks.hook, ContextHooks.context
+
+    def setUp(self):
+        self.setUp0()
+        from ouroboros_task import graph, launch, streams
+        self.streams = streams
+        bar = {"sections": [{"id": "st1", "name": "billing", "machine": None, "spaces": ["sp1"]},
+                            {"id": "st2", "name": "home", "machine": None, "spaces": []}]}
+        docs = {"ouroboros": {"value": {"spaces": [{"id": "sp1", "name": "shop", "folder": self.folder}], "spaces-chat": bar}}}
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else None),
+                  self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.assertEqual(graph.root(), os.path.join(self.tmp, "graph"))
+
+    def lead(self, stream):
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.stream": stream}}
+
+    def test_a_stream_guide_starts_with_bearings_naming_its_stream(self):
+        self.lead("st1")
+        said = self.context("SessionStart", {"source": "startup", "session_id": "s1"})
+        self.assertIn("You are the lead Guide of the stream billing. You started as the lead archetype", said)
+        self.assertIn("ouroboros-task memory", said)
+
+    def test_off_the_serving_machine_streams_come_from_the_one_that_serves(self):
+        from ouroboros_task import carry_over, launch, machines
+        bar = {"sections": [{"id": "st9", "name": "ledgers", "machine": "laptop", "spaces": ["laptop/sp1"]}]}
+        docs = {"ouroboros.host": {"value": {"id": "c-mini", "at": 1}}}
+        asked = []
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else {"id": "c-laptop"}),
+                  self.mock.patch.object(machines, "connected_machines", lambda: [{"name": "mini", "id": "c-mini", "state": "connected"}]),
+                  self.mock.patch.object(carry_over, "rpc", lambda s, calls, **k: asked.append(calls) or [{"value": {"spaces-chat": bar}}])):
+            p.start()
+            self.addCleanup(p.stop)
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.assertIn("You are the Guide of the space shop, in the stream ledgers.",
+                      self.context("SessionStart", {"source": "startup", "session_id": "s1"}))
+        self.assertEqual(asked[0], [("doc.get", {"name": "ouroboros", "on": "mini"})])
+
+    def test_a_space_guide_in_a_stream_is_told_its_stream(self):
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.assertIn("You are the Guide of the space shop, in the stream billing.",
+                      self.context("SessionStart", {"source": "startup", "session_id": "s1"}))
+
+    def test_a_stream_guide_writes_and_reads_its_streams_memory(self):
+        self.lead("st1")
+        self.streams.remember("Invoices go out on the first of the month")
+        self.streams.remember("Invoices go out on the first of the month")   # idempotent
+        [hit] = self.streams.recall("when do invoices go out?")
+        self.assertEqual((hit["scope"], hit["kind"]), ("stream:st1", "memory"))
+        self.lead("st2")   # another stream's Guide never sees it
+        self.assertEqual(self.streams.recall("when do invoices go out?"), [])
+        self.assertEqual(len(self.streams.recall("invoices", stream="billing")), 1)
+        self.streams.remember("Never bill on Sundays", stream="billing", pin=True)
+        self.streams.remember("Never bill on Sundays", stream="billing")   # the same words again keep its pin
+        self.assertTrue(self.streams.recall("sundays", stream="billing")[0].get("pinned"))
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp9"}}
+        with self.assertRaises(self.base.Fail):   # in no stream, and none named
+            self.streams.remember("x")
+
+    def test_starting_a_streams_guide_labels_it_and_never_starts_a_second(self):
+        ran = []
+        live = []
+        ls = lambda *a: {"terminals": live} if a[:1] == ("ls",) else self.terminals.get(a[1]) if a[:1] == ("get",) else None
+        fake = types.SimpleNamespace(returncode=0, stdout=json.dumps({"address": "t40"}), stderr="")
+        with self.mock.patch.object(self.base, "hc_json", ls), \
+                self.mock.patch.object(self.streams, "run", lambda argv, **k: ran.append(argv) or fake):
+            self.assertEqual(self.streams.start_guide("billing"), "t40")
+            live.append({"address": "t40", "state": "live", "labels": {"ouroboros.stream": "st1"}})
+            self.assertEqual(self.streams.start_guide("st1"), "t40")
+            live[0]["state"] = "ended"   # kept (--keep), its agent gone: a new one starts
+            self.assertEqual(self.streams.start_guide("st1"), "t40")
+        self.assertEqual(len(ran), 2)
+        argv = ran[0]
+        self.assertIn("--keep", argv)
+        self.assertIn("--no-parent", argv)
+        self.assertEqual(argv[:3], ["hc", "run", "--bg"])
+        for label in ("ouroboros.role=coordinator", "ouroboros.stream=st1"):
+            self.assertIn(label, argv)
+        with self.assertRaises(self.base.Fail):
+            self.streams.start_guide("nowhere")
+
+
 class ContextRules(unittest.TestCase):
     """snakeherdr unit 3.2 (docs/ouroboros.md "Context, just in time"): context rules by layer, once a session,
     under the cap; the report contract pinned at a worker's start and checked at Stop without blocking; edits to
@@ -13655,6 +13741,9 @@ class ContextRules(unittest.TestCase):
         with open(os.path.join(self.store, "app.json")) as f:   # the list as a real task's label names it
             d = {**json.load(f), "folder": os.path.realpath(self.folder)}
         os.remove(os.path.join(self.store, "app.json"))
+        p = self.mock.patch.object(store, "STORE", self.store)   # bound at its first import, maybe another test's
+        p.start()
+        self.addCleanup(p.stop)
         slug, path, _ = store.resolve_store(d["folder"])
         with open(path, "w") as f:
             json.dump(d, f)
