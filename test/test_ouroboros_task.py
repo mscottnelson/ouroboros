@@ -12184,7 +12184,7 @@ class ReviewerThatNeverAnswers(unittest.TestCase):
         self.assertIn("I ended it.", msg)
         self.assertIn("the other CLI instead, its command `env", msg)
         self.assertIn("claude --permission-mode dontAsk", msg)
-        self.assertIn("question tool", msg)
+        self.assertIn("ask the person in one full question", msg)
         self.assertEqual(self.tick(60), [])
         self.assertEqual(len(self.sent), 1)
 

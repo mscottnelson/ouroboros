@@ -173,7 +173,12 @@ LEAN_CLAUDE = ["--disable-slash-commands", "--strict-mcp-config", "--tools=" + L
 def lean_start(s, task, space):
     """Whether this task's worker starts lean: its archetype's `start:`, else the Lean start setting."""
     said = archetypes.start_of(task.get("archetype") or "worker")
-    return said == "lean" if said else bool(settings_for(s, space)["tasks"].get("lean_start"))
+    if said:
+        return said == "lean"
+    try:
+        return bool(settings_for(s, space)["tasks"].get("lean_start"))
+    except (AttributeError, KeyError, TypeError, OSError, ValueError, Fail):   # a start never fails on this setting
+        return False
 
 
 def lean_argv(argv):
