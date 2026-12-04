@@ -980,6 +980,11 @@ def one_pass(report):
             home_pass(report)
         except Exception as e:  # never stops the scheduler
             print(f"{time.strftime('%H:%M:%S')} home: {e}", flush=True)
+        try:
+            from .scheduler import graph_pass
+            graph_pass(report)
+        except Exception as e:  # never stops the scheduler
+            print(f"{time.strftime('%H:%M:%S')} graph: {e}", flush=True)
         tmp = f"{SEEN}.{os.getpid()}.tmp"
         with open(tmp, "w") as f:
             json.dump(seen_all, f)

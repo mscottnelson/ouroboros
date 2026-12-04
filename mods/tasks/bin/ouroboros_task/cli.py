@@ -642,9 +642,10 @@ def main():
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=analytics.cmd_analytics)
     c = sub.add_parser("graph", help="the knowledge graph: one operation as JSON (put reads {nodes, edges} on stdin); "
-                       "sync puts this machine's loop in it, serve speaks JSON lines")
+                       "sync puts this machine's loop in it, serve speaks JSON lines, check tests the settings' provider "
+                       "(writing scope graph-check)")
     c.add_argument("op", choices=["hello", "put", "node", "nodes", "subtree", "open_questions", "decisions", "memory",
-                                  "plan", "related", "compress", "sync", "serve"])
+                                  "plan", "related", "compress", "sync", "serve", "check"])
     for k in ("id", "scope", "kind", "state", "text", "edge"):
         c.add_argument(f"--{k}")
     c.add_argument("--limit", type=int)
