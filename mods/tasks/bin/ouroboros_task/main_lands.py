@@ -15,6 +15,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -87,41 +88,71 @@ def mid_merge(repo):
 
 
 def checks_for(changed):
-    """(name, argv, cwd under the commit's copy) for the areas changed, per AGENTS.md: always the shared copies' check
-    and a shell parse of each script; the type check and the tests of web/, service/ and core/; ouroboros-task's tests;
-    the installer's tests."""
-    out = [("sync-shared", ["bin/sync-shared", "--check"], ".")]
+    """(name, argv, cwd under the commit's copy, tests) for the areas changed, per AGENTS.md: always the shared copies'
+    check and a shell parse of each script; the type check and the tests of web/, service/ and core/; ouroboros-task's
+    tests; the installer's tests. A check with tests=True holds main back only for a test that passed at the installed
+    commit (a suite already red there doesn't); every other check must pass."""
+    out = [("sync-shared", ["bin/sync-shared", "--check"], ".", False)]
     for f in changed:
         if f.endswith(".sh"):
-            out.append((f"bash -n {f}", ["bash", "-n", f], "."))
+            out.append((f"bash -n {f}", ["bash", "-n", f], ".", False))
     tops = {f.split("/", 1)[0] for f in changed}
     js = [t for t in ("service", "core", "web") if t in tops]
     if js or {"package.json", "bun.lock", "tsconfig.json"} & set(changed):
-        out += [("bun install", ["bun", "install", "--frozen-lockfile"], "."), ("plugins", ["bun", "web/build-plugins.ts"], "."),
-                ("tsc", ["bunx", "tsc", "--noEmit", "-p", "."], ".")]
+        out += [("bun install", ["bun", "install", "--frozen-lockfile"], ".", False), ("plugins", ["bun", "web/build-plugins.ts"], ".", False),
+                ("tsc", ["bunx", "tsc", "--noEmit", "-p", "."], ".", False)]
         if "web" in js:
-            out.append(("bun test web", ["bun", "test", "web"], "."))
+            out.append(("bun test web", ["bun", "test", "web"], ".", True))
         if "service" in js or "core" in js:
-            out.append(("bun test service core", ["bun", "test", "service", "core"], "."))
+            out.append(("bun test service core", ["bun", "test", "service", "core"], ".", True))
     if any(f.startswith("mods/tasks/") for f in changed):
-        out.append(("ouroboros-task tests", [sys.executable, "-m", "unittest", "test_ouroboros_task"], "test"))
+        out.append(("ouroboros-task tests", [sys.executable, "-m", "unittest", "test_ouroboros_task"], "test", True))
     if any(f in ("bin/ouroboros", "install.sh") for f in changed):
-        out.append(("installer tests", [sys.executable, "-m", "unittest", "test_install"], "test"))
+        out.append(("installer tests", [sys.executable, "-m", "unittest", "test_install"], "test", True))
     return out
 
 
-def run_checks(work, changed):
-    for name, argv, cwd in checks_for(changed):
-        try:
-            p = subprocess.run(argv, cwd=os.path.join(work, cwd), capture_output=True, text=True, timeout=CHECK_TIMEOUT_S,
-                               stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired:
-            raise CheckFailed(f"{name}: still running after {CHECK_TIMEOUT_S // 60} minutes")
-        except OSError as e:
-            raise CheckFailed(f"{name}: {e.strerror}")
-        if p.returncode != 0:
+FAIL_LINE = re.compile(r"^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$|^(?:FAIL|ERROR): (.+)$", re.M)
+
+
+def failing(out, code=None):
+    """The tests a run says failed (bun's "(fail)" lines, unittest's FAIL:/ERROR: lines); a failed run that names none
+    failed as a whole."""
+    names = {a or b for a, b in FAIL_LINE.findall(out)}
+    return names or ({"(the run itself)"} if code else set())
+
+
+def _run(name, argv, where):
+    try:
+        p = subprocess.run(argv, cwd=where, capture_output=True, text=True, timeout=CHECK_TIMEOUT_S, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise CheckFailed(f"{name}: still running after {CHECK_TIMEOUT_S // 60} minutes")
+    except OSError as e:
+        raise CheckFailed(f"{name}: {e.strerror}")
+    return p
+
+
+def run_checks(work, changed, base=None):
+    """Each check in the commit's copy; a tests check that fails is run in the installed commit's copy too (base(): its
+    folder, made ready by the same setup checks) and holds main back only for what newly fails."""
+    ready = []
+    for name, argv, cwd, tests in checks_for(changed):
+        p = _run(name, argv, os.path.join(work, cwd))
+        if p.returncode == 0:
+            if not tests:
+                ready.append((name, argv, cwd))
+            continue
+        if not tests or base is None:
             tail = (p.stderr.strip() or p.stdout.strip()).splitlines()[-3:]
             raise CheckFailed(f"{name} failed" + (f": {' / '.join(tail)}" if tail else ""))
+        now = failing(p.stdout + "\n" + p.stderr, p.returncode)
+        old = base()
+        for n, a, c in ready:
+            _run(n, a, os.path.join(old, c))
+        b = _run(name, argv, os.path.join(old, cwd))
+        new = sorted(now - failing(b.stdout + "\n" + b.stderr, b.returncode))
+        if new:
+            raise CheckFailed(f"{name}: newly failing: {', '.join(new[:5])}" + (f" and {len(new) - 5} more" if len(new) > 5 else ""))
 
 
 def _tail(p):
@@ -134,19 +165,31 @@ def land(repo, frm, to, *, installer, status=STATUS, run_checks=run_checks):
     said = {"from": frm, "to": to, "n": n, "subject": git(repo, "log", "-1", "--format=%s", to) or "", "at": int(time.time() * 1000)}
     _write(status, dict(said, state="checking"))
     work = tempfile.mkdtemp(prefix="ouroboros-main-check-")
-    try:
-        arch = subprocess.Popen(["git", "-C", repo, "archive", to], stdout=subprocess.PIPE)
-        subprocess.run(["tar", "-x", "-C", work], stdin=arch.stdout, capture_output=True)
+    base_dir = []
+
+    def take(sha, dest):
+        arch = subprocess.Popen(["git", "-C", repo, "archive", sha], stdout=subprocess.PIPE)
+        subprocess.run(["tar", "-x", "-C", dest], stdin=arch.stdout, capture_output=True)
         arch.stdout.close()
         arch.wait()
+        return dest
+
+    def base():
+        # the installed commit's copy, only when a suite fails and needs comparing
+        if not base_dir:
+            base_dir.append(take(frm, tempfile.mkdtemp(prefix="ouroboros-main-base-")))
+        return base_dir[0]
+    try:
+        take(to, work)
         changed = (git(repo, "diff", "--name-only", f"{frm}..{to}") or "").splitlines() if frm else []
         try:
-            run_checks(work, changed)
+            run_checks(work, changed, base if frm else None)
         except CheckFailed as e:
             _write(status, dict(said, state="failed", error=f"checks failed ({e}): nothing was installed", at=int(time.time() * 1000)))
             return False
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        for d in [work, *base_dir]:
+            shutil.rmtree(d, ignore_errors=True)
     _write(status, dict(said, state="installing"))
 
     def install(sha):

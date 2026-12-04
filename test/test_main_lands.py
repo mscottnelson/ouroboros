@@ -108,12 +108,12 @@ class Land(unittest.TestCase):
         self.addCleanup(os.environ.pop, "FAKE_LOG", None)
         self.addCleanup(os.environ.pop, "FAKE_BAD", None)
 
-    def land(self, checks=lambda work, changed: None):
+    def land(self, checks=lambda work, changed, base=None: None):
         return main_lands.land(self.repo, self.one, self.three, installer=[self.inst], status=self.status, run_checks=checks)
 
     def test_checks_pass_then_a_gentle_install_of_that_commit(self):
         seen = {}
-        def checks(work, changed):
+        def checks(work, changed, base=None):
             seen["readme"] = open(os.path.join(work, "README.md")).read()
             seen["changed"] = changed
         with open(os.path.join(self.repo, "README.md"), "a") as f:
@@ -126,7 +126,7 @@ class Land(unittest.TestCase):
         self.assertEqual((st["state"], st["to"], st["from"], st["n"], st["subject"]), ("ok", self.three, self.one, 2, "three"))
 
     def test_failed_checks_install_nothing(self):
-        def checks(work, changed):
+        def checks(work, changed, base=None):
             raise main_lands.CheckFailed("bun test web: 2 fail")
         self.assertFalse(self.land(checks))
         self.assertFalse(os.path.exists(self.log))
@@ -148,3 +148,18 @@ class Land(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NewFailures(unittest.TestCase):
+    """A suite already red at the installed commit doesn't hold main back: only a test that passed there and fails now
+    does (bun's "(fail)" lines, unittest's FAIL:/ERROR: lines)."""
+
+    def test_only_tests_failing_now_and_not_before_count(self):
+        before = "(pass) a\n(fail) b [2ms]\nFAIL: test_x (test_y.Z.test_x)\n"
+        after = "(fail) b [3ms]\n(fail) c > d [1ms]\nFAIL: test_x (test_y.Z.test_x)\nERROR: test_w (test_y.Z.test_w)\n"
+        self.assertEqual(main_lands.failing(before), {"b", "test_x (test_y.Z.test_x)"})
+        self.assertEqual(sorted(main_lands.failing(after) - main_lands.failing(before)), ["c > d", "test_w (test_y.Z.test_w)"])
+
+    def test_a_suite_that_broke_without_naming_a_test_still_counts(self):
+        self.assertEqual(main_lands.failing("error: Cannot find module './x'\n", code=1), {"(the run itself)"})
+        self.assertEqual(main_lands.failing("all fine\n", code=0), set())

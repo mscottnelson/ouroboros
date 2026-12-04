@@ -241,7 +241,7 @@ export function snapshot(mode: 'normal' | 'empty' | 'down' | 'more' | 'long' | '
         { label: 'Worktrees folder', key: 'tasks.worktree_root', value: '', text: true, placeholder: '~/worktrees' },
         { label: 'Before the agent starts', key: 'tasks.setup', value: '', multiline: true, mono: true, placeholder: 'bun install' }] },
       { name: 'Web', global: true, rows: [{ label: 'Trusted service accounts', key: 'web.ignore_accounts', value: 'None', fixed: true, hint: 'macOS accounts the web app lets through on this Mac. Changed only in the settings file (web.ignore_accounts).' }] },
-      { name: 'Machines', rows: [{ label: 'New spaces start in', key: 'machine.start_folder', value: '', text: true, placeholder: '~/Code' }, ...limitRows('local', {}), ...limitRows('vm', { start_memory: '70%', start_disk: 'Off' }), ...LEFTOVER_DEMO] },
+      { name: 'Machines', rows: [{ label: 'New spaces start in', key: 'machine.start_folder', value: '', text: true, placeholder: '~/Code' }, { label: 'Install main as it lands', key: 'machine.update_from_main', value: 'on', options: ['on', 'off'], hint: 'When main moves in the checkout Ouroboros was installed from, this machine installs it once its checks pass, without stopping anything. On by default for an install from a checkout.' }, ...limitRows('local', {}), ...limitRows('vm', { start_memory: '70%', start_disk: 'Off' }), ...LEFTOVER_DEMO] },
       // Settings › Secrets: every kept secret by name and where, a machine's own too (#1560)
       { name: 'Secrets', level: 'all', rows: [], vault: [
         { name: 'GITHUB_TOKEN', at: NOW - 9 * day, scope: 'everywhere', machine: null, space: null, where: 'Everywhere' },
