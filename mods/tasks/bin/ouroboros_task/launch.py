@@ -218,9 +218,10 @@ def tool_name(word, path):
     name when PATH's is this one), ouroboros-browser, ouroboros-desktop, ouroboros-artifact, ouroboros-secret or hc by their path on PATH or their
     bare name (#1098: a Codex worker's full-path `/…/hc read` asked and hung, the bare one didn't); else the word."""
     real = lambda p: os.path.realpath(os.path.expanduser(p)) if p else None  # noqa: E731
-    # A link to it counts too: a brief writes ~/.local/bin's link, the hook gets the install's own path.
-    if word == path or (os.sep in word and real(word) == real(path)) or (
-            word == "ouroboros-task" and real(shutil.which("ouroboros-task")) == real(path)):
+    # PATH's link to it, by that exact path, counts too (a brief writes it; the hook gets the install's own path). Never
+    # any other link: one in a worker's folder could be swapped between this check and the run.
+    on_path = shutil.which("ouroboros-task")
+    if word == path or (word in ("ouroboros-task", on_path) and real(on_path) == real(path)):
         return "@ouroboros-task"
     if word in ("ouroboros-browser", "ouroboros-desktop", "ouroboros-artifact", "ouroboros-secret", "hc"):
         return "@" + word

@@ -6658,8 +6658,13 @@ class CodexAsksOnTheCard(unittest.TestCase):
             self.assertFalse(launch.own_command("/elsewhere/ouroboros-task", "ouroboros-task status SHEP-1 hi", True))
             # A symlink to this ouroboros-task, as a brief writes it (~/.local/bin's link to the install's copy): a Codex
             # worker's own status otherwise stopped on Codex's own "run this command?" prompt.
-            os.symlink(tools["ouroboros-task"], os.path.join(d, "ouroboros-task-link"))
-            self.assertTrue(own(f"{d}/ouroboros-task-link status SHEP-1 hi"))
+            link = os.path.join(d, "bin", "ouroboros-task")
+            os.makedirs(os.path.dirname(link))
+            os.symlink(tools["ouroboros-task"], link)
+            os.symlink(tools["ouroboros-task"], os.path.join(d, "other-link"))
+        with mock.patch.object(launch.shutil, "which", lambda n: link if n == "ouroboros-task" else tools.get(n)):
+            self.assertTrue(own(f"{link} status SHEP-1 hi"))
+            self.assertFalse(own(f"{d}/other-link status SHEP-1 hi"))  # a link elsewhere could be swapped after the check
 
     def test_a_codex_worker_leaves_project_and_hook_trust_to_the_person(self):
         sys.path.insert(0, BIN)
