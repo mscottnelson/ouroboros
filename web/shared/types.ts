@@ -117,6 +117,8 @@ export interface Section {
   name: string
   emoji?: string
   machine?: string
+  /** the stream it is inside (4.1), of the same machine; none: at its machine's top */
+  parent?: string
   /** the spaces in it, in order */
   spaces: string[]
 }

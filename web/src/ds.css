@@ -152,6 +152,7 @@ button.row:hover,.row[aria-current="true"],.rowx:has(>.row[aria-current="true"])
 .brand b{flex:1;font-weight:600;padding-left:4px}
 .side .foot{margin-top:16px;padding:8px 0 0;border-top:1px solid var(--line)}
 .side .sub{padding-left:24px}
+.side .rowx[data-depth]{margin-left:calc(var(--depth) * 14px)}
 .h2{display:flex;align-items:center;justify-content:space-between;padding:12px 4px 4px 8px;font-size:18px;line-height:24px;font-weight:600}
 
 /* chat */

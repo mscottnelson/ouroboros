@@ -329,3 +329,37 @@ test("a space's menu and its dialog call the sidebar's groups streams; ids stay 
     getState().snap = was
   }
 })
+
+test('4.1: a stream with a parent shows under it, indented, and folds with it; its menu moves it into another', async () => {
+  const { groupRows } = await import('./list.tsx')
+  // the child listed first: it still shows under its parent
+  const nested: Snapshot = { ...snap, sections: [
+    { id: 's:ledgers', name: 'Ledgers', machine: 'mini', parent: 's:billing', spaces: ['shop'] },
+    { id: 's:billing', name: 'Billing', machine: 'mini', spaces: ['blog'] },
+  ] }
+  setUI({ at: '', shut: {} })
+  const html = renderToStaticMarkup(<List snap={nested} />)
+  const at = (s: string) => html.indexOf(s)
+  expect(at('data-heading="s:billing"')).toBeLessThan(at('data-project="blog"'))
+  expect(at('data-project="blog"')).toBeLessThan(at('data-heading="s:ledgers"'))
+  expect(at('data-heading="s:ledgers"')).toBeLessThan(at('data-project="shop"'))
+  expect(html).toMatch(/data-heading="s:ledgers"[^>]*data-depth="1"/)
+  expect(listOf(nested, 'All')[0]!.groups.map((g) => [g.id, g.depth])).toEqual([['s:billing', 0], ['s:ledgers', 1]])
+  // its parent folded: the child stream and its spaces fold away too
+  expect(html).toMatch(/data-project="shop"[^>]*data-within="s:billing"/)
+  setUI({ shut: { 's:billing': true } })
+  expect(renderToStaticMarkup(<List snap={nested} />)).not.toContain('data-heading="s:ledgers"')
+  // but the open space inside it stays in sight, as in a folded stream
+  setUI({ at: 'shop', shut: { 's:billing': true } })
+  expect(renderToStaticMarkup(<List snap={nested} />)).toContain('data-project="shop"')
+  setUI({ shut: {} })
+  // a stream's menu moves it into any stream of its machine but itself and those inside it, or back to the top
+  const was = getState().snap
+  getState().snap = nested
+  try {
+    expect(groupRows('s:billing', 'Billing', []).find((r) => r.label === 'Move into stream')).toBeUndefined()
+    expect(groupRows('s:ledgers', 'Ledgers', []).find((r) => r.label === 'Move into stream')!.sub!.map((r) => r.label)).toEqual(['Top level'])
+  } finally {
+    getState().snap = was
+  }
+})
