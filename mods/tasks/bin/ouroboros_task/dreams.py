@@ -174,9 +174,24 @@ def _what(c):
     return kind and (f"retire {kind}" if c.get("text") is None else kind)
 
 
+def _manner(dreamer, c, changes):
+    """A row's own limit on how a kind changes, or None: the Gardener only shortens, and the Reassessor writes an
+    archetype only as the variant it settles this dream."""
+    if c.get("text") is None or "path" not in c:
+        return None
+    p, kind = _real(c["path"]), _what(c)
+    if dreamer == "dreamer-gardener" and kind in ("rule", "archetype") and len(c["text"]) >= len(_read(p) or ""):
+        return f"{p}: the Gardener only shortens what is there"
+    if dreamer == "dreamer-reassessor" and kind == "archetype":
+        v = _real(os.path.join(variant_dir(), os.path.basename(p)))
+        if _read(v) != c["text"] or not any(_real(x.get("path") or "/") == v and x.get("text") is None for x in changes):
+            return f"{p}: the Reassessor writes an archetype only as its variant that settles this dream"
+    return None
+
+
 def check(changes, g=None, dreamer=None):
     """[{check, path, counterexample}] for a dream's changes; [] when all pass. `g`: a graph client for memory drops;
-    `dreamer`: one of ROWS, held to its row."""
+    `dreamer`: held to its row of ROWS (one not there is refused)."""
     from .ouro import CAP
     out, arch, var, seen = [], [], [], set()
     if g is None and any("memory" in c for c in changes):
@@ -186,19 +201,25 @@ def check(changes, g=None, dreamer=None):
             return check(changes, g, dreamer)
         finally:
             _close(g)
+    if dreamer is not None and dreamer not in ROWS:
+        return [{"check": "row", "path": "", "counterexample": f"{dreamer!r} is no dreamer: {', '.join(ROWS)}"}]
     for c in changes:
         what = _what(c)
-        if dreamer in ROWS and what and what not in ROWS[dreamer]:
+        if dreamer and what and what not in ROWS[dreamer]:
             out.append({"check": "row", "path": c.get("path") or "", "counterexample": f"{dreamer} may not {what}: "
                         f"its row allows {', '.join(sorted(ROWS[dreamer]))}"})
             continue
+        how = _manner(dreamer, c, changes)
+        if how:
+            out.append({"check": "row", "path": c["path"], "counterexample": how})
         if "propose" in c:
             if not isinstance(c["propose"], str) or not re.fullmatch(r"[a-z]+", c["propose"]) or \
                     not isinstance(c.get("why"), str) or not c["why"].strip():
                 out.append({"check": "proposal", "path": "", "counterexample": f"{c!r} is no proposal: a kind and its why"})
             continue
         if "space" in c:
-            bad = _membership(c)
+            bad = _membership(c) or (f"{c['space']} is moved twice in one dream" if ("space", c["space"]) in seen else None)
+            seen.add(("space", c.get("space")))
             if bad:
                 out.append({"check": "membership", "path": "", "counterexample": bad})
             continue
@@ -665,7 +686,7 @@ def _membership(c):
     if to is not None and to not in ids:
         return f"{to!r} is no stream of the sidebar's: {', '.join(ids) or 'none'}"
     if to == at:
-        return f"{space} is already in {to}"
+        return f"{space} is already {'in ' + to if to else 'in no stream'}"
     return None
 
 
@@ -703,9 +724,19 @@ def shed(now, proposals=None, evs=None):
     evs = _events(now - WINDOW, now) if evs is None else evs
     found, cur = _task_archetypes()
     idle = _idle(now, evs, cur, found)
-    names = {x["name"] for x in idle}
-    kept = set(_names(variant_dir())) | {p for n, a in cur.items() if n not in names for p in a["chain"][:-1]}
-    gone = [x for x in idle if x["name"] not in kept]
+    out = {x["name"] for x in idle} - set(_names(variant_dir()))
+    while True:   # an archetype that stays keeps every parent it extends
+        chains = []
+        for n in set(found) - out:
+            try:
+                chains.append([lv["name"] for lv in archetypes.chain(n)])
+            except Fail:
+                continue
+        kept = {p for ch in chains for p in ch[:-1]} & out
+        if not kept:
+            break
+        out -= kept
+    gone = [x for x in idle if x["name"] in out]
     changes = [{"path": found[x["name"]][2], "text": None} for x in gone] + list(proposals or [])
     saw = "; ".join(f"{x['name']}: idle, but a variant runs for it or one in use extends it" for x in idle if x not in gone)
     return dream("dreamer-ouroboros", changes, saw=saw,
