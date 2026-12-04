@@ -12,6 +12,7 @@ One file per day, `YYYY-MM-DD.jsonl`, one event a line: {"t": ms, "e": name, ...
 fold into one small `rollup-YYYY-MM.json` per month (counts and summed timings), and rollups older than KEEP_MONTHS
 go. A day's file stops growing at DAY_MAX. Off (Settings › Personal analytics) records nothing at all.
 """
+import functools
 import glob
 import json
 import os
@@ -58,13 +59,14 @@ EVENTS = {
 FIELDS = {
     "task", "space", "machine", "chat", "agent", "model", "effort", "how", "device", "by", "mode", "key", "kind",
     "merged", "auto", "n", "ms", "wait_ms", "worked_ms", "waited_ms", "blocked_ms", "round", "version", "archetype",
-    "archetype_version", "hook", "rule", "session", "tokens_in", "tokens_out",
+    "archetype_version", "hook", "rule", "session", "tokens_in", "tokens_out", "routed",
 }
 # fields whose words are one of a few, so nothing else fits there
 CHOICES = {
     "how": {"typed", "dictated", "bubble", "talk", "pick"},
     "device": {"phone", "tablet", "desktop"},
     "by": {"you", "error", "limit"},
+    "routed": {"top", "next"},
 }
 WORD = re.compile(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$")
 DAY = re.compile(r"^(\d{4}-\d{2}-\d{2})\.jsonl$")
@@ -341,6 +343,16 @@ def snapshot(tasks):
     return {t.get("id"): _snap(t) for t in tasks or [] if isinstance(t, dict)}
 
 
+def _ran_on(t):
+    """The agent, model and effort its last agent started on (5.5: a default pick is ranked too)."""
+    from .settings import agent_key, argv_model
+    argv = next((a["argv"] for a in reversed(t.get("agents") or []) if isinstance(a, dict) and isinstance(a.get("argv"), list) and a["argv"]), None)
+    if not argv:
+        return {"agent": None, "model": None, "effort": None}
+    model, effort = argv_model([str(x) for x in argv])
+    return {"agent": agent_key([str(argv[0])]), "model": model, "effort": effort}
+
+
 def changes(before, tasks, space_of=None, now_ms=None):
     """The events a saved task list says happened since `before` (snapshot()). Only ids and timings."""
     now_ms = now_ms or int(time.time() * 1000)
@@ -349,8 +361,8 @@ def changes(before, tasks, space_of=None, now_ms=None):
     for i, t in after.items():
         was, now = before.get(i), _snap(t)
         base = {"task": t.get("ref") or (str(i) if i is not None else None), "space": t.get("space"), "mode": t.get("mode")}
-        who = {"agent": t.get("agent"), "model": t.get("model"), "effort": t.get("effort"), "archetype": t.get("archetype"),
-               "archetype_version": t.get("archetype_version")}
+        who = {**_ran_on(t), **{k: t[k] for k in ("agent", "model", "effort") if t.get(k)},
+               "archetype": t.get("archetype"), "archetype_version": t.get("archetype_version"), "routed": t.get("routed")}
         if was is None:
             out.append(("task.added", {**base, "auto": bool(t.get("automation"))}))
             was = {"state": None, "stopped_by": None, "stopped_at": None, "attention": False, "reviews": 0, "merge_failed": False}
@@ -550,11 +562,11 @@ def _others():
         return []
 
 
-def _theirs(machine, argv):
-    """ouroboros-task analytics on one of the person's own machines, over its herdr-core link: its JSON, or None."""
+def _theirs(machine, argv, cmd="analytics", timeout=60):
+    """ouroboros-task `cmd` on one of the person's own machines, over its herdr-core link: its JSON, or None."""
     from .cli import remote_run
     try:
-        r = remote_run(machine, ["analytics", *argv, "--here", "--json"], timeout=60)
+        r = remote_run(machine, [cmd, *argv, "--here", "--json"], timeout=timeout)
         return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 and r.stdout.strip() else None
     except Exception:
         return None
@@ -698,17 +710,23 @@ def _squash(folder, own, base, at):
 
 
 def _changes_lines_of(folder, c, work):
-    """Commit `c` changes a line one of `work`'s commits last wrote (blamed at its parent, which follows a rename)."""
-    path = None
+    """Commit `c` changes a line one of `work`'s commits last wrote."""
+    return bool(_blamed(folder, c) & work)
+
+
+@functools.lru_cache(maxsize=4096)
+def _blamed(folder, c):
+    """The commits that last wrote the lines `c` changes, blamed at its parent (which follows a rename): one blame per
+    file, kept by commit, as every task whose 14 days take in `c` asks again."""
+    ranges, path = {}, None
     for line in (_git(folder, "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", f"{c}^", c) or "").splitlines():
         if line.startswith("--- "):
             path = line[6:] if line.startswith("--- a/") else None
         m = re.match(r"@@ -(\d+)(?:,(\d+))? ", line)
         if m and path and m.group(2) != "0":
-            blame = _git(folder, "blame", "--porcelain", "-L", f"{m.group(1)},+{m.group(2) or 1}", f"{c}^", "--", path) or ""
-            if any(x.split(" ", 1)[0] in work for x in blame.splitlines() if re.match(r"^[0-9a-f]{40} ", x)):
-                return True
-    return False
+            ranges.setdefault(path, []).append(f"-L{m.group(1)},+{m.group(2) or 1}")
+    return frozenset(x[:40] for p, ls in ranges.items()
+                     for x in (_git(folder, "blame", "--porcelain", *ls, f"{c}^", "--", p) or "").splitlines() if re.match(r"^[0-9a-f]{40} ", x))
 
 
 def thumbs(paths):
@@ -775,3 +793,115 @@ def _person_text(o):
     if o.get("type") == "user":
         return _text(m.get("content")), o.get("uuid") or id(o)
     return (_text(m.get("content")), id(o)) if o.get("type") == "message" else ("", None)  # pi
+
+
+# ---- scorecards: the ledger's done tasks grouped, each group's outcomes (docs/ouroboros.md, Measuring) -------------
+
+def _now_ms():
+    return int(time.time() * 1000)
+
+
+def ledger(lists, evs, since_ms=0, now_ms=None):
+    """One row per task done since `since_ms` and not reopened after (its last task.done): who did it, its tokens and
+    its outcomes from all of `evs`, ids and numbers only. `lists` are task lists: a task still in one is read in its
+    repo and session logs too."""
+    from .store import is_task_list
+    found = {}
+    for d in lists:
+        for t in d["tasks"] if is_task_list(d) else []:
+            if isinstance(t, dict) and t.get("id") is not None:
+                ref = f"{d['prefix']}-{t['id']}" if d.get("prefix") else str(t["id"])  # as saved() records it
+                found[ref] = (d["folder"], dict(t, ref=ref))
+    last = {}
+    for e in evs:
+        if isinstance(e, dict) and e.get("e") in ("task.done", "task.reopened") and isinstance(e.get("task"), str):
+            last[e["task"]] = e
+    rows = []
+    for ref, e in last.items():
+        if e["e"] != "task.done" or e.get("t", 0) < since_ms:
+            continue
+        folder, t = found.get(ref, (None, {"ref": ref}))
+        rows.append(_row({"task": ref, "kind": t.get("kind") or e.get("archetype"), "archetype": e.get("archetype"),
+                          "version": e.get("archetype_version"), "harness": e.get("agent"), "model": e.get("model"),
+                          "effort": e.get("effort"), "routed": e.get("routed"), "tokens_in": e.get("tokens_in"), "tokens_out": e.get("tokens_out"),
+                          **outcomes(t, evs, folder, now_ms)}))
+    return rows
+
+
+COUNTS = ("sent_back", "review_rounds", "reopened", "thumbs_up", "thumbs_down")
+
+
+def _row(r):
+    """A ledger row as the record's own rules allow (also another machine's): short id-like words, whole counts,
+    true/false/None for what may be unknown. None when it isn't one."""
+    if not isinstance(r, dict):
+        return None
+    out = {k: v if isinstance(v, str) and WORD.match(v) else None for k, v in r.items()
+           if k in ("task", "kind", "archetype", "version", "harness", "model", "effort", "machine", "routed")}
+    out.update({k: _n(r.get(k)) for k in COUNTS + ("tokens_in", "tokens_out")})
+    out.update({k: r.get(k) if isinstance(r.get(k), bool) else None for k in ("follow_up_fix", "reverted")})
+    for k in ("tokens_in", "tokens_out"):
+        out[k] = out[k] if isinstance(r.get(k), int) else None
+    return out
+
+
+def card(rows):
+    """A group's figures: counts of tasks, except review_rounds (a task's average) and tokens_per_accepted (the average
+    over the tasks whose logs gave tokens). A not-yet-known outcome counts in neither part of its [yes, known]."""
+    n = len(rows)
+    known = lambda k: [r[k] for r in rows if isinstance(r.get(k), bool)]
+    tokens = [r["tokens_in"] + (r["tokens_out"] or 0) for r in rows if r["tokens_in"] is not None]
+    return {"tasks": n, "first_time": sum(not r["sent_back"] for r in rows), "sent_back": sum(r["sent_back"] > 0 for r in rows),
+            "review_rounds": round(sum(r["review_rounds"] for r in rows) / n, 1) if n else 0,
+            "reopened": sum(r["reopened"] > 0 for r in rows),
+            "follow_up_fix": [sum(known("follow_up_fix")), len(known("follow_up_fix"))],
+            "reverted": [sum(known("reverted")), len(known("reverted"))],
+            "thumbs_up": sum(r["thumbs_up"] for r in rows), "thumbs_down": sum(r["thumbs_down"] for r in rows),
+            "tokens_per_accepted": round(sum(tokens) / len(tokens)) if tokens else None}
+
+
+ROUTE = ("kind", "harness", "model", "effort")
+
+
+def scores(rows):
+    """Scorecards per archetype@hash, and per task kind × harness × model × effort, most tasks first."""
+    def by(key):
+        groups = {}
+        for r in rows:
+            groups.setdefault(key(r), []).append(r)
+        return sorted(groups.items(), key=lambda kv: (-len(kv[1]), str(kv[0])))
+    arch = lambda r: f"{r.get('archetype') or '?'}@{r['version']}" if r.get("version") else r.get("archetype") or "?"
+    return {"tasks": len(rows),
+            "by_archetype": [{"archetype": k, **card(v)} for k, v in by(arch)],
+            "by_route": [{**dict(zip(ROUTE, k)), **card(v)} for k, v in by(lambda r: tuple(r.get(x) for x in ROUTE))]}
+
+
+def _card_words(c):
+    yes = lambda k: f"{c[k][0]} of {c[k][1]}"
+    return (f"{c['tasks']} tasks, {c['first_time']} first time, {c['review_rounds']} review rounds, {c['reopened']} reopened, "
+            f"follow-up fix {yes('follow_up_fix')}, reverted {yes('reverted')}, 👍 {c['thumbs_up']} 👎 {c['thumbs_down']}"
+            + (f", {c['tokens_per_accepted']} tokens a task" if c["tokens_per_accepted"] is not None else ""))
+
+
+def cmd_scores(args):
+    days = max(1, min(int(args.days or KEEP_DAYS), 3660))
+    now = _now_ms()
+    from .store import read_list, store_files
+    # --days picks the tasks; their history is all the record keeps
+    rows = ledger(map(read_list, store_files()), events(KEEP_DAYS, now), now - days * 86400_000, now)
+    unreached = []
+    for m in [] if args.here else _others():
+        r = _theirs(m, ["--days", str(days)], cmd="scores", timeout=300)  # git reads every task's repo
+        if r is None:
+            unreached.append(m)
+        else:
+            rows += [x for x in (_row(dict(x, machine=m)) if isinstance(x, dict) else None for x in r.get("rows") or []) if x]
+    out = {"days": days, **scores(rows), "rows": rows, "unreached": unreached}
+    if args.json:
+        print(json.dumps(out, separators=(",", ":")))
+        return 0
+    lines = [f"{out['tasks']} tasks done in the last {days} days."]
+    lines += [f"{c['archetype']}: {_card_words(c)}" for c in out["by_archetype"]]
+    lines += [f"{' '.join(str(c[k] or '?') for k in ROUTE[1:])} ({c['kind'] or '?'}): {_card_words(c)}" for c in out["by_route"]]
+    print("\n".join(lines) + (f"\n(Not reached: {', '.join(unreached)}.)" if unreached else ""))
+    return 0

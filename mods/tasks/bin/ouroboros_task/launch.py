@@ -4,6 +4,7 @@ The launch allow-list ("an agent's own ouroboros-task commands never ask": OWN, 
 cmd_allow) is the one place an agent's launch is given commands it may run without asking; allow
 another command (ouroboros-secret's, say) there."""
 
+import hashlib
 import json
 import os
 import re
@@ -16,10 +17,10 @@ import time
 from types import SimpleNamespace
 
 from .base import ASK_HOME, ENTRY, Fail, git, hc_json, HOME, now, run, SHARE, WORKTREES
-from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for, TEMPLATES
+from .settings import agent_key, ASSISTANT_TEMPLATES, cli_usable, worker_argv, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for, TEMPLATES
 from .templates import instructions
-from . import archetypes, ouro
-from .agents import detail, LINE_MAX, live_agents, ROW_MAX, SUMMARY_MAX
+from . import archetypes, ouro, routing
+from .agents import detail, LINE_MAX, live_agents
 from .github import finish, remote_of
 from .guard import guard_argv
 from .browsers import browser_env, browser_line, browser_path, desktop_path
@@ -129,13 +130,65 @@ def own_argv(argv, folder=None, also=None):
             merged.setdefault("idleCompaction", False)
             if also:
                 also(merged)
-        return ouro.claude_settings(out, change, folder)
+        return deny_dialog(ouro.claude_settings(out, change, folder))
     if k == "codex":
         hook = codex_ask_command()
         # Codex gives the person the choice of trusting the folder and this hook, except in Full access (below).
         add = ["-c", f"hooks.PermissionRequest=[{{hooks=[{{type=\"command\",command={json.dumps(hook)},timeout={ASK_TIMEOUT}}}]}}]"]
         return out[:1] + add + codex_full_trust(out, folder) + out[1:]
     return out
+
+
+DIALOG = "AskUserQuestion"
+DENY = ("--disallowedTools", "--disallowed-tools")
+
+
+def deny_dialog(argv):
+    """A Claude worker's argv without the multiple-choice dialog, which waits on a keypress no chat reply gives: it asks
+    in its chat and Status line instead. Claude Code's documented deny flag merged with any deny list argv has (one flag,
+    however Claude Code takes a second), as one word, so a prompt added after it stays the prompt."""
+    rest, rules, i = [], [], 1
+    while i < len(argv):
+        flag, eq, value = argv[i].partition("=")
+        if flag in DENY and eq:
+            rules += [r.strip() for r in value.split(",") if r.strip()]
+        elif argv[i] in DENY:
+            while i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+                i += 1
+                rules.append(argv[i])
+        else:
+            rest.append(argv[i])
+        i += 1
+    if DIALOG not in rules:
+        rules.append(DIALOG)
+    return argv[:1] + rest + [DENY[0] + "=" + ",".join(rules)]
+
+
+# Lean start: a Claude worker without the person's skills and commands, nor MCP servers other than those its launch
+# passes with --mcp-config (mcp_wrap's: the managed set, and wrapped ones when MCP Apps is on), and its tools named, by documented flags only (docs/agents-and-terms.md). Its system prompt
+# stays Claude Code's own: replacing it drops the tool guidance and safety instructions. Codex: not built.
+# Glob and Grep: builds without search inside Bash; ToolSearch: deferred MCP tools load through it
+LEAN_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,ToolSearch"
+LEAN_CLAUDE = ["--disable-slash-commands", "--strict-mcp-config", "--tools=" + LEAN_TOOLS]
+
+
+def lean_start(s, task, space):
+    """Whether this task's worker starts lean: its archetype's `start:`, else the Lean start setting."""
+    said = archetypes.start_of(task.get("archetype") or "worker")
+    if said:
+        return said == "lean"
+    try:
+        return bool(settings_for(s, space)["tasks"].get("lean_start"))
+    except (AttributeError, KeyError, TypeError, OSError, ValueError, Fail):   # a start never fails on this setting
+        return False
+
+
+def lean_argv(argv):
+    """A Claude argv with LEAN_CLAUDE, each once; the person's own --tools wins over the named set."""
+    if agent_key(argv) != "claude":
+        return argv
+    have = {a.split("=", 1)[0] for a in argv}
+    return argv + [f for f in LEAN_CLAUDE if f.split("=", 1)[0] not in have]
 
 
 def codex_full_trust(argv, folder):
@@ -323,6 +376,18 @@ def ask_card(raw):
     return out
 
 
+def mark_chained(raw):
+    """Tells ask-hook.sh's own copy (~/.codex/hooks.json) that this hook runs for this request: it steps aside only then.
+    A -c hook Codex hasn't trusted never runs, and the card must ask instead. Codex hands both the same bytes at once."""
+    d = os.path.join(os.environ.get("HERDR_APP_HOME") or os.path.join(os.path.expanduser("~"), ".config", "herdr-app"),
+                     "data", "chat-asks", "chained")
+    try:
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, hashlib.sha256(raw).hexdigest()), "w").close()
+    except OSError:
+        pass
+
+
 def cmd_allow(args):
     """The PermissionRequest hook of a task worker (Claude Code and Codex, own_argv): allows this
     launch's own ouroboros-task commands; anything else goes to the chat's card (ask_card), and without
@@ -333,6 +398,8 @@ def cmd_allow(args):
         data = json.loads(raw or b"{}")
     except ValueError:
         return
+    if getattr(args, "sandboxed", False):
+        mark_chained(raw)
     if os.environ.get("OUROBOROS_TASK_HOOK_LOG"):
         with open(os.environ["OUROBOROS_TASK_HOOK_LOG"], "a") as f:
             f.write(json.dumps(data) + "\n")
@@ -684,48 +751,26 @@ def retag_tabs(s):
     return name_tabs(pairs)
 
 
-def closing_line(s, task, parent=None, argv=None):
-    """How the worker finishes: every task, worktree or in the folder, says ready with a summary.
-    It names this ouroboros-task by its full path: only that form runs without asking (own_argv)."""
+def ready_line(s, task):
+    """How the worker finishes, in one sentence (T3): rebasing, review rounds, proof pages and the pull request arrive
+    with `ready`, `verify` and `ouroboros-artifact` themselves (shipped rules, and their refusals). It names this
+    ouroboros-task by its full path: only that form runs without asking (own_argv)."""
     done = "finished and committed" if task.get("mode") == "worktree" else "finished"
+    ht, at = own_path(), f"{s.ref(task)} --folder {shlex.quote(s.loc['folder'])}"
+    return (f"When the work is {done}, run `{ht} ready {at} --summary \"<what the person can now do, plainly>\"` "
+            f"({'optionally' if task.get('exit') else 'with'} `--details \"<what changed, how it was checked>\"`; `--proof <id>` "
+            f"when the Proof line asks); when Review is on, first commit and run `{ht} verify {at}`.")
+
+
+def closing_line(s, task, parent=None, argv=None):
     ht = own_path()
-    text = (f"When the work is {done}, run `{ht} ready {s.ref(task)} --folder {shlex.quote(s.loc['folder'])} "
-            f"--summary \"<what the person now sees or can do, plain words, at most {SUMMARY_MAX} characters>\"` ({'optionally' if task.get('exit') else 'with'} "
-            f"`--details \"<a few short bullets in plain words, one per line: what changed for the person first, then how it was checked>\"`; with `--agents-md \"<one line>\"` when you learned something "
-            f"about setting up or testing this repo that its AGENTS.md lacks). The person marks it as done from there; never mark it done yourself.")
-    if task.get("mode") == "worktree":
-        # SHEP-320: tasks run in parallel, also on the same files: catching up with its base is part of finishing
-        base = task.get("base") or "main"
-        text += (f" Other tasks run in parallel and may merge into {base} meanwhile: before ready, fetch and rebase your "
-                 f"branch onto {base}'s newest (`git fetch`, then `git rebase {remote_of(s.loc['folder'])}/{base}`, or "
-                 f"`git rebase {base}` without a remote) and resolve what collides; ready refuses a branch that conflicts "
-                 f"with it. Your own branch may be force-pushed with lease, never {base}.")
-    on, rounds = review_limits(s, task)
-    if on:
-        text += (f" Review is on: after each review round, record it on the commit it reviewed with `{ht} reviewed {s.ref(task)} "
-                 f"--folder {shlex.quote(s.loc['folder'])} --report \"<its findings in a line>\"` (add `--commit <sha>` if you committed fixes since; at most {rounds} rounds, "
-                 f"the number the person asked for: never more); ready refuses a final commit no round was recorded on while "
-                 f"rounds are left. Once all {rounds} are used, fix the last round's must-fix findings and say ready without "
-                 f"another round, writing in --details that the last fix wasn't reviewed again.")
-    text += (f" At the start, at each natural step and at least every 5 minutes while you work, say how it's going: `{ht} status {s.ref(task)} --folder {shlex.quote(s.loc['folder'])} "
-             f"\"<what you're doing now, at most {ROW_MAX} characters, a few plain words>\" --done <% of the whole task> --left <your best guess of how long is left, like 20m>`: "
-             f"always give `--left`, from your very first status on, from the clock, not a feeling: `date +%s` once at the start, again "
-             f"at each status, then minutes worked x (100 - done) / done, in your own working minutes and hours, never a person's "
-             f"days; revise it honestly each time by as much as you were off; a rough guess beats none.")
-    text += (f" Only for what truly can't wait, `{ht} alert \"<what, a few words>\" --body \"<why>\"` reaches the person at once "
-             f"(a toast and a sound); a question waits in your chat instead.")
-    from .feedback import feedback_on
-    if feedback_on(task.get("space")):
-        text += (f" A problem in Ouroboros itself, not this task's code: `{ht} feedback \"<one line>\" --details \"<goal, what was "
-                 f"tried, what went wrong, expected, suggested fix>\"` returns at once and your Guide offers the person to file "
-                 f"it; carry on.")
-    text += (f" Your ouroboros-task command is {ht}: write that full path each time (never the bare name), as one plain command; "
-             f"then its {', '.join(OWN)} commands run without asking.")
+    text = ready_line(s, task)
+    text += (f" At the start, at each step and at least every 5 minutes while you work: `{ht} status {s.ref(task)} --folder "
+             f"{shlex.quote(s.loc['folder'])} \"<doing now>\" --done <%> --left <time>`; only what can't wait: `{ht} alert \"<what>\"`. "
+             f"Always write that full path, one plain command each: then it runs without asking.")
     text += browser_line()
     if secret_path():
-        text += (" Secrets (keys, tokens, passwords) are used by name, never seen: `ouroboros-secret ask NAME --why \"…\"` "
-                 "(then end your turn), `ouroboros-secret cancel NAME` once you no longer need it, `ouroboros-secret run NAME -- <command>`, "
-                 "`ouroboros-secret list`; these run without asking too.")
+        text += " Secrets: `ouroboros-secret ask NAME`."
     if argv and agent_key(argv) == "codex":
         # #1136 #1142: run in the sandbox, hc can't open Herdr's core and the browser's socket folder is read-only
         text += (" Codex's sandbox can't reach Herdr nor write git's data, so give those commands, ouroboros-browser's (your task's "
@@ -1153,6 +1198,26 @@ def setup_argv(s, task, setup, cmd):
     return ["sh", "-c", SETUP_SH, "ouroboros-setup", setup, setup_log(s, task), own_path(), s.ref(task), s.loc["folder"], *cmd]
 
 
+def route(s, task, argv, space):
+    """5.5: the argv a task's first start runs: its kind's route (routing.py) when it would start on its default pick,
+    kept on the task as its own agent, model and effort (its ledger row names them), `routed` saying it was. An own
+    pick, a custom argv, a task with no kind or a later start keeps `argv`."""
+    if task.get("agents") or any(task.get(k) for k in ("agent", "model", "effort", "speed", "perm")) or not routing.kind(task):
+        return argv
+    try:
+        if argv != worker_argv(s, task, space):
+            return argv
+        r = routing.pick(routing.rows(), routing.kind(task), s.ref(task), cli_usable)
+        if not r:
+            return argv
+        routed = dict(task, **{k: v for k, v in (("agent", r["harness"]), ("model", r["model"]), ("effort", r["effort"])) if v})
+        out = worker_argv(s, routed, space)
+    except Fail:
+        return argv
+    task.update(routed, routed=r["which"])
+    return out
+
+
 def launch(s, task, argv, space, message=None, parent=None, resume=None, role=None, setup=None):
     """Starts one agent for the task with no tab or pane of its own (a space can hold thousands
     of tasks): an hc child of `parent`, which parent_for() makes the space's coordinator, reached
@@ -1168,11 +1233,15 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
         old = codex_too_old()
         if old:
             raise Fail(codex_update_words(old))
+    lean = False
     if not role:
         cmd = own_argv(cmd, folder_for(s, task), also=ouro.add_claude_hooks)
+        lean = lean_start(s, task, space)
     # who it is for, and what the archetype says of the managed MCP set; a reviewer's strict start takes none
     mcp = None if role == "reviewer" else archetypes.mcp_policy_or_default(task.get("archetype") or "worker")
     cmd = mcp_wrap(ouro.hooks_argv(cmd, folder_for(s, task)), folder_for(s, task), role or "worker", mcp)   # Claude: as it was; Codex: its -c
+    cmd = lean_argv(cmd) if lean else cmd   # after the wrap, which passes a strict start nothing (service/mcp/wrap.ts)
+    started = cmd
     if message:
         cmd = cmd + [message]
     if setup and not role:
@@ -1203,6 +1272,10 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
     a = {"address": out["address"], "agent": agent_key(argv), "argv": argv, "at": now()}
     if parent:
         a["parent"] = parent
+    if not role:   # the start's command line without its brief, lean or not (5.2), for the scorecards to compare
+        ouro.seed("start", " ".join(started), task.get("archetype"),
+                  task.get("archetype_version"), task=s.ref(task), space=bare(space), kind="worker", agent=agent_key(argv),
+                  lean=lean and agent_key(argv) == "claude")
     if message and not role:
         ouro.seed("brief", message, task.get("archetype"), task.get("archetype_version"), task=s.ref(task),
                   space=bare(space), kind="worker", agent=agent_key(argv))

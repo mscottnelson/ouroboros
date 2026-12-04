@@ -127,7 +127,7 @@ export function upgradeReactions(cfg) {
 }
 // Feedback offers (ouroboros-task's feedback.py, SHEP-78): an agent that hits a problem in Ouroboros itself offers once to
 // file it as a GitHub issue, filed only on your yes. Kept as agents.feedback (on unless turned off) and, Everywhere's
-// only, agents.feedback_repo (the repo it files to; empty: upstream Ouroboros's).
+// only, agents.feedback_repo (the repo it files to; empty: Ouroboros's own).
 export const FEEDBACK = {
   title: "Feedback offers",
   about: "When Ouroboros itself misbehaves, agents offer once to file it as a GitHub issue, only with your yes.",
@@ -209,6 +209,7 @@ export const ABOUT = {
   "tasks.proof": "Each task shows real proof of its work in one artifact, linked from Accept.",
   "tasks.archive_after": "Done tasks move to Archived, with their chat and summary.",
   "tasks.worktrees": "In a git repo, each task gets its own worktree and branch.",
+  "tasks.lean_start": "Claude task agents start without your skills and MCP servers, with their tools named. An archetype can say its own.",
   "tasks.github": "Ready pushes its branch and opens a pull request. Off: nothing goes to GitHub, and Accept merges here.",
   "automations.enabled": "Tasks an agent set to start on a schedule or an event.",
 };
@@ -317,6 +318,7 @@ export const MACHINES = {
     { field: "start_disk", title: "Disk busy above", about: "Its home or /tmp, whichever is fuller." },
   ],
   low: { title: "Workers run at low priority", about: "Task agents start below the Guide and your apps, and are ended first when memory runs out." },
+  main: { title: "Install main as it lands", about: "When main moves in the checkout Ouroboros was installed from, this machine installs it once its checks pass, without stopping anything. On by default for an install from a checkout." },
   cap: { title: "Memory cap per worker", about: "A worker over it is slowed down, not ended. Applies to tasks started after a change." },
   own: { title: "Limits", about: "Same as all machines.", button: "Set its own" },
   old: { title: "Set before for its spaces", about: (names) => `${names.join(", ")}. These still apply to its spaces unless a space sets its own.` },
@@ -358,7 +360,7 @@ export const ROUNDS = [[0, "Off"], [1, "1 round"], [2, "2 rounds"], [3, "3 round
 export const ARCHIVE = [[0, "Off"], [1, "1 day"], [3, "3 days"], [7, "1 week"], [30, "1 month"]];
 export const ONOFF = [[true, "On"], [false, "Off"]];
 
-export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", worktrees: true, github: true, archive_after: 7, proof: true }, automations: { enabled: true },
+export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", worktrees: true, github: true, archive_after: 7, proof: true, lean_start: false }, automations: { enabled: true },
   agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "", codex_perm: "", budget: 1 } };
 
 // [section, field, label, choices | { min, max }]
@@ -370,6 +372,7 @@ export const TASK_ROWS = [
   ["tasks", "archive_after", "Archive Done after", ARCHIVE],
   ["tasks", "worktrees", "Worktrees", ONOFF],
   ["tasks", "github", "Publish to GitHub", ONOFF],
+  ["tasks", "lean_start", "Lean start", ONOFF],
   ["automations", "enabled", "Run automations", ONOFF],
 ];
 
@@ -381,10 +384,10 @@ export const FILE_KEYS = {
   coordinator: "role.coordinator", worker: "role.worker", reviewer: "role.reviewer", "reviewer.agents": "web:reviewBoth",
   "guide.archetype": "guide.archetype", "backup.agent": "backup.agent",
   ...Object.fromEntries(["reactions", "suggestions", "feedback", "feedback_repo", "budget", "weights", "codex_perm"].map((f) => [`agents.${f}`, `agents.${f}`])),
-  ...Object.fromEntries(["merge", "review_rounds", "must_fix", "proof", "archive_after", "worktrees", "worktree_root", "github", "base", "branch",
+  ...Object.fromEntries(["merge", "review_rounds", "must_fix", "proof", "archive_after", "worktrees", "worktree_root", "github", "lean_start", "base", "branch",
     "claude_flags", "codex_flags", "setup", "start_notes", "finish_notes", "accept_command"].map((f) => [`tasks.${f}`, `tasks.${f}`])),
   "automations.enabled": "automations.enabled",
-  ...Object.fromEntries(["start_memory", "start_load", "start_disk", "low_priority", "worker_memory", "start_folder"].map((f) => [`machine.${f}`, `machine.${f}`])),
+  ...Object.fromEntries(["start_memory", "start_load", "start_disk", "low_priority", "worker_memory", "start_folder", "update_from_main"].map((f) => [`machine.${f}`, `machine.${f}`])),
   home: "machine.home", "web.ignore_accounts": "web.ignore_accounts",
   plugins_off: "web:plugins", plugins_on: "web:plugins", shortcuts: "web:shortcuts", shortcut_letters_off: "web:shortcuts", analytics_off: "web:analytics",
 };

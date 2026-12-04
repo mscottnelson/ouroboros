@@ -53,6 +53,7 @@ reason.
 ```text
 ./install.sh [--root DIR] [--dry-run] [--adopt] [--no-hooks] [--no-build] [--force] [--port N] [--https-port N]
 ouroboros update      the same again, from the checkout it was installed from (git pull it first)
+                      [--commit SHA] that commit as committed, never the working tree; [--gentle] the service never stops
 ouroboros doctor      [--root DIR]: checks the install and says how to update
 ouroboros uninstall   [--root DIR] [--dry-run]
 ouroboros web status  which machine serves the app, and its link
@@ -64,6 +65,16 @@ ouroboros where       every folder Ouroboros keeps data in
 - `--root DIR` installs under another folder instead of your home: a scratch try you can look through. It starts
   nothing there.
 - `--force` installs although a check failed, or switches from 3.1 while tasks are working.
+- Main lands by itself on an install made from a git checkout: once the checkout's `main` has stayed on a new
+  commit for a minute, the serving machine runs the checks for what it changed in a copy of that commit (a suite
+  already failing at the installed commit holds it back only for a test that newly fails), then
+  `ouroboros update --commit <it> --gentle`. A web app change swaps in with the service running (each page updates once
+  nothing would be lost); any other change waits for a quiet moment (no call, nothing on its way), then the service
+  stops while its files change, as every install does; agents keep running. A failed install, or one that isn't whole,
+  puts the last commit back. It acts only when main moves past what it installed: never mid-merge, never again on a
+  commit that failed, and not over a branch or changed tree installed by hand. Anything that moves main lands,
+  a task's own merge included. Settings › Machines › Install main as it lands turns it
+  off. How it went: `~/.local/share/ouroboros/tasks/.main-lands/`.
 - `--web`, `--guard` and `--keys` from 3.1 are still accepted and do nothing.
 
 ## Doctor

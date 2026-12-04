@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { definePlugin, getState, registry, setUI, togglePane, useSnap, useUI, watchAlso, type Thread } from '@client/kernel.ts'
 import { cx, I, IB } from '@client/ui.tsx'
 import { closeTop } from '@client/overlay.tsx'
+import { DraftMark } from '@client/drafts-ui.tsx'
 import type { Snapshot } from '@shared/types.ts'
 import { agoShort, statusWord } from '@shared/view.ts'
 import { placeholderOf } from '@client/App.tsx'
@@ -134,6 +135,7 @@ function RowLine({ r, now, open, onOpen, phone }: { r: FleetRow; now: number; op
             <span className="fline">{line || word}</span>
           </>
         )}
+        {r.chat && <DraftMark chat={r.chat} open={open} />}
         {!phone && r.runs && <span className="fruns">{r.runs}</span>}
         <span className="fsince">{folded && r.kids ? `+${r.kids}` : since}</span>
       </button>

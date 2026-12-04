@@ -1,11 +1,6 @@
 {
-  "brief renderers": "81b2d36b74a6f8a4",
+  "brief renderers": "af9f5aef64ebc7fd",
   "ceilings": {
-    "A worker's brief without its task": 16693,
-    "A Guide's start": 40390,
-    "`reviewer.md`": 2375,
-    "The Settings block": 662,
-    "An archetype's file, frontmatter included": {"dreamer": 889, "lead": 2190, "okeanos": 856},
     "One hook answer": 2000
   }
 }

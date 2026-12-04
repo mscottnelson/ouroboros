@@ -8,7 +8,7 @@ import type { Me } from "./tailscale.ts";
 
 import type { Chats, Watcher } from "./chats.ts";
 import type { Compat } from "./compat.ts";
-import type { Chat, Snapshot } from "../web/shared/types.ts";
+import type { Chat, Snapshot, UpdateStatus } from "../web/shared/types.ts";
 import { cut, diff, chatDiff, type Cut } from "../web/shared/patch.ts";
 import { needsCount } from "../web/shared/view.ts";
 
@@ -54,11 +54,14 @@ export class Live {
   /** the web app's build this service serves (webbuild.ts): each page hears it, and again when it changes */
   private build = "";
   web: (() => { id: string; version: string }) | null = null;
+  /** how main's last landing went (main-lands.ts): each page hears it, and again when it changes */
+  land: (() => UpdateStatus | null) | null = null;
+  private landed = "";
 
   constructor(private hub: Hub, private store: Store, private me: () => Me | null, private version: string, private link: () => string | null = () => null) {
     // the shared document changed: a choice for an Assistant that hasn't started may be one of them
     store.on(() => this.refresh());
-    setInterval(() => this.newBuild(), 20_000);
+    setInterval(() => this.newBuild(), 5_000);
   }
 
   private buildText() {
@@ -68,8 +71,18 @@ export class Live {
     return this.build ? JSON.stringify({ type: "build", id: this.build, version: b?.version || this.version }) : "";
   }
 
-  /** a new web app put in place while the service runs: every page hears of it */
+  private landText() {
+    const u = this.land?.() ?? null;
+    return u ? JSON.stringify({ type: "update", update: u }) : "";
+  }
+
+  /** a new web app put in place while the service runs, or main landing: every page hears of it */
   private newBuild() {
+    const land = this.landText();
+    if (land !== this.landed) {
+      this.landed = land;
+      if (land) for (const ws of this.pages) if (ws.readyState === 1) ws.send(land);
+    }
     const was = this.build;
     const text = this.buildText();
     if (!text || this.build === was) return;
@@ -91,6 +104,8 @@ export class Live {
     ws.send(JSON.stringify({ type: "hello", version: this.version, login: ws.data.who, machine: me?.host ?? null, link: this.link() }));
     const build = this.buildText();
     if (build) ws.send(build);
+    const land = this.landText();
+    if (land) ws.send(land);
     this.sendSnap(ws);
   }
 

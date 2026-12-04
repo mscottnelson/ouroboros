@@ -27,6 +27,27 @@ def text_files():
 
 
 class Repo(unittest.TestCase):
+    def test_readme_stands_on_its_own(self):
+        with open(J("README.md")) as f:
+            readme = f.read()
+        footer = "Built on [Shepherdr](https://github.com/eliasstravik/shepherdr)."
+        self.assertTrue(readme.rstrip().endswith(footer))
+        self.assertNotIn("shepherdr", readme.rstrip()[:-len(footer)].lower())
+        self.assertNotIn("snakeherdr", readme.lower())
+        self.assertNotRegex(readme.lower(), r"\bfork\b|\bupstream\b|/users/|~/")
+        self.assertIn("## Where it's heading", readme)
+
+    def test_docs_stand_on_their_own(self):
+        """Ouroboros is its own project, not a fork tracking another: no fork framing or codename in its docs, and no
+        tooling for merging another project's releases."""
+        for rel in ["CLAUDE.md", "AGENTS.md"] + ["docs/" + d for d in sorted(os.listdir(J("docs"))) if d.endswith(".md")]:
+            with open(J(rel), encoding="utf-8") as f:
+                for n, line in enumerate(f, 1):
+                    self.assertNotRegex(line.lower(), r"\bupstream\b|\b(this|the) fork\b|\bfork of\b|snakeherdr",
+                                        f"{rel}:{n}")
+        for gone in ("bin/rename-upstream", ".claude/hooks/upstream-checkin.sh"):
+            self.assertFalse(os.path.exists(J(gone)), gone)
+
     def test_the_window_is_gone(self):
         """3.2 is one web app: no layout, no window mods, no keys of Ouroboros's own, no shared-module copies, no
         add-on or feature manifest, no herdr.dev listing. Of mods/, only the helpers that keep their 3.1 paths stay
@@ -133,8 +154,8 @@ console.log(JSON.stringify(out));"""
             self.assertIn(kept, deps)
 
     def test_nothing_personal(self):
-        # The upstream repo's public name is fine (feedback's default repo, SHEP-78); the account elsewhere isn't.
-        names = r"eliasstravik(?!/" + "shep" + r"herdr\b)|prospecterra|thekiln|vm-stravik|skills-me"   # split: rename-upstream keeps it
+        # Shepherdr's public repo name is fine (the README's credit line); the account elsewhere isn't.
+        names = r"eliasstravik(?!/shepherdr\b)|prospecterra|thekiln|vm-stravik|skills-me"
         bad = re.compile(r"/home/\w|/Users/\w|\.ts\.net|" + names)
         in_tests = re.compile(names)   # a test may name a made-up home folder or tailnet host (never shipped), but nobody real
         for p in text_files():
@@ -307,7 +328,6 @@ console.log(JSON.stringify(out));"""
         sys.path.insert(0, J("mods", "tasks", "bin"))
         from ouroboros_task.rename import old_in
         allowed = {"mods/tasks/bin/ouroboros_task/rename.py", "core/legacy-names.js", "CHANGELOG.md", "test/test_rename.py",
-                   "bin/rename-upstream", "test/test_rename_upstream.py",
                    "test/home_guard.py", "core/legacy-names.test.js", "test/test_repo.py", "docs/upgrading.md",
                    "docs/agents-and-terms.md"}
         files = subprocess.run(["git", "ls-files"], cwd=ROOT, stdout=subprocess.PIPE, universal_newlines=True).stdout.split()
@@ -436,7 +456,9 @@ class ShippedArchetypes(unittest.TestCase):
             if f.endswith(".md"):
                 with open(J("archetypes", f), encoding="utf-8") as fh:
                     files[f[:-3]] = fh.read()
-        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "okeanos", "verifier", "writer"])
+        self.assertEqual(sorted(files), ["adversary", "dreamer", "dreamer-architect", "dreamer-cartographer", "dreamer-gardener",
+                                         "dreamer-ouroboros", "dreamer-reassessor", "dreamer-router", "helper", "lead", "okeanos",
+                                         "verifier", "writer"])
         self.assertEqual(mod.ARCHETYPES, files, "archetypes/ changed: run bin/sync-shared")
         r = subprocess.run([J("bin", "sync-shared"), "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -596,7 +618,7 @@ class DisplayNames(unittest.TestCase):
         r"Everything (else|in this folder|recorded|the app shows|that goes into|stored|back to|it comes after|"
         r"Ouroboros runs|runs in|that needs)|Needs me, Everything or Off|\"minor\", \"Everything\"|everything shown instead|"
         r"may still say Everything|'Okeanos'?,? ?'?Everything|Okeanos Everything|words: 'Everything'")
-    # Files whose old names are the point: the notify level, what migration shows of the old install, and the fork's
+    # Files whose old names are the point: the notify level, what migration shows of the old install, and the
     # design, whose Names table maps old to new
     EXEMPT = ("web/plugins/alerts/device.ts", "core/legacy-names.js", "mods/tasks/bin/ouroboros_task/rename.py",
               "core/grace.cases.json", "docs/ouroboros.md")
@@ -640,9 +662,9 @@ class NoTaskNumbers(unittest.TestCase):
         for gone in ("PREFIX-n", "by its ID", "config --prefix", "The prefix is yours to pick", "by ID (", "PREFIX-An"):
             self.assertNotIn(gone, a)
         self.assertIn("name a task by its title, never by a key or a number", a)
-        self.assertIn("Every `ouroboros-task` command takes a task by its title", a)
+        self.assertIn("Each `ouroboros-task` command takes a task by its title", a)
         self.assertIn("never write it in anything the person reads", a)
-        self.assertIn("which wait, by title.", a)
+        self.assertIn("which wait, by title.", _read("archetypes", "rules", "task-start.md"))   # with `start` (T5)
         # the news it gets: the title in its words, the key only in the tag
         for line in re.findall(r"<ouroboros-news task=\"[A-Z]+-\d+\" event=\"[a-z-]+\">([^<]*)</ouroboros-news>", a):
             self.assertNotRegex(line, r"\b[A-Z]{2,}-\d+\b", line)
@@ -650,24 +672,21 @@ class NoTaskNumbers(unittest.TestCase):
         for said in re.findall(r'\("([^"]+)"\)', a):
             self.assertNotRegex(said, r"\b[A-Z]{2,}-\d+\b", said)
 
-    def test_the_review_bullet_is_one_line(self):
-        """L2: verify starts the round and says the rest, so the brief only points at it."""
-        review = next(l for l in self.read("worker.md").splitlines() if l.startswith("- Review,"))
-        self.assertIn("ouroboros-task verify", review)
-        self.assertNotIn("ouroboros.role=reviewer", review)
-        self.assertLess(len(review), 700)
+    def test_review_is_a_clause_of_the_closing_line(self):
+        """L2, T3: verify starts the round and says the rest, so the brief only names it in its closing sentence."""
+        self.assertNotIn("- Review,", self.read("worker.md"))
+        self.assertIn("when Review is on, first commit and run `{ht} verify {at}`", _read("mods", "tasks", "bin", "ouroboros_task", "launch.py"))
 
     def test_the_worker_names_tasks_by_title(self):
         w = self.read("worker.md")
-        self.assertIn("Name tasks by their titles in everything you write", w)
-        self.assertIn("is for commands only: never write it anywhere the person reads", w)
+        self.assertIn("Name tasks by title wherever the person reads", w)
+        self.assertIn("is for commands only", w)
         self.assertIn("[@Fix login](task:", _read("archetypes", "rules", "chat-tags.md"))   # when a task mention arrives
 
-    def test_the_worker_proof_starts_with_for_you(self):
-        w = self.read("worker.md")
-        proof = next(l for l in w.splitlines() if l.startswith("- Proof,"))
+    def test_the_proof_rule_starts_with_for_you(self):
+        proof = _read("archetypes", "rules", "proof.md")   # T3: with `ouroboros-artifact` itself
         self.assertLess(proof.index('"For you"'), proof.index("what changed"))
-        for words in ("check or decide", "could not prove", "decisions you took on your own"):
+        for words in ("check or decide", "couldn't prove", "decided alone"):
             self.assertIn(words, proof)
 
 
@@ -996,7 +1015,7 @@ class SeedBudgets(unittest.TestCase):
 
     def sizes(self):
         sys.path.insert(0, J("mods", "tasks", "bin"))
-        from ouroboros_task import ouro, reactions
+        from ouroboros_task import launch, ouro, reactions
         tail = _read(self.BRIEF)
         sb = tail[tail.index("Settings: "):]
         files = lambda d: {f[:-3]: len(_read(d, f)) for f in sorted(os.listdir(J(d))) if f.endswith(".md")}
@@ -1012,6 +1031,7 @@ class SeedBudgets(unittest.TestCase):
             "An archetype's file, frontmatter included": files("archetypes"),
             "A context rule's file": files(os.path.join("archetypes", "rules")),
             "One hook answer": ouro.CAP,
+            "A lean start's own flags": len(" ".join(launch.LEAN_CLAUDE)),
         }
 
     def base_ceilings(self):
@@ -1051,6 +1071,24 @@ class SeedBudgets(unittest.TestCase):
         budgets = self.budgets()
         self.assertEqual(set(ceilings) - set(budgets), set(), "a ceiling for a seed the doc's Budgets doesn't have")
         self.assertEqual(self.problems(self.sizes(), budgets, ceilings, self.base_ceilings()), [])
+
+    def test_the_worker_brief_is_within_its_budget(self):
+        """T4: a worker's brief without its task fits its budget, with no ceiling left to lean on."""
+        seed = "A worker's brief without its task"
+        with open(self.CEILINGS) as f:
+            self.assertNotIn(seed, json.load(f)["ceilings"])
+        self.assertLessEqual(self.sizes()[seed], self.budgets()[seed])
+
+    def test_the_rest_is_within_its_budget(self):
+        """T7: reviewer.md, the Settings block and every archetype file fit their budgets, with no ceilings left."""
+        seeds = ("`reviewer.md`", "The Settings block", "An archetype's file, frontmatter included")
+        with open(self.CEILINGS) as f:
+            ceilings = json.load(f)["ceilings"]
+        self.assertEqual([x for x in seeds if x in ceilings], [])
+        sizes, budgets = self.sizes(), self.budgets()
+        for seed in seeds:
+            for name, n in (sizes[seed].items() if isinstance(sizes[seed], dict) else [(seed, sizes[seed])]):
+                self.assertLessEqual(n, budgets[seed], name)
 
     def test_the_brief_fixture_is_rendered_from_todays_code(self):
         with open(self.CEILINGS) as f:

@@ -63,6 +63,15 @@ const CAPS = [0, 1, 2, 4, 8, 16, 32];
 const FIELDS = ["start_memory", "start_load", "start_disk", "low_priority", "worker_memory"];
 const MACHINE_DEFAULTS: Record<string, unknown> = { ...HOLD, low_priority: true, worker_memory: 0 };
 const ON = (v: unknown) => (v ? "on" : "off");
+/** the install this service runs from came from a git checkout (installed.json's source, beside the service's folder) */
+export function sourceIsCheckout(record = join(import.meta.dir, "..", "installed.json")): boolean {
+  try {
+    const src = JSON.parse(readFileSync(record, "utf8"))?.source;
+    return typeof src === "string" && !!src && existsSync(join(src, ".git"));
+  } catch {
+    return false;
+  }
+}
 
 // the window's push to other machines (mods/ouroboros-settings): each gets Everywhere, its machine's and its spaces'
 // (by their ids there), marked so it knows which machine it is; a file there without the mark is that machine's own
@@ -390,6 +399,11 @@ export class Settings {
     });
     rows.push({ label: MACHINES.low.title, key: `machine.low_priority${at}`, value: ON(val("low_priority") !== false), options: ["on", "off"],
       hint: MACHINES.low.about, group, ...hidden, ...from("low_priority", (v) => ON(v !== false)) });
+    // main lands live (ouroboros_task/main_lands.py): unset, on only for an install from a git checkout
+    const fromCheckout = sourceIsCheckout();
+    const mainOn = (v: any) => ON(v === undefined ? fromCheckout : v !== false);
+    rows.push({ label: MACHINES.main.title, key: `machine.update_from_main${at}`, value: mainOn(val("update_from_main")), options: ["on", "off"],
+      hint: MACHINES.main.about, group, ...from("update_from_main", mainOn) });
     const gb = (v: any) => (Number(v) ? `${Number(v)} GB` : "Off");
     rows.push({ label: MACHINES.cap.title, key: `machine.worker_memory${at}`, value: gb(val("worker_memory")), steps: CAPS.map(gb),
       hint: MACHINES.cap.about, group, ...hidden, ...from("worker_memory", gb) });
@@ -503,7 +517,7 @@ export class Settings {
         let v: unknown;
         if (word === null) v = undefined;
         else if (l) v = /^off$/i.test(word) || word === "" ? null : Math.max(l.min, Math.min(l.max, Number.parseFloat(word))) / l.scale;
-        else if (field === "low_priority") v = word === "on";
+        else if (field === "low_priority" || field === "update_from_main") v = word === "on";
         else if (field === "start_folder") {
           const f = word.trim().replace(/(.)\/+$/, "$1");
           if (f && !/^(~(\/|$)|\/.)/.test(f)) throw new Error(MACHINES.start.notPath);

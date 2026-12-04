@@ -359,7 +359,35 @@ test('4.1: a stream with a parent shows under it, indented, and folds with it; i
   try {
     expect(groupRows('s:billing', 'Billing', []).find((r) => r.label === 'Move into stream')).toBeUndefined()
     expect(groupRows('s:ledgers', 'Ledgers', []).find((r) => r.label === 'Move into stream')!.sub!.map((r) => r.label)).toEqual(['Top level'])
+    // 4.3: the Dreamers stream is permanent: no Remove, no Move into stream, still renamed
+    getState().snap = { ...nested, sections: [{ id: 's:dreamers', name: 'Dreamers', machine: 'mini', spaces: [] }, ...nested.sections!] }
+    expect(groupRows('s:dreamers', 'Dreamers', []).map((r) => r.label)).toEqual(['Rename'])
+    expect(groupRows('s:billing', 'Billing', []).map((r) => r.label)).toContain('Remove stream')
   } finally {
     getState().snap = was
   }
+})
+
+// Drafts like Slack's: a space with words unsent in its box shows a pen on its row (not the one open: its box is right
+// there), and a Drafts row under Everything lists every box with something unsent; tapping one goes there
+test('a draft shows on its space row and in the Drafts row; sent or emptied, both go', async () => {
+  const { setDraft } = await import('./kernel.ts')
+  const { draftWhere } = await import('./drafts-ui.tsx')
+  setUI({ at: 'home' })
+  expect(draw()).not.toContain('data-drafts')
+  setDraft('shop', 'half a thought about prices')
+  setDraft('blog', '   ')
+  const row = (html: string, id: string) => html.slice(html.indexOf(`data-project="${id}"`)).split('class="rowx"')[0]!
+  const html = draw()
+  expect(row(html, 'shop')).toContain('data-draft=""')
+  expect(row(html, 'blog')).not.toContain('data-draft')
+  expect(html).toMatch(/data-drafts=""[^]*?Drafts[^]*?>1</)
+  expect(draftWhere(snap, 'shop')).toEqual({ name: 'shop', place: 'shop', task: null })
+  expect(draftWhere(snap, 'gone-chat')).toBeNull()
+  // the open space's own row shows none: its box is in front of you
+  setUI({ at: 'shop' })
+  expect(row(draw(), 'shop')).not.toContain('data-draft')
+  setDraft('shop', '')
+  setDraft('blog', '')
+  expect(draw()).not.toContain('data-drafts')
 })

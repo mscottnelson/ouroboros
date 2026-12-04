@@ -1253,6 +1253,7 @@ function Box({ thread, placeholder }: { thread: Thread; placeholder: string }) {
       {slash.list}
       <div className="crow">
         <textarea
+          data-kept=""
           {...ment.box}
           {...(slash.list ? slash.box : {})}
           ref={ref}

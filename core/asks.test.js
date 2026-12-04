@@ -40,6 +40,11 @@ test("a Codex approval reads as Claude's: its command, allowed or dismissed in t
   expect(JSON.parse(allow()).hookSpecificOutput.decision).toEqual({ behavior: "allow" });
 });
 
+test("a card says why it asks when Ouroboros's own hook didn't run", () => {
+  const w = words({ tool_name: "Bash", tool_input: { command: "x status", description: "Allow?" }, turn_id: "t1", ouroboros_note: "Not trusted." });
+  expect(w.detail).toBe("Not trusted.\nAllow?\nx status");
+});
+
 // GitHub #1428: one question's answer as words, whatever shape the card sent it in
 test("stepWords: a pick, several picks, own words, a plain string; nothing else", () => {
   const names = ["Red", "Blue", "Green"];

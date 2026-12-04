@@ -44,13 +44,49 @@ _synced = 0
 
 
 def graph_pass(report):
-    """The scheduler keeps the loop current in the knowledge graph (`graph sync`), at most once a minute."""
+    """The scheduler's own passes, at most once a minute: the dreams' cadence, main landing live (main_lands.py), then
+    the knowledge graph."""
     global _synced
     import time
-    from . import graph
     if time.monotonic() - _synced < GRAPH_EVERY:
         return
     _synced = time.monotonic()
+    try:
+        dream_pass(report)
+    except Exception as e:  # never stops the graph's pass
+        report["dreams"] = {"error": str(e)}
+    try:
+        from .main_lands import main_pass
+        main_pass(report)
+    except Exception as e:  # never stops the graph's pass
+        report["main_lands"] = {"error": str(e)}
+    _graph(report)
+
+
+def dream_pass(report, now_ms=None):
+    """Starts each dreamer that is due (dreams.due), on the machine the Dreamers stream lives on (the serving one). A
+    start that fails is tried again next round."""
+    import time
+    from . import dreams
+    from .home import main_here
+    if not main_here():
+        return
+    now = now_ms if now_ms is not None else int(time.time() * 1000)
+    out = {}
+    for d, why in dreams.due(now):
+        try:
+            dreams.start(d, why)
+            dreams.started(d, now)
+            out[d] = why
+        except Exception as e:
+            out[d] = f"failed: {e}"
+    if out:
+        report["dreams"] = out
+
+
+def _graph(report):
+    """Keeps the loop current in the knowledge graph (`graph sync`)."""
+    from . import graph
     g = graph.client()
     try:
         report["graph"] = graph.sync(g, graph.live())

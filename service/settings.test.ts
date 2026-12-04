@@ -394,3 +394,28 @@ test("Agent budget: 1 unit by default, Everywhere's or a space's own, and its we
   s.set("agents.weights", null, "sp7", sp);
   expect(JSON.parse(readFileSync(file, "utf8")).spaces.sp7.agents).toBeUndefined();
 });
+
+test("Install main as it lands: a row for every machine and each one's own, on or off, kept in the file", () => {
+  const s = new Settings();
+  s.start();
+  const rows = () => s.sections(null, [], ["vm"], "box").find((x) => x.name === "Machines")!.rows;
+  const all = rows().find((r) => r.key === "machine.update_from_main")!;
+  expect(all).toMatchObject({ label: "Install main as it lands", options: ["on", "off"] });
+  s.set("machine.update_from_main", "off", "all");
+  expect(JSON.parse(readFileSync(file, "utf8")).everywhere.machine.update_from_main).toBe(false);
+  expect(rows().find((r) => r.key === "machine.update_from_main")!.value).toBe("off");
+  expect(rows().find((r) => r.key === "machine.update_from_main@vm")!.value).toBe("off");
+  s.set("machine.update_from_main@vm", "on");
+  expect(rows().find((r) => r.key === "machine.update_from_main@vm")!.value).toBe("on");
+});
+
+test("Install main as it lands is on by default only for an install from a git checkout", async () => {
+  const { sourceIsCheckout } = await import("./settings.ts");
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const d = mkdtempSync(join(tmpdir(), "rec-"));
+  mkdirSync(join(d, "src", ".git"), { recursive: true });
+  writeFileSync(join(d, "checkout.json"), JSON.stringify({ source: join(d, "src") }));
+  writeFileSync(join(d, "copy.json"), JSON.stringify({ source: join(d, "elsewhere") }));
+  expect([sourceIsCheckout(join(d, "checkout.json")), sourceIsCheckout(join(d, "copy.json")), sourceIsCheckout(join(d, "none.json"))]).toEqual([true, false, false]);
+});

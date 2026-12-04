@@ -465,9 +465,11 @@ class Template(unittest.TestCase):
     def test_assistant_offers_a_desktop_only_when_status_is_ok(self):
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             text = f.read()
-        with open(os.path.join(ROOT, "templates", "worker.md")) as f:
-            worker = f.read()
-        line = next(l for l in text.splitlines() if "ouroboros-desktop <agent-desktop command>" in l)
+        with open(os.path.join(ROOT, "archetypes", "rules", "browser.md")) as f:
+            worker = f.read()   # T4: with ouroboros-desktop itself
+        self.assertIn("only where `ouroboros-desktop --status` is ok", text)
+        with open(os.path.join(ROOT, "archetypes", "rules", "desktop.md")) as f:   # with the command (T6)
+            line = f.read()
         self.assertIn('`ouroboros-desktop --status` says `"ok": true`', line)
         self.assertIn("don't offer the desktop", line)
         self.assertIn("A brief that needs the desktop says", line)

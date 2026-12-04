@@ -287,6 +287,17 @@ Bun.serve<Sock['data'], never>({
     if (path === '/api/screen') return server.upgrade(req, { data: { mode: 'normal', watch: [], screen: url.searchParams.get('key') ?? '' } as any }) ? undefined : new Response('no', { status: 400 })
     // how many times each stand-in terminal was resized (a check for pages trading sizes)
     if (path === '/demo/resizes') return Response.json(Object.fromEntries(termResizes))
+    // a newer web app is served: each open page hears so and updates itself once nothing would be lost (update.ts)
+    // main landed on the serving machine (main lands live): each page says so once
+    if (path === '/demo/landed') {
+      const update = { state: url.searchParams.get('state') ?? 'ok', from: 'a1b2c3d', to: `demo-${Date.now()}`, n: 3, subject: 'Drafts kept', at: Date.now(), ...(url.searchParams.get('state') === 'failed' ? { error: 'checks failed (tsc failed: service/quiet.ts(19,14): Type string is not assignable to type number): nothing was installed' } : {}) }
+      socks.forEach((s) => s.send(JSON.stringify({ type: 'update', update })))
+      return new Response('ok')
+    }
+    if (path === '/demo/newbuild') {
+      socks.forEach((s) => s.send(JSON.stringify({ type: 'build', id: 'demo-newer', version: '9.9.9' })))
+      return new Response('ok')
+    }
     if (path === '/api/terminal') return server.upgrade(req, { data: { mode: 'normal', watch: [], term: url.searchParams.get('chat') ?? '' } as any }) ? undefined : new Response('no', { status: 400 })
     if (path === '/api/ws') {
       // which day to show: the page was opened with ?case=empty or ?case=down (kept in a cookie: the app rewrites its address)

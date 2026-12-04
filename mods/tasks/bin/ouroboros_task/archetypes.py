@@ -1,7 +1,7 @@
 """Archetypes: the personas a task's agent or a Guide starts as, composed from the most generic up.
 
 An archetype is a Markdown file: frontmatter (name, extends, kind, scope, pick-when, status, and optional pairs,
-agent, model, effort, mcp) and a body that says only what its level adds. Composing walks `extends` up to a root: the
+agent, model, effort, mcp, start) and a body that says only what its level adds. Composing walks `extends` up to a root: the
 root's body first, then each child's; settings merge with the child's winning, and `kind` is inherited. The bases
 are the role instructions (templates.instructions), so Settings' editors still edit them: `guide` (assistant.md),
 `worker` and `reviewer`. Shipped archetypes are the repo's archetypes/ folder, carried inside ouroboros-task as
@@ -142,9 +142,9 @@ def settings(levels):
     return out
 
 
-def compose(name):
+def compose(name, found=None):
     """{name, kind, chain, status, origin, settings, text, version}: the archetype as an agent starts from it."""
-    levels = chain(name)
+    levels = chain(name, found)
     for lv in levels:
         if lv["body"] is None:
             lv["body"] = templates.instructions(BASES[lv["name"]][0])
@@ -197,6 +197,16 @@ def mcp_policy(name):
     raise Fail(f"{name}'s mcp is {v!r}: it's guides, all, none or a list of the managed servers' names.")
 
 
+def start_of(name):
+    """`lean` or `default` when the archetype says how its Claude worker starts (`start:`, inherited), None when it
+    doesn't or can't be read: then the Lean start setting decides (launch.lean_start)."""
+    try:
+        v = settings(chain(name)).get("start") if name else None
+    except Fail:
+        return None
+    return v if v in ("lean", "default") else None
+
+
 def mcp_policy_or_default(name):
     """mcp_policy, but never a failure: a start goes on with the default when the archetype can't say."""
     try:
@@ -215,11 +225,13 @@ def check_for_task(name):
 def for_task(s, task):
     """The archetype a task's agent starts as (its own, else worker), recorded on the task with its version. One that
     can't be used any more (deleted, renamed, made a Guide's since it was picked) never stops a start: the agent
-    starts as worker, `fallback` says why, and the task keeps its pick without a version, so putting it back works."""
+    starts as worker, `fallback` says why, and the task keeps its pick without a version, so putting it back works.
+    A share of tasks start on the Reassessor's variant of it (dreams.variant), scored apart by its own version."""
+    from .dreams import variant
     name = task.get("archetype") or "worker"
     try:
         check_for_task(name)
-        a = compose(name)
+        a = variant(name, s.ref(task)) or compose(name)
     except Fail as e:
         if name == "worker":
             raise

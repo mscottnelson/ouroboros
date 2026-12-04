@@ -141,8 +141,8 @@ class Install(unittest.TestCase):
     def p(self, *rel):
         return os.path.join(self.root, *rel)
 
-    def test_an_upstream_install_beside_it_is_never_read_or_moved(self):
-        up, old_data = "shep" + "herdr", "." + "herdr"   # split: bin/rename-upstream would rename them
+    def test_a_shepherdr_install_beside_it_is_never_read_or_moved(self):
+        up, old_data = "shepherdr", ".herdr"
         theirs = self.p(".local/share", up, "installed.json")
         os.makedirs(os.path.dirname(theirs))
         with open(theirs, "w") as f:
@@ -1122,7 +1122,8 @@ class Install(unittest.TestCase):
         main = text[text.index("def main("):]
         self.assertLess(main.index("hand_over(a, argv)"), main.index("cmd_install(a, update="))
         body = text[text.index("def cmd_install("):text.index("def finish_install(")]
-        self.assertIn("stopped = stop_service(r, home)", body)
+        # only a gentle install (main lands live) that changes nothing the service holds skips it
+        self.assertIn('stopped = False if r.gentle and r.restart == "none" else stop_service(r, home)', body)
 
     def test_unit_path_has_hc(self):
         """GitHub #1048: the unit's PATH holds the folder hc was found in, wherever that is (a Nix profile, not
@@ -1904,3 +1905,61 @@ class DoctorSyncedMachines(unittest.TestCase):
         got = mod.machines_needing_fix(root)
         self.assertEqual(got, ["vm-demo needs a fix (its last sync): its link leads to 'default'. "
                                "`ouroboros-task machines sync vm-demo` checks again"])
+
+
+class MainLands(unittest.TestCase):
+    """Main lands live: `update --commit <sha>` installs exactly that commit of the source checkout (never its working
+    tree), and records the checkout and the commit; `--gentle` never stops the service."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ouroboros-main-")
+        self.root = os.path.join(self.tmp, "home")
+        os.makedirs(self.root)
+        self.src = copy_source(os.path.join(self.tmp, "src"))
+        g = ["git", "-C", self.src, "-c", "user.name=t", "-c", "user.email=t@example.test"]
+        self.git = lambda *a: subprocess.run([*g, *a], check=True, capture_output=True, text=True).stdout.strip()
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "one")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_a_commit_installs_as_committed_and_is_recorded(self):
+        run("install", "--root", self.root, "--yes", "--source", self.src)
+        one = self.git("rev-parse", "HEAD")
+        rec = json.load(open(os.path.join(self.root, RECORD)))
+        self.assertEqual(rec.get("commit"), one, "an install from a clean checkout records its commit")
+        core = "core/settings.js"
+        with open(os.path.join(self.src, core), "a") as f:
+            f.write("// two\n")
+        self.git("commit", "-qam", "two")
+        two = self.git("rev-parse", "HEAD")
+        # an edit not committed never ships
+        with open(os.path.join(self.src, core), "a") as f:
+            f.write("// not committed\n")
+        out = run("update", "--root", self.root, "--commit", two, "--gentle").stdout
+        got = open(os.path.join(self.root, SHARE, core)).read()
+        self.assertIn("// two\n", got)
+        self.assertNotIn("not committed", got)
+        rec = json.load(open(os.path.join(self.root, RECORD)))
+        self.assertEqual(rec.get("commit"), two)
+        self.assertEqual(os.path.realpath(rec["source"]), os.path.realpath(self.src), "the checkout stays the source, not the staging copy")
+        self.assertNotIn("service: stopped", out)
+
+    def test_an_unknown_commit_changes_nothing(self):
+        run("install", "--root", self.root, "--yes", "--source", self.src)
+        before = open(os.path.join(self.root, RECORD)).read()
+        p = run("update", "--root", self.root, "--commit", "0" * 40, ok=False)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(open(os.path.join(self.root, RECORD)).read(), before)
+
+    def test_what_restarts_for_a_change(self):
+        cli = installer()
+        S = cli.SHARE
+        self.assertEqual(cli.restart_for([f"{S}/web/dist/index.html", f"{S}/web/dist/assets/a.js"]), "none")
+        self.assertEqual(cli.restart_for([f"{S}/hooks/x.sh", ".config/herdr-core/templates/worker.md"]), "none")
+        # what the service or the helpers it runs read: swapped with it stopped (SHEP-295)
+        for rel in (f"{S}/service/main.ts", f"{S}/core/settings.js", f"{S}/mods/tasks/bin/ouroboros_task/tick.py", f"{S}/bin/ouroboros-secret"):
+            self.assertEqual(cli.restart_for([f"{S}/web/dist/index.html", rel]), "stop", rel)
+        self.assertEqual(cli.restart_for([]), "none")

@@ -11,7 +11,7 @@ import { confirm, openDialog, openForm, openMenu } from './overlay.tsx'
 import { AgentField, MachineField, pickFor, type Pick } from './picker.tsx'
 import { Btn, Cnt, I, IB, MenuGroup, Row, Tgl } from './ui.tsx'
 import { offersRepo, suggestions, tilde, untilde } from '@core/newspace.js'
-import { ROOT } from '@core/spaces.js'
+import { DREAMERS, ROOT } from '@core/spaces.js'
 import { attr } from './attr.ts'
 import { copyText } from './copy.ts'
 import { DictateButton } from './dictate.tsx'
@@ -20,6 +20,7 @@ import { buzz, IOS, still } from './motion.ts'
 import { swapRow } from './sides.ts'
 import { NameWithIcon, SpaceIcon } from './space-icon.tsx'
 import { markSpacesRead, spaceUnread } from './read-marks.ts'
+import { DraftMark, DraftsRow } from './drafts-ui.tsx'
 
 const FILTERS: Filter[] = ['Active', 'Archived', 'All']
 
@@ -438,7 +439,9 @@ export function groupRows(id: string, name: string, spaces: Space[]): MenuRow[] 
     for (const s of all) if (s.parent && inside.has(s.parent) && !inside.has(s.id)) grew = !!inside.add(s.id)
   }
   const nest = (parent: string | null) => void tryAct({ type: 'section', op: 'nest', id, parent })
-  const into = [
+  // the Dreamers stream is permanent (4.3): never moved into another or removed
+  const kept = id === `s:${DREAMERS}`
+  const into = kept ? [] : [
     ...all.filter((s) => !inside.has(s.id) && s.id !== me?.parent && (s.machine ?? '') === (me?.machine ?? '')).map((s) => ({ label: s.name, run: () => nest(s.id) })),
     ...(me?.parent ? [{ label: 'Top level', run: () => nest(null) }] : []),
   ]
@@ -447,7 +450,7 @@ export function groupRows(id: string, name: string, spaces: Space[]): MenuRow[] 
     { icon: 'pen', label: 'Rename', run: () => renameDialog(name, (n) => tryAct({ type: 'rename', id, name: n })) },
     ...(into.length ? [{ icon: 'folder' as const, label: 'Move into stream', sub: into }] : []),
     // removing a group keeps its spaces, ungrouped, and its streams, one level up
-    { icon: 'bin', label: 'Remove stream', danger: true, line: true, run: () => void removeGroup(id, name) },
+    ...(kept ? [] : [{ icon: 'bin' as const, label: 'Remove stream', danger: true, line: true, run: () => void removeGroup(id, name) }]),
   ]
 }
 
@@ -491,7 +494,7 @@ function SpaceRow({ snap, p, sub, under, siblings, section, depth, within }: { s
   const fresh = at !== p.id && spaceUnread(snap, p)
   return (
     <div className="rowx" data-project={p.id} data-section={section} data-machine={p.machine} data-drop={under} data-within={within} {...nested(depth)} onPointerDown={dragSpace(snap, p, under, siblings)}>
-      <Row lead={<SpaceIcon snap={snap} id={p.id} />} label={tilde ? '~' : p.name} {...(tilde ? { 'aria-label': spaceLabel(snap, p.id) } : {})} className={[sub ? 'sub' : '', dim ? 'dim' : '', fresh ? 'unread' : ''].join(' ')} current={at === p.id} end={<Cnt n={n} />} onClick={() => go(p.id)} />
+      <Row lead={<SpaceIcon snap={snap} id={p.id} />} label={tilde ? '~' : p.name} {...(tilde ? { 'aria-label': spaceLabel(snap, p.id) } : {})} className={[sub ? 'sub' : '', dim ? 'dim' : '', fresh ? 'unread' : ''].join(' ')} current={at === p.id} end={<><DraftMark chat={p.chat} open={at === p.id} /><Cnt n={n} /></>} onClick={() => go(p.id)} />
       <IB
         icon="dots"
         label={`More for ${tilde ? spaceLabel(snap, p.id) : p.name}`}
@@ -724,9 +727,10 @@ export function List({ snap }: { snap: Snapshot }) {
       </div>
       {ev && (
         <div className="rowx">
-          <Row lead={<SpaceIcon snap={snap} id={ev.id} />} label={ROOT} current={ui.at === ev.id} onClick={() => go(ev.id)} />
+          <Row lead={<SpaceIcon snap={snap} id={ev.id} />} label={ROOT} current={ui.at === ev.id} end={<DraftMark chat={ev.chat} open={ui.at === ev.id} />} onClick={() => go(ev.id)} />
         </div>
       )}
+      <DraftsRow snap={snap} />
       {machines.flatMap((m) => {
         const { machine, groups, spaces, filter } = m
         const key = machine.machine
