@@ -19,11 +19,11 @@ import shlex
 import subprocess
 import time
 
-from . import base
+from . import base, sidecars
 from .shipped_archetypes import RULES as SHIPPED
 
-# The precedence, first to last (docs/ouroboros.md names it; a test keeps the two equal). sidecar: unit 3.5; stream: no
-# source until streams are built (Build units 4.2).
+# The precedence, first to last (docs/ouroboros.md names it; a test keeps the two equal). sidecar: sidecars.py; stream:
+# no source until streams are built (Build units 4.2).
 LAYERS = ("user", "sidecar", "repo", "stream", "space", "archetype", "shipped")
 EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
 # Files that steer agents by name: their instructions, settings and hooks, and git's hooks. Any case: macOS's disk
@@ -137,6 +137,7 @@ def sources(w, top, harness):
     """{layer: [rule]} for an agent (w: ouro.who's space and archetype; top: its repo's root, or its folder)."""
     out = {layer: [] for layer in LAYERS}
     out["user"] = _folder(root(), "user")
+    out["sidecar"] = sidecars.rules(top)
     if harness != "claude" and top:   # Claude Code reads a repo's path-scoped .claude/rules itself
         # a repo's rules steer by path only, as Claude Code's do: a cloned repo never answers a command or a message
         out["repo"] = [{**r, "commands": [], "when": [], "errors": []} for r in _folder(os.path.join(top, ".claude", "rules"), "repo", need="paths")]
