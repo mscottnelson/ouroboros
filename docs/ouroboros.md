@@ -1,12 +1,12 @@
 # ouroboros: a team that measures itself
 
-Ouroboros (codename snakeherdr) is upstream `eliasstravik/shepherdr` with one change of shape: the fixed Assistant, worker and reviewer become a team of
-archetypes, arranged into streams, with context arriving when it is needed, and a permanent group that watches how
-well it all works and changes it. This page is the design. Nothing on it is built until "Build units" says so.
+Ouroboros runs coding agents as a team: archetypes in place of fixed roles, arranged into streams, with context
+arriving when it is needed, and a permanent group that watches how well it all works and changes it. This page is the
+design. Nothing on it is built until "Build units" says so.
 
 ## Names
 
-| Upstream | Ouroboros | What it is |
+| Old name or id | Ouroboros | What it is |
 |---|---|---|
 | Everything | **Okeanos** (oke) | The root Guide: every stream, space and machine, from one chat |
 | a space's Assistant | **Guide** | A long-lived team member of a stream or space |
@@ -17,12 +17,11 @@ well it all works and changes it. This page is the design. Nothing on it is buil
 Okeanos is the world-encircling river, often drawn as a serpent biting its tail, that every stream rises from and
 returns to. Its old name, Yggdrasil, still reaches it: as a space's stored Guide archetype, in a chat or by voice.
 
-Upstream's product name is Ouroboros's everywhere: commands, env variables, labels, the herdr-core session, folders,
-the service and its port (7790), so an upstream install can stay installed beside this one. `bin/rename-upstream` makes that
-rename the same way every time, which keeps upstream releases mergeable (see Upstream); `test/test_rename_upstream.py`
-fails while any upstream name is left. Other internal ids (`coordinator`, settings keys) stay upstream's. The two never
-run at once (stop one before starting the other), so they share herdr-core's one templates folder, where both name the
-role files `assistant`, `worker` and `reviewer`.
+Ouroboros's name is on everything it installs: commands, env variables, labels, the herdr-core session, folders,
+the service and its port (7790), so a Shepherdr install can stay installed beside it. Some internal ids (`coordinator`,
+settings keys) keep their Shepherdr names, which people's settings hang on. The two never run at once (stop one before
+starting the other), so they share herdr-core's one templates folder, where both name the role files `assistant`,
+`worker` and `reviewer`.
 
 ## Shape
 
@@ -348,7 +347,7 @@ Where this diverges: there are no fixed model tiers. Which model suits which kin
 ### Hooks by harness
 
 Checked against each harness's docs on 2026-12-03 ([agents-and-terms](agents-and-terms.md), "Context hooks on each
-launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for the events snakeherdr uses.
+launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for the events Ouroboros uses.
 
 | | Claude Code | Codex | Fallback |
 |---|---|---|---|
@@ -399,7 +398,7 @@ log evidence for it.
 | Reassessor | Reassesses the prompts of idle and low-scoring archetypes and Guides | scorecards, the ledger, failed tasks' logs, the context log | archetype text, as a variant beside the current one; role-file words, as a proposal |
 | Router | Updates model routing from the scorecards | scorecards per task kind × harness × model × effort | `routing.json` weights |
 | Gardener | Prunes memory and seeding: stream and sidecar memory, each harness's own memory, drift in `AGENTS.md`, context rules | memory stores, the context log, every seed's size against its budget | memory entries as proposals; context rules (merge, shorten, retire), rule triggers |
-| Ouroboros | Finds what snakeherdr no longer needs: archetypes, hooks, settings and code paths no task used | the context log, the ledger, settings in use | retires policy; code only as a proposed task |
+| Ouroboros | Finds what Ouroboros no longer needs: archetypes, hooks, settings and code paths no task used | the context log, the ledger, settings in use | retires policy; code only as a proposed task |
 | Architect | Team layout and channels: which streams need a Guide, who tells whom, which chats are noise | streams, Guides' chats and their news volume | who is told what; new Guides only as proposals |
 
 **Seeding concision is standing work**, not a cleanup: the Gardener's every dream measures each seed against
@@ -425,7 +424,7 @@ From [Agent harnesses need their eBPF](https://ut-infraai.github.io/2026/12/01/a
 enforce the rules. In their tests, one agent rewrote the update checker to pass everything. Another trimmed token
 counts in a way that hid a context overflow from itself and from the fallback, and every guardrail approved it. Their
 answer is eBPF's split: the harness owns the mechanisms, and agents write policy through narrow, typed hooks that are
-checked before they load. snakeherdr takes the same split:
+checked before they load. Ouroboros takes the same split:
 
 - **Mechanism is out of a dream's reach:** the ledger, token counts, scorecards, the hook dispatcher, sync, the journal
   and the checker itself. A dreamer that could edit how it is measured could make itself look good.
@@ -440,8 +439,8 @@ checked before they load. snakeherdr takes the same split:
 - **Fallback.** A policy that fails while running gives way to the last version that passed, then the shipped one.
 - **No meters in a worker's prompt.** Token counts, budgets and scores steer policy and the Dreamers; the acting agent
   never sees them. In the article, a live context meter made agents rush to finish, and success fell from 92% to 52%.
-- **Enforced, not asked for.** Budgets and caps are applied by snakeherdr at launch and in hooks, not requested of the
-  model. There is no API proxy, which is how the article counts cost and sets effort: snakeherdr stays within hooks,
+- **Enforced, not asked for.** Budgets and caps are applied by Ouroboros at launch and in hooks, not requested of the
+  model. There is no API proxy, which is how the article counts cost and sets effort: Ouroboros stays within hooks,
   local logs and documented flags (agents-and-terms).
 
 **Execution policies a dream may tune, per archetype or task kind.** Each hook is checked against its harness's docs
@@ -489,13 +488,6 @@ Each row stays in the person's setup until its replacement is built:
 | a wait-on-anything skill | waiting on any external state, not only GitHub's PR and CI news |
 | memory curation | the Gardener |
 | one careful reviewer, at most three agents at once | a running cap (`tasks.max_running` is ignored today) and the review policy as settings |
-
-## Upstream
-
-Upstream (`eliasstravik/shepherdr`) releases almost daily. A weekly check-in (`.claude/hooks/upstream-checkin.sh`) says
-what upstream has that `main` hasn't taken, and changes come in by choice: as their renamed tree, committed onto the
-`upstream-renamed` branch and merged from there, so only real conflicts surface (`bin/rename-upstream`'s header has the
-commands).
 
 ## Build units
 

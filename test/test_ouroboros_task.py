@@ -6367,6 +6367,19 @@ class CodexAsksOnTheCard(unittest.TestCase):
         out = self.run_allow("/x/ouroboros-task status SHEP-1 hi", 'echo "should not run"')
         self.assertEqual(json.loads(out.stdout)["hookSpecificOutput"]["decision"], {"behavior": "allow"}, out.stderr)
 
+    def test_a_codex_request_is_marked_for_the_card_hook(self):
+        # ask-hook.sh's own copy steps aside only for a request this hook marks (chained/<sha256 of its bytes>): an
+        # untrusted -c hook Codex never ran leaves none, and the card asks instead of nobody
+        import hashlib
+        app = tempfile.mkdtemp()
+        req = json.dumps({"tool_name": "Bash", "tool_input": {"command": "/x/ouroboros-task status SHEP-1 hi"}, "turn_id": "t1"})
+        code = ("import sys, argparse; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]);"
+                "from ouroboros_task.launch import cmd_allow; cmd_allow(argparse.Namespace(command='/x/ouroboros-task', sandboxed=True))")
+        env = {**os.environ, "OUROBOROS_SHARE": app, "HOME": app, "HERDR_APP_HOME": app}
+        r = subprocess.run([sys.executable, "-c", code, BIN], input=req, capture_output=True, text=True, env=env)
+        self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["decision"], {"behavior": "allow"}, r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(app, "data", "chat-asks", "chained", hashlib.sha256(req.encode()).hexdigest())))
+
     def test_anything_else_goes_to_the_card(self):
         card = ('[ "$OUROBOROS_ASK_CHAINED" = 1 ] || exit 0; grep -q "rm -rf build" || exit 0; '
                 'echo \'{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"no"}}}\'')
@@ -12434,7 +12447,7 @@ class StackedTasks(unittest.TestCase):
 
 
 class Archetypes(unittest.TestCase):
-    """snakeherdr step 2: a task's agent starts as an archetype, composed from the most generic up. The bases are the
+    """Build unit 2: a task's agent starts as an archetype, composed from the most generic up. The bases are the
     role files (worker.md, reviewer.md, assistant.md as `guide`); shipped archetypes come from the repo's archetypes/,
     the person's own from ~/.config/ouroboros/archetypes/ (OUROBOROS_TASK_ARCHETYPES here). A real task list on disk
     and a throwaway git repo (Scheduled's)."""
@@ -13032,7 +13045,7 @@ class Archetypes(unittest.TestCase):
 
 
 class ContextHooks(unittest.TestCase):
-    """snakeherdr unit 3.1 (docs/ouroboros.md "Context, just in time"): one dispatcher, `ouroboros-task ouro-hook <event>`,
+    """Build unit 3.1 (docs/ouroboros.md "Context, just in time"): one dispatcher, `ouroboros-task ouro-hook <event>`,
     given to every agent Ouroboros starts (Claude Code in its --settings, Codex with -c), never written into ~/.claude or
     ~/.codex. SessionStart gives bearings, read from the agent's terminal labels and its task list. A throwaway task
     store, templates and archetypes; hc is faked through hc_json."""
@@ -13691,7 +13704,7 @@ class StreamGuides(unittest.TestCase):
 
 
 class ContextRules(unittest.TestCase):
-    """snakeherdr unit 3.2 (docs/ouroboros.md "Context, just in time"): context rules by layer, once a session,
+    """Build unit 3.2 (docs/ouroboros.md "Context, just in time"): context rules by layer, once a session,
     under the cap; the report contract pinned at a worker's start and checked at Stop without blocking; edits to
     agent-workflow files flagged for review, never reverted; every injection in the context log. ContextHooks' world."""
 
@@ -14413,7 +14426,7 @@ class ContextRules(unittest.TestCase):
 
 
 class Sidecars(unittest.TestCase):
-    """snakeherdr unit 3.5 (docs/ouroboros.md "Sidecars: personal and work"): a session in a work-scoped folder (by a
+    """Build unit 3.5 (docs/ouroboros.md "Sidecars: personal and work"): a session in a work-scoped folder (by a
     path glob or a git remote's owner) gets the work sidecar's rules and identity, never the personal one's; anywhere
     else, the personal one's. ContextRules' world, with throwaway sidecars."""
 
