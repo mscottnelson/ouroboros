@@ -5,7 +5,8 @@ in ~/.claude or ~/.codex. It reads the hook's JSON on stdin and answers with hoo
 shape both harnesses take for these events. SessionStart gives bearings, read from the agent's terminal labels and its
 task list, a worker's or helper's report contract (PINNED), and after compaction its archetype's identity paragraph.
 PreToolUse gives the context rules a file or command calls up (rules.py); PostToolUse flags an edit to an
-agent-workflow file and nudges a worker QUIET seconds without a status; Stop checks the report's Status line and sweeps the turn for agent-workflow changes, adding
+agent-workflow file and nudges a worker QUIET seconds without a status; Stop reads the report's Status line (partial
+and blocked set its task's Needs you, needs-input goes to its Guide) and sweeps the turn for agent-workflow changes, adding
 nothing (so it never blocks), and UserPromptSubmit gives what Stop found. Never a token count, budget or score: the
 acting agent never sees a meter. At most CAP characters an answer. Each injection is a personal-analytics event and a
 line in the context log, ids and numbers only.
@@ -367,13 +368,14 @@ def bearings(w):
 PINNED = ("Report contract: end your final message with one line of its own, before any <hc suggest/> lines: "
           "`Status: done|partial|blocked|needs-input after <n> passes: <reason>`. done: the exit test passed, with its "
           "evidence; partial: you stopped short (a stall, below), saying what passed and what remains; blocked: it needs "
-          "a change outside your scope or say; needs-input: a question only your Guide or the person can answer, asked "
-          "as your brief says. A final message without the line counts as partial.\n"
+          "a change outside your scope or say; needs-input: a question for your Guide, above the line (sent there; "
+          "no question card). A final message without the line counts as partial.\n"
           "Stall rule: when the same check fails the same way after two different fixes, or still fails after 3 fix "
           "rounds, stop and report partial with what you tried. Never repeat a fix hoping for another result.")
 MISSING = ("Your last message ended without its Status line, so it counts as partial. End each report with one line of "
            "its own: `Status: done|partial|blocked|needs-input after <n> passes: <reason>`.")
 WORKERS = ("worker", "helper")
+QUESTION_MAX = 2000   # of a needs-input report's message, sent on to its Guide
 NUDGE = ("Five minutes without a status: run your `ouroboros-task status` command with what you're doing now, "
          "--done and --left.")
 
@@ -487,7 +489,7 @@ def post_tool(data, harness):
 
 
 def stop(data, harness):
-    """A worker's or helper's turn ends: its Status line read into the context log, and the turn swept for
+    """A worker's or helper's turn ends: its Status line read into the context log (a worker's moves its task), and the turn swept for
     agent-workflow changes. Adds nothing to the context, so it never makes the agent go on; what it found waits for
     the next prompt."""
     from . import rules
@@ -501,6 +503,8 @@ def stop(data, harness):
         notes = st.setdefault("notes", [])
         if not state:
             notes.append(MISSING)
+        elif w.get("kind") == "worker" and w.get("key"):
+            _exit(w, state, data.get("last_assistant_message"))
         new = _flag(st, w, rules.swept(st["start"], data.get("session_id"))) if "start" in st else []
         if new:
             rules.log("workflow", hook="Stop", n=len(new), session=data.get("session_id"), task=w.get("task"),
@@ -515,6 +519,21 @@ def stop(data, harness):
                              "They are flagged for review (nothing was undone). If you changed them, name them in your "
                              "report; if not, say they weren't yours.")
     return w, []
+
+
+def _exit(w, state, said):
+    """The report moves its task (commands.exit_state): its reason, and for needs-input the question before it."""
+    from . import commands
+    lines = [x for x in str(said or "").splitlines() if not re.fullmatch(r"\s*<hc\b[^>]*/>\s*", x)]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    m = re.search(r"pass(?:es)?: (.+)$", lines[-1].strip().strip("*`_")) if lines else None
+    reason = m.group(1).strip() if m else ""
+    question = "\n".join(lines[:-1]).strip()[-QUESTION_MAX:]
+    try:
+        commands.exit_state(w["key"], state, reason, question, w.get("guide") or w.get("space"))
+    except Exception:   # a busy list or a gone folder: the report is still logged
+        pass
 
 
 def prompt(data, harness):

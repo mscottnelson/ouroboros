@@ -11,7 +11,7 @@ import sys
 import time
 
 from . import budget, sandbox, stack
-from .base import Fail, git, guard, now, own_core_check, run, STORE, stop_note, VERSION
+from .base import ENTRY, Fail, git, guard, now, own_core_check, run, STORE, stop_note, VERSION
 from .settings import (
     agent_argv, agent_key, bare, check_automatic_agent, merge_policy, review_limits, set_opts, set_task, settings_block, settings_for, space_base,
     require_task_cli, reviewer_pick, task_settings, worker_argv, worktrees_on, setting_sources, SET_BY,
@@ -39,6 +39,46 @@ from .when import when_from
 
 
 # ---- commands -------------------------------------------------------------------------------
+
+# ---- exit states (docs/ouroboros.md "The loop") -----------------------------------------------------------
+# A worker's Status line, read at its Stop: partial and blocked are Needs you with its reason (as attention, kept as
+# exit too, so its next report or the person's reply takes off only that); needs-input goes to its Guide, no card.
+EXIT_WORDS = {"blocked": "Blocked", "partial": "Stopped short"}
+
+
+def clear_exit(t):
+    """Takes off the Needs you a report set, while it is still the task's attention. Returns whether it changed."""
+    was = t.pop("exit", None)
+    if was is None:
+        return False
+    if t.get("attention") == was:
+        t.pop("attention", None)
+        t.pop("attention_at", None)
+    return True
+
+
+def exit_state(key, state, reason, question="", guide=None):
+    """A worker's report (key: its task's label, <slug>#<id>) moves its Working task, as EXIT_WORDS above. Never waits
+    long: Stop runs it."""
+    slug, _, num = (key or "").rpartition("#")
+    d = read_list(os.path.join(STORE, slug + ".json")) if slug and num.isdigit() else None
+    if not is_task_list(d):
+        return
+    with Store(locate(d["folder"]), wait=2) as s:
+        t = next((x for x in s.data["tasks"] if isinstance(x, dict) and x.get("id") == int(num)), None)
+        if not t or t.get("state") != "running":
+            return
+        s.dirty = clear_exit(t) or s.dirty
+        if state in EXIT_WORDS:
+            t["attention"] = t["exit"] = f"{EXIT_WORDS[state]}: {reason}"
+            t["attention_at"] = now()
+            s.dirty = True
+        name = f'{s.ref(t)} "{t.get("title") or ""}"'
+    if state == "needs-input" and guide:
+        text = f"{name} needs input from you, its Guide: {reason}" + (f"\n\n{question}" if question else "")
+        subprocess.Popen([ENTRY, "tell-assistant", guide, text], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+
 
 def cmd_where(args):
     loc = locate(args.folder)
@@ -1872,7 +1912,7 @@ def cmd_reply(args):
             t["state"], t["reopened_at"] = "running", now()
             s.dirty = True
         sent, started = tell(s, t, str(text), args, person=True)
-        if clear_stopped(t):
+        if clear_stopped(t) | clear_exit(t):
             s.dirty = True
         v = view(s, t)
     say(args, {**v, "terminal": sent, "new_agent": started, "reopened": was == "done"},
