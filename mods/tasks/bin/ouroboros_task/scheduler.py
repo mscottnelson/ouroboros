@@ -37,3 +37,23 @@ def ensure_scheduler(quiet=False):
              "--", sys.executable, ENTRY, "scheduler"])
     started = r.returncode == 0
     return {"running": started, "started": started, "note": "Started the scheduler." if started else f"Couldn't start the scheduler: {r.stderr.strip()}"}
+
+
+GRAPH_EVERY = 60
+_synced = 0
+
+
+def graph_pass(report):
+    """The scheduler keeps the loop current in the knowledge graph (`graph sync`), at most once a minute."""
+    global _synced
+    import time
+    from . import graph
+    if time.monotonic() - _synced < GRAPH_EVERY:
+        return
+    _synced = time.monotonic()
+    g = graph.client()
+    try:
+        report["graph"] = graph.sync(g, graph.live())
+    finally:
+        if isinstance(g, graph.Client):
+            g.close()

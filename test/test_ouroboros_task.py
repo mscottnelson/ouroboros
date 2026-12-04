@@ -13763,6 +13763,52 @@ class ContextRules(unittest.TestCase):
                                  "cd sub\ngh pr create --fill")):
             self.assertIn("ouroboros-task ready", self.run_cmd(cmd, session=f"c-{i}"), cmd)
 
+    # ---- 3.3: command names, message tags, cadence -------------------------------------------------------------
+    def test_a_command_rule_fires_on_the_command_by_its_full_path(self):
+        self.rule(self.ruledir, "finish", 'commands: ["ouroboros-task ready"]', "Rebase onto main before ready.")
+        self.assertEqual(self.run_cmd("/opt/x/bin/ouroboros-task status SHOP-2 'Testing' --done 40"), "")
+        self.assertEqual(self.run_cmd("/opt/x/bin/not-ouroboros-task ready SHOP-2"), "")
+        self.assertIn("Rebase onto main", self.run_cmd("/opt/x/bin/ouroboros-task ready SHOP-2 --folder /opt/app --summary 'Done'"))
+        self.rule(self.ruledir, "local", 'commands: ["./build.sh"]', "Build in the throwaway folder.")
+        self.assertEqual(self.run_cmd("/opt/other/build.sh", session="s-2"), "")   # a rule naming a path keeps its path
+
+    def test_a_message_tag_rule_fires_once_on_the_tag_with_its_attributes(self):
+        self.rule(self.ruledir, "gh-news", 'when: ["<ouroboros-github>"]', "A failure your change caused: fix it.")
+        prompt = lambda text: self.context("UserPromptSubmit", {"session_id": "s-1", "cwd": self.folder, "prompt": text})  # noqa: E731
+        self.assertEqual(prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'), "")
+        self.assertIn("fix it", prompt('<ouroboros-github task="SHOP-2" pr="7">Check failed</ouroboros-github>'))
+        self.assertEqual(prompt('<ouroboros-github task="SHOP-2" pr="7">Review</ouroboros-github>'), "")   # once
+
+    def test_a_worker_is_nudged_for_its_status_once_five_minutes_pass_without_one(self):
+        clock = [1000.0]
+        self.mock.patch.object(self.ouro, "now", lambda: clock[0]).start()
+        self.addCleanup(self.mock.patch.stopall)
+        after = lambda tool, at, ti=None: (clock.__setitem__(0, 1000.0 + at), self.context(  # noqa: E731
+            "PostToolUse", {"session_id": "s-1", "cwd": self.folder, "tool_name": tool, "tool_input": ti or {}}))[1]
+        self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        self.assertEqual(after("Grep", 299), "")   # never sooner
+        self.assertIn("ouroboros-task status", after("Grep", 300))   # any tool
+        self.assertEqual(after("Read", 400), "")   # once
+        self.assertIn("ouroboros-task status", after("Read", 600))
+        after("Bash", 650, {"command": "/opt/x/bin/ouroboros-task status SHOP-2 --folder /opt/app 'Testing' --done 60 --left 5m"})
+        self.assertEqual(after("Grep", 949), "")   # a status resets the clock
+        after("Bash", 950, {"command": "ouroboros-task status SHOP-2 --done 70"})
+        clock[0] = 1000.0 + 1100
+        self.context("PostToolUse", {"session_id": "s-1", "tool_name": "Bash", "tool_response": {"exit_code": 1},
+                                     "tool_input": {"command": "ouroboros-task status SHOP-2 'x'"}})   # refused: no reset
+        clock[0] = 1000.0 + 1260
+        self.assertEqual(self.context("PostToolUse", {"session_id": "s-1", "tool_name": "Grep", "tool_input": {},
+                                                      "agent_id": "a1"}), "")   # a subagent's call is never nudged
+        self.assertIn("ouroboros-task status", after("Grep", 1261))
+        st = json.loads(self.ouro.hooks_argv(["claude"])[2])["hooks"]["PostToolUse"][0]
+        self.assertNotIn("matcher", st)   # every tool, in both harnesses
+        self.assertEqual(self.ouro.MATCHERS["codex"].get("PostToolUse"), None)
+        # a Guide is never nudged
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.context("SessionStart", {"session_id": "g-1", "source": "startup", "cwd": self.folder})
+        for clock[0] in (9000.0, 9999.0):
+            self.assertEqual(self.context("PostToolUse", {"session_id": "g-1", "tool_name": "Grep", "tool_input": {}}), "")
+
     def test_a_mode_change_or_a_link_is_judged_by_what_git_would_commit(self):
         repo = self.repo()
         self.write(os.path.join(repo, ".githooks", "pre-commit"), "#!/bin/sh\n")
