@@ -6367,6 +6367,19 @@ class CodexAsksOnTheCard(unittest.TestCase):
         out = self.run_allow("/x/ouroboros-task status SHEP-1 hi", 'echo "should not run"')
         self.assertEqual(json.loads(out.stdout)["hookSpecificOutput"]["decision"], {"behavior": "allow"}, out.stderr)
 
+    def test_a_codex_request_is_marked_for_the_card_hook(self):
+        # ask-hook.sh's own copy steps aside only for a request this hook marks (chained/<sha256 of its bytes>): an
+        # untrusted -c hook Codex never ran leaves none, and the card asks instead of nobody
+        import hashlib
+        app = tempfile.mkdtemp()
+        req = json.dumps({"tool_name": "Bash", "tool_input": {"command": "/x/ouroboros-task status SHEP-1 hi"}, "turn_id": "t1"})
+        code = ("import sys, argparse; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]);"
+                "from ouroboros_task.launch import cmd_allow; cmd_allow(argparse.Namespace(command='/x/ouroboros-task', sandboxed=True))")
+        env = {**os.environ, "OUROBOROS_SHARE": app, "HOME": app, "HERDR_APP_HOME": app}
+        r = subprocess.run([sys.executable, "-c", code, BIN], input=req, capture_output=True, text=True, env=env)
+        self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["decision"], {"behavior": "allow"}, r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(app, "data", "chat-asks", "chained", hashlib.sha256(req.encode()).hexdigest())))
+
     def test_anything_else_goes_to_the_card(self):
         card = ('[ "$OUROBOROS_ASK_CHAINED" = 1 ] || exit 0; grep -q "rm -rf build" || exit 0; '
                 'echo \'{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"no"}}}\'')
