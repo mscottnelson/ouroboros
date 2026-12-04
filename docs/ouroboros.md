@@ -192,8 +192,9 @@ runs it (K2). Streams arrive with 4.1.
 
 **How a provider plugs in:** the settings file's `graph`, shaped like the managed MCP set: `{ "command": …, "args": […],
 "env": { "NAME": "${NAME}" } }`, a long-lived process speaking JSON lines on stdin and stdout; a sidecar may name its
-own, and what is written in its scope goes only there. `ouroboros-task graph check` runs the contract's tests against
-the configured provider.
+own, and what is written in its scope goes only there. A provider serves at least `hello` and `put`; an operation its
+`hello` leaves out goes to the default store, which then keeps its writes too. `ouroboros-task graph check` runs the
+contract's tests against the configured provider: a fixture in scope `graph-check`, each answer against the default's.
 
 **No provider:** the default is a file store in the data folder (JSON lines per scope) that serves every operation
 plainly: memory by word match, `compress` by exact duplicates and `supersedes` edges. A provider that is down or
@@ -487,14 +488,15 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 4.0: the sidebar's
 groups named streams, display only. K1: the knowledge graph's contract and default store, with the loop's
-nodes (`ouroboros-task graph`).
+nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
+`graph sync`.
 
 ### The knowledge graph
 
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
 | K1 Contract and default store | new `graph.py`, `cli.py`, new `test/test_graph.py` | the contract's tests pass against the default store: `put` is idempotent, each query answers from fixture nodes, `hello` lists the operations; fixture tasks and terminals derive the loop's nodes and `oversees` edges | — |
-| K2 Providers | `graph.py`, settings, `scheduler.py` | a fake provider named in `graph` gets the requests; one that sleeps past 300 ms leaves the hook answering without it and its writes replay later; `graph check` fails a provider that breaks the contract; the scheduler's pass runs `graph sync` | K1 |
+| K2 Providers | `graph.py`, `cli.py`, settings (`graph`), `scheduler.py`, `automations.py` (the pass's call) | a fake provider named in `graph` gets the requests; one that sleeps past 300 ms leaves the hook answering without it and its writes replay later; `graph check` fails a provider that breaks the contract; the scheduler's pass runs `graph sync` | K1 |
 
 ### 3. Hooks, context rules, sidecars
 
