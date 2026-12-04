@@ -1948,6 +1948,17 @@ class NoFalseNeedsYou(unittest.TestCase):
                 if "own_work" in c["task"]:
                     self.assertEqual(self.agents.own_work(task, live, ready=task["state"] == "ready"), c["task"]["own_work"], c["name"])
 
+    def test_codex_code_mode_exec_names_its_command(self):
+        """A Codex worker on its own command approval read "Use exec": its exec tool is JavaScript whose
+        tools.exec_command({cmd: …}) is the command that asks."""
+        log = os.path.join(self.dir, "exec.jsonl")
+        call = {"type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "c1", "name": "exec", "input":
+                'text(await tools.exec_command({cmd:"ouroboros-task status X \\"Reading\\" --done 5",sandbox_permissions:"require_escalated"}));'}}
+        with open(log, "w") as f:
+            f.write(json.dumps(call) + "\n")
+        task = {**self.task, "agents": [{"address": "t1", "log": log}]}
+        self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), 'Run: ouroboros-task status X "Reading"…')
+
     def test_a_question_on_the_card_needs_you_while_it_reads_working(self):
         """#995: a worker sat on its AskUserQuestion card, the task Working (needs None) and then stalled. The card's
         request (ask-hook.sh's file) makes it Needs you, with the question as its reason; one a killed hook left

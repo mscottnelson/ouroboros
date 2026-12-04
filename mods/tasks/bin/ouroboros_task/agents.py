@@ -511,7 +511,7 @@ def block_why(cli, b):
 
 def before_session(k, log):
     """Whether a live agent hasn't begun its session: no turn, not asking, and its session log not written lately."""
-    if status_word(k) in ("blocked", "idle", "done") or k.get("turn"):
+    if status_word(k) in ("blocked", "idle", "done") or k.get("turn") != 0:  # hc get always says turn
         return False
     try:
         return now() - os.path.getmtime(log) * 1000 > START_LOG_QUIET_MS
@@ -736,7 +736,7 @@ def permission_words(tool, value, cwd=None):
         r = f[len(cwd) + 1:] if cwd and f.startswith(cwd + "/") else "~" + f[len(HOME):] if f.startswith(HOME + "/") else f
         return r if len(r) <= 32 else os.path.basename(f)
     first = lambda x: str(x or "").split("\n")[0]
-    if tool == "Bash" or (tool in ("shell", "exec_command", "local_shell") and value.get("command")):
+    if tool == "Bash" or (tool in ("shell", "exec_command", "local_shell", "exec") and value.get("command")):
         cmd = value.get("command") or value.get("cmd")
         return f"Run: {first(' '.join(cmd) if isinstance(cmd, list) else cmd)}" if cmd else None
     if tool in ("Write", "Read"):
@@ -780,6 +780,13 @@ def ask_reason(task, address, req=None, kind=None, msg=None):
                     args = json.loads(p.get("arguments") or "{}")
                 except (TypeError, ValueError):
                     args = {}
+                # Codex's code-mode exec: JavaScript whose tools.exec_command({cmd: "…"}) is what asks.
+                m = re.search(r'exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")', str(p.get("input") or ""))
+                if m:
+                    try:
+                        args = {"command": json.loads(m.group(1))}
+                    except ValueError:
+                        pass
                 pending = {"id": p.get("call_id"), "name": p.get("name"), "input": args if isinstance(args, dict) else {}}
             elif d.get("type") == "response_item" and p.get("type") in ("function_call_output", "custom_tool_call_output"):
                 done.add(p.get("call_id"))
