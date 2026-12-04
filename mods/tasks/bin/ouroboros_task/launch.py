@@ -687,7 +687,7 @@ def closing_line(s, task, parent=None, argv=None):
     done = "finished and committed" if task.get("mode") == "worktree" else "finished"
     ht = own_path()
     text = (f"When the work is {done}, run `{ht} ready {s.ref(task)} --folder {shlex.quote(s.loc['folder'])} "
-            f"--summary \"<what the person now sees or can do, plain words, at most {SUMMARY_MAX} characters>\"` (optionally "
+            f"--summary \"<what the person now sees or can do, plain words, at most {SUMMARY_MAX} characters>\"` ({'optionally' if task.get('exit') else 'with'} "
             f"`--details \"<a few short bullets in plain words, one per line: what changed for the person first, then how it was checked>\"`; with `--agents-md \"<one line>\"` when you learned something "
             f"about setting up or testing this repo that its AGENTS.md lacks). The person marks it as done from there; never mark it done yourself.")
     if task.get("mode") == "worktree":

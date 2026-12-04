@@ -2935,6 +2935,10 @@ class MergedOnlyWithOwnWork(unittest.TestCase):
         with self.assertRaisesRegex(self.commands.Fail, r"no exit test.*--details"):
             self.ready_said(details=None)
         self.assertEqual(self.task["state"], "running")
+        # an earlier ready's details don't count for a new summary, which drops them
+        self.task.update(state="running", details="- Read five sources")
+        with self.assertRaisesRegex(self.commands.Fail, r"no exit test"):
+            self.ready_said(summary="Second try.", details=None)
         self.task["exit"] = "the options page lists three"
         self.assertEqual(self.ready_said(details=None), "ready")
 
@@ -12281,10 +12285,12 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(t["exit"], "pytest test/test_login.py passes")
         self.assertIn("Exit test: pytest test/test_login.py passes", b)
         self.assertIn("Exit test: pytest test/test_login.py passes", h)
+        self.assertIn("(optionally `--details", b)
         self.run_cmd(self.commands.cmd_edit, id=v["ref"], exit="")
         b, h, t = self.brief(v["ref"])
         self.assertNotIn("exit", t)
         self.assertNotIn("Exit test:", b)
+        self.assertIn("(with `--details", b)
         r = subprocess.run([sys.executable, os.path.join(BIN, "ouroboros-task"), "add", "--help"], capture_output=True, text=True)
         self.assertIn("--exit", r.stdout)
 

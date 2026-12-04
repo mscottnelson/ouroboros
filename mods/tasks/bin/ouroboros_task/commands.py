@@ -754,7 +754,7 @@ def cmd_ready(args):
             refresh_sessions(s, t, [k for k in live_agents(s.key(t)) if k["address"] == me])
         if t["state"] == "done":
             raise Fail(f"{s.name(t)} is already done.")
-        if not (t.get("exit") or details or t.get("details")):
+        if not (t.get("exit") or details or (not said and t.get("details"))):  # a new summary drops older details
             raise Fail(f"{s.name(t)} has no exit test: say what shows its goal is met with --details \"…\" (the commands "
                        "you ran and what they gave), then run ready again.")
         wt = t.get("worktree") if t.get("mode") == "worktree" else None
