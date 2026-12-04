@@ -87,7 +87,7 @@ export function targetOf(n: DagNode): Target | null {
 
 const COLUMN: Partial<Record<DagNode['kind'], number>> = { okeanos: 0, stream: 1, guide: 2, task: 3 }
 
-export const COL = 190, ROW = 40, BOX_W = 164, BOX_H = 30
+export const COL = 214, ROW = 40, BOX_W = 186, BOX_H = 30
 export interface Box { n: DagNode; x: number; y: number }
 export interface Link { from: Box; to: Box; after?: boolean }
 export interface Layout { boxes: Box[]; links: Link[]; w: number; h: number }

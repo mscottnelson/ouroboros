@@ -389,3 +389,48 @@ export const chats: Record<string, Chat> = Object.fromEntries(
 )
 void byPay
 void byPhoto
+
+// the loop map (web/plugins/loop): the knowledge graph's loop scope as `ouroboros-task graph graph --scope loop` gives it.
+// Spaces carry the demo's place ids so a click lands; streams are the sidebar's groups.
+export const loopGraph = (() => {
+  const nodes: Record<string, unknown>[] = [], edges: { from: string; type: string; to: string }[] = []
+  const n = (id: string, kind: string, f: Record<string, unknown>) => nodes.push({ id, kind, scope: 'loop', ...f })
+  const e = (from: string, type: string, to: string) => edges.push({ from, type, to })
+  n('okeanos', 'okeanos', { state: 'working', machine: 'mac-mini', address: 't1', space: EV, name: 'Okeanos' })
+  const guide = (id: string, space: string, name: string, machine: string, state: string, stream?: string) => {
+    n(id, 'guide', { state, machine, address: id.slice(6), space, name })
+    n(`space:${space}`, 'space', { name, machine })
+    e('okeanos', 'oversees', id)
+    e(id, 'in-space', `space:${space}`)
+    if (stream) { n(`stream:${stream}`, 'stream', { machine, name: stream }); e(`space:${space}`, 'in-stream', `stream:${stream}`) }
+  }
+  guide('guide:t3', P.shop, 'shop', 'mac-mini', 'working', 'Store')
+  guide('guide:t4', P.blog, 'blog', 'mac-mini', 'idle', 'Store')
+  guide('guide:vm/t2', P.garden, 'garden-app', 'vm', 'blocked', 'Clients')
+  guide('guide:t5', P.notes, 'notes', 'mac-mini', 'idle')
+  let a = 20
+  const tk = (key: string, g: string, state: string, agent?: string, subs: [string, string][] = []) => {
+    const t = tasks.find((x) => x.id === key)
+    n(`task:${key}`, 'task', { state, title: t?.name ?? key, machine: t?.on ?? 'mac-mini', space: t?.place })
+    e(g, 'oversees', `task:${key}`)
+    if (!agent) return
+    const id = `agent:mac-mini/t${a++}`
+    n(id, 'agent', { state: agent, machine: t?.on ?? 'mac-mini', address: id.split('/')[1] })
+    e(`task:${key}`, 'oversees', id)
+    for (const [name, st] of subs) { const s = `agent:mac-mini/t${a++}`; n(s, 'subagent', { state: st, machine: 'mac-mini', address: s.split('/')[1], name }); e(id, 'oversees', s) }
+  }
+  tk('SHOP-15', 'guide:t3', 'running', 'working', [['shop-15-review', 'working']])
+  tk('SHOP-14', 'guide:t3', 'running', 'blocked')
+  tk('SHOP-19', 'guide:t3', 'running', 'working', [['research', 'idle']])
+  tk('SHOP-12', 'guide:t3', 'ready', 'idle')
+  tk('SHOP-13', 'guide:t3', 'todo')
+  tk('BLOG-12', 'guide:t4', 'running', 'blocked')
+  tk('BLOG-10', 'guide:t4', 'ready', 'idle')
+  tk('BLOG-9', 'guide:t4', 'queued')
+  e('task:BLOG-9', 'after', 'task:BLOG-10')
+  tk('vm:GARDEN-3', 'guide:vm/t2', 'running', 'working', [['garden-3-review', 'blocked']])
+  tk('vm:GARDEN-4', 'guide:vm/t2', 'running', 'blocked')
+  tk('NOTES-4', 'guide:t5', 'ready', 'idle')
+  tk('EV-14', 'okeanos', 'running', 'working')
+  return { at: 1, nodes, edges }
+})()

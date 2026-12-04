@@ -153,6 +153,8 @@ export interface Registry {
   drawer: { when: (ui: UI, thread: Thread) => boolean; View: FC<{ thread: Thread }> }[]
   /** the list's brand row, before Search */
   sideHead: FC[]
+  /** the list's foot, above Feedback and Settings (the loop map) */
+  sideFoot: FC[]
   /** takes the whole middle column (an artifact expanded to the middle) */
   middle: { when: (ui: UI) => boolean; View: FC }[]
   /** whole-screen layers */
@@ -172,7 +174,7 @@ export interface Registry {
 export const registry: Registry = {
   views: {},
   header: [], taskHeader: [], panes: [], bar: [], spaceMenu: [], taskMenu: [], messageParts: [], messageEdge: [], messageQuick: [],
-  messageMenu: [], chatCards: [], chatTail: [], chatBody: [], aboveBox: [], boxButtons: [], drawer: [], sideHead: [], overlays: [], topBars: [], settings: [],
+  messageMenu: [], chatCards: [], chatTail: [], chatBody: [], aboveBox: [], boxButtons: [], drawer: [], sideHead: [], sideFoot: [], overlays: [], topBars: [], settings: [],
   keys: [], commands: [], voiceWake: null, middle: [],
 }
 

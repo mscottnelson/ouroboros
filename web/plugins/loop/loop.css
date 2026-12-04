@@ -1,0 +1,52 @@
+/* The loop map: a minimap at the list's foot, the whole tree in a map over the app */
+/* always in sight: it sticks to the list's bottom edge while the list scrolls */
+.side .sidefoot{position:sticky;bottom:-8px;z-index:1;margin:auto -8px -8px;padding:8px 8px 8px;background:var(--canvas)}
+.side .sidefoot+.foot{margin-top:8px}
+.loopmini{display:flex;flex-direction:column;gap:4px;width:100%;margin:0;padding:6px 8px 8px;border-radius:8px;background:var(--control);color:inherit;text-align:left}
+.loopmini:hover{background:var(--control2)}
+.lmhead{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--muted)}
+.lmhead b{color:var(--fg);font-weight:600}
+.loopmini svg{display:block;width:100%;height:auto;max-height:96px}
+.loopmini .nd rect{fill:var(--muted);opacity:.35;stroke:none}
+.loopmini .lk{fill:none;stroke:var(--muted);stroke-opacity:.3;stroke-width:3}
+
+.loopmap{pointer-events:auto;position:absolute;inset:24px;display:flex;flex-direction:column;border-radius:16px;background:var(--canvas);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2),var(--shadow);overflow:hidden}
+@media(max-width:700px){.loopmap{inset:0;border-radius:0}}
+.lmtop{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-height:52px;padding:6px 8px 6px 16px;border-bottom:1px solid var(--line)}
+.lmt{display:flex;align-items:baseline;gap:10px;margin-right:auto;font-size:13px;color:var(--muted)}
+.lmt b{font-size:15px;color:var(--fg);font-weight:600}
+.lmlegend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-right:8px;font-size:12px;color:var(--muted)}
+.lg{display:inline-flex;align-items:center;gap:5px}
+.lg i{width:8px;height:8px;border-radius:50%;background:var(--lc,var(--muted))}
+.lg.after i{width:14px;height:0;border-radius:0;border-top:1.5px dashed var(--muted);background:none}
+.lmbody{position:relative;flex:1;min-height:0;cursor:grab;touch-action:none;user-select:none}
+.lmbody:active{cursor:grabbing}
+.lmbody svg{display:block}
+.lmerr{position:absolute;left:16px;top:12px;font-size:13px;color:var(--red)}
+
+/* a level's colour, for a node, its line in and its legend mark */
+.l-need{--lc:var(--red)}.l-ready{--lc:var(--green)}.l-work{--lc:var(--amber)}.l-queued{--lc:var(--blue)}.l-idle{--lc:var(--muted)}.l-stopped{--lc:var(--muted)}
+.lg.l-queued i,.lg.l-stopped i{background:none;box-shadow:inset 0 0 0 1.5px var(--lc)}
+
+.loopmap .lk{fill:none;stroke:var(--line2);stroke-width:1.5}
+.loopmap .lk.l-work,.loopmap .lk.l-need{stroke:var(--lc);stroke-opacity:.6}
+.loopmap .lk.after{stroke:var(--muted);stroke-dasharray:4 3}
+.loopmap .nd rect{fill:var(--raised);stroke:var(--line2)}
+.loopmap .nd[role=button]{cursor:pointer}
+.loopmap .nd[role=button]:hover rect,.loopmap .nd:focus-visible rect{stroke:var(--fg)}
+.loopmap .nd:focus{outline:none}
+.loopmap .nd .dot{fill:var(--lc)}
+.loopmap .l-queued .dot,.loopmap .l-stopped .dot{fill:none;stroke:var(--lc);stroke-width:1.5}
+.loopmap .l-stopped rect{stroke-dasharray:3 3}
+.loopmap .l-stopped .t1{fill:var(--muted)}
+.loopmap .t1{font-size:12px;font-weight:600;fill:var(--fg)}
+.loopmap .t2{font-size:10px;fill:var(--muted)}
+.loopmap .k-okeanos rect{stroke-width:2;stroke:var(--fg)}
+.loopmap .k-stream rect{fill:none;stroke-dasharray:none}
+
+/* working stands out: filled bright and pulsing, in both */
+.nd.l-work rect,.nd.l-need rect{stroke:var(--lc)}
+.loopmini .nd.l-work rect,.loopmini .nd.l-need rect,.loopmini .nd.l-ready rect{fill:var(--lc);opacity:1}
+.nd.l-work rect{animation:lpulse 1.6s ease-in-out infinite}
+@keyframes lpulse{50%{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.nd.l-work rect{animation:none}}
