@@ -1,6 +1,7 @@
 // Jump to the newest message (#1504): scrolled up away from a chat's end, a round ↓ above the box takes you back,
 // with how many messages came since you left; End does the same. Back at the end, the chat follows again (stick.ts).
 import { useSyncExternalStore } from 'react'
+import { holdReload } from '@client/kernel.ts'
 
 /** how far from its end a chat must be before the button shows: a little scroll never brings it up */
 export const OFF_PX = 240
@@ -33,10 +34,17 @@ export function newSince(rows: { id: string; mine: boolean }[], last: string | n
 const now = new Map<string, OffEnd | null>()
 const ends = new Map<string, () => void>()
 const fns = new Set<() => void>()
+/** a chat read back from its end holds a new build's reload while on screen: it would jump you to the newest */
+const reading = new Map<string, () => void>()
 
 /** what the chat's button shows now (null: at its end); the same answer keeps the same object */
 export function setOffEnd(chat: string, a: OffEnd | null) {
   const was = now.get(chat) ?? null
+  if (a && !reading.has(chat)) reading.set(chat, holdReload(true))
+  if (!a) {
+    reading.get(chat)?.()
+    reading.delete(chat)
+  }
   if (was?.count === a?.count && (was?.asks ?? 0) === (a?.asks ?? 0) && !was === !a) return
   now.set(chat, a)
   for (const fn of fns) fn()

@@ -3,7 +3,7 @@
 // them out.
 import { useSyncExternalStore, type FC, type ReactNode } from 'react'
 import { buildId } from '@shared/build.ts'
-import { afterLoad, mayRetry, OWN_VERSION, readMark, safeNow, writeMark, type Now } from './update.ts'
+import { afterLoad, leaveResume, mayRetry, OWN_VERSION, readMark, safeNow, takeResume, unkept, writeMark, type Now } from './update.ts'
 import type { Action, Chat, Message, ReplyQuote, ServerEvent, Snapshot, Task, UpdateStatus } from '@shared/types.ts'
 import { everything, placeOf, taskChat, taskOf, type ListFilter, type Space } from '@shared/view.ts'
 import { clean, NO_FILTER, type TaskFilter } from '@shared/task-filter.ts'
@@ -16,6 +16,7 @@ import { setupGuarded } from './guard.tsx'
 import { HttpError, wakeAll } from './uploads.ts'
 import { SHOW_AFTER } from './pending.ts'
 import { dismiss, toast, type ToastOpts } from './toasts.ts'
+import { boxFiles, boxReplies, DRAFTS_KEY, putDraft, readDrafts, unsent, type Draft } from './drafts.ts'
 
 /* ---------- the places plugins fill ---------- */
 
@@ -316,6 +317,8 @@ function store(key: string, v: unknown) {
   }
 }
 
+let drafts: Record<string, Draft> = readDrafts(stored(DRAFTS_KEY, {}), Date.now())
+
 /** kept on this device across visits */
 const KEPT: (keyof UI)[] = ['sideOff', 'shown', 'shut', 'banner', 'term', 'tf']
 const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
@@ -362,8 +365,8 @@ let state: State = {
     tf: NO_FILTER,
     call: false,
     callMuted: false,
-    files: {},
-    reply: {},
+    files: boxFiles(drafts),
+    reply: boxReplies(drafts),
     keyboard: false,
     offline: null,
     jump: params.get('focus'),
@@ -371,6 +374,7 @@ let state: State = {
     artq: null,
     banner: null,
     ...stored<Partial<UI>>('ouroboros.ui', {}),
+    ...(takeResume(Date.now()) as Partial<UI>),
   },
 }
 // a filter kept from an older build, or left half-written: whatever is off counts as nothing picked
@@ -399,6 +403,7 @@ export function setUI(patch: Partial<UI> | ((ui: UI) => Partial<UI>)) {
   state = { ...state, ui: { ...state.ui, ...p } }
   if (keys.some((k) => KEPT.includes(k))) store('ouroboros.ui', Object.fromEntries(KEPT.map((k) => [k, state.ui[k]])))
   if (p.at) store('ouroboros.at', p.at)
+  if ('files' in p || 'reply' in p) keepBoxes(state.ui.files, state.ui.reply)
   if (keys.some((k) => STEPS.includes(k))) writeUrl(false)
   watchVisible()
   emit()
@@ -418,27 +423,80 @@ export function useUI<T>(pick?: (ui: UI) => T) {
 export const useSnap = () => useStore((s) => s.snap)
 export const useChat = (key: string | null | undefined) => useStore((s) => (key ? s.chats[key] : undefined))
 
-/* ---------- drafts: a letter typed redraws only its own box ---------- */
+/* ---------- drafts: a letter typed redraws only its own box (drafts.ts) ---------- */
 
-let drafts: Record<string, string> = stored('ouroboros.drafts', {})
 const draftListeners = new Set<() => void>()
-export const getDraft = (key: string): string => drafts[key] ?? ''
-export function setDraft(key: string, text: string) {
-  if ((drafts[key] ?? '') === text) return
-  drafts = { ...drafts, [key]: text }
-  if (!text) delete drafts[key]
-  store('ouroboros.drafts', drafts)
-  draftListeners.forEach((l) => l())
+const draftsChanged = () => draftListeners.forEach((l) => l())
+function putDrafts(next: Record<string, Draft>) {
+  if (next === drafts) return
+  drafts = next
+  store(DRAFTS_KEY, drafts)
+  draftsChanged()
 }
+export const getDraft = (key: string): string => drafts[key]?.t ?? ''
+export function setDraft(key: string, text: string) {
+  if ((drafts[key]?.t ?? '') === text) return
+  putDrafts(putDraft(drafts, key, { t: text }, Date.now()))
+}
+/** the files already up and the quoted message of each box, kept with its words */
+function keepBoxes(files: UI['files'], reply: UI['reply']) {
+  let next = drafts
+  for (const key of new Set([...Object.keys(files), ...Object.keys(reply), ...Object.keys(drafts)])) {
+    const up = (files[key] ?? []).flatMap((f) => (f.path && !f.failed ? [{ name: f.name, path: f.path }] : []))
+    const d = next[key]
+    if (JSON.stringify(d?.files ?? []) === JSON.stringify(up) && JSON.stringify(d?.reply ?? null) === JSON.stringify(reply[key] ?? null)) continue
+    next = putDraft(next, key, { files: up, reply: reply[key] }, Date.now())
+  }
+  putDrafts(next)
+}
+// another tab of this page typed or sent: its drafts show here too
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (e) => {
+    if (e.key !== DRAFTS_KEY) return
+    drafts = readDrafts(stored(DRAFTS_KEY, {}))
+    draftsChanged()
+  })
 export function useDraft(key: string): [string, (v: string) => void] {
   const v = useSyncExternalStore(
     (l) => {
       draftListeners.add(l)
       return () => void draftListeners.delete(l)
     },
-    () => drafts[key] ?? '',
+    () => drafts[key]?.t ?? '',
   )
   return [v, (t) => setDraft(key, t)]
+}
+/** A field's state kept as a draft by where it is (drafts.ts fieldKey): a card's steps and own answer. Back at `start`
+ *  it keeps nothing. */
+export function useKept<T>(key: string, start: T): [T, (v: T | ((was: T) => T)) => void] {
+  const [raw] = useDraft(key)
+  const zero = JSON.stringify(start)
+  const read = (t: string): T => {
+    try {
+      return t ? (JSON.parse(t) as T) : start
+    } catch {
+      return start // kept by another build in another shape: start again
+    }
+  }
+  // a change reads what is kept now, so several in a row each build on the last
+  return [read(raw), (n) => {
+    const now = typeof n === 'function' ? (n as (was: T) => T)(read(getDraft(key))) : n
+    const t = JSON.stringify(now)
+    setDraft(key, t === zero ? '' : t)
+  }]
+}
+
+/** the message boxes with something unsent, newest first (pastes: how many long pastes a box holds, chat plugin) */
+export const unsentDrafts = (pastes?: (key: string) => number) => unsent(drafts, pastes)
+export function useDrafts(): Record<string, Draft> {
+  return useSyncExternalStore(
+    (l) => {
+      draftListeners.add(l)
+      return () => void draftListeners.delete(l)
+    },
+    () => drafts,
+    () => drafts,
+  )
 }
 
 /* ---------- the outbox: what you sent shows at once ---------- */
@@ -814,8 +872,10 @@ function stayOnShown() {
 export const BUILD = typeof document === 'undefined' ? '' : buildId(document.head.innerHTML)
 let reloading: ReturnType<typeof setInterval> | null = null
 let holds = 0
+let looking = 0
 let touched = Date.now()
 if (typeof window !== 'undefined') {
+  addEventListener('pagehide', () => leaveResume(state.ui as unknown as Record<string, unknown>, Date.now()))
   for (const ev of ['input', 'keydown', 'pointerdown', 'wheel', 'touchstart']) addEventListener(ev, () => (touched = Date.now()), { capture: true, passive: true })
   // the line after an update, once; a reload that brought the same page back is kept, so it isn't tried again soon
   const after = afterLoad(readMark(), BUILD, OWN_VERSION, Date.now())
@@ -834,12 +894,17 @@ if (typeof window !== 'undefined') {
   }
 }
 
-/** Hold off reloading while something can't be picked up again (an upload on its way, dictation). Returns the release. */
-export function holdReload() {
-  holds++
+/** Hold off reloading while something can't be picked up again (an upload on its way, dictation); `onScreen`: only
+ *  while the page is on screen (a chat read back from its newest). Returns the release. */
+export function holdReload(onScreen = false) {
+  if (onScreen) looking++
+  else holds++
   let done = false
   return () => {
-    if (!done) holds--
+    if (!done) {
+      if (onScreen) looking--
+      else holds--
+    }
     done = true
   }
 }
@@ -849,12 +914,13 @@ export const newerServed = (s: State) => !!(BUILD && s.served?.build && s.served
 
 /** what reloading now would lose */
 function nowFacts(): Now {
-  const words = [...document.querySelectorAll('textarea')].some((t) => t.value.trim() !== '')
+  const fields = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input')].map((f) => ({ value: f.value, type: f instanceof HTMLTextAreaElement ? 'textarea' : f.type, kept: !!f.closest('[data-kept]') }))
   return {
     holds,
+    looking,
     call: state.ui.call,
     modal: !!document.querySelector('[aria-modal="true"]') || !!state.ui.settings,
-    composer: words,
+    unkept: unkept(fields),
     hidden: document.visibilityState === 'hidden',
     idleMs: Date.now() - touched,
   }

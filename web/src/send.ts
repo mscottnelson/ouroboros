@@ -28,6 +28,9 @@ type UIFile = ReturnType<typeof getState>['ui']['files'][string][number]
 function upload(key: string, chat: string, id: string, f: File) {
   const up = retrying(() => postFile(chat, f), Date.now())
   uploads.set(id, up)
+  // the file itself is only in this page until it is up: a reload would lose it
+  const release = holdReload()
+  void up.then(release, release)
   up.then(
     (path) => {
       fromPath.set(path, id)

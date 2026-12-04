@@ -1,10 +1,11 @@
 // The cards a chat shows when an agent needs the person, in one style: a permission (the command, Decline, Allow
 // once), a question with its quick answers, a plan, a secret asked for by name. Their words come from the agent's own
 // request or its terminal. One answer settles it wherever it shows.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { copyText } from '@client/copy.ts'
 import { focusBox } from '@client/commands.ts'
-import { attempt, has, notice, openTask, useSnap } from '@client/kernel.ts'
+import { attempt, has, notice, openTask, setDraft, useKept, useSnap } from '@client/kernel.ts'
+import { fieldKey } from '@client/drafts.ts'
 import { switchView } from '../terminal/menu.ts'
 import { Term } from '../terminal/client.tsx'
 import { press, waiting } from '@client/pending.ts'
@@ -77,11 +78,18 @@ export function QuestionCard({ q, chat, place }: { q: Question; chat: string; pl
   // its buttons answer at once and wait together (pending.ts), until the answer shows on the card
   const acts = useCardActs(`q:${q.id}`, `${q.sent ?? ''}|${q.closed ?? ''}`)
   const busy = waiting(acts.now)
-  const [part, setPart] = useState(0)
-  const [picked, setPicked] = useState<number[]>([])
-  const [answers, setAnswers] = useState<Step[]>([])
+  // where you are on it, kept by card (drafts.ts) so a reload brings back the step, the picks and your own words.
   // "Other…" opened: a box on the card for your own answer
-  const [other, setOther] = useState<string | null>(null)
+  const [kept, keep] = useKept<{ part: number; picked: number[]; answers: Step[]; other: string | null }>(fieldKey(chat, `q:${q.id}`), { part: 0, picked: [], answers: [], other: null })
+  const { part, picked, answers, other } = kept
+  const setPart = (n: number) => keep((k) => ({ ...k, part: n }))
+  const setPicked = (n: number[] | ((was: number[]) => number[])) => keep((k) => ({ ...k, picked: typeof n === 'function' ? n(k.picked) : n }))
+  const setAnswers = (n: Step[] | ((was: Step[]) => Step[])) => keep((k) => ({ ...k, answers: typeof n === 'function' ? n(k.answers) : n }))
+  const setOther = (n: string | null) => keep((k) => ({ ...k, other: n }))
+  const settled = q.sent !== undefined || !!q.closed
+  useEffect(() => {
+    if (settled) setDraft(fieldKey(chat, `q:${q.id}`), '')
+  }, [settled])
   const down = downLine(snap, place)
   if (q.login) return down || <SignInCard key={q.id} question={q} login={q.login} />
   if (q.sent !== undefined && q.command !== undefined) return <DoneRow>{q.sent === 0 ? 'You allowed this' : 'You declined this'}</DoneRow>
@@ -124,7 +132,7 @@ export function QuestionCard({ q, chat, place }: { q: Question; chat: string; pl
   if (q.command !== undefined) {
     const p = snap && place ? placeOf(snap, place) ?? snap.places.find((x) => x.id === place) : undefined
     return (
-      <div className="card" data-card={q.id} data-ask="">
+      <div className="card" data-card={q.id} data-ask="" data-kept="">
         <span className="t">{q.title || 'Run a command'}</span>
         {p && snap && <span className="s">On {machineLabel(snap, p.machine)}, in {spaceLabel(snap, p.id).replace(/^#/, '')}</span>}
         <Code text={q.command} />
@@ -139,7 +147,7 @@ export function QuestionCard({ q, chat, place }: { q: Question; chat: string; pl
   // a plan: what it will do, Keep planning, Approve
   if (q.kind === 'Plan' || q.plan) {
     return (
-      <div className="card" data-card={q.id} data-ask="">
+      <div className="card" data-card={q.id} data-ask="" data-kept="">
         <span className="t">{q.title || 'A plan to approve'}</span>
         {q.plan && <Markdown text={q.plan} />}
         <div className="acts">
@@ -162,7 +170,7 @@ export function QuestionCard({ q, chat, place }: { q: Question; chat: string; pl
     // the last part's answer sends them all: its button shows it going
     const last = part + 1 === q.parts.length
     return (
-      <div className="card" data-card={q.id} data-ask="">
+      <div className="card" data-card={q.id} data-ask="" data-kept="">
         <span className="s">{part + 1} of {q.parts.length}</span>
         <span className="t">{cur.title}</span>
         <div className="chips" style={{ marginTop: 0 }}>
@@ -193,7 +201,7 @@ export function QuestionCard({ q, chat, place }: { q: Question; chat: string; pl
   // a question with quick answers: the buttons under it; typing in the box answers it too
   if (q.multi)
     return (
-      <div className="card" data-card={q.id} data-ask="">
+      <div className="card" data-card={q.id} data-ask="" data-kept="">
         <div className="chips" style={{ marginTop: 0 }}>
           {q.choices.map((c, i) => (
             <button type="button" key={c.label} className="chip" aria-pressed={picked.includes(i)} disabled={busy} onClick={() => setPicked(picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i])}>
