@@ -436,7 +436,7 @@ class ShippedArchetypes(unittest.TestCase):
             if f.endswith(".md"):
                 with open(J("archetypes", f), encoding="utf-8") as fh:
                     files[f[:-3]] = fh.read()
-        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "okeanos", "writer"])
+        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "okeanos", "verifier", "writer"])
         self.assertEqual(mod.ARCHETYPES, files, "archetypes/ changed: run bin/sync-shared")
         r = subprocess.run([J("bin", "sync-shared"), "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -650,11 +650,18 @@ class NoTaskNumbers(unittest.TestCase):
         for said in re.findall(r'\("([^"]+)"\)', a):
             self.assertNotRegex(said, r"\b[A-Z]{2,}-\d+\b", said)
 
+    def test_the_review_bullet_is_one_line(self):
+        """L2: verify starts the round and says the rest, so the brief only points at it."""
+        review = next(l for l in self.read("worker.md").splitlines() if l.startswith("- Review,"))
+        self.assertIn("ouroboros-task verify", review)
+        self.assertNotIn("ouroboros.role=reviewer", review)
+        self.assertLess(len(review), 700)
+
     def test_the_worker_names_tasks_by_title(self):
         w = self.read("worker.md")
         self.assertIn("Name tasks by their titles in everything you write", w)
         self.assertIn("is for commands only: never write it anywhere the person reads", w)
-        self.assertIn("[@Fix login](task:", w)
+        self.assertIn("[@Fix login](task:", _read("archetypes", "rules", "chat-tags.md"))   # when a task mention arrives
 
     def test_the_worker_proof_starts_with_for_you(self):
         w = self.read("worker.md")
@@ -752,14 +759,13 @@ class SessionNote(unittest.TestCase):
 
     def test_an_assistant_gets_its_reactions_words(self):
         ctx, asked = self.run_hook("coordinator")
-        self.assertTrue(ctx.startswith("Ouroboros chat:"))
-        self.assertTrue(ctx.endswith('`ouroboros-artifact guide` first. Reactions (on in Settings): <hc react="👀" to="x"/>'), ctx[-120:])
+        self.assertEqual(ctx, ' Reactions (on in Settings): <hc react="👀" to="x"/>')   # only _session-note's words
         self.assertEqual(asked.split(), ["_session-note", "t5"])
 
     def test_a_worker_and_an_agent_tab_get_theirs_too(self):
         for role, terminal in ((None, "t9"), ("", "t11")):
             ctx, asked = self.run_hook(role, terminal)
-            self.assertTrue(ctx.endswith('`ouroboros-artifact guide` first. Reactions (on in Settings): <hc react="👀" to="x"/>'), ctx[-120:])
+            self.assertEqual(ctx, ' Reactions (on in Settings): <hc react="👀" to="x"/>')
             self.assertEqual(asked.split(), ["_session-note", terminal])
 
     def test_it_passes_on_how_the_session_started(self):
@@ -990,17 +996,15 @@ class SeedBudgets(unittest.TestCase):
 
     def sizes(self):
         sys.path.insert(0, J("mods", "tasks", "bin"))
-        from ouroboros_task import feedback, ouro, reactions
-        line = next(x for x in _read("hooks", "session-note.sh").splitlines() if x.startswith('{"hookSpecificOutput"'))
-        note = json.loads(line + '"}}')["hookSpecificOutput"]["additionalContext"]
+        from ouroboros_task import ouro, reactions
         tail = _read(self.BRIEF)
         sb = tail[tail.index("Settings: "):]
         files = lambda d: {f[:-3]: len(_read(d, f)) for f in sorted(os.listdir(J(d))) if f.endswith(".md")}
         return {
-            "A worker's SessionStart, all hooks": len("\n".join([ouro.bearings(self.WORKER), ouro.PINNED, note + " " + reactions.GUIDE,
-                                                                  feedback.AGENT_NOTE])),
+            "A worker's SessionStart, all hooks": len("\n".join([ouro.bearings(self.WORKER), ouro.PINNED,
+                                                                  reactions.note(True, True, True, hooked=True)])),
             "A Guide's SessionStart, without its Settings block": len(ouro.bearings({"kind": "guide", "space_name": "shop"}) + "\n"
-                                                                      + note + " " + reactions.GUIDE),
+                                                                      + reactions.GUIDE),
             "A worker's brief without its task": len(_read("templates", "worker.md")) + len(tail),
             "A Guide's start": len(_read("templates", "assistant.md")),
             "`reviewer.md`": len(_read("templates", "reviewer.md")),
