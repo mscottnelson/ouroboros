@@ -12447,7 +12447,7 @@ class StackedTasks(unittest.TestCase):
 
 
 class Archetypes(unittest.TestCase):
-    """snakeherdr step 2: a task's agent starts as an archetype, composed from the most generic up. The bases are the
+    """Build unit 2: a task's agent starts as an archetype, composed from the most generic up. The bases are the
     role files (worker.md, reviewer.md, assistant.md as `guide`); shipped archetypes come from the repo's archetypes/,
     the person's own from ~/.config/ouroboros/archetypes/ (OUROBOROS_TASK_ARCHETYPES here). A real task list on disk
     and a throwaway git repo (Scheduled's)."""
@@ -13045,7 +13045,7 @@ class Archetypes(unittest.TestCase):
 
 
 class ContextHooks(unittest.TestCase):
-    """snakeherdr unit 3.1 (docs/ouroboros.md "Context, just in time"): one dispatcher, `ouroboros-task ouro-hook <event>`,
+    """Build unit 3.1 (docs/ouroboros.md "Context, just in time"): one dispatcher, `ouroboros-task ouro-hook <event>`,
     given to every agent Ouroboros starts (Claude Code in its --settings, Codex with -c), never written into ~/.claude or
     ~/.codex. SessionStart gives bearings, read from the agent's terminal labels and its task list. A throwaway task
     store, templates and archetypes; hc is faked through hc_json."""
@@ -13704,7 +13704,7 @@ class StreamGuides(unittest.TestCase):
 
 
 class ContextRules(unittest.TestCase):
-    """snakeherdr unit 3.2 (docs/ouroboros.md "Context, just in time"): context rules by layer, once a session,
+    """Build unit 3.2 (docs/ouroboros.md "Context, just in time"): context rules by layer, once a session,
     under the cap; the report contract pinned at a worker's start and checked at Stop without blocking; edits to
     agent-workflow files flagged for review, never reverted; every injection in the context log. ContextHooks' world."""
 
@@ -14426,7 +14426,7 @@ class ContextRules(unittest.TestCase):
 
 
 class Sidecars(unittest.TestCase):
-    """snakeherdr unit 3.5 (docs/ouroboros.md "Sidecars: personal and work"): a session in a work-scoped folder (by a
+    """Build unit 3.5 (docs/ouroboros.md "Sidecars: personal and work"): a session in a work-scoped folder (by a
     path glob or a git remote's owner) gets the work sidecar's rules and identity, never the personal one's; anywhere
     else, the personal one's. ContextRules' world, with throwaway sidecars."""
 

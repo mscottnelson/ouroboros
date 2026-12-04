@@ -123,7 +123,7 @@ class TaskChanges(Base):
         self.assertEqual([e for e, _ in A.changes(prev, [], now_ms=1)], ["task.removed"])
 
     def test_a_task_carries_its_archetype_by_name_and_version(self):
-        """snakeherdr's ledger: which archetype a task's agent started as, and which version of its words, as ids only."""
+        """The ledger: which archetype a task's agent started as, and which version of its words, as ids only."""
         t = {"id": 4, "state": "todo", "space": "sp1", "mode": "worktree", "created": 1000, "agent": "claude"}
         prev = A.snapshot([dict(t, ref="T-4")])
         running = dict(t, state="running", started=5000, archetype="db-worker", archetype_version="1a2b3c4d")
