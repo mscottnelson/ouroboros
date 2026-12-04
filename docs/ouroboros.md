@@ -337,7 +337,7 @@ launch"). Both take the same answer, `hookSpecificOutput.additionalContext`, for
 | SessionStart: `startup`, `resume`, `clear`, `compact` | yes | yes (and `fork`) | the launch brief |
 | UserPromptSubmit | yes | yes | none: memory waits for the next prompt |
 | PreToolUse | yes: Read, Edit, Write, MultiEdit, NotebookEdit (`file_path`), Bash (`command`) | yes: Bash, `apply_patch` (`command`); files are read with shell commands | PostToolUse |
-| PostToolUse | yes: every tool | yes: every tool | Stop's sweep of the turn |
+| PostToolUse | yes: every tool | yes: every local and MCP tool | Stop's sweep of the turn |
 | Stop | yes: `last_assistant_message`; `additionalContext` there continues the turn, so ours gives none | yes: `last_assistant_message`; no `additionalContext` | — |
 | A worker's read-only reviewer | hooks on: `--settings` JSON inline in its start line, allowed word for word for an install's own entry, never one found on PATH; never a file, which the worker under review could swap | hooks off (`--disable hooks`, so the person's hooks and trust screen stay away from a reviewer nobody watches) | its worker's prompt |
 

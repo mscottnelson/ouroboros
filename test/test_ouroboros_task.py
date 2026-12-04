@@ -13642,15 +13642,22 @@ class ContextRules(unittest.TestCase):
         self.assertIn("ouroboros-task status", after("Read", 600))
         after("Bash", 650, {"command": "/opt/x/bin/ouroboros-task status SHOP-2 --folder /opt/app 'Testing' --done 60 --left 5m"})
         self.assertEqual(after("Grep", 949), "")   # a status resets the clock
-        self.assertIn("ouroboros-task status", after("Grep", 950))
+        after("Bash", 950, {"command": "ouroboros-task status SHOP-2 --done 70"})
+        clock[0] = 1000.0 + 1100
+        self.context("PostToolUse", {"session_id": "s-1", "tool_name": "Bash", "tool_response": {"exit_code": 1},
+                                     "tool_input": {"command": "ouroboros-task status SHOP-2 'x'"}})   # refused: no reset
+        clock[0] = 1000.0 + 1260
+        self.assertEqual(self.context("PostToolUse", {"session_id": "s-1", "tool_name": "Grep", "tool_input": {},
+                                                      "agent_id": "a1"}), "")   # a subagent's call is never nudged
+        self.assertIn("ouroboros-task status", after("Grep", 1261))
         st = json.loads(self.ouro.hooks_argv(["claude"])[2])["hooks"]["PostToolUse"][0]
         self.assertNotIn("matcher", st)   # every tool, in both harnesses
         self.assertEqual(self.ouro.MATCHERS["codex"].get("PostToolUse"), None)
         # a Guide is never nudged
         self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
         self.context("SessionStart", {"session_id": "g-1", "source": "startup", "cwd": self.folder})
-        clock[0] = 9000.0
-        self.assertEqual(self.context("PostToolUse", {"session_id": "g-1", "tool_name": "Grep", "tool_input": {}}), "")
+        for clock[0] in (9000.0, 9999.0):
+            self.assertEqual(self.context("PostToolUse", {"session_id": "g-1", "tool_name": "Grep", "tool_input": {}}), "")
 
     def test_a_mode_change_or_a_link_is_judged_by_what_git_would_commit(self):
         repo = self.repo()

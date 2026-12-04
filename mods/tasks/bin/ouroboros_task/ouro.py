@@ -452,6 +452,14 @@ def pre_tool(data, harness):
     return w, [(r["id"], rules.words(r, others), r["layer"]) for r, others in found if r["id"] not in fired]
 
 
+def _ran(data):
+    """The tool succeeded, as far as its response says (Codex runs PostToolUse after a failed command too; the exit
+    code's key is ASSUMED)."""
+    r = data.get("tool_response")
+    code = next((r[k] for k in ("exit_code", "exitCode") if k in r), 0) if isinstance(r, dict) else 0
+    return code in (0, None)
+
+
 def post_tool(data, harness):
     """An edit to an agent-workflow file: flagged for review, never reverted. A worker QUIET seconds past its last
     status (or its start): nudged once, and the clock starts again."""
@@ -462,9 +470,9 @@ def post_tool(data, harness):
         nudge = []
         if w.get("kind") == "worker":
             t = now()
-            if command and any(rules.calls(s, "ouroboros-task status") for s in rules.segments(command)):
+            if command and _ran(data) and any(rules.calls(s, "ouroboros-task status") for s in rules.segments(command)):
                 st["said"] = t
-            elif t - st.setdefault("said", t) >= QUIET:
+            elif t - st.setdefault("said", t) >= QUIET and not data.get("agent_id"):   # a subagent has no brief
                 st["said"], nudge = t, [("status-nudge", NUDGE, None)]
         new = []
         if data.get("tool_name") in rules.EDITS:
