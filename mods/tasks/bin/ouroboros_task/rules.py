@@ -39,7 +39,7 @@ LOST = "agent-workflow folders outside the repo (the record of them at the sessi
 SEEN_CAP = 3000     # files and folders one own() folder may hold before the sweep says it can't check it
 KNOWN = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")   # a repo's own, which another name can be a hard link to
 STATUS = re.compile(r"Status: (done|partial|blocked|needs-input) after (\d+) pass(?:es)?: \S")
-LOG_FIELDS = {"hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n", "state", "passes", "archetype"}
+LOG_FIELDS = {"hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n", "state", "passes", "archetype", "lean"}
 WORD = re.compile(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$")
 SESSION_DAYS = 30
 # git reads that write nothing under .git and run no fsmonitor (core/worktree.js's READ): a hook runs every turn

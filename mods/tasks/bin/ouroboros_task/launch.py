@@ -129,13 +129,65 @@ def own_argv(argv, folder=None, also=None):
             merged.setdefault("idleCompaction", False)
             if also:
                 also(merged)
-        return ouro.claude_settings(out, change, folder)
+        return deny_dialog(ouro.claude_settings(out, change, folder))
     if k == "codex":
         hook = codex_ask_command()
         # Codex gives the person the choice of trusting the folder and this hook, except in Full access (below).
         add = ["-c", f"hooks.PermissionRequest=[{{hooks=[{{type=\"command\",command={json.dumps(hook)},timeout={ASK_TIMEOUT}}}]}}]"]
         return out[:1] + add + codex_full_trust(out, folder) + out[1:]
     return out
+
+
+DIALOG = "AskUserQuestion"
+DENY = ("--disallowedTools", "--disallowed-tools")
+
+
+def deny_dialog(argv):
+    """A Claude worker's argv without the multiple-choice dialog, which waits on a keypress no chat reply gives: it asks
+    in its chat and Status line instead. Claude Code's documented deny flag merged with any deny list argv has (one flag,
+    however Claude Code takes a second), as one word, so a prompt added after it stays the prompt."""
+    rest, rules, i = [], [], 1
+    while i < len(argv):
+        flag, eq, value = argv[i].partition("=")
+        if flag in DENY and eq:
+            rules += [r.strip() for r in value.split(",") if r.strip()]
+        elif argv[i] in DENY:
+            while i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+                i += 1
+                rules.append(argv[i])
+        else:
+            rest.append(argv[i])
+        i += 1
+    if DIALOG not in rules:
+        rules.append(DIALOG)
+    return argv[:1] + rest + [DENY[0] + "=" + ",".join(rules)]
+
+
+# Lean start: a Claude worker without the person's skills and commands, nor MCP servers other than those its launch
+# passes with --mcp-config (mcp_wrap's: the managed set, and wrapped ones when MCP Apps is on), and its tools named, by documented flags only (docs/agents-and-terms.md). Its system prompt
+# stays Claude Code's own: replacing it drops the tool guidance and safety instructions. Codex: not built.
+# Glob and Grep: builds without search inside Bash; ToolSearch: deferred MCP tools load through it
+LEAN_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,ToolSearch"
+LEAN_CLAUDE = ["--disable-slash-commands", "--strict-mcp-config", "--tools=" + LEAN_TOOLS]
+
+
+def lean_start(s, task, space):
+    """Whether this task's worker starts lean: its archetype's `start:`, else the Lean start setting."""
+    said = archetypes.start_of(task.get("archetype") or "worker")
+    if said:
+        return said == "lean"
+    try:
+        return bool(settings_for(s, space)["tasks"].get("lean_start"))
+    except (AttributeError, KeyError, TypeError, OSError, ValueError, Fail):   # a start never fails on this setting
+        return False
+
+
+def lean_argv(argv):
+    """A Claude argv with LEAN_CLAUDE, each once; the person's own --tools wins over the named set."""
+    if agent_key(argv) != "claude":
+        return argv
+    have = {a.split("=", 1)[0] for a in argv}
+    return argv + [f for f in LEAN_CLAUDE if f.split("=", 1)[0] not in have]
 
 
 def codex_full_trust(argv, folder):
@@ -1163,11 +1215,15 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
         old = codex_too_old()
         if old:
             raise Fail(codex_update_words(old))
+    lean = False
     if not role:
         cmd = own_argv(cmd, folder_for(s, task), also=ouro.add_claude_hooks)
+        lean = lean_start(s, task, space)
     # who it is for, and what the archetype says of the managed MCP set; a reviewer's strict start takes none
     mcp = None if role == "reviewer" else archetypes.mcp_policy_or_default(task.get("archetype") or "worker")
     cmd = mcp_wrap(ouro.hooks_argv(cmd, folder_for(s, task)), folder_for(s, task), role or "worker", mcp)   # Claude: as it was; Codex: its -c
+    cmd = lean_argv(cmd) if lean else cmd   # after the wrap, which passes a strict start nothing (service/mcp/wrap.ts)
+    started = cmd
     if message:
         cmd = cmd + [message]
     if setup and not role:
@@ -1198,6 +1254,10 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
     a = {"address": out["address"], "agent": agent_key(argv), "argv": argv, "at": now()}
     if parent:
         a["parent"] = parent
+    if not role:   # the start's command line without its brief, lean or not (5.2), for the scorecards to compare
+        ouro.seed("start", " ".join(started), task.get("archetype"),
+                  task.get("archetype_version"), task=s.ref(task), space=bare(space), kind="worker", agent=agent_key(argv),
+                  lean=lean and agent_key(argv) == "claude")
     if message and not role:
         ouro.seed("brief", message, task.get("archetype"), task.get("archetype_version"), task=s.ref(task),
                   space=bare(space), kind="worker", agent=agent_key(argv))

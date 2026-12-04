@@ -1,7 +1,7 @@
 """Archetypes: the personas a task's agent or a Guide starts as, composed from the most generic up.
 
 An archetype is a Markdown file: frontmatter (name, extends, kind, scope, pick-when, status, and optional pairs,
-agent, model, effort, mcp) and a body that says only what its level adds. Composing walks `extends` up to a root: the
+agent, model, effort, mcp, start) and a body that says only what its level adds. Composing walks `extends` up to a root: the
 root's body first, then each child's; settings merge with the child's winning, and `kind` is inherited. The bases
 are the role instructions (templates.instructions), so Settings' editors still edit them: `guide` (assistant.md),
 `worker` and `reviewer`. Shipped archetypes are the repo's archetypes/ folder, carried inside ouroboros-task as
@@ -195,6 +195,16 @@ def mcp_policy(name):
     if isinstance(v, list) and all(isinstance(x, str) and MCP_NAME.fullmatch(x) for x in v):
         return ",".join(v)
     raise Fail(f"{name}'s mcp is {v!r}: it's guides, all, none or a list of the managed servers' names.")
+
+
+def start_of(name):
+    """`lean` or `default` when the archetype says how its Claude worker starts (`start:`, inherited), None when it
+    doesn't or can't be read: then the Lean start setting decides (launch.lean_start)."""
+    try:
+        v = settings(chain(name)).get("start") if name else None
+    except Fail:
+        return None
+    return v if v in ("lean", "default") else None
 
 
 def mcp_policy_or_default(name):

@@ -1005,7 +1005,7 @@ class SeedBudgets(unittest.TestCase):
 
     def sizes(self):
         sys.path.insert(0, J("mods", "tasks", "bin"))
-        from ouroboros_task import ouro, reactions
+        from ouroboros_task import launch, ouro, reactions
         tail = _read(self.BRIEF)
         sb = tail[tail.index("Settings: "):]
         files = lambda d: {f[:-3]: len(_read(d, f)) for f in sorted(os.listdir(J(d))) if f.endswith(".md")}
@@ -1021,6 +1021,7 @@ class SeedBudgets(unittest.TestCase):
             "An archetype's file, frontmatter included": files("archetypes"),
             "A context rule's file": files(os.path.join("archetypes", "rules")),
             "One hook answer": ouro.CAP,
+            "A lean start's own flags": len(" ".join(launch.LEAN_CLAUDE)),
         }
 
     def base_ceilings(self):
@@ -1067,6 +1068,17 @@ class SeedBudgets(unittest.TestCase):
         with open(self.CEILINGS) as f:
             self.assertNotIn(seed, json.load(f)["ceilings"])
         self.assertLessEqual(self.sizes()[seed], self.budgets()[seed])
+
+    def test_the_rest_is_within_its_budget(self):
+        """T7: reviewer.md, the Settings block and every archetype file fit their budgets, with no ceilings left."""
+        seeds = ("`reviewer.md`", "The Settings block", "An archetype's file, frontmatter included")
+        with open(self.CEILINGS) as f:
+            ceilings = json.load(f)["ceilings"]
+        self.assertEqual([x for x in seeds if x in ceilings], [])
+        sizes, budgets = self.sizes(), self.budgets()
+        for seed in seeds:
+            for name, n in (sizes[seed].items() if isinstance(sizes[seed], dict) else [(seed, sizes[seed])]):
+                self.assertLessEqual(n, budgets[seed], name)
 
     def test_the_brief_fixture_is_rendered_from_todays_code(self):
         with open(self.CEILINGS) as f:
