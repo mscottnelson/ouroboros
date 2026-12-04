@@ -27,7 +27,7 @@ from .github import CHECKS_RUNNING as PR_CHECKS_RUNNING
 from .launch import (
     base_ref, brief, caller_labels, DETACHED, caller_space, current_base, default_branch, default_space, folder_for, handoff, launch,
     name_tabs, worktree_list,
-    own_path, parent_for, resume_argv, route, set_branch, setup_for, space_for_folder, tab_title, task_tabs,
+    own_path, parent_for, resume_argv, set_branch, setup_for, space_for_folder, tab_title, task_tabs,
 )
 from .store import bare_by_mistake, Busy, is_task_list, locate, open_store, queue_progress, quoted, read_list, Store, store_files
 from .queues import after_refs, parse_after, queue_reason, set_after
@@ -58,23 +58,21 @@ def clear_exit(t):
 
 
 def exit_state(key, state, reason, question="", guide=None):
-    """A worker's report (key: its task's label, <slug>#<id>) moves its Working task, as EXIT_WORDS above; needs-input
-    tells its Guide, a Ready task's too (a worker has no question dialog: woken by GitHub news, this is how it asks).
-    Never waits long: Stop runs it."""
+    """A worker's report (key: its task's label, <slug>#<id>) moves its Working task, as EXIT_WORDS above. Never waits
+    long: Stop runs it."""
     slug, _, num = (key or "").rpartition("#")
     d = read_list(os.path.join(STORE, slug + ".json")) if slug and num.isdigit() else None
     if not is_task_list(d):
         return
     with Store(locate(d["folder"]), wait=2) as s:
         t = next((x for x in s.data["tasks"] if isinstance(x, dict) and x.get("id") == int(num)), None)
-        if not t or t.get("state") not in ("running", "ready"):
+        if not t or t.get("state") != "running":
             return
-        if t.get("state") == "running":
-            s.dirty = clear_exit(t) or s.dirty
-            if state in EXIT_WORDS:
-                t["attention"] = t["exit_said"] = f"{EXIT_WORDS[state]}: {reason}"
-                t["attention_at"] = now()
-                s.dirty = True
+        s.dirty = clear_exit(t) or s.dirty
+        if state in EXIT_WORDS:
+            t["attention"] = t["exit_said"] = f"{EXIT_WORDS[state]}: {reason}"
+            t["attention_at"] = now()
+            s.dirty = True
         name = f'{s.ref(t)} "{t.get("title") or ""}"'
     if state == "needs-input" and guide:
         text = f"{name} needs input from you, its Guide: {reason}" + (f"\n\n{question}" if question else "")
@@ -574,7 +572,6 @@ def begin(s, t, argv, space, parent=None):
         # it changed nothing, so there is nothing to review (review_refusal, #744).
         t["folder_start"] = git(s.loc["folder"], "rev-parse", "HEAD")[1] or None
     parent = parent_for(parent, space)
-    argv = route(s, t, argv, space)
     return launch(s, t, argv, space, brief(s, t, parent, space, argv), parent=parent, setup=setup)
 
 

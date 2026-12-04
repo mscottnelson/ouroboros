@@ -924,7 +924,7 @@ class BackToWork(unittest.TestCase):
         self.assertEqual((t["state"], report["working_again"]), ("running", ["SHEP-7"]))
         self.assertEqual(self.news.news_line(self.store, t, {}, "working-again"),
                          '<ouroboros-news task="SHEP-7" event="working-again">"Web client" is working again: its agent asked something</ouroboros-news>')
-        # and the words: a woken Ready worker asks in one full question (it has no question dialog; its report reaches the Guide)
+        # and the words: a woken Ready worker asks in one full question (it has no question dialog; back_pass hears it)
         from ouroboros_task import ghnews, templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
@@ -13985,15 +13985,6 @@ class ContextRules(unittest.TestCase):
         self.assertIn("SHOP-2", argv[3])
         self.assertIn("Which table owns refunds, ledger or payments?", argv[3])
         self.assertNotIn("hc suggest", argv[3])
-        # Ready, woken by GitHub news: its question still reaches the Guide (it has no question dialog), the task stays Ready
-        task(state="ready")
-        with self.mock.patch("subprocess.Popen", lambda argv, **kw: spawned.append(argv) if argv[0] == self.base.ENTRY
-                             else real(argv, **kw)):
-            stop("Rebase onto main or merge it in?\n\nStatus: needs-input after 1 pass: a reviewer asks for a rebase\n")
-        self.assertEqual(len(spawned), 2)
-        self.assertIn("Rebase onto main or merge it in?", spawned[1][3])
-        self.assertEqual(task()["state"], "ready")
-        self.assertNotIn("attention", task())
 
     # ---- agent-workflow files ---------------------------------------------------------------------------------
     def test_an_edit_to_an_agent_workflow_file_is_flagged_never_reverted(self):
@@ -14140,9 +14131,14 @@ class ContextRules(unittest.TestCase):
             t = {"id": 2, "title": "Fix login", "agents": [], "archetype": archetype, "archetype_version": "abcd1234"}
             with self.mock.patch.object(self.launch, "run", lambda argv, **k: ran.append(argv) or ok), \
                     self.mock.patch.object(self.launch, "track", lambda *a: None), \
+                    self.mock.patch.object(self.launch, "mcp_wrap", wrap), \
                     self.mock.patch.object(self.launch, "agent_name", lambda *a: "shop-2"):
                 self.launch.launch(S(), t, list(argv), "sp1", "go")
             return ran[-1]
+
+        def wrap(argv, folder, role=None, policy=None):
+            # as service/mcp/wrap.ts: a start already strict keeps only what it was given (a reviewer)
+            return argv if "--strict-mcp-config" in argv else argv + ["--mcp-config", "managed.json"]
 
         self.assertEqual(archetypes.start_of("helper"), "lean")
         self.assertEqual(archetypes.start_of("verifier"), "lean")   # inherited
@@ -14151,6 +14147,7 @@ class ContextRules(unittest.TestCase):
         for flag in self.launch.LEAN_CLAUDE:
             self.assertEqual(lean.count(flag), 1, flag)
         self.assertEqual(lean[-1], "go")   # the brief stays the prompt
+        self.assertIn("--mcp-config", lean)   # the managed set still arrives: strict keeps only what Ouroboros passes
         plain = start("worker")
         self.assertFalse(set(self.launch.LEAN_CLAUDE) & set(plain))
         # a Codex worker: no lean flags of its own (not built), so nothing changes
