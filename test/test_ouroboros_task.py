@@ -5592,10 +5592,10 @@ class AgentReactions(unittest.TestCase):
         self.write({"everywhere": {"agents": {"suggestions": False}}, "spaces": {"sp1": {"agents": {"feedback": False}}}})
         self.assertEqual(self.aset.session_note("t10"), r.GUIDE)
         self.assertEqual(self.aset.session_note("t9"), r.GUIDE + "\n" + AGENT_NOTE)
-        for words in ("<hc react=\"👀\"", "one fitting emoji", "<hc no-reply/>"):
+        for words in ("<hc react=\"👀\"", "one apt emoji", "<hc no-reply/>"):
             self.assertIn(words, r.GUIDE)
         # the turned-on notice carries the same guidance
-        self.assertIn("one fitting emoji", r.TURNED_ON)
+        self.assertIn("one apt emoji", r.TURNED_ON)
 
     def test_running_agents_of_every_type_are_told_once(self):
         """Workers, automation runs and agent tabs their hook taught are told once when it changes for their

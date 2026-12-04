@@ -48,7 +48,7 @@ STOP = set("a an and are as at be but by can could did do does doesnt dont for f
 
 
 # What every agent that isn't an Assistant is told at its session's start (reactions.agent_note), with offers on.
-AGENT_NOTE = "Feedback (on): Ouroboros itself misbehaving: run `ouroboros-task feedback \"<one line>\"`."
+AGENT_NOTE = "Feedback (on): Ouroboros itself misbehaving? `ouroboros-task feedback \"<one line>\"`."
 
 
 # ---- the settings ---------------------------------------------------------------------------

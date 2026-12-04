@@ -367,8 +367,8 @@ def bearings(w):
 # configs' B4). Stop checks the line; under 2,000 characters with the bearings.
 PINNED = ("Report contract: end your final message with a line `Status: done|partial|blocked|needs-input after <n> "
           "passes: <reason>` (before any <hc suggest/>): done, exit test passed (evidence); partial, stopped short "
-          "(say what remains); blocked, needs a change outside your scope; needs-input, a question for your Guide above "
-          "the line (sent there; no question card). No line: partial.\n"
+          "(say what remains); blocked, needs what is outside your scope; needs-input, a question for your Guide above "
+          "the line, not a card. No line: partial.\n"
           "Stall rule: same failure after two different fixes, or 3 fix rounds: stop, report partial.")
 MISSING = ("Your last message ended without its Status line, so it counts as partial. End each report with one line of "
            "its own: `Status: done|partial|blocked|needs-input after <n> passes: <reason>`.")
