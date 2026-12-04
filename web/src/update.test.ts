@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { afterLoad, IDLE_AFTER, mayRetry, RETRY_AFTER, safeNow, type Now } from './update.ts'
+import { afterLoad, IDLE_AFTER, mayRetry, RETRY_AFTER, safeNow, unkept, type Now } from './update.ts'
 
-const calm: Now = { holds: 0, call: false, modal: false, composer: false, hidden: false, idleMs: IDLE_AFTER }
+const calm: Now = { holds: 0, looking: 0, call: false, modal: false, unkept: false, hidden: false, idleMs: IDLE_AFTER }
 
 describe('a newer web app (SHEP-337)', () => {
   test('reloads by itself when nothing would be lost and the page is hidden or idle', () => {
@@ -10,10 +10,21 @@ describe('a newer web app (SHEP-337)', () => {
   })
   test('waits (the chip shows) while in use, typing, dictating, uploading, in a call or with a sheet open', () => {
     expect(safeNow({ ...calm, idleMs: 5000 })).toBe(false)
-    expect(safeNow({ ...calm, composer: true, hidden: true })).toBe(false)
+    expect(safeNow({ ...calm, unkept: true, hidden: true })).toBe(false)
     expect(safeNow({ ...calm, holds: 1, hidden: true })).toBe(false)
     expect(safeNow({ ...calm, call: true, hidden: true })).toBe(false)
     expect(safeNow({ ...calm, modal: true, hidden: true })).toBe(false)
+  })
+  test('reading back in a chat holds it only while the page is on screen (it opens at the newest when you come back)', () => {
+    expect(safeNow({ ...calm, looking: 1 })).toBe(false)
+    expect(safeNow({ ...calm, looking: 1, hidden: true })).toBe(true)
+  })
+  test('a draft kept on the device no longer holds it; words in a field nothing keeps (a password, a form) do', () => {
+    const f = (value: string, o: Partial<{ type: string; kept: boolean }> = {}) => ({ value, type: o.type ?? 'textarea', kept: o.kept ?? false })
+    expect(unkept([f('half a message', { kept: true })])).toBe(false)
+    expect(unkept([f('half a message')])).toBe(true)
+    expect(unkept([f('hunter2', { type: 'password', kept: true })])).toBe(true)
+    expect(unkept([f('  '), f('', { type: 'text' }), f('on', { type: 'checkbox' }), f('x', { type: 'file' })])).toBe(false)
   })
   test('says "Updated to …" once after a reload that brought the new build', () => {
     const mark = { from: 'assets/old.js', to: 'assets/new.js', at: 1000 }

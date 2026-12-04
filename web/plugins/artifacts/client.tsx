@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { PaneFrame } from '@client/App.tsx'
 import { renameDialog } from '@client/list.tsx'
-import { backFromArtifact, definePlugin, getState, notice, openArtifact, openLink, setUI, togglePane, tryAct, useSnap, useUI } from '@client/kernel.ts'
+import { backFromArtifact, definePlugin, getState, notice, openArtifact, openLink, setUI, togglePane, tryAct, useDraft, useSnap, useUI } from '@client/kernel.ts'
+import { fieldKey } from '@client/drafts.ts'
 import { confirm, openDialog, openMenu } from '@client/overlay.tsx'
 import { Btn, cx, Empty, Hd, I, IB, Row } from '@client/ui.tsx'
 import { copyText } from '@client/copy.ts'
@@ -242,9 +243,10 @@ function Page({ a, v, markup, setPin }: { a: Artifact; v: number; markup: boolea
 function Open({ a, where }: { a: Artifact; where: 'pane' | 'middle' }) {
   const snap = useSnap()!
   const ui = useUI()
-  const [markup, setMarkup] = useState(false)
+  // a note half-written is kept by its artifact (drafts.ts): it comes back, open, after a reload
+  const [note, setNote] = useDraft(fieldKey(`art:${a.id}`, 'note'))
+  const [markup, setMarkup] = useState(() => !!note)
   const [pin, setPin] = useState<{ x: number; y: number } | null>(null)
-  const [note, setNote] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const v = ui.artV ?? a.v
   useEffect(() => {
@@ -276,7 +278,7 @@ function Open({ a, where }: { a: Artifact; where: 'pane' | 'middle' }) {
           {where === 'pane' && !ui.phone && <IB icon="x" label="Close" onClick={() => togglePane(null)} />}
         </Hd>
       )}
-      foot={markup ? <input ref={input} className="inp" name="note" aria-label="Say what to change" placeholder="Say what to change. It goes to the agent that made this." enterKeyHint="send" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void send()} /> : undefined}
+      foot={markup ? <input ref={input} data-kept="" className="inp" name="note" aria-label="Say what to change" placeholder="Say what to change. It goes to the agent that made this." enterKeyHint="send" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void send()} /> : undefined}
     >
       <Page a={a} v={v} markup={markup} setPin={setPin} />
     </PaneFrame>

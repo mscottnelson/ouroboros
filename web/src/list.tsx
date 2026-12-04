@@ -20,6 +20,7 @@ import { buzz, IOS, still } from './motion.ts'
 import { swapRow } from './sides.ts'
 import { NameWithIcon, SpaceIcon } from './space-icon.tsx'
 import { markSpacesRead, spaceUnread } from './read-marks.ts'
+import { DraftMark, DraftsRow } from './drafts-ui.tsx'
 
 const FILTERS: Filter[] = ['Active', 'Archived', 'All']
 
@@ -493,7 +494,7 @@ function SpaceRow({ snap, p, sub, under, siblings, section, depth, within }: { s
   const fresh = at !== p.id && spaceUnread(snap, p)
   return (
     <div className="rowx" data-project={p.id} data-section={section} data-machine={p.machine} data-drop={under} data-within={within} {...nested(depth)} onPointerDown={dragSpace(snap, p, under, siblings)}>
-      <Row lead={<SpaceIcon snap={snap} id={p.id} />} label={tilde ? '~' : p.name} {...(tilde ? { 'aria-label': spaceLabel(snap, p.id) } : {})} className={[sub ? 'sub' : '', dim ? 'dim' : '', fresh ? 'unread' : ''].join(' ')} current={at === p.id} end={<Cnt n={n} />} onClick={() => go(p.id)} />
+      <Row lead={<SpaceIcon snap={snap} id={p.id} />} label={tilde ? '~' : p.name} {...(tilde ? { 'aria-label': spaceLabel(snap, p.id) } : {})} className={[sub ? 'sub' : '', dim ? 'dim' : '', fresh ? 'unread' : ''].join(' ')} current={at === p.id} end={<><DraftMark chat={p.chat} open={at === p.id} /><Cnt n={n} /></>} onClick={() => go(p.id)} />
       <IB
         icon="dots"
         label={`More for ${tilde ? spaceLabel(snap, p.id) : p.name}`}
@@ -726,9 +727,10 @@ export function List({ snap }: { snap: Snapshot }) {
       </div>
       {ev && (
         <div className="rowx">
-          <Row lead={<SpaceIcon snap={snap} id={ev.id} />} label={ROOT} current={ui.at === ev.id} onClick={() => go(ev.id)} />
+          <Row lead={<SpaceIcon snap={snap} id={ev.id} />} label={ROOT} current={ui.at === ev.id} end={<DraftMark chat={ev.chat} open={ui.at === ev.id} />} onClick={() => go(ev.id)} />
         </div>
       )}
+      <DraftsRow snap={snap} />
       {machines.flatMap((m) => {
         const { machine, groups, spaces, filter } = m
         const key = machine.machine

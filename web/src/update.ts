@@ -19,11 +19,13 @@ export type Mark = { from: string; to: string; at: number }
 export type Now = {
   /** something can't be picked up again (an upload on its way, dictation) */
   holds: number
+  /** something you are looking at would move (a chat read back from its newest): only while on screen */
+  looking: number
   call: boolean
   /** a dialog, sheet or the settings window is open */
   modal: boolean
-  /** words in a composer */
-  composer: boolean
+  /** words in a field nothing keeps (drafts.ts keeps the rest: a message box, an artifact's note, a card's answer) */
+  unkept: boolean
   hidden: boolean
   /** since the person last touched, typed or scrolled */
   idleMs: number
@@ -31,8 +33,14 @@ export type Now = {
 
 /** Reload by itself now? Only with nothing on the way or open, and the page hidden or left alone. */
 export function safeNow(n: Now): boolean {
-  if (n.holds > 0 || n.call || n.modal || n.composer) return false
-  return n.hidden || n.idleMs >= IDLE_AFTER
+  if (n.holds > 0 || n.call || n.modal || n.unkept) return false
+  if (n.hidden) return true
+  return n.looking === 0 && n.idleMs >= IDLE_AFTER
+}
+
+/** a field's words a reload would lose: not kept (data-kept), and never a password, which is never kept */
+export function unkept(fields: { value: string; type: string; kept: boolean }[]): boolean {
+  return fields.some((f) => !['checkbox', 'radio', 'file', 'hidden', 'range', 'color', 'button', 'submit'].includes(f.type) && f.value.trim() !== '' && (!f.kept || f.type === 'password'))
 }
 
 /** A reload by itself is allowed unless the last one, a short while ago, brought the same build back. */
@@ -62,5 +70,43 @@ export function writeMark(m: Mark | null) {
     else localStorage.removeItem(MARK_KEY)
   } catch {
     /* private mode: no line after, and no guard against trying again */
+  }
+}
+
+/* ---------- what a reload would close, back in the same tab (sessionStorage: this tab only, gone with it) ---------- */
+
+export const RESUME_KEY = 'ouroboros.resume'
+/** a page left longer ago than this starts fresh */
+export const RESUME_AFTER = 30 * 60_000
+/** the screen's own state that is neither kept on the device (ouroboros.ui) nor in the link: folds, the Tasks tab, how
+ *  many Done show, an agent's terminal view, the artifacts search, the Changes pane, an artifact in the middle */
+export const RESUMED = ['open', 'tab', 'doneShown', 'aterm', 'tterm', 'artq', 'diff', 'artWide'] as const
+
+export function resumeOf(raw: unknown, now: number): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object') return {}
+  const r = raw as { at?: unknown; ui?: unknown }
+  if (typeof r.at !== 'number' || now - r.at > RESUME_AFTER || !r.ui || typeof r.ui !== 'object') return {}
+  const ui = r.ui as Record<string, unknown>
+  return Object.fromEntries(RESUMED.filter((k) => k in ui).map((k) => [k, ui[k]]))
+}
+
+/** taken once, at load */
+export function takeResume(now: number): Record<string, unknown> {
+  try {
+    const raw = sessionStorage.getItem(RESUME_KEY)
+    if (raw === null) return {}
+    sessionStorage.removeItem(RESUME_KEY)
+    return resumeOf(JSON.parse(raw), now)
+  } catch {
+    return {}
+  }
+}
+
+/** left as the page goes (a reload, an update, the tab closing) */
+export function leaveResume(ui: Record<string, unknown>, now: number) {
+  try {
+    sessionStorage.setItem(RESUME_KEY, JSON.stringify({ at: now, ui: Object.fromEntries(RESUMED.map((k) => [k, ui[k]])) }))
+  } catch {
+    /* no storage for this tab: it starts fresh */
   }
 }
