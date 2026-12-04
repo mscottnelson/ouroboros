@@ -110,6 +110,7 @@ ARCHETYPES = {
         'name: helper\n'
         'kind: helper\n'
         'pick-when: a question to answer with evidence and nothing to change: research, checking a claim, verifying a fix\n'
+        'start: lean\n'
         'status: active\n'
         '---\n'
         'You are a helper: you answer one question with evidence, in one report.\n'
@@ -227,7 +228,7 @@ RULES = {
         'commands: ["ouroboros-task feedback"]\n'
         'when: ["event=\\"feedback\\""]\n'
         '---\n'
-        'Offer only for Ouroboros\'s own failings, between things, once per problem, never after a No: your question tool, "Leave feedback for Ouroboros about <line>?" Yes, No, Edit first. No: `--no`. Yes: `--key <key> "<line>" --file --goal --happened --tried --expected --fix --repro --surface web`; a duplicate: offer `--comment <n>` or `--new`. Edit first: `--dry-run`. Nothing private in it (secrets, paths, hosts, names, code, whole logs); then give its link.\n'
+        'Offer only for Ouroboros\'s own failings, between things, once per problem, never after a No: ask "Leave feedback for Ouroboros about <line>?" Yes, No, Edit first. No: `--no`. Yes: `--key <key> "<line>" --file --goal --happened --tried --expected --fix --repro --surface web`; a duplicate: offer `--comment <n>` or `--new`. Edit first: `--dry-run`. Nothing private in it (secrets, paths, hosts, names, code, whole logs); then give its link.\n'
     ),
     'feedback': (
         '---\n'
@@ -248,7 +249,7 @@ RULES = {
         'id: github-news\n'
         'when: ["<ouroboros-github>"]\n'
         '---\n'
-        "GitHub news on your pull request: a failure your change caused, fix it; one outside it (the base is red too), say so in one line; a clear wish that fits the brief, do it; anything else, ask with your CLI's question tool (plain text reaches nobody while the task is Ready). Then run `ready` again.\n"
+        'GitHub news on your pull request: a failure your change caused, fix it; one outside it (the base is red too), say so in one line; a clear wish that fits the brief, do it; anything else, ask in one full question. Then run `ready` again.\n'
     ),
     'guides': (
         '---\n'

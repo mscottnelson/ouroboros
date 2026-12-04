@@ -77,6 +77,9 @@ Identity, concerns and mode in a few lines. What this level adds to its parent, 
   ignored (it starts on Settings' Guide pick), as are a reviewer's reached through `pairs:`. `ouroboros-task archetypes show` prints them. A favoured CLI that
   isn't installed or signed in on the machine gives way to Settings' worker pick, and the task's Agent line and card
   say so. `writer` favours Astra for work whose main reader is a person, and asks for its facts to be checked.
+- `start: lean` starts a task's Claude worker without the person's skills and MCP servers and with its tools named
+  (`launch.py` LEAN_CLAUDE, documented flags only); `start: default` keeps the default whatever Settings' Lean start
+  says. `helper` and its children start lean. No task agent has the question dialog: it asks in its chat and Status line.
 - A version is the composed chain's content hash; every task records `name@hash`.
 - **On the fly:** a Guide that finds no archetype fitting a task writes one, extending the closest, as `draft`.
 - **Winners are left alone.** An archetype that scores well is never rewritten. One not picked within its scope for a
@@ -307,6 +310,7 @@ every row above to the rule or file `test/guidance-inventory.json` names.
 | An archetype's file, frontmatter included (`lead` 547; the others 164 to 222) | ≤ 550 | 200 |
 | A context rule's file (the shipped two: 56, 73) | ≤ 75 | 150 |
 | One hook answer | cap 500 (2,000 characters) | ≈ 300 typical, cap kept |
+| A lean start's own flags (`launch.py` LEAN_CLAUDE: skills, MCP servers and tools cut by documented flags) | ≈ 25 | 30 |
 
 ## Sidecars: personal and work
 

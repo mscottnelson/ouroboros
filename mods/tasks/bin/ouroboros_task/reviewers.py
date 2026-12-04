@@ -108,7 +108,7 @@ def message(k, why, words, ended):
     if why != "error" and who == "codex" and platform.system() == "Darwin":
         parts.append("On a Mac this is often a system permission prompt for codex after a macOS update, out of sight "
                      "(even `codex --version` hangs): ask the person to look for it on the Mac's screen and allow it.")
-    parts.append("If no reviewer can run, ask the person with your question tool, saying what failed.")
+    parts.append("If no reviewer can run, ask the person in one full question, saying what failed.")
     return " ".join(parts)
 
 

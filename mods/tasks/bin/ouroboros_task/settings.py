@@ -31,7 +31,7 @@ OLD_INSTRUCTIONS = os.path.join(HOME, ".ouroboros", "instructions")
 ASSISTANT_TEMPLATES = ("assistant", "coordinator")  # "coordinator": Guides started before the rename
 DEFAULTS = {"tasks": {"merge": "ask", "review_rounds": 0, "must_fix": "major", "worktrees": True, "github": True,
                       "start_notes": "", "finish_notes": "", "archive_after": 7, "proof": True, "base": "", "branch": "",
-                      "worktree_root": "", "setup": "", "accept_command": "", "claude_flags": [], "codex_flags": []},
+                      "worktree_root": "", "setup": "", "accept_command": "", "claude_flags": [], "codex_flags": [], "lean_start": False},
             "automations": {"enabled": True}, "worker": {}, "reviewer": {}, "coordinator": {},
             "agents": {"reactions": True, "suggestions": True, "feedback": True, "feedback_repo": "mscottnelson/ouroboros"}}
 LEVELS = ["blocker", "major", "minor"]

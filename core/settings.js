@@ -209,6 +209,7 @@ export const ABOUT = {
   "tasks.proof": "Each task shows real proof of its work in one artifact, linked from Accept.",
   "tasks.archive_after": "Done tasks move to Archived, with their chat and summary.",
   "tasks.worktrees": "In a git repo, each task gets its own worktree and branch.",
+  "tasks.lean_start": "Claude task agents start without your skills and MCP servers, with their tools named. An archetype can say its own.",
   "tasks.github": "Ready pushes its branch and opens a pull request. Off: nothing goes to GitHub, and Accept merges here.",
   "automations.enabled": "Tasks an agent set to start on a schedule or an event.",
 };
@@ -358,7 +359,7 @@ export const ROUNDS = [[0, "Off"], [1, "1 round"], [2, "2 rounds"], [3, "3 round
 export const ARCHIVE = [[0, "Off"], [1, "1 day"], [3, "3 days"], [7, "1 week"], [30, "1 month"]];
 export const ONOFF = [[true, "On"], [false, "Off"]];
 
-export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", worktrees: true, github: true, archive_after: 7, proof: true }, automations: { enabled: true },
+export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", worktrees: true, github: true, archive_after: 7, proof: true, lean_start: false }, automations: { enabled: true },
   agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "", codex_perm: "", budget: 1 } };
 
 // [section, field, label, choices | { min, max }]
@@ -370,6 +371,7 @@ export const TASK_ROWS = [
   ["tasks", "archive_after", "Archive Done after", ARCHIVE],
   ["tasks", "worktrees", "Worktrees", ONOFF],
   ["tasks", "github", "Publish to GitHub", ONOFF],
+  ["tasks", "lean_start", "Lean start", ONOFF],
   ["automations", "enabled", "Run automations", ONOFF],
 ];
 
@@ -381,7 +383,7 @@ export const FILE_KEYS = {
   coordinator: "role.coordinator", worker: "role.worker", reviewer: "role.reviewer", "reviewer.agents": "web:reviewBoth",
   "guide.archetype": "guide.archetype", "backup.agent": "backup.agent",
   ...Object.fromEntries(["reactions", "suggestions", "feedback", "feedback_repo", "budget", "weights", "codex_perm"].map((f) => [`agents.${f}`, `agents.${f}`])),
-  ...Object.fromEntries(["merge", "review_rounds", "must_fix", "proof", "archive_after", "worktrees", "worktree_root", "github", "base", "branch",
+  ...Object.fromEntries(["merge", "review_rounds", "must_fix", "proof", "archive_after", "worktrees", "worktree_root", "github", "lean_start", "base", "branch",
     "claude_flags", "codex_flags", "setup", "start_notes", "finish_notes", "accept_command"].map((f) => [`tasks.${f}`, `tasks.${f}`])),
   "automations.enabled": "automations.enabled",
   ...Object.fromEntries(["start_memory", "start_load", "start_disk", "low_priority", "worker_memory", "start_folder"].map((f) => [`machine.${f}`, `machine.${f}`])),
