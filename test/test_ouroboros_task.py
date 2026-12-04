@@ -7497,17 +7497,18 @@ class TaskFlow(unittest.TestCase):
         shown = [screen]
         self.patch(agents, "_startup_seen", {})
         self.patch(base, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 0, shown[0], ""))
-        self.task.update(started=base.now() - 10000, agents=[{"address": "t1", "at": base.now() - 10000}])
-        live = [{"address": "t1", "status": None, "turn": 0}]
+        self.task.update(started=base.now() - 200000, agents=[{"address": "t1", "at": base.now() - 200000}])
+        live = [{"address": "t1", "status": None, "turn": 0, "foreground": {"name": "claude"}}]
         why = "Waiting at Claude Code's folder trust"
         self.assertEqual(agents.task_status(self.task, live), ("needs", "asks", why))
         agents._startup_seen.clear()
-        live[0]["status"] = "working"
+        live[0]["status"] = {"state": "working", "app": "claude-code"}
         self.assertEqual(agents.task_status(self.task, live), ("needs", "asks", why))
         agents._startup_seen.clear()
         shown[0] = "❯ "
         self.assertEqual(agents.task_status(self.task, live)[0], "working")  # just started, no dialog
-        # Its session log written just now: past its start, its screen not read (a first turn showing such words).
+        # Its session log written minutes after launch: its session began; a first turn's screen showing such words,
+        # or a quiet minute in it, is no start-up block.
         log = os.path.join(self.root, "s.jsonl")
         open(log, "w").close()
         self.task["agents"][0]["log"] = log
@@ -7545,7 +7546,6 @@ class TaskFlow(unittest.TestCase):
             ("codex", "  Hooks need review\n  1 hook is new or changed.\n  t trust all · enter review", "hooks review", "t"),
             ("codex", "  Welcome to Codex\n\n  › 1. Sign in with ChatGPT\n    2. Provide your own API key\n", "sign-in", None),
             ("codex", "  ✨ Update available! 0.170.0 -> 0.173.0\n  › 1. Update now\n    2. Skip\n", "update prompt", None),
-            ("codex", "  ⚠ The github MCP server is not logged in. Run `codex mcp login github`.", "MCP sign-in", None),
         ]
         for cli, screen, dialog, keys in cases:
             b = agents.startup_block(cli, screen)
@@ -7553,6 +7553,10 @@ class TaskFlow(unittest.TestCase):
             self.assertEqual(b["keys"], keys, screen)
         self.assertIsNone(agents.startup_block("claude", "❯ \n  ? for shortcuts"))
         self.assertIsNone(agents.startup_block("claude", codex_trust))  # another CLI's words
+        self.assertIsNone(agents.startup_block("codex", "  ⚠ The github MCP server is not logged in. Run `codex mcp login github`."))  # a warning
+        # a folder named after a choice doesn't steer the keys: the cursor is a menu's, not "> You are in"
+        self.assertEqual(agents.startup_block("codex", codex_trust.replace("/home/me/dev/shop", "/x/Yes, continue"))["keys"], "enter")
+        self.assertEqual(agents.startup_block("codex", codex_trust.replace("› 1. Yes, continue\n  2. No, quit", "  1. Yes, continue\n› 2. No, quit"))["keys"], "up enter")
 
     def test_no_session_long_after_launch_is_a_start_up_block(self):
         """An agent with no session log NO_START_MS after launch, on a screen nothing knows: blocked at its start."""
@@ -7561,7 +7565,7 @@ class TaskFlow(unittest.TestCase):
         self.patch(base, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 0, "Something new\n› 1. Go on\n", ""))
         at = base.now() - agents.NO_START_MS - 1000
         self.task.update(started=at, agents=[{"address": "t3", "at": at}])
-        live = [{"address": "t3", "status": "working", "turn": 0, "created_ms": at, "labels": {"ouroboros.agent": "codex"}}]
+        live = [{"address": "t3", "status": {"state": "working", "app": "codex"}, "turn": 0, "created_ms": at}]  # a Guide: no labels
         self.assertEqual(agents.task_status(self.task, live), ("needs", "asks", "Waiting at Codex's start screen"))
         address, why, b = agents.startup_asked(live, self.task)
         self.assertEqual((address, b["keys"]), ("t3", None))

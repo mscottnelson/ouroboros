@@ -121,7 +121,8 @@ def start_words(startup):
     """A start-up block in a line (agents.startup_asked): where it waits and what would clear it. Never its screen's
     words: they are the agent's folder's to write, and Okeanos may press keys (`hc read` shows them)."""
     address, why, b = startup
-    clear = (f"`hc keys {address} {b['keys']}` would clear it, if your rules let you answer it; else the person"
+    note = " (it trusts every hook listed, the folder's own too: `hc read` them first)" if b.get("dialog") == "hooks review" else ""
+    clear = (f"`hc keys {address} {b['keys']}`{note} would clear it, if your rules let you answer it; else the person"
              if b.get("keys") else f"only the person can clear it, in its terminal (`hc read {address}` shows it)")
     return f"is waiting at {why[len('Waiting at '):]} ({address}). {clear[0].upper() + clear[1:]}."
 
@@ -258,7 +259,7 @@ def news_pass(report, folder=None):
                 if over:
                     t["budget"]["told"] = True
                     s.dirty = True
-                if (first and not failed and not told and not over) or t.get("archived") or not t.get("space"):
+                if (first and not failed and not told and not over and not blocked_anew) or t.get("archived") or not t.get("space"):
                     continue
                 lines = [("told", news_line(s, t, v, "told", t["told"]))] if told else []
                 if failed:

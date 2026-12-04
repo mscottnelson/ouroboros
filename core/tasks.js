@@ -163,7 +163,7 @@ export function place(list, task, { live = [], helpers = [], loaded = true, now 
   else if (states.includes("blocked")) need("asks", task.waits ?? REASONS.question);
   // A CLI's start-up dialog (folder trust, hooks review, sign-in): herdr-core may report it working all the while;
   // ouroboros-task's scheduler read it off the screen (task.trust_ask: that agent's address; task.waits: "Waiting at…").
-  else if (task.trust_ask && live.some((a) => a.address === task.trust_ask && a.status !== "idle")) need("asks", task.waits ?? REASONS.trust);
+  else if (task.trust_ask && live.some((a) => a.address === task.trust_ask && !["idle", "done", "error"].includes(a.status))) need("asks", task.waits ?? REASONS.trust);
   // #995: its question or permission waits on the chat's card while its agent reads working (Codex, until its hook
   // returns): ouroboros-task's scheduler saw the card's request (task.held_ask: that agent's address).
   else if (task.held_ask && live.some((a) => a.address === task.held_ask)) need("asks", task.waits ?? REASONS.question);

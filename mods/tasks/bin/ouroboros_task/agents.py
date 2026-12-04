@@ -449,7 +449,7 @@ REASONS = {"plan": "Plan to approve", "permission": "Asks permission", "question
 # while it is before its session: no turn yet and its session log not written lately (Codex writes none until its
 # dialogs are answered, measured). The answer, when a key clears it, is for its Guide and Okeanos to pass on; Ouroboros
 # presses nothing (AGENTS.md "Nothing that risks a ban").
-CLI_NAMES = {"claude": "Claude Code", "codex": "Codex", "pi": "pi"}
+CLI_NAMES = {"claude": "Claude Code", "codex": "Codex"}  # pi: no session log Ouroboros can find yet
 CLAUDE_TRUST = re.compile(r"Quick safety check|Do you trust the files in this folder|Yes, I trust this folder", re.I)
 CODEX_TRUST = re.compile(r"Do you trust the contents of this directory|allow Codex to work in this folder", re.I)
 # (cli, dialog, what its screen's last lines show, the choice that clears it: a label to move to, or a key)
@@ -463,19 +463,17 @@ DIALOGS = [
     ("codex", "hooks review", re.compile(r"Hooks need review.*(?:Review hooks|trust all)", re.I), ("key", "t")),
     ("codex", "sign-in", re.compile(r"Choose how you want to use Codex.*Sign in with ChatGPT|Welcome to Codex.*Sign in with ChatGPT", re.I), None),
     ("codex", "update prompt", re.compile(r"Update available!?.*(?:Update now|Skip)", re.I), None),
-    ("codex", "MCP sign-in", re.compile(r"codex mcp login", re.I), None),
     ("codex", "model choice", re.compile(r"Choose (?:a|your) model|model .{0,40}(?:is not supported|does not exist)", re.I), None),
-    ("pi", "sign-in", re.compile(r"No (?:API key|models? available)|/login", re.I), None),
 ]
-START_LOG_QUIET_MS = 60_000     # a session log written this recently: its session runs
+START_LOG_MS = 60_000           # a session log written this long after launch: its session began
 NO_START_MS = 5 * 60_000        # no session log this long after launch, whatever the screen: blocked at its start
 _startup_seen = {}
 
 
 def _keys_to(lines, label):
     """The keys that move a menu's cursor (❯ or ›) to the choice holding label and take it, or None."""
-    to = next((i for i, l in enumerate(lines) if label.casefold() in l.casefold()), None)
-    marks = [i for i, l in enumerate(lines) if re.match(r"\s*[❯›>]\s", l)]
+    to = next((i for i in range(len(lines) - 1, -1, -1) if label.casefold() in lines[i].casefold()), None)
+    marks = [i for i, l in enumerate(lines) if re.match(r"\s*[❯›]\s", l)]  # not ">": Codex's "> You are in <folder>"
     if to is None or not marks:
         return None
     at = min(marks, key=lambda i: abs(i - to))
@@ -506,14 +504,28 @@ def block_why(cli, b):
     return f"Waiting at {CLI_NAMES.get(cli, cli)}'s {b['dialog']}"
 
 
-def before_session(k, log):
-    """Whether a live agent hasn't begun its session: no turn, not asking, and its session log not written lately."""
-    if status_word(k) in ("blocked", "idle", "done") or k.get("turn") != 0:  # hc get always says turn
+def before_session(k, log, born):
+    """Whether a live agent hasn't begun its session: no turn, not asking, and its session log not written since just
+    after launch (a long first turn's quiet minutes never count: its log was written then)."""
+    if status_word(k) in ("blocked", "idle", "done", "error") or k.get("turn") != 0:  # hc get always says turn
         return False
     try:
-        return now() - os.path.getmtime(log) * 1000 > START_LOG_QUIET_MS
+        return os.path.getmtime(log) * 1000 - born < START_LOG_MS
     except (OSError, TypeError):
         return True
+
+
+def cli_of(k):
+    """claude or codex, as core/screens.js cliOf: its report's app, its program, then its labels (a Guide has none of
+    Ouroboros's before its session)."""
+    st = k.get("status") if isinstance(k.get("status"), dict) else {}
+    lb = k.get("labels") or {}
+    for a in (st.get("app"), prog_name((k.get("foreground") or {}).get("name")), k.get("agent"),
+              lb.get("ouroboros.agent"), lb.get("agent.harness")):
+        a = str(a or "")
+        if a.startswith(("claude", "codex")):
+            return a[:6] if a.startswith("claude") else "codex"
+    return None
 
 
 def resume_log(k):
@@ -529,17 +541,16 @@ def startup_asked(live, task=None):
     log NO_START_MS after launch (block's dialog "start screen"). Its screen read at most every 5 seconds."""
     from .base import run
     for k in live:
-        lb = k.get("labels") or {}
-        cli = lb.get("ouroboros.agent") or lb.get("agent.harness") or "claude"
+        cli = cli_of(k)
         address = k.get("address")
         log = agent_log(task or {}, address) or resume_log(k)
-        if cli not in CLI_NAMES or not before_session(k, log):
+        born = k.get("created_ms") or ((task or {}).get("agents") or [{}])[-1].get("at") or now()
+        if cli not in CLI_NAMES or not before_session(k, log, born):
             continue
         seen = _startup_seen.get(address)
         if not seen or now() - seen[0] > 5000:
             screen = run(["hc", "read", address]).stdout or ""
             b = startup_block(cli, screen)
-            born = k.get("created_ms") or ((task or {}).get("agents") or [{}])[-1].get("at") or now()
             if not b and not (log and os.path.exists(log)) and now() - born > NO_START_MS:
                 b = {"dialog": "start screen", "keys": None}
             seen = _startup_seen[address] = (now(), b and {**b, "cli": cli})
