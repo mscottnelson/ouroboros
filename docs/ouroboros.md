@@ -239,8 +239,8 @@ a guard's "not the live session") is the cheapest hook of all: the rule arrives 
   matched first and their ids settled among those that fire, so a rule that doesn't fire never silences another. A
   rule fires once per agent a session (a subagent has its own), and again after compaction.
 - Every injection is logged by rule, layer and session in the context log (`context-log/` in the data folder: ids and
-  numbers only, kept whether or not personal analytics is on), so the Dreamers see which rules fire and whether firing
-  goes with good outcomes. One that never fires, or never helps, is pruned.
+  numbers only, kept whether or not personal analytics is on), and a task agent's brief and every SessionStart answer
+  by its size, so the Dreamers see which rules fire and whether firing goes with good outcomes. One that never fires, or never helps, is pruned.
 - A worker's and a helper's start pins the report contract and the stall rule (Harnesses, below). Stop reads the
   Status line into the context log; a message without one counts as partial, and the agent hears so with its next
   prompt. Stop never makes the agent go on: holding a finish is a policy a dream may tune (Dreamers, below).
@@ -539,7 +539,8 @@ L5: `ouroboros-task side`, a todo linked to the task that found it.
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
 | 5.1 Token counts | `analytics.py`, the ledger | recorded Claude Code, Codex and pi session logs give each task's tokens in and out | — |
-| 5.2 Seed sizes | `ouro.py`, `launch.py`, the context log | every brief, SessionStart answer and rule injected is logged with its size, ids and numbers only | 3.2 |
+| 5.2 Seed sizes | `ouro.py`, `launch.py`, the context log | every task agent's brief, SessionStart answer and rule injected is logged with its size, ids and numbers only | 3.2 |
+| 5.2b Guide and reviewer seeds | `service/spaces.ts`, `revive.py`, a reviewer's start | a Guide's start and a reviewer's brief are logged with their size like 5.2's | 5.2 |
 | 5.3 Outcomes | `analytics.py` | a fixture repo and task history give each outcome: sent back, review rounds, reopened, follow-up fix within 14 days, reverted, 👍 and 👎 | 5.1 |
 | 5.4 Scorecards | `analytics.py`, `cli.py` | `ouroboros-task scores` gives per `archetype@hash` and per kind × harness × model × effort figures matching the fixture | 5.3 |
 | 5.5 Routing | new `routing.py`, `launch.py` | a kind with too few tasks keeps its priors; past that, the top route is the default and a set share tries the next | 5.4 |
