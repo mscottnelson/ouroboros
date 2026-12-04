@@ -928,9 +928,10 @@ class BackToWork(unittest.TestCase):
         from ouroboros_task import ghnews, templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker):
-            self.assertIn(templates.ASK_RULE, words)
-            self.assertNotIn(templates.ASK_OLD, words)
+        self.assertIn(templates.ASK_RULE, templates.WORKER_MD)
+        self.assertNotIn(templates.ASK_OLD, worker)
+        with open(os.path.join(ROOT, "archetypes", "rules", "github-news.md")) as f:   # with the news itself (T2)
+            self.assertIn("ask with your CLI's question tool", f.read())
         self.assertIn(templates.WORKER_MD_BEFORE_ASK, templates.OLD_WORKERS)  # an unedited old one gets today's
         with open(ghnews.__file__) as f:
             self.assertIn("ask the person with your CLI's question tool", f.read())
@@ -960,10 +961,13 @@ class BackToWork(unittest.TestCase):
         for name in ("worker.md", "assistant.md"):
             with open(os.path.join(ROOT, "templates", name)) as f:
                 texts[name] = f.read()
-        for words in (templates.WORKER_MD, *texts.values()):
+        for words in (templates.WORKER_MD, texts["assistant.md"]):
             self.assertIn(templates.LIMIT_RULE, words)
             self.assertNotIn("under about 40 characters", words)
             self.assertIn('never a bare "1"', words)
+        from ouroboros_task import reactions   # a worker's: one line at its start (T2)
+        self.assertNotIn("hc suggest", texts["worker.md"])
+        self.assertIn("≤30 chars", reactions.SUGGEST)
         self.assertIn("at most 30 characters", templates.LIMIT_RULE)
         self.assertIn(templates.WORKER_MD_BEFORE_LIMIT, templates.OLD_WORKERS)
         with open(os.path.join(ROOT, "web", "shared", "suggest.ts")) as f:
@@ -4610,7 +4614,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": []}
         with mock.patch.object(L, "run", run), mock.patch.object(L, "folder_for", lambda s, t: "/tmp"), \
                 mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), mock.patch.object(L, "track", lambda *a: None), \
@@ -4650,7 +4654,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": []}
         with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
                 mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
@@ -4726,7 +4730,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": [], "archetype": "every"}
         with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
                 mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
@@ -5577,18 +5581,21 @@ class AgentReactions(unittest.TestCase):
         self.write({"spaces": {"sp2": {"agents": {"reactions": False}}, "sp4": {"folder": "/repos/shop", "agents": {"reactions": False}}}})
         notes = {a: self.aset.session_note(a) for a in ("t9", "t10", "t11", "t12")}
         from ouroboros_task.feedback import AGENT_NOTE
-        fb = "\n" + AGENT_NOTE  # Feedback offers (SHEP-78), on by default
-        self.assertEqual(notes, {"t9": self.reactions.OFF + fb, "t10": self.reactions.GUIDE + fb, "t11": self.reactions.OFF + fb, "t12": self.reactions.GUIDE + fb})
+        r = self.reactions
+        rest = "\n" + r.SUGGEST + "\n" + AGENT_NOTE  # Suggested replies and Feedback offers (SHEP-78), on by default
+        tab = r.TAB_NOTE + "\n"   # a plain agent tab has no Ouroboros hooks to explain the chat's tags as they come
+        self.assertEqual(notes, {"t9": r.OFF + rest, "t10": r.GUIDE + rest, "t11": tab + r.OFF + rest, "t12": tab + r.GUIDE + rest})
         self.assertEqual([self.terminals[a]["labels"]["ouroboros.reactions"] for a in ("t9", "t10", "t11", "t12")], ["off", "on", "off", "on"])
         self.write({"everywhere": {"agents": {"reactions": False}}})
         for a in ("t9", "t10", "t11", "t12"):
             self.assertIn("never react", self.aset.session_note(a))
-        for words in ("👀", "👍", "✅", "😂", "🙏", "<hc react=", "never more than one", "never instead of an answer", "<hc no-reply/>", "In to=, leave out double quotes",
-                      "most specific, delightful or funny emoji", "not a generic 👍 or 👀 by default", "🚀", "🔥", "🐛", "🧹", "🫡", "🤌", "🍿",
-                      "Keep it tasteful", "most messages get none"):
-            self.assertIn(words, self.reactions.GUIDE)
+        self.write({"everywhere": {"agents": {"suggestions": False}}, "spaces": {"sp1": {"agents": {"feedback": False}}}})
+        self.assertEqual(self.aset.session_note("t10"), r.GUIDE)
+        self.assertEqual(self.aset.session_note("t9"), r.GUIDE + "\n" + AGENT_NOTE)
+        for words in ("<hc react=\"👀\"", "one apt emoji", "<hc no-reply/>"):
+            self.assertIn(words, r.GUIDE)
         # the turned-on notice carries the same guidance
-        self.assertIn("most specific, delightful or funny emoji", self.reactions.TURNED_ON)
+        self.assertIn("one apt emoji", r.TURNED_ON)
 
     def test_running_agents_of_every_type_are_told_once(self):
         """Workers, automation runs and agent tabs their hook taught are told once when it changes for their
@@ -5784,7 +5791,7 @@ class AssistantSettings(unittest.TestCase):
         note = self.aset.session_note("t9")
         self.assertNotIn("Your settings", note)
         from ouroboros_task.feedback import AGENT_NOTE
-        self.assertEqual(note, self.aset.reactions.GUIDE + "\n" + AGENT_NOTE)  # and Feedback (SHEP-78), on by default
+        self.assertEqual(note, "\n".join([self.aset.reactions.GUIDE, self.aset.reactions.SUGGEST, AGENT_NOTE]))  # all on by default
         self.assertEqual(self.terminals["t9"]["labels"], {"ouroboros.task": "SHEP-1", "ouroboros.reactions": "on"})
         self.assertEqual(self.aset.session_note("nope"), "")  # not a terminal here
 
@@ -13006,7 +13013,7 @@ class ContextHooks(unittest.TestCase):
             got = self.ouro.hooks_argv(given)
             [v] = values(got)
             self.assertEqual(commands(v), [cmd, "mine"], got)
-            self.assertEqual(len(got), len(given) + 2 * (len(self.ouro.EVENTS) - 1), got)   # joined: no second -c on the key
+            self.assertEqual(len(got), len(given) + 2 * (len(self.ouro.EVENTS) - len(self.ouro.CODEX_LACKS) - 1), got)   # joined: no second -c on the key
             self.assertEqual(self.ouro.hooks_argv(got), got)
         # two of the person's: Codex reads the last, so ours joins that one and the first stays as it was
         a, b = 'hooks.SessionStart=[{hooks=[{type="command",command="a"}]}]', 'hooks.SessionStart=[{hooks=[{type="command",command="b"}]}]'
@@ -13027,7 +13034,7 @@ class ContextHooks(unittest.TestCase):
         for value in (f"hooks.SessionStart=[{mine}] # mine", f"hooks.SessionStart=[\n{mine},\n# trailing\n]"):
             got = self.ouro.hooks_argv(["codex", "-c", value])
             [v] = values(got)
-            self.assertEqual((commands(v), len(got)), ([cmd, "mine"], 1 + 2 * len(self.ouro.EVENTS)), got)
+            self.assertEqual((commands(v), len(got)), ([cmd, "mine"], 1 + 2 * (len(self.ouro.EVENTS) - len(self.ouro.CODEX_LACKS))), got)
             self.assertEqual(self.ouro.hooks_argv(got), got)
 
     def test_a_template_command_keeps_its_shell_words(self):
@@ -13084,7 +13091,7 @@ class ContextHooks(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "app#2", dirty=False)
+        s = SimpleNamespace(key=lambda t: "app#2", ref=lambda t: "SHOP-2", dirty=False)
         with self.mock.patch.object(L, "run", run), self.mock.patch.object(L, "folder_for", lambda s, t: self.folder), \
                 self.mock.patch.object(L, "agent_name", lambda *a: "shop-2-fix"), self.mock.patch.object(L, "track", lambda *a: None), \
                 self.mock.patch.object(L, "coordinator_tab", lambda a: None), self.mock.patch.object(L, "in_shell", lambda a: a), \
@@ -13472,6 +13479,16 @@ class ContextRules(unittest.TestCase):
         self.assertIn("package manager", self.read("web/package-lock.json", tool="Edit"))
         self.assertIn("ouroboros-task ready", self.run_cmd("gh pr create --fill"))
 
+    def test_the_chat_words_arrive_with_their_tags(self):
+        """docs/ouroboros.md T2: a worker's start holds one line per chat setting; what a tag means comes with it."""
+        prompt = lambda text, sid: self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        self.assertIn("no reply needed", prompt('<hc from="person" reaction="👍" to="Done"/>', "a"))
+        self.assertIn("tell-assistant", prompt("send it to [#shop](space:vm-demo/sp1)", "b"))
+        self.assertIn("ouroboros-task show", prompt("like [@Fix login](task:SHOP-2)", "c"))
+        self.assertIn("run `ready` again", prompt('<ouroboros-github task="SHOP-2" pr="4">a check failed</ouroboros-github>', "d"))
+        self.assertEqual(prompt("the hc command fails on a task", "e"), "")
+        self.assertIn("--details", self.run_cmd('ouroboros-task feedback "the board froze"'))
+
     def test_a_when_rule_fires_on_the_words_of_a_message(self):
         self.rule(self.ruledir, "release", 'when: ["release", "cut a version"]', "Releases go through the person.")
         prompt = lambda text, sid="s-1": self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
@@ -13647,6 +13664,36 @@ class ContextRules(unittest.TestCase):
         d = os.path.join(self.tmp, "data", "context-log")
         self.assertNotIn("Python words", "".join(open(os.path.join(d, n)).read() for n in os.listdir(d)))
 
+    def test_every_seed_is_logged_with_its_size_ids_and_numbers_only(self):
+        """5.2 Seed sizes: a brief, a SessionStart answer and a rule injected each leave a row with its size."""
+        import subprocess
+        brief = "Your task, Fix login: secret brief words."
+        t = {"id": 2, "title": "Fix login", "agents": [], "archetype": "worker", "archetype_version": "abcd1234"}
+
+        class S:
+            loc = {"folder": self.folder, "kind": "folder"}
+            key = ref = lambda self, t: "SHOP-2"
+        ok = subprocess.CompletedProcess([], 0, stdout='{"address": "t9"}', stderr="")
+        with self.mock.patch.object(self.launch, "run", lambda *a, **k: ok), \
+                self.mock.patch.object(self.launch, "track", lambda *a: None), \
+                self.mock.patch.object(self.launch, "agent_name", lambda *a: "shop-2"):
+            self.launch.launch(S(), t, ["claude"], "sp1", brief)
+        start = self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        self.rule(self.ruledir, "py", 'paths: ["**/*.py"]', "Python words.")
+        said = self.read("a.py")
+        seeds = {r["hook"]: r for r in self.log("seed")}
+        self.assertEqual((seeds["brief"]["n"], seeds["brief"]["task"], seeds["brief"]["kind"], seeds["brief"]["archetype"]),
+                         (len(brief), "SHOP-2", "worker", "worker@abcd1234"))
+        self.assertEqual((seeds["SessionStart"]["n"], seeds["SessionStart"]["session"]), (len(start), "s-1"))
+        [rule] = [r for r in self.log("injected") if r["rule"] == "py"]
+        self.assertEqual(rule["n"], len(said))
+        for r in self.log():
+            self.assertTrue(all(isinstance(v, (int, bool)) or re.match(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$", v) for v in r.values()), r)
+        d = os.path.join(self.tmp, "data", "context-log")
+        logged = "".join(open(os.path.join(d, n)).read() for n in os.listdir(d))
+        for words in ("secret brief", "Python words", "Bearings"):
+            self.assertNotIn(words, logged)
+
     # ---- registration ------------------------------------------------------------------------------------------
     def test_every_event_is_given_on_each_launch_with_its_tools(self):
         import tomllib
@@ -13655,7 +13702,7 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(st["PreToolUse"][0]["matcher"], "Read|Edit|Write|MultiEdit|NotebookEdit|Bash")
         got = self.ouro.hooks_argv(["codex"])
         vals = {v.split("=", 1)[0]: tomllib.loads("x = " + v.split("=", 1)[1])["x"] for v in got if v.startswith("hooks.")}
-        self.assertEqual(sorted(vals), sorted(f"hooks.{e}" for e in self.ouro.EVENTS))
+        self.assertEqual(sorted(vals), sorted(f"hooks.{e}" for e in self.ouro.EVENTS if e not in self.ouro.CODEX_LACKS))
         self.assertEqual(vals["hooks.PreToolUse"][0]["matcher"], "Bash|apply_patch")
         self.assertEqual(self.ouro.hooks_argv(got), got)   # resumed: each once
 
@@ -13810,6 +13857,45 @@ class ContextRules(unittest.TestCase):
         self.context("SessionStart", {"session_id": "g-1", "source": "startup", "cwd": self.folder})
         for clock[0] in (9000.0, 9999.0):
             self.assertEqual(self.context("PostToolUse", {"session_id": "g-1", "tool_name": "Grep", "tool_input": {}}), "")
+
+    # ---- 3.4: known remedies ----------------------------------------------------------------------------------
+    def failed(self, command, output, session="s-1", harness="claude", interrupted=False):
+        """A command that failed, as each harness reports it: Claude Code's PostToolUseFailure with its error text,
+        Codex's PostToolUse with its output as a plain string and no exit code (codex 0.173.0's
+        post_tool_use_response)."""
+        if harness == "claude":
+            return self.context("PostToolUseFailure", {"session_id": session, "cwd": self.folder, "tool_name": "Bash",
+                                                       "tool_input": {"command": command}, "error": output,
+                                                       "is_interrupt": interrupted})
+        return self.context("PostToolUse", {"session_id": session, "cwd": self.folder, "tool_name": "Bash",
+                                            "tool_input": {"command": command},
+                                            "tool_response": output}, harness)
+
+    def test_a_failing_command_whose_output_matches_a_rules_errors_gets_its_remedy_once(self):
+        self.rule(self.ruledir, "port", 'errors: ["EADDRINUSE"]', "Another server holds the port: pick a free one.")
+        self.assertEqual(self.run_cmd("bun run dev"), "")   # never before the failure
+        self.assertEqual(self.failed("bun run dev", "Error: something else broke"), "")
+        self.assertIn("pick a free one", self.failed("bun run dev", "listen eaddrinuse: address already in use :::3000"))
+        self.assertEqual(self.failed("bun run dev", "listen EADDRINUSE :::3000"), "")   # once
+        self.assertEqual(self.failed("bun run dev", "listening on :3000", session="s-2", harness="codex"), "")
+        self.assertEqual(self.failed("bun run dev", "listen EADDRINUSE", session="s-3", interrupted=True), "")
+        self.assertIn("pick a free one", self.failed("bun run dev", "listen EADDRINUSE", session="s-2", harness="codex"))
+        self.assertEqual([(r["rule"], r["hook"]) for r in self.log("injected")],
+                         [("port", "PostToolUseFailure"), ("port", "PostToolUse")])
+
+    def test_a_remedy_with_commands_fires_only_for_those_commands(self):
+        self.rule(self.ruledir, "tsc", 'errors: ["Cannot find module"]\ncommands: ["bunx tsc"]', "Run bun install first.")
+        self.assertEqual(self.run_cmd("bunx tsc --noEmit"), "")
+        self.assertEqual(self.failed("node x.js", "Error: Cannot find module 'y'"), "")
+        self.assertIn("bun install", self.failed("bunx tsc --noEmit", "error TS2307: Cannot find module 'react'"))
+
+    def test_the_shipped_remedies_fire_on_their_errors(self):
+        out = "fatal: Unable to create '/w/app/.git/index.lock': File exists.\n\nAnother git process seems to be running"
+        self.assertIn("Rule \"git-lock\" (shipped)", self.failed("git commit -m x", out))
+        st = json.loads(self.ouro.hooks_argv(["claude"])[2])["hooks"]
+        self.assertNotIn("matcher", st["PostToolUseFailure"][0])
+        got = self.ouro.hooks_argv(["codex"])   # Codex has no such event: its PostToolUse sees the failure
+        self.assertFalse([v for v in got if v.startswith("hooks.PostToolUseFailure")], got)
 
     def test_a_mode_change_or_a_link_is_judged_by_what_git_would_commit(self):
         repo = self.repo()
