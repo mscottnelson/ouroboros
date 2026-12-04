@@ -6421,6 +6421,31 @@ class CodexAsksOnTheCard(unittest.TestCase):
         # this run itself: a throwaway HOME, so no test can reach the real copy (test/home_guard.py)
         self.assertNotEqual(os.path.realpath(os.path.expanduser("~")), home_guard.REAL)
 
+    def test_a_claude_worker_starts_without_the_question_dialog(self):
+        # A worker asks in its chat and Status line: Claude Code's multiple-choice dialog (AskUserQuestion) waited on a
+        # keypress no reply could give. Removed by its documented deny flag, merged into any deny list already there.
+        sys.path.insert(0, BIN)
+        from ouroboros_task import launch
+
+        def denied(argv):
+            got = [a for a in argv if a.split("=")[0] in ("--disallowedTools", "--disallowed-tools")]
+            self.assertEqual(len(got), 1, argv)
+            return got[0].split("=", 1)[1].split(",")
+
+        self.assertEqual(denied(launch.own_argv(["claude", "--model", "opus"])), ["AskUserQuestion"])
+        self.assertEqual(denied(launch.own_argv(["claude", "--disallowedTools=Edit"])), ["Edit", "AskUserQuestion"])
+        out = launch.own_argv(["claude", "--disallowed-tools", "Bash(git push *)", "WebFetch", "--model", "opus"])
+        self.assertEqual(denied(out), ["Bash(git push *)", "WebFetch", "AskUserQuestion"])
+        self.assertEqual(out[out.index("--model") + 1], "opus")
+        # resumed with its own argv: still once
+        again = launch.own_argv(launch.own_argv(["claude"]))
+        self.assertEqual(denied(again), ["AskUserQuestion"])
+        # Codex has no such flag: its question tool is off outside Plan mode
+        self.assertFalse(any("AskUserQuestion" in a for a in launch.own_argv(["codex", "-m", "gpt-5"])))
+        # a Claude reviewer (and a helper, started from the Reviewer line) names its tools, and not the dialog
+        tools = next(a for a in launch.REVIEWERS["claude"][0] if a.startswith("--tools="))
+        self.assertNotIn("AskUserQuestion", tools)
+
     def test_a_claude_worker_asks_on_the_card_too(self):
         # SHEP-139: a Claude worker's question tool (AskUserQuestion) reached the card only where ~/.claude/settings.json
         # had Herdr's hook: a machine that only runs tasks (synced ouroboros-task, no Herdr app) showed just "Open terminal".

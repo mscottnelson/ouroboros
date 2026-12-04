@@ -129,13 +129,38 @@ def own_argv(argv, folder=None, also=None):
             merged.setdefault("idleCompaction", False)
             if also:
                 also(merged)
-        return ouro.claude_settings(out, change, folder)
+        return deny_dialog(ouro.claude_settings(out, change, folder))
     if k == "codex":
         hook = codex_ask_command()
         # Codex gives the person the choice of trusting the folder and this hook, except in Full access (below).
         add = ["-c", f"hooks.PermissionRequest=[{{hooks=[{{type=\"command\",command={json.dumps(hook)},timeout={ASK_TIMEOUT}}}]}}]"]
         return out[:1] + add + codex_full_trust(out, folder) + out[1:]
     return out
+
+
+DIALOG = "AskUserQuestion"
+DENY = ("--disallowedTools", "--disallowed-tools")
+
+
+def deny_dialog(argv):
+    """A Claude worker's argv without the multiple-choice dialog, which waits on a keypress no chat reply gives: it asks
+    in its chat and Status line instead. Claude Code's documented deny flag merged with any deny list argv has (a second
+    flag would replace it), as one word, so a prompt added after it stays the prompt."""
+    rest, rules, i = [], [], 1
+    while i < len(argv):
+        flag, eq, value = argv[i].partition("=")
+        if flag in DENY and eq:
+            rules += [r.strip() for r in value.split(",") if r.strip()]
+        elif argv[i] in DENY:
+            while i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+                i += 1
+                rules.append(argv[i])
+        else:
+            rest.append(argv[i])
+        i += 1
+    if DIALOG not in rules:
+        rules.append(DIALOG)
+    return argv[:1] + rest + [DENY[0] + "=" + ",".join(rules)]
 
 
 def codex_full_trust(argv, folder):
