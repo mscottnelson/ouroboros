@@ -13424,6 +13424,50 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(self.context("UserPromptSubmit", {"session_id": "s-1", "prompt": "ok"}), "")
         self.assertEqual([(r["state"], r.get("passes")) for r in self.log("report")], [("missing", None), ("done", 2)])
 
+    # ---- exit states move tasks (L4) ---------------------------------------------------------------------------
+    def test_a_blocked_stop_sets_needs_you_and_needs_input_reaches_the_guide(self):
+        from ouroboros_task import agents, store
+        with open(os.path.join(self.store, "app.json")) as f:   # the list as a real task's label names it
+            d = {**json.load(f), "folder": os.path.realpath(self.folder)}
+        os.remove(os.path.join(self.store, "app.json"))
+        slug, path, _ = store.resolve_store(d["folder"])
+        with open(path, "w") as f:
+            json.dump(d, f)
+        self.terminals["t9"]["labels"]["ouroboros.task"] = f"{slug}#2"
+
+        def task(**more):
+            with open(path) as f:
+                d = json.load(f)
+            d["tasks"][0].update(more)
+            with open(path, "w") as f:
+                json.dump(d, f)
+            return d["tasks"][0]
+        task(state="running", started=1, exit="pytest test/test_login.py passes")
+        idle = [{"address": "t9", "status": "idle", "labels": {"ouroboros.task": f"{slug}#2"}}]
+        stop = lambda said: self.hook("Stop", {"session_id": "s-1", "cwd": self.folder, "last_assistant_message": said})  # noqa: E731
+        spawned, real = [], subprocess.Popen
+        with self.mock.patch("subprocess.Popen", lambda argv, **kw: spawned.append(argv) if argv[0] == self.base.ENTRY
+                             else real(argv, **kw)):
+            self.assertEqual(stop("Can't go on.\n\nStatus: blocked after 2 passes: needs a schema change in billing/\n"), (None, 0))
+            t = task()
+            self.assertEqual(t["attention"], "Blocked: needs a schema change in billing/")
+            later = {**t, "attention_at": t["attention_at"] - agents.GRACE_MS - 1}
+            self.assertEqual(agents.task_status(later, idle), ("needs", "attention", "Blocked: needs a schema change in billing/"))
+            stop("Status: done after 3 passes: tests pass")   # the next report takes it off
+            self.assertNotIn("attention", task())
+            stop("Status: partial after 3 passes: two of three tests pass")
+            self.assertEqual(task()["attention"], "Stopped short: two of three tests pass")
+            self.assertEqual(spawned, [])
+            stop("Which table owns refunds, ledger or payments?\n\nStatus: needs-input after 1 pass: where refunds live\n"
+                 "<hc suggest=\"ledger\"/>")
+        self.assertNotIn("attention", task())   # no card for the person
+        self.assertEqual(task()["exit"], "pytest test/test_login.py passes")   # its exit test untouched
+        [argv] = spawned
+        self.assertEqual(argv[:3], [self.base.ENTRY, "tell-assistant", "sp1"])   # its space's live Guide
+        self.assertIn("SHOP-2", argv[3])
+        self.assertIn("Which table owns refunds, ledger or payments?", argv[3])
+        self.assertNotIn("hc suggest", argv[3])
+
     # ---- agent-workflow files ---------------------------------------------------------------------------------
     def test_an_edit_to_an_agent_workflow_file_is_flagged_never_reverted(self):
         md = os.path.join(self.folder, "CLAUDE.md")
