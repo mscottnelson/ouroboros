@@ -223,6 +223,8 @@ def main():
         return c
 
     def notes_opts(c):
+        c.add_argument("--exit", help="its exit test: what shows it is done (\"pytest test/test_login.py passes\"), in its brief "
+                                      "and card; without one, ready asks for --details evidence (\"\" clears)")
         c.add_argument("--start-notes", help="this task's own \"When a task starts\" notes, replacing the folder's (\"\": the folder's)")
         c.add_argument("--finish-notes", help="this task's own \"When a task finishes\" notes, replacing the folder's (\"\": the folder's)")
 

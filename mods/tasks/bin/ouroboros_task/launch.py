@@ -764,13 +764,17 @@ def persona(s, task):
     return "\n\n".join([a["text"], *notes])
 
 
+def exit_line(task):
+    return f"\n\nExit test: {task['exit']}" if task.get("exit") else ""
+
+
 def brief(s, task, parent=None, space=None, argv=None):
     instructions("reviewer")  # the file its review's reviewer gets (WORKER_MD)
     keep_review(s, task, space)
     start = notes_part("Before you start", notes(s, task, "start", space))
     if start and task.get("worktree"):
         start += f"\n(The main folder is {s.loc['folder']}.)"
-    body = "Your task, " + s.name(task) + ":\n" + ((task.get("prompt") or "").strip() or task["title"])
+    body = "Your task, " + s.name(task) + ":\n" + ((task.get("prompt") or "").strip() or task["title"]) + exit_line(task)
     finish = notes_part("Before you say ready", notes(s, task, "finish", space))
     return "\n\n".join(x for x in [persona(s, task), start, body, where_line(task), finish, closing_line(s, task, parent, argv),
                                     settings_block(s, task, space, argv, live=True)] if x)
@@ -779,7 +783,7 @@ def brief(s, task, parent=None, space=None, argv=None):
 def handoff(s, task, prev, parent=None, argv=None):
     lines = [f"You are taking over the task {s.name(task)} from another agent.", persona(s, task)]
     lines.append(where_line(task))
-    lines.append("The task:\n" + ((task.get("prompt") or "").strip() or task["title"]))
+    lines.append("The task:\n" + ((task.get("prompt") or "").strip() or task["title"]) + exit_line(task))
     if prev and prev.get("log"):
         lines.append(f"The previous agent ({prev.get('agent') or 'agent'}) kept its session log at {prev['log']}: read the recent part to pick up where it left off.")
     elif prev:

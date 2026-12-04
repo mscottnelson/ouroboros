@@ -34,3 +34,8 @@ test('an older summary too long to read at a glance keeps its first sentence up 
   expect(text(html)).toContain('Login works again.')
   expect(text(html)).toContain('Details')
 })
+
+test('its exit test shows on the card, so the person checks the work against it', () => {
+  expect(text(card({ summary: 'Login works again', exit: 'the login tests pass' }))).toContain('Exit test: the login tests pass')
+  expect(text(card({ summary: 'Login works again' }))).not.toContain('Exit test')
+})

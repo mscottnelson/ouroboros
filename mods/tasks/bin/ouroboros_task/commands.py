@@ -388,13 +388,14 @@ def take_pr(s, t, number, *, ready=False):
 
 
 def set_notes(t, args):
-    """--start-notes / --finish-notes: this task's own, replacing its folder's ("" goes back to the folder's)."""
-    for which in ("start", "finish"):
-        v = getattr(args, f"{which}_notes", None)
+    """--start-notes / --finish-notes: this task's own, replacing its folder's ("" goes back to the folder's); --exit: its
+    exit test ("" clears)."""
+    for k in ("start_notes", "finish_notes", "exit"):
+        v = getattr(args, k, None)
         if v is not None and v.strip():
-            t[f"{which}_notes"] = v.strip()
+            t[k] = v.strip()
         elif v is not None:
-            t.pop(f"{which}_notes", None)
+            t.pop(k, None)
 
 
 def cmd_show(args):
@@ -753,6 +754,9 @@ def cmd_ready(args):
             refresh_sessions(s, t, [k for k in live_agents(s.key(t)) if k["address"] == me])
         if t["state"] == "done":
             raise Fail(f"{s.name(t)} is already done.")
+        if not (t.get("exit") or details or t.get("details")):
+            raise Fail(f"{s.name(t)} has no exit test: say what shows its goal is met with --details \"…\" (the commands "
+                       "you ran and what they gave), then run ready again.")
         wt = t.get("worktree") if t.get("mode") == "worktree" else None
         pr = t.get("pr") or {}
         if pr.get("from_base") or (pr.get("branch") and (not pr.get("taken") or pr["branch"] == t.get("base"))):
