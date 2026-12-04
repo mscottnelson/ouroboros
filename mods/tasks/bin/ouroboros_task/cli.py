@@ -645,10 +645,11 @@ def main():
                        "sync puts this machine's loop in it, serve speaks JSON lines, check tests the settings' provider "
                        "(writing scope graph-check)")
     c.add_argument("op", choices=["hello", "put", "node", "nodes", "subtree", "open_questions", "decisions", "memory",
-                                  "plan", "related", "compress", "sync", "serve", "check"])
+                                  "plan", "related", "compress", "graph", "changes", "sync", "serve", "check"])
     for k in ("id", "scope", "kind", "state", "text", "edge"):
         c.add_argument(f"--{k}")
     c.add_argument("--limit", type=int)
+    c.add_argument("--since", type=int)
     c.add_argument("--settled", choices=["yes", "no"])
     c.set_defaults(fn=lambda a: __import__("ouroboros_task.graph", fromlist=["cmd_graph"]).cmd_graph(a), json=True)
     c = sub.add_parser("_track")
