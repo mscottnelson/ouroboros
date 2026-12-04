@@ -892,3 +892,215 @@ class NoLeaks(unittest.TestCase):
             self.skipTest("not a git checkout (a git archive copy)")
         found = list(self.leaks(ROOT, self.denylist(ROOT)))
         self.assertEqual(found, [], "personal setup in tracked files: use repo-relative paths and made-up examples")
+
+
+def _read(*p):
+    with open(J(*p), encoding="utf-8") as f:
+        return f.read()
+
+
+def _doc_table(heading):
+    """docs/ouroboros.md's table under `heading`: its rows as lists of cells, the header and rule left out."""
+    text = _read("docs", "ouroboros.md")
+    part = text[text.index(heading + "\n"):]
+    rows = []
+    for line in part.splitlines()[1:]:
+        if line.startswith("|"):
+            rows.append([c.strip() for c in line.strip("|").split("|")])
+        elif rows:
+            break
+    return rows[2:]
+
+
+def _sources_digest():
+    """What renders the brief fixture's closing line and Settings block, with every top-level name of those modules it
+    reaches (OWN, PROOF_WORDS, own_path...): when any changes, the fixture is re-rendered."""
+    import ast
+    import hashlib
+    defs = {}
+    for rel in SeedBudgets.RENDER_MODULES:
+        src = _read("mods", "tasks", "bin", "ouroboros_task", rel)
+        for n in ast.parse(src).body:
+            names = ([n.name] if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else
+                     [t.id for t in getattr(n, "targets", [getattr(n, "target", None)]) if isinstance(t, ast.Name)])
+            for name in names:
+                defs.setdefault(name, (n, ast.get_source_segment(src, n)))
+    todo, seen = list(SeedBudgets.RENDERERS), set()
+    while todo:
+        name = todo.pop()
+        if name in seen or name not in defs:
+            continue
+        seen.add(name)
+        todo += [x.id for x in ast.walk(defs[name][0]) if isinstance(x, ast.Name)]
+    h = hashlib.sha256()
+    for name in sorted(seen):
+        h.update(defs[name][1].encode())
+    return h.hexdigest()[:16]
+
+
+class SeedBudgets(unittest.TestCase):
+    """docs/ouroboros.md "Budgets": every seed's size (characters; a token is 4) against its ceiling in
+    test/seed-ceilings.json. A seed over its doc budget needs a ceiling, starts at its size and only goes down: it
+    fails above it, and more than SLACK under it (lower the ceiling). The worker's brief is templates/worker.md plus
+    test/fixtures/brief-tail.txt, the closing line and Settings block a live brief rendered."""
+    CEILINGS, BRIEF = J("test", "seed-ceilings.json"), J("test", "fixtures", "brief-tail.txt")
+    SLACK = 0.05
+    RENDERERS = ("closing_line", "browser_line", "settings_block")
+    RENDER_MODULES = ("launch.py", "browsers.py", "settings.py", "agents.py")
+    WORKER = {"kind": "worker", "task": "SHOP-2", "title": "Fix login on the phone", "space_name": "shop", "guide": "t3",
+              "archetype": "worker", "version": "89dc8178"}
+
+    @staticmethod
+    def budgets():
+        """{seed: budget in characters}: the doc's row without its parenthesis, its Budget's first number x 4."""
+        return {re.sub(r"\s*\(.*\)$", "", r[0]): int(re.search(r"\d[\d,]*", r[2]).group().replace(",", "")) * 4
+                for r in _doc_table("### Budgets")}
+
+    @staticmethod
+    def problems(sizes, budgets, ceilings, base=None):
+        """sizes {seed: chars or {name: chars}}; ceilings likewise; base: the ceilings on the base branch, or None."""
+        out = []
+        for seed, ceil in ceilings.items():
+            if isinstance(ceil, dict) != isinstance(sizes.get(seed), dict):
+                out.append(f"{seed}: its ceiling and its size are not the same shape (one number, or one per file)")
+            elif isinstance(ceil, dict):
+                out += [f"{seed}: {n}: a ceiling for a file that is gone" for n in ceil if n not in sizes[seed]]
+        if out:
+            return out
+        for seed, size in sizes.items():
+            if seed not in budgets:
+                out.append(f"{seed}: no budget in the doc")
+                continue
+            for name, n in (size.items() if isinstance(size, dict) else [(None, size)]):
+                label = f"{seed}: {name}" if name else seed
+                ceil = ceilings.get(seed, {}).get(name) if name else ceilings.get(seed)
+                was = (base.get(seed, {}).get(name) if name else base.get(seed)) if base is not None else None
+                if ceil is None:
+                    if n > budgets[seed]:
+                        out.append(f"{label}: {n} characters, over its budget {budgets[seed]} with no ceiling")
+                elif ceil <= budgets[seed]:
+                    out.append(f"{label}: ceiling {ceil} is within its budget {budgets[seed]}: remove it")
+                elif n > ceil:
+                    out.append(f"{label}: {n} characters, over its ceiling {ceil}")
+                elif n < ceil * (1 - SeedBudgets.SLACK):
+                    out.append(f"{label}: {n} characters, well under its ceiling {ceil}: lower it to {n}")
+                if ceil is not None and base is not None and (was is None or ceil > was):
+                    out.append(f"{label}: ceiling raised from {was or 'its budget'} to {ceil}: ceilings only go down")
+        return out
+
+    def sizes(self):
+        sys.path.insert(0, J("mods", "tasks", "bin"))
+        from ouroboros_task import feedback, ouro, reactions
+        line = next(x for x in _read("hooks", "session-note.sh").splitlines() if x.startswith('{"hookSpecificOutput"'))
+        note = json.loads(line + '"}}')["hookSpecificOutput"]["additionalContext"]
+        tail = _read(self.BRIEF)
+        sb = tail[tail.index("Settings: "):]
+        files = lambda d: {f[:-3]: len(_read(d, f)) for f in sorted(os.listdir(J(d))) if f.endswith(".md")}
+        return {
+            "A worker's SessionStart, all hooks": len("\n".join([ouro.bearings(self.WORKER), ouro.PINNED, note + " " + reactions.GUIDE,
+                                                                  feedback.AGENT_NOTE])),
+            "A Guide's SessionStart, without its Settings block": len(ouro.bearings({"kind": "guide", "space_name": "shop"}) + "\n"
+                                                                      + note + " " + reactions.GUIDE),
+            "A worker's brief without its task": len(_read("templates", "worker.md")) + len(tail),
+            "A Guide's start": len(_read("templates", "assistant.md")),
+            "`reviewer.md`": len(_read("templates", "reviewer.md")),
+            "The Settings block": len(sb),
+            "An archetype's file, frontmatter included": files("archetypes"),
+            "A context rule's file": files(os.path.join("archetypes", "rules")),
+            "One hook answer": ouro.CAP,
+        }
+
+    def base_ceilings(self):
+        """The ceilings file where this branch left main, or None (no main here, as on GitHub's shallow checkout, or
+        no file there yet)."""
+        for ref in ("origin/main", "main"):
+            mb = subprocess.run(["git", "-C", ROOT, "merge-base", "HEAD", ref], capture_output=True, text=True)
+            if mb.returncode == 0:
+                got = subprocess.run(["git", "-C", ROOT, "show", f"{mb.stdout.strip()}:test/seed-ceilings.json"],
+                                     capture_output=True, text=True)
+                return json.loads(got.stdout)["ceilings"] if got.returncode == 0 else None
+        return None
+
+    def test_a_seed_over_its_ceiling_fails(self):
+        budgets = {"seed": 400, "family": 800}
+        ceilings = {"seed": 1000, "family": {"lead": 2000}}
+        self.assertEqual(self.problems({"seed": 1000, "family": {"lead": 2000, "helper": 700}}, budgets, ceilings), [])
+        self.assertEqual(self.problems({"seed": 1001, "family": {"lead": 2000}}, budgets, ceilings),
+                         ["seed: 1001 characters, over its ceiling 1000"])
+        self.assertEqual(self.problems({"seed": 960, "family": {"lead": 2000, "new": 801}}, budgets, ceilings),
+                         ["family: new: 801 characters, over its budget 800 with no ceiling"])
+        self.assertEqual(self.problems({"seed": 500, "family": {"lead": 2000}}, budgets, ceilings),
+                         ["seed: 500 characters, well under its ceiling 1000: lower it to 500"])
+        self.assertEqual(self.problems({"seed": 1000, "family": {"lead": 2000}}, budgets, ceilings, base={"seed": 990, "family": {"lead": 2000}}),
+                         ["seed: ceiling raised from 990 to 1000: ceilings only go down"])
+        self.assertEqual(self.problems({"seed": 300, "family": {}}, budgets, {"seed": 400}),
+                         ["seed: ceiling 400 is within its budget 400: remove it"])
+        self.assertEqual(self.problems({"seed": 1000, "family": {"lead": 2000, "helper": 5000}}, budgets,
+                                       {"seed": 1000, "family": {"lead": 2000, "helper": 5000}}, base=ceilings),
+                         ["family: helper: ceiling raised from its budget to 5000: ceilings only go down"])
+        self.assertEqual(self.problems({"seed": 1000, "family": {}}, budgets, ceilings),
+                         ["family: lead: a ceiling for a file that is gone"])
+
+    def test_every_seed_within_its_ceiling(self):
+        with open(self.CEILINGS) as f:
+            ceilings = json.load(f)["ceilings"]
+        budgets = self.budgets()
+        self.assertEqual(set(ceilings) - set(budgets), set(), "a ceiling for a seed the doc's Budgets doesn't have")
+        self.assertEqual(self.problems(self.sizes(), budgets, ceilings, self.base_ceilings()), [])
+
+    def test_the_brief_fixture_is_rendered_from_todays_code(self):
+        with open(self.CEILINGS) as f:
+            pinned = json.load(f)["brief renderers"]
+        self.assertEqual(_sources_digest(), pinned, "closing_line, browser_line or the Settings block changed: re-render "
+                         "test/fixtures/brief-tail.txt from a live task's brief (made-up paths and key), then set "
+                         '"brief renderers" in test/seed-ceilings.json to the digest above')
+
+
+class GuidanceInventory(unittest.TestCase):
+    """docs/ouroboros.md "Where each piece of guidance arrives": test/guidance-inventory.json names, for each row, the
+    shipped rule id it moved to, or the file it stays in with a phrase from it; guidance not built yet says so. A row
+    dropped from its file or rule fails here, as surely as an oversized seed."""
+    INVENTORY = J("test", "guidance-inventory.json")
+
+    @staticmethod
+    def rule_ids():
+        d = J("archetypes", "rules")
+        ids = set()
+        for f in os.listdir(d):
+            m = re.search(r"^id:\s*(\S+)", _read(d, f), re.M)
+            if m:
+                ids.add(m.group(1))
+        return ids
+
+    @staticmethod
+    def problems(rows, rule_ids, read):
+        out = []
+        for r in rows:
+            g = r["guidance"]
+            if r.get("not built"):
+                continue
+            if "rule" in r:
+                if r["rule"] not in rule_ids:
+                    out.append(f"{g}: no shipped rule has id {r['rule']}")
+            elif r["phrase"] not in read(r["file"]):
+                out.append(f"{g}: {r['file']} no longer says {r['phrase']!r}")
+        return out
+
+    def test_a_row_found_nowhere_fails(self):
+        files = {"templates/worker.md": "Say how it's going: every 5 minutes"}
+        rows = [{"guidance": "Status", "file": "templates/worker.md", "phrase": "Say how it's going"},
+                {"guidance": "Lockfiles", "rule": "lockfiles"},
+                {"guidance": "Gone", "file": "templates/worker.md", "phrase": "Secrets"},
+                {"guidance": "Moved", "rule": "secrets"},
+                {"guidance": "Later", "not built": True}]
+        self.assertEqual(self.problems(rows, {"lockfiles"}, files.get),
+                         ["Gone: templates/worker.md no longer says 'Secrets'", "Moved: no shipped rule has id secrets"])
+
+    def test_every_row_is_where_the_inventory_says(self):
+        with open(self.INVENTORY, encoding="utf-8") as f:
+            rows = json.load(f)
+        doc = {r[0]: r[1] for r in _doc_table("### Where each piece of guidance arrives")}
+        self.assertEqual([r["guidance"] for r in rows], list(doc), "the inventory lists the doc's rows, in order")
+        for r in rows:
+            self.assertEqual(bool(r.get("not built")), doc[r["guidance"]] == "—", r["guidance"])
+        self.assertEqual(self.problems(rows, self.rule_ids(), _read), [])
