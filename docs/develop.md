@@ -30,7 +30,7 @@ copies.
 - Behaviour is words, not code. A setting reaches an agent as a line in its brief or its instructions. Ouroboros's
   code never judges work.
 - No model in the status path: a status comes from the agent's report and plain facts (`web/shared/view.ts`).
-- The app never says worker or coordinator. It says Ouroboros, Yggdrasil, Guide, space, task, schedule.
+- The app never says worker or coordinator. It says Ouroboros, Okeanos, Guide, space, task, schedule.
 - Nothing personal: no absolute home paths, no machine or account names. `test/test_repo.py` checks.
 - Version: `VERSION` in `bin/ouroboros`, `package.json`, the top of `CHANGELOG.md` and the README say the same.
 

@@ -9035,7 +9035,7 @@ class AcceptCommandNews(unittest.TestCase):
 
 
 class TildeNewsGoesToEverything(AcceptCommandNews):
-    """3.2.8: this computer's own ~ space sits beside Yggdrasil in the home folder. A task in it is told to Yggdrasil,
+    """3.2.8: this computer's own ~ space sits beside Okeanos in the home folder. A task in it is told to Okeanos,
     which keeps every task's news, once; never to the ~ space's own Guide too. Throwaway files; hc is never run."""
 
     def setUp(self):
@@ -12230,18 +12230,18 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(self.arch.compose("worker")["text"], "WORKER BODY")
 
     def test_shipped_ones_and_yours_override_them_by_name(self):
-        lead, ygg, dreamer, helper = (self.arch.compose(n) for n in ("lead", "yggdrasil", "dreamer", "helper"))
-        self.assertEqual(ygg["chain"], ["guide", "lead", "yggdrasil"])
-        self.assertTrue(ygg["text"].startswith("GUIDE BODY\n\n"), ygg["text"][:40])
+        lead, oke, dreamer, helper = (self.arch.compose(n) for n in ("lead", "okeanos", "dreamer", "helper"))
+        self.assertEqual(oke["chain"], ["guide", "lead", "okeanos"])
+        self.assertTrue(oke["text"].startswith("GUIDE BODY\n\n"), oke["text"][:40])
         self.assertEqual(dreamer["chain"], ["guide", "dreamer"])
         self.assertEqual(helper["chain"], ["helper"])
-        self.assertEqual([x["kind"] for x in (lead, ygg, dreamer, helper)], ["guide", "guide", "guide", "helper"])
-        self.assertEqual({x["origin"] for x in (lead, ygg, dreamer, helper)}, {"shipped"})
+        self.assertEqual([x["kind"] for x in (lead, oke, dreamer, helper)], ["guide", "guide", "guide", "helper"])
+        self.assertEqual({x["origin"] for x in (lead, oke, dreamer, helper)}, {"shipped"})
         self.write("lead", "extends: guide\nkind: guide\nstatus: active", "MY LEAD")
-        mine = self.arch.compose("yggdrasil")
+        mine = self.arch.compose("okeanos")
         self.assertEqual(self.arch.compose("lead")["origin"], "yours")
         self.assertIn("\n\nMY LEAD\n\n", mine["text"])
-        self.assertNotEqual(mine["version"], ygg["version"])
+        self.assertNotEqual(mine["version"], oke["version"])
 
     def test_add_and_edit_take_an_archetype_and_refuse_a_guide(self):
         self.write("fixer", "extends: worker", "FIX THINGS")
@@ -12431,7 +12431,7 @@ class Archetypes(unittest.TestCase):
         guide = "is ignored: a Guide starts on Settings' Guide pick"
         self.assertEqual((rows["g-loose"]["warning"], rows["g-named"]["warning"]),
                          (f"model {guide}", f"agent, model and effort are ignored: a Guide starts on Settings' Guide pick"))
-        self.assertTrue(all("warning" not in rows[n] for n in ("kept", "inherits", "plain", "worker", "g-plain", "guide", "yggdrasil")))
+        self.assertTrue(all("warning" not in rows[n] for n in ("kept", "inherits", "plain", "worker", "g-plain", "guide", "okeanos")))
         lines = self.cli().stdout.splitlines()
         self.assertIn("model and effort are ignored", next(x for x in lines if x.startswith("lost ")))
         self.assertNotIn("ignored", next(x for x in lines if x.startswith("kept ")))
@@ -12441,7 +12441,7 @@ class Archetypes(unittest.TestCase):
         self.write("broken", "extends: nowhere", "B")
         r = self.cli("--json")
         rows = {x["name"]: x for x in json.loads(r.stdout)}
-        self.assertLessEqual({"guide", "worker", "reviewer", "lead", "yggdrasil", "dreamer", "helper", "fixer", "broken"}, set(rows))
+        self.assertLessEqual({"guide", "worker", "reviewer", "lead", "okeanos", "dreamer", "helper", "fixer", "broken"}, set(rows))
         self.assertEqual({k: rows["fixer"][k] for k in ("kind", "chain", "status", "origin", "version", "pick-when")},
                          {"kind": "worker", "chain": ["worker", "fixer"], "status": "draft", "origin": "yours",
                           "version": self.arch.compose("fixer")["version"], "pick-when": "a small fix"})
@@ -12458,10 +12458,10 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(text.rstrip("\n").splitlines()[-1], f"Yours go in {self.own}/<name>.md (one there overrides a shipped one by name).")
         xdg = self.cli(env={"OUROBOROS_TASK_ARCHETYPES": "", "XDG_CONFIG_HOME": "/x/cfg"}).stdout
         self.assertIn("Yours go in /x/cfg/ouroboros/archetypes/<name>.md", xdg)
-        shown = self.cli("show", "yggdrasil")
+        shown = self.cli("show", "okeanos")
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertTrue(shown.stdout.startswith("GUIDE BODY\n\n"), shown.stdout[:40])
-        self.assertEqual(shown.stdout.rstrip("\n"), self.arch.compose("yggdrasil")["text"])
+        self.assertEqual(shown.stdout.rstrip("\n"), self.arch.compose("okeanos")["text"])
         one = json.loads(self.cli("show", "fixer", "--json").stdout)
         self.assertEqual((one["text"], one["version"]), ("WORKER BODY\n\nFIX THINGS", rows["fixer"]["version"]))
         bad = self.cli("show", "broken")
@@ -12470,7 +12470,7 @@ class Archetypes(unittest.TestCase):
 
     def guide_spaces(self, settings, serving=True, legacy=None, current=True, service=True, extra=()):
         """The settings file holds `settings`. This machine's herdr-core files, as written (docs.json, core.json): 3.2's
-        list of spaces, Ouroboros's own (doc "ouroboros" -> "spaces"), has Yggdrasil (home, in the home folder) and sp1;
+        list of spaces, Ouroboros's own (doc "ouroboros" -> "spaces"), has Okeanos (home, in the home folder) and sp1;
         `legacy` is a pre-3.2 window's list (doc "herdr-app"). serving: a service runs here and Serve from names this
         machine (home.main_here); False: another machine serves. current=False: a pre-3.2 machine, whose Ouroboros document has no list."""
         import ouroboros_task.home as home
@@ -12502,10 +12502,10 @@ class Archetypes(unittest.TestCase):
         from ouroboros_task.base import SESSION
         return SESSION
 
-    def test_a_guide_starts_as_its_spaces_archetype_and_yggdrasils_as_yggdrasil(self):
+    def test_a_guide_starts_as_its_spaces_archetype_and_okeanoss_as_okeanos(self):
         self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "lead"}}, "sp3": {"guide": {"archetype": "worker"}}}})
         g = self.arch.guide_name
-        self.assertEqual((g("sp1"), g("vm/sp1"), g("home"), g("sp2"), g(None)), ("lead", "lead", "yggdrasil", None, None))
+        self.assertEqual((g("sp1"), g("vm/sp1"), g("home"), g("sp2"), g(None)), ("lead", "lead", "okeanos", None, None))
         one = self.arch.guide("sp1")
         self.assertEqual(one["text"], self.arch.compose("lead")["text"])
         self.assertTrue(one["text"].startswith("GUIDE BODY\n\n"))
@@ -12517,15 +12517,33 @@ class Archetypes(unittest.TestCase):
         with self.assertRaises(self.arch.Fail) as e:
             self.arch.guide("sp3")
         self.assertIn("worker", str(e.exception))
-        # a space's own wins over Yggdrasil's default
+        # a space's own wins over Okeanos's default
         self.guide_spaces({"spaces": {"home": {"guide": {"archetype": "dreamer"}}}})
         self.assertEqual(self.arch.guide_name("home"), "dreamer")
+
+    def test_okeanos_was_yggdrasil_and_answers_to_the_old_name(self):
+        """Okeanos was Yggdrasil: the root Guide starts as okeanos, and a stored `yggdrasil` (a space's guide.archetype,
+        a person's `extends`) composes as okeanos, unless the person keeps an archetype by that name of their own."""
+        self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "yggdrasil"}}}})
+        g = self.arch.guide_name
+        self.assertEqual((g("home"), g("sp1")), ("okeanos", "okeanos"))
+        oke = self.arch.compose("okeanos")
+        self.assertEqual(oke["chain"], ["guide", "lead", "okeanos"])
+        old = self.arch.compose("yggdrasil")
+        self.assertEqual((old["name"], old["chain"], old["text"]), ("okeanos", oke["chain"], oke["text"]))
+        self.assertEqual(self.arch.guide("sp1")["name"], "okeanos")
+        self.write("mine", "extends: yggdrasil", "MINE")
+        self.assertEqual(self.arch.compose("mine")["chain"], ["guide", "lead", "okeanos", "mine"])
+        self.write("yggdrasil", "extends: guide", "MY OWN")
+        self.assertEqual(self.arch.compose("yggdrasil")["chain"], ["guide", "yggdrasil"])
+        # the person's own yggdrasil.md is still what the root Guide and a space that kept the name start as
+        self.assertEqual((g("home"), g("sp1")), ("yggdrasil", "yggdrasil"))
 
     def test_core_spaces_follows_the_host_record_not_the_service(self):
         """core_spaces: this machine's own list, 3.2's ("ouroboros" -> "spaces"), never the window's old document beside
         it. Serving is the host record the service believes (none, with a node record, or naming this machine), as machines.py's probe reads it: a service down
         for an update or a crash changes nothing. A linked machine keeps its own entries (its local copy, else the old
-        window's list); only Yggdrasil and the ~ space beside it (home_spaces, root_here) are the serving machine's."""
+        window's list); only Okeanos and the ~ space beside it (home_spaces, root_here) are the serving machine's."""
         import ouroboros_task.launch as launch
         ids = lambda xs: [x["id"] for x in xs]
         old = [{"id": "sp1", "folder": "/old/shop"}, {"id": "sp9", "folder": "/old/gone"}]
@@ -12565,7 +12583,7 @@ class Archetypes(unittest.TestCase):
             json.dump(docs, f)
         self.assertEqual((home.main_here(), launch.spaces_state()[2], self.arch.root_here()), (True, True, "home"))
 
-    def test_a_linked_machines_home_space_is_its_own_not_yggdrasil(self):
+    def test_a_linked_machines_home_space_is_its_own_not_okeanos(self):
         """local_report names the home space from this machine's own list when the asker lists none (#1029): on a
         machine another serves, that is its own home-folder space (home_spaces would give none)."""
         import ouroboros_task.home as home
@@ -12576,16 +12594,16 @@ class Archetypes(unittest.TestCase):
             rep = home.local_report([["sp1", "/w"]], news_only=True)
         self.assertEqual((rep.get("space"), rep.get("assistant")), ("home", "asst-home"))
 
-    def test_yggdrasil_is_the_serving_machines_and_the_caller_may_say_so(self):
-        """Review #1: Yggdrasil comes from the list of spaces on the machine that serves it; before 3.2 the window's
+    def test_okeanos_is_the_serving_machines_and_the_caller_may_say_so(self):
+        """Review #1: Okeanos comes from the list of spaces on the machine that serves it; before 3.2 the window's
         list names it only where a ~ space sits beside it (as the probe does), and another machine never guesses. The service, which knows, says it (root)."""
         g = self.arch.guide_name
-        # a carried-over install: the window's old list has sp1 in the home folder; the service's Yggdrasil is home
+        # a carried-over install: the window's old list has sp1 in the home folder; the service's Okeanos is home
         self.guide_spaces({}, legacy=[{"id": "sp1", "folder": self.arch.HOME}])
-        self.assertEqual((g("home"), g("sp1")), ("yggdrasil", None))
+        self.assertEqual((g("home"), g("sp1")), ("okeanos", None))
         self.guide_spaces({}, serving=False)
         self.assertEqual(g("home"), None, "another machine serves: no guess here")
-        self.assertEqual((g("home", root=True), g("sp1", root=True), g("home", root=False)), ("yggdrasil", "yggdrasil", None))
+        self.assertEqual((g("home", root=True), g("sp1", root=True), g("home", root=False)), ("okeanos", "okeanos", None))
         self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "lead"}}}})
         self.assertEqual(g("sp1", root=True), "lead", "its own setting still wins")
 
@@ -12594,7 +12612,7 @@ class Archetypes(unittest.TestCase):
         env = {"OUROBOROS_TASK_SETTINGS": os.path.join(self.tmp, "settings.json")}
         r = self.cli("guide", "--space", "sp1", "--json", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        for flag, want in (("--yggdrasil", "yggdrasil"), ("--not-yggdrasil", None)):
+        for flag, want in (("--okeanos", "okeanos"), ("--not-okeanos", None)):
             said = self.cli("guide", "--space", "sp2", flag, "--json", env=env)
             self.assertEqual((said.returncode, json.loads(said.stdout or "{}").get("name")), (0, want), said.stderr)
         got = json.loads(r.stdout)

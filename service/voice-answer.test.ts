@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { Compat } from './compat.ts'
 import { HOME } from './paths.ts'
 
-test('a voice answer appears in the task, its space and Yggdrasil', () => {
+test('a voice answer appears in the task, its space and Okeanos', () => {
   const c: any = new Compat()
   c.shared = { value: (key: string) => key === 'voice.answers' ? [{ id: 'q1', chat: 'SHOP-2/worker', text: 'Stripe', at: 100 }] : null }
   c.spaceList = [{ id: 'home', folder: HOME, machine: null }, { id: 'sp1', folder: '/shop', machine: null }, { id: 'other', folder: '/other', machine: null }]

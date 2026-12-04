@@ -47,7 +47,7 @@ test("the sender's chat: each send is one row, to whom, with whether it got ther
     user("p1", "Tell the vm, nudge the login task, and fix search", 0),
     calls("a1", [["c0", "git status"], ["c1", "ouroboros-task tell-assistant vm/root 'Disk is nearly full'"], ["c2", 'ouroboros-task reply 4 --folder /work/shop "Keep the total above the fold"']], 1),
     result("c0", "clean", 2), result("c1", "Delivered to vm/t3 (root).", 2), result("c2", "Fix login: sent to t9.", 2),
-    calls("a2", [["c3", "ouroboros-task tell-assistant Yggdrasil 'Login is nearly done'"], ["c4", 'ouroboros-task fix 5 --reason "lint fails"']], 3),
+    calls("a2", [["c3", "ouroboros-task tell-assistant Okeanos 'Login is nearly done'"], ["c4", 'ouroboros-task fix 5 --reason "lint fails"']], 3),
     result("c3", "Not delivered yet, held for t1: the person is writing to it; it goes once they've sent or cleared that.", 4),
     result("c4", "ouroboros-task: Faster search has no agent at work", 4, true),
   ]);
@@ -55,7 +55,7 @@ test("the sender's chat: each send is one row, to whom, with whether it got ther
   expect(relays(chat)).toEqual([
     { who: "agent", dir: "to", name: "#root on vm", how: "assistant", state: "delivered", text: "Disk is nearly full" },
     { who: "agent", dir: "to", name: "Fix login", how: "reply", state: "delivered", text: "Keep the total above the fold" },
-    { who: "agent", dir: "to", name: "Yggdrasil", how: "assistant", state: "waiting", why: "the person is writing to it", text: "Login is nearly done" },
+    { who: "agent", dir: "to", name: "Okeanos", how: "assistant", state: "waiting", why: "the person is writing to it", text: "Login is nearly done" },
     { who: "agent", dir: "to", name: "Faster search", how: "fix", state: "failed", why: "Faster search has no agent at work", text: "lint fails" },
   ]);
   // never said twice: the first turn's row lists git status alone; the second turn's calls only sent, so no row
@@ -66,12 +66,12 @@ test("the sender's chat: each send is one row, to whom, with whether it got ther
 
 test("the receiver's chat: another Guide's message and a task agent's, each a row naming who sent it", async () => {
   const c = await conv([
-    user("u1", '<ouroboros-assistant from="mac/t1" machine="mac" space="Yggdrasil" can-reply="yes">Check the login task, please.</ouroboros-assistant>', 0),
+    user("u1", '<ouroboros-assistant from="mac/t1" machine="mac" space="Okeanos" can-reply="yes">Check the login task, please.</ouroboros-assistant>', 0),
     user("u2", '<hc from="t9 shop-4-fix-login">Done: login works on phones too.</hc>', 1),
   ]);
   const chat = compat().chat("p:local:shop", { conv: c, start: 0, machine: null, addr: "t2", kind: "claude" }, assistant);
   expect(relays(chat)).toEqual([
-    { who: "you", dir: "from", name: "Yggdrasil on Mac", text: "Check the login task, please." },
+    { who: "you", dir: "from", name: "Okeanos on Mac", text: "Check the login task, please." },
     { who: "you", dir: "from", name: "Fix login", text: "Done: login works on phones too." },
   ]);
 });

@@ -602,7 +602,7 @@ def core_spaces(all_machines=False):
 
 
 def home_spaces():
-    """core_spaces for what depends on Yggdrasil and the ~ space beside it (core/spaces.js everythingOf, tildeOf): only
+    """core_spaces for what depends on Okeanos and the ~ space beside it (core/spaces.js everythingOf, tildeOf): only
     the machine that serves has them, so another one gets []."""
     spaces, _, serving = spaces_state()
     return spaces if serving else []
@@ -613,14 +613,14 @@ def _at_home(folder):
 
 
 def everything_of(spaces):
-    """Yggdrasil's id among this machine's spaces ([{id, folder}], as core/spaces.js everythingOf): of those in the home
+    """Okeanos's id among this machine's spaces ([{id, folder}], as core/spaces.js everythingOf): of those in the home
     folder, id "home", else the smallest. None: none there."""
     there = sorted(str(x["id"]) for x in spaces if _at_home(x.get("folder")))
     return "home" if "home" in there else (there[0] if there else None)
 
 
 def tilde_of(spaces):
-    """This machine's own ~ space beside Yggdrasil in the home folder (3.2.8; core/spaces.js tildeOf), or None."""
+    """This machine's own ~ space beside Okeanos in the home folder (3.2.8; core/spaces.js tildeOf), or None."""
     every = everything_of(spaces)
     there = sorted(str(x["id"]) for x in spaces if _at_home(x.get("folder")) and str(x["id"]) != every)
     return "tilde" if "tilde" in there else (there[0] if there else None)

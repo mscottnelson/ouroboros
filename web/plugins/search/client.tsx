@@ -71,7 +71,7 @@ function itemsOf(snap: Snapshot): { things: Item[]; commands: Item[]; actions: I
   // spaces whose Assistant changed last first (3.1's Jump): the ones in use now on top
   const byUse = spacesOf(snap).map((p, i) => ({ p, i })).sort((a, b) => (b.p.changedAt ?? 0) - (a.p.changedAt ?? 0) || a.i - b.i).map((x) => x.p)
   const spaces: Item[] = [...(ev ? [ev] : []), ...byUse].map((p) => ({
-    key: `space:${p.id}`, kind: 'Space', label: p.id === ev?.id ? 'Yggdrasil' : spaceName(snap, p), sub: p.id === ev?.id ? undefined : machineLabel(snap, p.machine) + (p.archived ? ' · archived' : ''), lead: <SpaceIcon snap={snap} id={p.id} />, ...(p.id === ev?.id ? { words: 'Everything' } : {}), run: () => go(p.id),
+    key: `space:${p.id}`, kind: 'Space', label: p.id === ev?.id ? 'Okeanos' : spaceName(snap, p), sub: p.id === ev?.id ? undefined : machineLabel(snap, p.machine) + (p.archived ? ' · archived' : ''), lead: <SpaceIcon snap={snap} id={p.id} />, ...(p.id === ev?.id ? { words: 'Everything' } : {}), run: () => go(p.id),
   }))
   // archived ones too, once something is typed; each with its key (SHOP-12), as the task's chat names it
   const tasks: Item[] = snap.tasks.map((x) => {

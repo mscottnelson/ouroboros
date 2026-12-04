@@ -7,7 +7,7 @@ are the role instructions (templates.instructions), so Settings' editors still e
 `worker` and `reviewer`. Shipped archetypes are the repo's archetypes/ folder, carried inside ouroboros-task as
 shipped_archetypes.py so they reach every machine it goes to; the person's own, in ~/.config/ouroboros/archetypes/,
 override a shipped one by name. A version is a short hash of the composed text. A Guide starts as its space's
-`guide.archetype` setting, Yggdrasil's as `yggdrasil` by default (guide).
+`guide.archetype` setting, Okeanos's as `okeanos` by default (guide).
 """
 
 import hashlib
@@ -28,6 +28,8 @@ MCP_NAME = re.compile(r"[\w-]{1,64}", re.ASCII)
 MCP_WORDS = ("guides", "all", "none")
 # Not settings: each level's own
 OWN_KEYS = ("name", "extends", "status")
+# Old names a stored setting or `extends` may still use, each read as its new one when no archetype has the old name
+ALIASES = {"yggdrasil": "okeanos"}
 # One word each (scope may be a map or list)
 WORDS = ("name", "extends", "kind", "status", "pick-when", "pairs", "agent", "model", "effort")
 
@@ -85,10 +87,17 @@ def files():
     return out
 
 
+def resolve(name, found=None):
+    """The archetype a name means: itself, or the new name of one renamed (ALIASES) when nothing has the old name."""
+    found = files() if found is None else found
+    return ALIASES[name] if name in ALIASES and name not in BASES and name not in found else name
+
+
 def chain(name, found=None):
     """The levels from the root up to `name`, each {name, meta, body, origin}; a base's body is None until compose()
     reads it. Raises Fail on an unknown name, a cycle, a missing parent or a kind that changes along the way."""
     found = files() if found is None else found
+    name = resolve(name, found)
     if name not in BASES and name not in found:
         raise Fail(f'No archetype "{name}". `ouroboros-task archetypes` lists them.')
     levels, seen = [], []
@@ -107,7 +116,7 @@ def chain(name, found=None):
         if meta.get("name") not in (None, name):
             raise Fail(f"{name}.md says its name is {meta['name']}.")
         levels.append({"name": name, "meta": meta, "body": body, "origin": found[name][1]})
-        parent = meta.get("extends") or None
+        parent = resolve(meta.get("extends") or None, found)
         if parent and parent not in BASES and parent not in found:
             raise Fail(f"{name} extends {parent}, which isn't an archetype.")
         name = parent
@@ -141,7 +150,7 @@ def compose(name):
             lv["body"] = templates.instructions(BASES[lv["name"]][0])
     text = "\n\n".join(lv["body"] for lv in levels if lv["body"])
     top, conf = levels[-1], settings(levels)
-    return {"name": name, "kind": conf["kind"], "chain": [lv["name"] for lv in levels],
+    return {"name": top["name"], "kind": conf["kind"], "chain": [lv["name"] for lv in levels],
             "status": top["meta"].get("status") or "draft", "origin": top["origin"], "settings": conf, "text": text,
             "version": hashlib.sha256(text.encode()).hexdigest()[:8]}
 
@@ -249,7 +258,7 @@ def reviewer_file(worker):
 
 
 def root_here():
-    """Yggdrasil's space id, read only on the machine that serves the spaces (launch.spaces_state; the service may be down): of
+    """Okeanos's space id, read only on the machine that serves the spaces (launch.spaces_state; the service may be down): of
     its own list, as core/spaces.js everythingOf. Before 3.2 (no "ouroboros" list), only where a ~ space sits beside
     it in the home folder, as the probe names it. None elsewhere: a machine that only runs tasks, or one another
     machine serves, never guesses."""
@@ -260,8 +269,8 @@ def root_here():
 
 
 def guide_name(space, root=None):
-    """The archetype a space's Guide starts as: its settings' `guide.archetype` (spaces -> <id>), else `yggdrasil`
-    for Yggdrasil's, else None (assistant.md as it is). root: whether the space is Yggdrasil, when the caller knows
+    """The archetype a space's Guide starts as: its settings' `guide.archetype` (spaces -> <id>), else `okeanos`
+    for Okeanos's, else None (assistant.md as it is). root: whether the space is Okeanos, when the caller knows
     (the service does); None: root_here. Guides are still known by ouroboros.role=coordinator."""
     from .settings import bare, read_settings
     if not space:
@@ -270,8 +279,9 @@ def guide_name(space, root=None):
     own = sp.get("guide") if isinstance(sp, dict) else None
     name = own.get("archetype") if isinstance(own, dict) else None
     if isinstance(name, str) and name:
-        return name
-    return "yggdrasil" if (root if root is not None else bare(space) == root_here()) else None
+        return resolve(name)
+    # resolve: a person's own yggdrasil.md, kept from before the rename, is still the root Guide's
+    return resolve("yggdrasil") if (root if root is not None else bare(space) == root_here()) else None
 
 
 def guide(space, root=None):

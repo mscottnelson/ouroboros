@@ -124,7 +124,7 @@ export async function step(p: Page, st: string) {
 
 /** the screens walked at every width; each starts from a fresh load */
 export const SCENES: Scene[] = [
-  { name: 'Yggdrasil' },
+  { name: 'Okeanos' },
   { name: 'warnings', path: '/?case=more' },
   { name: 'list', steps: ['phone-list'] },
   { name: 'list filter', steps: ['phone-list', '[aria-label^="Show which spaces"]'] },

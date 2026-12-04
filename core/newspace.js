@@ -116,7 +116,7 @@ export const startCandidates = (setting) => [...new Set([String(setting ?? "").t
 export const FIRST_DIR = 'for d; do case "$d" in "~"*) d="$HOME${d#\\~}";; esac; [ -d "$d" ] && { printf %s "$d"; exit 0; }; done; printf %s "$HOME"';
 
 // Where the field starts: the folder the person works in (as its recent repo's top when it is in one); a home space
-// (Yggdrasil, Home), none or a scratch folder: `start`, the start folder above.
+// (Okeanos, Home), none or a scratch folder: `start`, the start folder above.
 export function startFolder(at, recent, home, start = home) {
   if (!at || scratch(at) || at === "~" || at.replace(/(.)\/+$/, "$1") === home) return start;
   return recent.find((r) => at === r || at.startsWith(r + "/")) ?? at;

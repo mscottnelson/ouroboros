@@ -34,7 +34,7 @@ function screenHead(): Head {
   const t = taskOf(snap, ui.task)
   if (t) bits.push(`the task "${t.name}"`)
   const p = placeOf(snap, ui.at)
-  if (p && !(ui.phone && ui.pane)) bits.push(isEverything(snap, p.id) ? "Yggdrasil's chat" : `the ${p.name} space's chat`)
+  if (p && !(ui.phone && ui.pane)) bits.push(isEverything(snap, p.id) ? "Okeanos's chat" : `the ${p.name} space's chat`)
   if (ui.pane && !t && !a) bits.push(`the ${ui.pane === 'screen' ? 'Screen' : ui.pane === 'terminal' ? 'Terminal' : ui.pane === 'tasks' ? 'Tasks' : 'Artifacts'} ${ui.phone ? 'view' : 'pane'}`)
   return { app: `Ouroboros on a ${ui.phone ? 'phone' : 'computer'}`, shows: bits.join(', ') }
 }

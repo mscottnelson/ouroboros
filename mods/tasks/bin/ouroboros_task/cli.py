@@ -611,12 +611,15 @@ def main():
     c.add_argument("name")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_archetypes)
-    c = what.add_parser("guide", help="a space's Guide archetype (its guide.archetype setting; Yggdrasil's: yggdrasil), "
+    c = what.add_parser("guide", help="a space's Guide archetype (its guide.archetype setting; Okeanos's: okeanos), "
                                       "composed into a file: its path, or with --json {name, version, path, text}; none: nothing")
     c.add_argument("--space", required=True)
-    c.add_argument("--yggdrasil", dest="root", action="store_const", const=True, default=None,
-                   help="it is Yggdrasil's (the service knows; without either, only the serving machine works it out)")
-    c.add_argument("--not-yggdrasil", dest="root", action="store_const", const=False)
+    c.add_argument("--okeanos", dest="root", action="store_const", const=True, default=None,
+                   help="it is Okeanos's (the service knows; without either, only the serving machine works it out)")
+    c.add_argument("--not-okeanos", dest="root", action="store_const", const=False)
+    # its old name, which a service from before the rename still sends
+    c.add_argument("--yggdrasil", dest="root", action="store_const", const=True, help=argparse.SUPPRESS)
+    c.add_argument("--not-yggdrasil", dest="root", action="store_const", const=False, help=argparse.SUPPRESS)
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_archetypes)
     c = sub.add_parser("analytics", help="personal analytics, kept only on your own machines: how you use Ouroboros, as numbers "

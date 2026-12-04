@@ -1,5 +1,5 @@
 // Your own terminal: one per space, a real shell through herdr-core in the space's folder on the space's machine
-// (Yggdrasil's and Home's: the start folder, shellFolder), and one per task in the task's folder (its worktree when it
+// (Okeanos's and Home's: the start folder, shellFolder), and one per task in the task's folder (its worktree when it
 // works on its own branch). It keeps running when the drawer is closed or the page reloads; once its shell exits,
 // opening the drawer again starts a fresh one. It is never an agent's session: that stays behind View as terminal.
 import type { Hub } from "./hub.ts";
@@ -21,7 +21,7 @@ export function shellOf(hub: Hub, key: string): string | null {
   return null;
 }
 
-/** The folder a new shell starts in: a home space's (Yggdrasil, Home) in the start folder (setting: Settings ›
+/** The folder a new shell starts in: a home space's (Okeanos, Home) in the start folder (setting: Settings ›
  *  Machines' for its machine; none: ~/Code when there), any other space's or task's in its own. */
 export async function shellFolder(hub: Hub, at: ShellAt, setting: string | null): Promise<string> {
   const home = await homeOf(hub, at.machine);

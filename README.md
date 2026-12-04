@@ -40,7 +40,7 @@ Each space's chat is in the middle and its tasks on the right, by what they need
 
 ### 🧩 Make it yours: every feature is a plugin
 
-Tasks, chat, artifacts, voice, reactions, Screens, schedules, the terminal, search, alerts: every feature of Ouroboros is a plugin, listed in one file. Switch Screens, Voice, Schedules, Reactions, MCP Apps, Recaps or Terminal off in Settings › Plugins, and Files or Diff viewer on; the rest is always on in 3.2.33. Every space starts with Yggdrasil's settings and can set its own Guide and secrets; each repo can set how its tasks run. An update replaces only Ouroboros's own folder, and keeps a copy of anything of yours it replaces. The Herdr app stays yours: it only gets one "Open Ouroboros" button. [Plugins](docs/plugins.md) lists each one and its switch.
+Tasks, chat, artifacts, voice, reactions, Screens, schedules, the terminal, search, alerts: every feature of Ouroboros is a plugin, listed in one file. Switch Screens, Voice, Schedules, Reactions, MCP Apps, Recaps or Terminal off in Settings › Plugins, and Files or Diff viewer on; the rest is always on in 3.2.33. Every space starts with Okeanos's settings and can set its own Guide and secrets; each repo can set how its tasks run. An update replaces only Ouroboros's own folder, and keeps a copy of anything of yours it replaces. The Herdr app stays yours: it only gets one "Open Ouroboros" button. [Plugins](docs/plugins.md) lists each one and its switch.
 
 ### ⚡ Stop briefing every agent yourself
 
@@ -48,7 +48,7 @@ Write what needs doing in a space's chat: Ouroboros makes it a task or several w
 
 ### 💬 Know when a task needs an answer
 
-An agent that asks you something, wants a permission or a plan approved shows under `Needs you`, and its question comes as a card you answer with a click, in its task, its space's chat or Yggdrasil's. Each task also has a terminal, its pull request link and a Screen: the agent's browser and desktop, to watch and take over. Reports and draft screens come as artifacts, real web pages you mark up beside the chat, the review card shows a task's proof before you press "Mark as done and merge", and you can dictate or run the whole app by voice.
+An agent that asks you something, wants a permission or a plan approved shows under `Needs you`, and its question comes as a card you answer with a click, in its task, its space's chat or Okeanos's. Each task also has a terminal, its pull request link and a Screen: the agent's browser and desktop, to watch and take over. Reports and draft screens come as artifacts, real web pages you mark up beside the chat, the review card shows a task's proof before you press "Mark as done and merge", and you can dictate or run the whole app by voice.
 
 ## Open Ouroboros in three steps
 
