@@ -590,7 +590,8 @@ def _exit(w, state, said):
 
 
 def prompt(data, harness):
-    """What Stop found, once; then the rules whose when: words the message holds, each once a session."""
+    """What Stop found, once; then the rules whose when: words the message holds, and the memory it matches, each once
+    a session."""
     from . import rules
     with rules.session(data.get("session_id")) as st:
         notes, st["notes"] = st.get("notes") or [], []
@@ -599,7 +600,38 @@ def prompt(data, harness):
         fired = set(st.get(_fired(data)) or [])
     found = rules.asked(rules.sources(w, st["top"], harness), data.get("prompt"))
     return w, [("note", n, None) for n in notes] + [(r["id"], rules.words(r, o), r["layer"]) for r, o in found
-                                                    if r["id"] not in fired]
+                                                    if r["id"] not in fired] + memory(w, st["top"], data.get("prompt"), fired)
+
+
+def _long(text):
+    return {x for x in re.findall(r"\w+", str(text or "").casefold()) if len(x) > 3}
+
+
+def memory(w, top, message, fired):
+    """3.6: the stream's and then the sidecar's memory entries the message matches, each once a session (keyed by a
+    hash of its id, so no words reach the logs). An entry matches on two of its longer words (all, when it has fewer).
+    The graph gets HOOK_WAIT in all and never holds up the prompt."""
+    from . import graph, sidecars
+    want, out, g = _long(message), [], None
+    try:
+        scopes = [(s, layer) for s, layer in ((f"stream:{w['stream']}" if w.get("stream") else None, "stream"),
+                                              (sidecars.memory_scope(top), "sidecar")) if s]
+        if not want or not scopes:
+            return []
+        g, end = graph.client(), time.monotonic() + graph.HOOK_WAIT
+        for scope, layer in scopes:   # the graph ranks on the long words only; given ones still take its slots
+            a = graph.ask(g, {"op": "memory", "scope": scope, "text": " ".join(sorted(want)), "limit": 20 + len(fired)},
+                          max(0.0, end - time.monotonic())) or {}
+            for n in a.get("nodes") or []:
+                has, key = _long(n.get("text")), "memory:" + hashlib.sha1(str(n.get("id")).encode()).hexdigest()[:12]
+                if key not in fired and has and len(has & want) >= min(2, len(has)):
+                    out.append((key, f"{layer.capitalize()} memory: {n['text']}", layer))
+    except Exception:   # a provider that breaks the contract costs the memory, not the rules
+        pass
+    finally:
+        if isinstance(g, graph.Client):
+            g.close()
+    return out
 
 
 HANDLERS = {"SessionStart": session_start, "UserPromptSubmit": prompt, "PreToolUse": pre_tool, "PostToolUse": post_tool,
