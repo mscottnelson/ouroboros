@@ -295,7 +295,7 @@ class InstalledVersion(unittest.TestCase):
 
 
 class ServingMachine(unittest.TestCase):
-    """3.2: the home round (every machine's news to Yggdrasil) is the scheduler's on the machine that serves the web
+    """3.2: the home round (every machine's news to Okeanos) is the scheduler's on the machine that serves the web
     app: a service runs here, and Serve from's record names this machine or there is none."""
 
     def setUp(self):
@@ -1097,7 +1097,7 @@ class ReplyBack(unittest.TestCase):
                 self.mock.patch.object(machines, "nodes", lambda g: [{"route": [{"to": "laptop", "how": "herdr-core"}], "node": {"core": {"name": "laptop"}}}]), \
                 self.mock.patch.object(machines.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "")), \
                 self.mock.patch.object(machines, "route_text", lambda r: "laptop" if r else ""):
-            for target in ("laptop/t4", "Yggdrasil", "vm-kil/t9"):
+            for target in ("laptop/t4", "Okeanos", "vm-kil/t9"):
                 with self.assertRaises(machines.Fail):
                     self.run_on(self.vm, lambda: machines.tell(target, "hi", sender="t3"))
         self.assertFalse(os.path.exists(os.path.join(self.vm, "outbox")))

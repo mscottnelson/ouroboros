@@ -1,5 +1,5 @@
 """Home: each machine's home space (the space at its home folder, ~) has a Guide that also
-looks after the machine; on the machine that serves the web app it is Yggdrasil (3.2), the one the
+looks after the machine; on the machine that serves the web app it is Okeanos (3.2), the one the
 person asks about all their spaces and machines. Herdr tells it in tagged lines only what changed:
 every machine's task news that needs the person, one line each (the overview), and each machine's
 health news (HERD-40's sample: a meter crossing its alert limit or coming back, a process newly
@@ -52,7 +52,7 @@ OVERVIEW_OWN_EVENTS = ("needs-you", "failed", "accept-failed")
 
 
 def main_here():
-    """Whether this machine serves the web app: then the home round (home_pass) is its scheduler's, and Yggdrasil
+    """Whether this machine serves the web app: then the home round (home_pass) is its scheduler's, and Okeanos
     (the Guide in its home folder) is the one told every machine's task news and health. So: Ouroboros's service
     runs here (the service.json it keeps while it runs, its process alive), and Serve from's record (herdr-core
     document "ouroboros.host" in Ouroboros's session), a record the service believes (machines.host_of), names this
@@ -243,7 +243,7 @@ def local_report(candidates=None, since=None, news_only=False):
     from .launch import core_spaces, everything_of
     space = everything_of([{"id": sid, "folder": folder} for sid, folder in candidates or []])
     if not space and candidates is not None:
-        # This machine knows its own home space even when the asker doesn't list it (#1029): Yggdrasil where it
+        # This machine knows its own home space even when the asker doesn't list it (#1029): Okeanos where it
         # serves, else its own home-folder space.
         space = everything_of(core_spaces())
     if space:
@@ -616,7 +616,7 @@ def cmd_home(args):
     role = ("the lead machine's home Guide: this machine, plus every machine's overview" if out["main"]
             else f"this machine's home Guide ({lead} keeps the overview)" if home and lead else
             "this machine's home Guide" if home else
-            "this computer's own ~ space's Guide, not its home Guide (Yggdrasil looks after the machine and "
+            "this computer's own ~ space's Guide, not its home Guide (Okeanos looks after the machine and "
             "is told every task's news)" if tilde else
             "not a home Guide" + ("" if out["on"] else " (Home Guide is off for this machine in Settings)"))
     print(f"You are {role}.")

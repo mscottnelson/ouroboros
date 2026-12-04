@@ -166,8 +166,9 @@ describe("agent to agent as a group chat (SHEP-27)", () => {
     const x = { from: "mac/t13", assistant: { machine: "mac", space: "Home" }, text: "hi" };
     expect(fromName(x, () => "nope", { machineName: (m) => (m === "mac" ? "Mac mini" : null) })).toBe("#Home on Mac mini");
     expect(fromName(x, () => "nope", { here: "mac" })).toBe("#Home");
-    // the Assistant of every space is Everything, no #
-    expect(fromName({ ...x, assistant: { machine: "mac", space: "Yggdrasil" } }, () => "nope", { machineName: () => "Mac" })).toBe("Yggdrasil on Mac");
+    // the Assistant of every space is Okeanos, no #; a machine from before the rename still says Yggdrasil
+    for (const space of ["Okeanos", "Yggdrasil", "Everything"])
+      expect(fromName({ ...x, assistant: { machine: "mac", space } }, () => "nope", { machineName: () => "Mac" })).toBe("Okeanos on Mac");
     expect(fromName({ from: "t3", text: "x" }, (f) => `name of ${f}`)).toBe("name of t3");
     expect(briefLabel(x, 5, { machineName: () => "Mac mini" })).toBe("Message from #Home on Mac mini");
   });

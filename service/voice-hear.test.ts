@@ -208,7 +208,7 @@ test("3.2: a command to allow, a step for the person's hands, a task Stopped: ea
   // Everything's own chat asks for a secret: its name, never by voice
   w.snap.needs = [{ id: "secret:t1:API_TOKEN", chat: "p:home", place: "home", at: 4, secret: { id: "s", name: "API_TOKEN", levels: [] } }];
   h.tick();
-  expect(texts(h.take())).toContain("Yggdrasil needs the secret API_TOKEN. Tell the person");
+  expect(texts(h.take())).toContain("Okeanos needs the secret API_TOKEN. Tell the person");
   h.stop();
 });
 

@@ -1,4 +1,4 @@
-"""A Guide's soft agent budget (Michael, 2026-12-03): its space's running task agents weighed by model cost. One unit
+"""A Guide's soft agent budget: its space's running task agents weighed by model cost. One unit
 is 20 Haiku, 7 Sonnet (medium), 3 Opus (medium to xhigh) or Sol (high), or 1 Fable or Astra (medium). Over it, add,
 start and resume still work: they say how far over and which running tasks weigh most, so the Guide can queue.
 Settings: agents.budget (units; 0 is off) and agents.weights ({family or "family:effort": units}), Everywhere's,

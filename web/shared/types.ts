@@ -364,6 +364,8 @@ export interface Task {
    *  round (Review off) */
   review?: 'passed' | 'changes'
   reviewerNotice?: string
+  /** its archetype's favoured CLI couldn't run here: Settings' task agent runs it instead */
+  agentNotice?: string
   /** its worker's own helper agents (SHEP-54: a reviewer it started), newest last */
   subagents?: { chat: string; title: string; status: 'working' | 'needs' | 'done'; at: number; ended?: number }[]
   desc?: string

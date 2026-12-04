@@ -48,7 +48,7 @@ test("a space's Tasks and count: what it started and what works in its folder", 
   expect(taskInSpace(s.tasks[0]!, 'shop') && taskInSpace(s.tasks[0]!, 'root') && !taskInSpace(s.tasks[0]!, 'blog')).toBe(true)
 })
 
-test("Yggdrasil's repo filter: each repo or folder once, most tasks first, on its machine", () => {
+test("Okeanos's repo filter: each repo or folder once, most tasks first, on its machine", () => {
   const s = snap({
     machines: [machine('mini'), machine('vm-b')],
     places: [place('home', 'mini', { home: true, folder: '/home/me' }), place('shop', 'mini', { folder: shop.folder })],
@@ -79,7 +79,7 @@ test("Yggdrasil's repo filter: each repo or folder once, most tasks first, on it
 test('the one quiet line on a task: the space that asked', () => {
   const s = snap({ places: [place('home', 'mini', { home: true }), place('root', 'mini')] })
   expect(askedWords(s, task({ asked: 'root' }))).toBe('Asked in #root')
-  expect(askedWords(s, task({ asked: 'home' }))).toBe('Asked in Yggdrasil')
+  expect(askedWords(s, task({ asked: 'home' }))).toBe('Asked in Okeanos')
   // no space asked, or it is gone: nothing
   expect(askedWords(s, task({}))).toBe('')
   expect(askedWords(s, task({ asked: 'gone' }))).toBe('')

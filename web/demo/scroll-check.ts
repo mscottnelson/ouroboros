@@ -164,7 +164,7 @@ async function runChecks() {
         await bottom(page, 'late image and code')
 
         if (width < 600) {
-          await page.getByRole('textbox', { name: 'Message Yggdrasil' }).focus()
+          await page.getByRole('textbox', { name: 'Message Okeanos' }).focus()
           await page.setViewportSize({ width, height: 510 })
           await bottom(page, 'keyboard opens')
           await page.setViewportSize({ width, height: 844 })
@@ -239,7 +239,7 @@ async function runChecks() {
         open({ place: EV })
         await sc.locator(newest).waitFor()
         await bottom(page, 'switch back to first chat')
-        await page.getByRole('region', { name: 'Chat' }).getByRole('button', { name: 'Yggdrasil', exact: true }).click()
+        await page.getByRole('region', { name: 'Chat' }).getByRole('button', { name: 'Okeanos', exact: true }).click()
         await page.getByRole('menuitemcheckbox', { name: /^Terminal\b/ }).click()
         await checkTerminal(`sh:${EV}`)
         await page.getByRole('button', { name: 'Close the terminal' }).click()

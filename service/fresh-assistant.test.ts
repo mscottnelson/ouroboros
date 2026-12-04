@@ -39,11 +39,11 @@ if [ "$1" = run ]; then
 fi
 exit 0
 `, { mode: 0o755 });
-// ouroboros-task: what `archetypes guide` was asked (a space's Guide archetype); Yggdrasil's has words of its own
+// ouroboros-task: what `archetypes guide` was asked (a space's Guide archetype); Okeanos's has words of its own
 const asked = join(home, "guide-args");
 writeFileSync(join(bin, "ouroboros-task"), `#!/bin/sh
 printf '%s\\n' "$*" >> "${asked}"
-case "$*" in *--yggdrasil*) printf '%s\\n' '{"name":"yggdrasil","text":"ROOT WORDS"}' ;; *) printf '%s\\n' '{"name":null}' ;; esac
+case "$*" in *--okeanos*) printf '%s\\n' '{"name":"okeanos","text":"ROOT WORDS"}' ;; *) printf '%s\\n' '{"name":null}' ;; esac
 `, { mode: 0o755 });
 const hcWas = process.env.OUROBOROS_HC;
 process.env.OUROBOROS_HC = hcFile;
@@ -242,9 +242,9 @@ test("past a start screen the first message still goes in: Codex's turn for comi
   clearInterval(timer);
 });
 
-test("Yggdrasil's first message starts it as Yggdrasil's archetype; any other space's says it isn't Yggdrasil's", async () => {
+test("Okeanos's first message starts it as Okeanos's archetype; any other space's says it isn't Okeanos's", async () => {
   const { HOME } = await import("./paths.ts");
-  for (const [id, folder, flag, words] of [["home", HOME, "--yggdrasil", "ROOT WORDS"], ["sp1", home, "--not-yggdrasil", "You are the Guide."]]) {
+  for (const [id, folder, flag, words] of [["home", HOME, "--okeanos", "ROOT WORDS"], ["sp1", home, "--not-okeanos", "You are the Guide."]]) {
     writeFileSync(asked, "");
     const { compat } = world(null);
     compat.spaceList = [{ id, machine: null, folder, assistant: null }];

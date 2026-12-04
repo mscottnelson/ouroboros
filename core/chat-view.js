@@ -209,7 +209,7 @@ export function senderName(from, text = null, { find = () => null, machine = nul
   return `${name || signed || "Another agent"}${away}`;
 }
 
-// A space's Assistant by its space, as its chat's header names it: "#Home", "Yggdrasil" (the Guide of every space).
+// A space's Assistant by its space, as its chat's header names it: "#Home", "Okeanos" (the Guide of every space).
 export const spaceWord = (space) => (isRootName(space) ? ROOT : `#${String(space ?? "").trim().replace(/^#/, "")}`);
 
 // Agent to agent, as a group chat (SHEP-27). Who sent a user item another agent sent: another Assistant's

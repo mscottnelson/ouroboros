@@ -359,7 +359,7 @@ setInterval(() => void readDefaults(), 10 * 60_000);
 const readGuides = () => readGuideArchetypes().then(() => model.rebuild()).catch(() => {});
 setTimeout(() => void readGuides(), 3000);
 setInterval(() => void readGuides(), 10 * 60_000);
-/** Yggdrasil's space id: its Guide starts as yggdrasil when it names none */
+/** Okeanos's space id: its Guide starts as okeanos when it names none */
 const rootId = () => SPm.everythingOf(model.spaces, HOME)?.id ?? null;
 // a change made here goes to the other machines' ouroboros-task (one push at a time)
 let pushing: Promise<unknown> = Promise.resolve();
@@ -1034,7 +1034,7 @@ const server = Bun.serve<{ who: string }>({
         const at = pluginOn("terminal") ? shellAt(asked) : null;
         if (!at) return new Response("no such terminal", { status: 404 });
         let own: string;
-        // a home space's (Yggdrasil, Home) fresh shell starts in Settings › Machines' start folder, not ~
+        // a home space's (Okeanos, Home) fresh shell starts in Settings › Machines' start folder, not ~
         if (!asked.startsWith("sh:task:") && !shellOf(hub, asked)) at.folder = await shellFolder(hub, at, settings.startFolder(at.machine)).catch(() => at.folder);
         try { own = await ensureShell(hub, asked, at); } catch (e) { return new Response((e as Error).message, { status: 503 }); }
         return srv.upgrade(req, { data: { who: pass.who, term: own, own: true } as any }) ? undefined : new Response("upgrade failed", { status: 400 });

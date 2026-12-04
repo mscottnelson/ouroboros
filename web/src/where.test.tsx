@@ -24,7 +24,7 @@ test('the root: / as it is, and its machine', () => {
   expect(h).not.toContain('Root folder')
 })
 
-test('Yggdrasil shows it too: ~ on its machine', () => {
+test('Okeanos shows it too: ~ on its machine', () => {
   const h = html({ id: 'ev', machine: 'mini', where: '~', folder: '/Users/sam', home: true })
   expect(h).toContain('<bdi>~</bdi></span><span class="hm">Mac mini</span>')
   expect(h).not.toContain('Home folder')

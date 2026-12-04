@@ -96,13 +96,13 @@ test("remove: gone from the list, its group, its icon and the order; its Guide e
   expect(existsSync(join(DIR, "herdr-app"))).toBe(false);
 });
 
-test("Yggdrasil can't be removed: refused in plain words, nothing changed, its Guide kept (SHEP-296)", async () => {
+test("Okeanos can't be removed: refused in plain words, nothing changed, its Guide kept (SHEP-296)", async () => {
   const w = world();
   // this computer's home folder, written with a trailing slash: still Everything
   w.shared.spaces = [{ id: "home", name: "Home", folder: `${HOME}/`, machine: null }, ...w.shared.spaces];
   w.hub.terminals.set("t0", { address: "t0", state: "live", labels: { "ouroboros.role": "coordinator", "ouroboros.coordinator.space": "home" } });
   const before = structuredClone(w.shared);
-  await expect(act(w.hub, { type: "space-remove", place: "home", stop: true }, w.compat)).rejects.toThrow("Yggdrasil is the root chat, so it can't be removed or archived.");
+  await expect(act(w.hub, { type: "space-remove", place: "home", stop: true }, w.compat)).rejects.toThrow("Okeanos is the root chat, so it can't be removed or archived.");
   expect(w.shared).toEqual(before);
   expect(w.calls()).toEqual([]);
   // a second home space an older store holds (Everything is "home"): that one can go

@@ -304,7 +304,7 @@ export function feedbackDialog() {
         const ev = snap && everything(snap)
         if (!t || !ev) return
         close()
-        if (await tryAct({ type: 'send', chat: ev.chat, text: `File this feedback as an issue on the Ouroboros GitHub repository: “${t}”`, human: true, cid: `fb-${Date.now().toString(36)}` }, 'Sent to Ouroboros in Yggdrasil', 'Sending…')) go(ev.id)
+        if (await tryAct({ type: 'send', chat: ev.chat, text: `File this feedback as an issue on the Ouroboros GitHub repository: “${t}”`, human: true, cid: `fb-${Date.now().toString(36)}` }, 'Sent to Ouroboros in Okeanos', 'Sending…')) go(ev.id)
       }
       return (
         <>
@@ -316,7 +316,7 @@ export function feedbackDialog() {
               <DictateButton setText={setText} />
             </div>
           </div>
-          <p>This is sent as a message to Ouroboros in Yggdrasil, which files it as an issue on Ouroboros's GitHub repository.</p>
+          <p>This is sent as a message to Ouroboros in Okeanos, which files it as an issue on Ouroboros's GitHub repository.</p>
           <div className="acts">
             <Btn onClick={close}>Cancel</Btn>
             <Btn kind="pri" onClick={() => void send()}>Send</Btn>

@@ -5,7 +5,7 @@ import { hasFolder, lineKind, sourcesOf, splitPath } from './lines.ts'
 const task = (id: string, status: Task['status'], more: Partial<Task> = {}) => ({ id, name: `Task ${id}`, status, place: 'p1', ...more }) as Task
 const snap = {
   host: 'box', everything: 'e',
-  places: [{ id: 'e', name: 'Yggdrasil', machine: 'box', home: true }, { id: 'p1', name: 'shop', machine: 'box' }, { id: 'p2', name: 'shop', machine: 'vm' }],
+  places: [{ id: 'e', name: 'Okeanos', machine: 'box', home: true }, { id: 'p1', name: 'shop', machine: 'box' }, { id: 'p2', name: 'shop', machine: 'vm' }],
   tasks: [task('A', 'work', { started: 1, at: 5 }), task('B', 'ready', { at: 9 }), task('C', 'done', { started: 1 }), task('D', 'todo'), task('E', 'work', { place: 'p2', started: 1, at: 1 })],
 } as unknown as Snapshot
 
@@ -14,7 +14,7 @@ test('a space lists its tasks with a folder, newest first, then its own folder',
   expect(sourcesOf(snap, 'p1')[0].sub).toBe('Ready for review')
 })
 
-test('Yggdrasil lists every task and every space, another machine named', () => {
+test('Okeanos lists every task and every space, another machine named', () => {
   const all = sourcesOf(snap, 'e')
   expect(all.map((s) => s.key)).toEqual(['task:B', 'task:A', 'task:E', 'space:p1', 'space:p2'])
   expect(all.at(-1)?.sub).toBe('Not committed · vm')

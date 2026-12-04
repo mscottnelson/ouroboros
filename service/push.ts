@@ -27,7 +27,7 @@ type Recipient = Pick<Out, "topic" | "place">;
  * message ("New message").
  * Keyed so each goes once; each with its topic and space, which every device chooses by (Settings › Notifications).
  */
-/** A Guide by its place, as the composer names it ("Yggdrasil", "~ on vm", "#shop"): by id, since the snapshot names the
+/** A Guide by its place, as the composer names it ("Okeanos", "~ on vm", "#shop"): by id, since the snapshot names the
  *  root and every unnamed home space "home". This computer's own ~ is plain "~" (the sidebar's), which fits a watch's
  *  line. A place the snapshot doesn't list: "Guide". */
 const guideWho = (snap: any, place?: string | null) => {

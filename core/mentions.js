@@ -81,7 +81,7 @@ export function typing(text) {
 // Spaces for what is typed: names that start with it first, then names or machines that contain it.
 export function match(list, word, n = 6) {
   const w = String(word ?? "").toLowerCase();
-  const names = (s) => [s.name.toLowerCase(), ...(s.name === ROOT ? ["everything"] : [])];  // the root's old name still finds it
+  const names = (s) => [s.name.toLowerCase(), ...(s.name === ROOT ? ["everything", "yggdrasil"] : [])];  // the root's old names still find it
   const starts = list.filter((s) => names(s).some((x) => x.startsWith(w)));
   const has = list.filter((s) => !names(s).some((x) => x.startsWith(w)) && (names(s).some((x) => x.includes(w)) || s.machine.toLowerCase().includes(w)));
   return [...starts, ...has].slice(0, n);

@@ -436,7 +436,7 @@ class ShippedArchetypes(unittest.TestCase):
             if f.endswith(".md"):
                 with open(J("archetypes", f), encoding="utf-8") as fh:
                     files[f[:-3]] = fh.read()
-        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "writer", "yggdrasil"])
+        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "okeanos", "writer"])
         self.assertEqual(mod.ARCHETYPES, files, "archetypes/ changed: run bin/sync-shared")
         r = subprocess.run([J("bin", "sync-shared"), "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -587,7 +587,7 @@ class ReleasedTemplates(unittest.TestCase):
 
 
 class DisplayNames(unittest.TestCase):
-    """A space's long-lived agent is the Guide and the root chat is Yggdrasil, in everything a person reads or an
+    """A space's long-lived agent is the Guide and the root chat is Okeanos, in everything a person reads or an
     agent is told. The ids stay (role `coordinator`, templates/assistant.md, assistantOf), and what people say today
     (assistant, everything) still resolves, but is never shown. Comment-only lines and CHANGELOG history are exempt."""
     COMMENT = re.compile(r"^\s*(//|#|\*|/\*)")
@@ -595,7 +595,7 @@ class DisplayNames(unittest.TestCase):
     GENERIC_EVERYTHING = re.compile(
         r"Everything (else|in this folder|recorded|the app shows|that goes into|stored|back to|it comes after|"
         r"Ouroboros runs|runs in|that needs)|Needs me, Everything or Off|\"minor\", \"Everything\"|everything shown instead|"
-        r"may still say Everything|'Yggdrasil'?,? ?'?Everything|Yggdrasil Everything|words: 'Everything'")
+        r"may still say Everything|'Okeanos'?,? ?'?Everything|Okeanos Everything|words: 'Everything'")
     # Files whose old names are the point: the notify level, what migration shows of the old install, and the fork's
     # design, whose Names table maps old to new
     EXEMPT = ("web/plugins/alerts/device.ts", "core/legacy-names.js", "mods/tasks/bin/ouroboros_task/rename.py",
@@ -623,7 +623,7 @@ class DisplayNames(unittest.TestCase):
                 if re.search(r"\bAssistants?\b", line) and "Assistant)$/" not in line:
                     bad.append(f"{rel}:{n}: Assistant -> Guide: {line.strip()[:100]}")
                 if re.search(r"\bEverything\b", line) and not self.GENERIC_EVERYTHING.search(line):
-                    bad.append(f"{rel}:{n}: Everything -> Yggdrasil: {line.strip()[:100]}")
+                    bad.append(f"{rel}:{n}: Everything -> Okeanos: {line.strip()[:100]}")
         self.assertEqual(bad, [], "\n" + "\n".join(bad[:40]))
 
 
@@ -839,3 +839,56 @@ class TerminalAndScreenInMenus(unittest.TestCase):
     def test_no_voice_button_in_the_header(self):
         # the voice call's button is the message box's round button (SHEP-363)
         self.assertNotIn('reg.header.push', self.src('voice'))
+
+
+class NoLeaks(unittest.TestCase):
+    """Nothing tracked names a real person's setup: a home folder other than a made-up one, or a word from the
+    person's own denylist (OUROBOROS_LEAK_DENYLIST, or `leak-denylist` in the git common dir: never committed), each
+    word matched as a prefix (`mybox` catches `mybox2`)."""
+    MADE_UP = {"me", "x", "y", "u", "someone", "demo", "sam", "jane"}   # the homes our examples use
+    HOME = re.compile(r"/(?:Users|home)/([A-Za-z0-9._-]+)")
+
+    @staticmethod
+    def denylist(root):
+        words = re.split(r"[,\s]+", os.environ.get("OUROBOROS_LEAK_DENYLIST", ""))
+        common = subprocess.run(["git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                capture_output=True, text=True).stdout.strip()
+        f = os.path.join(common, "leak-denylist")
+        if common and os.path.isfile(f):
+            with open(f, encoding="utf-8") as fh:
+                words += re.split(r"[,\s]+", "\n".join(w.split("#")[0] for w in fh))
+        return [w for w in words if w]
+
+    @classmethod
+    def leaks(cls, root, deny):
+        deny_re = re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(map(re.escape, deny)) + r")", re.I) if deny else None
+        files = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.split(b"\0")
+        for rel in filter(None, files):
+            p = os.path.join(root, rel.decode())
+            if not os.path.isfile(p):
+                continue
+            with open(p, "rb") as fh:
+                data = fh.read()
+            if b"\0" in data[:8192]:
+                continue
+            for n, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+                bad = [m.group(0) for m in cls.HOME.finditer(line) if m.group(1) not in cls.MADE_UP]
+                bad += deny_re.findall(line) if deny_re else []
+                if bad:
+                    yield f"{rel.decode()}:{n}: {', '.join(bad)}"
+
+    def test_a_planted_marker_is_caught(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            with open(os.path.join(d, "a.md"), "w") as f:
+                f.write("ok: /home/me/dev/shop and /Users/sam\nbad: /Users/" + "pat/x\nbad: on hostbox-7 too\n")
+            subprocess.run(["git", "-C", d, "add", "a.md"], check=True)
+            self.assertEqual(list(self.leaks(d, ["hostbox"])), ["a.md:2: /Users/" + "pat", "a.md:3: hostbox"])
+            self.assertEqual(list(self.leaks(d, [])), ["a.md:2: /Users/" + "pat"])
+
+    def test_nothing_tracked_leaks(self):
+        if subprocess.run(["git", "-C", ROOT, "rev-parse"], capture_output=True).returncode:
+            self.skipTest("not a git checkout (a git archive copy)")
+        found = list(self.leaks(ROOT, self.denylist(ROOT)))
+        self.assertEqual(found, [], "personal setup in tracked files: use repo-relative paths and made-up examples")

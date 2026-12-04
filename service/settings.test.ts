@@ -197,14 +197,14 @@ test("Agents and Tasks say the window's words: the model button, Other CLI, Must
   s.start();
   s.choices = C.choicesFrom({ claude: { model: "opus[1m]", effort: "high", per: {} }, codex: { models: [{ id: "gpt-5", label: "GPT-5", efforts: ["low", "high"] }] } });
   const agents = s.sections(null).find((x) => x.name === "Agents" && x.level === "all")!;
-  expect(agents.rows.map((r) => r.label)).toEqual(["Guide", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested replies", "Feedback offers", "Agent budget", "Codex permission", "Feedback repo"]);
+  expect(agents.rows.map((r) => r.label)).toEqual(["Guide", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested replies", "Feedback offers", "Agent budget", "Budget weights", "Codex permission", "Feedback repo"]);
   expect(agents.rows[0].value).toBe("Opus 5.5 · 1M · High");
   expect(agents.rows[2]).toMatchObject({ value: "Other CLI (Codex)", agent: { unset: true, other: false } });
   const tasks = s.sections(null).find((x) => x.name === "Tasks" && x.level === "all")!;
   expect(tasks.rows.some((r) => r.key === "tasks.must_fix")).toBe(false);
   expect(tasks.rows.some((r) => r.key === "tasks.max_running")).toBe(false);
   const web = s.sections({ on: true, link: "https://box/ouroboros/", why: null }).find((x) => x.name === "Web")!;
-  expect(web.rows.map((r) => r.label)).toEqual(["Ouroboros on the web", "Link"]);
+  expect(web.rows.map((r) => r.label)).toEqual(["Ouroboros on the web", "Link", "Trusted service accounts"]);
   expect(web.rows[0].hint).toBe("On, private to your tailnet.");
 });
 
