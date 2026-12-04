@@ -1,0 +1,13 @@
+{
+  "brief renderers": "c500a3060d36521e",
+  "ceilings": {
+    "A worker's SessionStart, all hooks": 3348,
+    "A Guide's SessionStart, without its Settings block": 1974,
+    "A worker's brief without its task": 22699,
+    "A Guide's start": 40390,
+    "`reviewer.md`": 2375,
+    "The Settings block": 662,
+    "An archetype's file, frontmatter included": {"dreamer": 889, "lead": 2190, "okeanos": 856},
+    "One hook answer": 2000
+  }
+}
