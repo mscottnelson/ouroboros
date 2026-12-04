@@ -182,7 +182,7 @@ def task_status(task, live):
         return "needs", "stopped", error_words(live)
     if "blocked" in states:
         return "needs", "asks", REASONS["question"]
-    startup = startup_asked(live)
+    startup = startup_asked(live, task)
     if startup:
         return "needs", "asks", startup[1]
     # Out of review rounds (ready refused, review_out): its agent was told to end its turn and wait for its
@@ -443,40 +443,119 @@ SUMMARY_MAX = 160
 REASONS = {"plan": "Plan to approve", "permission": "Asks permission", "question": "Question for you",
            "reply": "Waits for your reply", "signed_out": "Signed out", "trust": "Asks to trust this folder"}
 
-# These startup prompts are visible before the agent reports a status.
+# ---- start-up blocks ---------------------------------------------------------------------------
+# A CLI's own screen before its session (folder trust, hooks review, sign-in, an update or MCP prompt): herdr-core
+# reports such an agent working from its launch (measured with Codex 0.173 and Claude Code 2.1), so the screen is read
+# while it is before its session: no turn yet and its session log not written lately (Codex writes none until its
+# dialogs are answered, measured). The answer, when a key clears it, is for its Guide and Okeanos to pass on; Ouroboros
+# presses nothing (AGENTS.md "Nothing that risks a ban").
+CLI_NAMES = {"claude": "Claude Code", "codex": "Codex"}  # pi: no session log Ouroboros can find yet
 CLAUDE_TRUST = re.compile(r"Quick safety check|Do you trust the files in this folder|Yes, I trust this folder", re.I)
 CODEX_TRUST = re.compile(r"Do you trust the contents of this directory|allow Codex to work in this folder", re.I)
+# (cli, dialog, what its screen's last lines show, the choice that clears it: a label to move to, or a key)
+DIALOGS = [
+    ("claude", "folder trust", CLAUDE_TRUST, ("label", "Yes, I trust this folder")),
+    ("claude", "sign-in", re.compile(r"select (?:a )?login method.*(?:Claude account|Anthropic Console)", re.I), None),
+    ("claude", "bypass-mode warning", re.compile(r"Bypass Permissions mode.*Yes, I accept", re.I), None),
+    ("claude", "MCP server approval", re.compile(r"New MCP servers? found in \.mcp\.json", re.I), None),
+    ("claude", "model error", re.compile(r"issue with the selected model", re.I), None),
+    ("codex", "folder trust", CODEX_TRUST, ("label", "Yes, continue")),
+    ("codex", "hooks review", re.compile(r"Hooks need review.*(?:Review hooks|trust all)", re.I), ("key", "t")),
+    ("codex", "sign-in", re.compile(r"Choose how you want to use Codex.*Sign in with ChatGPT|Welcome to Codex.*Sign in with ChatGPT", re.I), None),
+    ("codex", "update prompt", re.compile(r"Update available!?.*(?:Update now|Skip)", re.I), None),
+    ("codex", "model choice", re.compile(r"Choose (?:a|your) model|model .{0,40}(?:is not supported|does not exist)", re.I), None),
+]
+START_LOG_MS = 60_000           # a session log written this long after launch: its session began
+NO_START_MS = 5 * 60_000        # no session log this long after launch, whatever the screen: blocked at its start
 _startup_seen = {}
 
 
-def startup_reason(cli, screen):
-    words = " ".join(screen.split())
-    if (CODEX_TRUST if cli == "codex" else CLAUDE_TRUST).search(words):
-        return REASONS["trust"]
-    if cli == "codex" and re.search(r"^\s*Hooks need review\s*$", screen, re.M) and "Review hooks" in words:
-        return "Hooks need review"
-    if cli == "codex" and "Choose how you want to use Codex" in words and "Sign in with ChatGPT" in words:
-        return "Codex needs you to sign in"
-    if cli == "claude" and re.search(r"select (?:a )?login method", words, re.I) and ("Claude account" in words or "Anthropic Console" in words):
-        return "Claude Code needs you to sign in"
+def _keys_to(lines, label):
+    """The keys that move a menu's cursor (❯ or ›) to the choice holding label and take it, or None."""
+    to = next((i for i in range(len(lines) - 1, -1, -1) if label.casefold() in lines[i].casefold()), None)
+    marks = [i for i, l in enumerate(lines) if re.match(r"\s*[❯›]\s", l)]  # not ">": Codex's "> You are in <folder>"
+    if to is None or not marks:
+        return None
+    at = min(marks, key=lambda i: abs(i - to))
+    if abs(to - at) > 6:
+        return None
+    return " ".join((["down"] * (to - at) if to > at else ["up"] * (at - to)) + ["enter"])
+
+
+def startup_block(cli, screen):
+    """{dialog, keys} when screen's last lines are one of cli's start-up dialogs; keys: what would clear it (hc keys
+    words), None when only the person can (a sign-in, an error)."""
+    lines = [l.replace("│", " ").rstrip() for l in str(screen or "").split("\n")]
+    lines = [l for l in lines if l.strip()][-25:]
+    words = " ".join(" ".join(lines).split())
+    for c, dialog, pattern, choice in DIALOGS:
+        if c == cli and pattern.search(words):
+            keys = _keys_to(lines, choice[1]) if choice and choice[0] == "label" else choice[1] if choice else None
+            return {"dialog": dialog, "keys": keys}
     return None
 
 
-def startup_asked(live):
-    """An agent's address and startup prompt, if it hasn't reported status or taken a turn.
-    Read its screen at most every 5 seconds."""
+def startup_reason(cli, screen):
+    b = startup_block(cli, screen)
+    return block_why(cli, b) if b else None
+
+
+def block_why(cli, b):
+    return f"Waiting at {CLI_NAMES.get(cli, cli)}'s {b['dialog']}"
+
+
+def before_session(k, log, born):
+    """Whether a live agent hasn't begun its session: no turn, not asking, and its session log not written since just
+    after launch (a long first turn's quiet minutes never count: its log was written then)."""
+    if status_word(k) in ("blocked", "idle", "done", "error") or k.get("turn") != 0:  # hc get always says turn
+        return False
+    try:
+        return os.path.getmtime(log) * 1000 - born < START_LOG_MS
+    except (OSError, TypeError):
+        return True
+
+
+def cli_of(k):
+    """claude or codex, as core/screens.js cliOf: its report's app, its program, then its labels (a Guide has none of
+    Ouroboros's before its session)."""
+    st = k.get("status") if isinstance(k.get("status"), dict) else {}
+    lb = k.get("labels") or {}
+    for a in (st.get("app"), prog_name((k.get("foreground") or {}).get("name")), k.get("agent"),
+              lb.get("ouroboros.agent"), lb.get("agent.harness")):
+        a = str(a or "")
+        if a.startswith(("claude", "codex")):
+            return a[:6] if a.startswith("claude") else "codex"
+    return None
+
+
+def resume_log(k):
+    """The session log revive records on an agent's terminal (its ouroboros.resume label), or None."""
+    try:
+        return json.loads((k.get("labels") or {}).get("ouroboros.resume") or "{}").get("log")
+    except (ValueError, AttributeError):
+        return None
+
+
+def startup_asked(live, task=None):
+    """(address, why, block) for an agent of these stopped at its start: a known dialog on its screen, or no session
+    log NO_START_MS after launch (block's dialog "start screen"). Its screen read at most every 5 seconds."""
     from .base import run
     for k in live:
-        cli = (k.get("labels") or {}).get("ouroboros.agent", "claude")
-        if status_word(k) or k.get("turn") or cli not in ("claude", "codex"):
-            continue
+        cli = cli_of(k)
         address = k.get("address")
+        log = agent_log(task or {}, address) or resume_log(k)
+        born = k.get("created_ms") or ((task or {}).get("agents") or [{}])[-1].get("at") or now()
+        if cli not in CLI_NAMES or not before_session(k, log, born):
+            continue
         seen = _startup_seen.get(address)
         if not seen or now() - seen[0] > 5000:
             screen = run(["hc", "read", address]).stdout or ""
-            seen = _startup_seen[address] = (now(), startup_reason(cli, screen))
+            b = startup_block(cli, screen)
+            if not b and not (log and os.path.exists(log)) and now() - born > NO_START_MS:
+                b = {"dialog": "start screen", "keys": None}
+            seen = _startup_seen[address] = (now(), b and {**b, "cli": cli})
         if seen[1]:
-            return address, seen[1]
+            return address, block_why(cli, seen[1]), seen[1]
     return None
 
 
@@ -665,7 +744,7 @@ def permission_words(tool, value, cwd=None):
         r = f[len(cwd) + 1:] if cwd and f.startswith(cwd + "/") else "~" + f[len(HOME):] if f.startswith(HOME + "/") else f
         return r if len(r) <= 32 else os.path.basename(f)
     first = lambda x: str(x or "").split("\n")[0]
-    if tool == "Bash" or (tool in ("shell", "exec_command", "local_shell") and value.get("command")):
+    if tool == "Bash" or (tool in ("shell", "exec_command", "local_shell", "exec") and value.get("command")):
         cmd = value.get("command") or value.get("cmd")
         return f"Run: {first(' '.join(cmd) if isinstance(cmd, list) else cmd)}" if cmd else None
     if tool in ("Write", "Read"):
@@ -709,6 +788,17 @@ def ask_reason(task, address, req=None, kind=None, msg=None):
                     args = json.loads(p.get("arguments") or "{}")
                 except (TypeError, ValueError):
                     args = {}
+                # Codex's code-mode exec: JavaScript whose tools.exec_command({cmd: "…"}) is what asks; named only when
+                # it is the one call there (a script could show one command and run another).
+                code = str(p.get("input") or "")
+                m = re.fullmatch(r'\s*(?:text\()?\s*(?:await\s+)?tools\.exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")'
+                                 r'(?:\s*,\s*(?:sandbox_permissions|justification|max_output_tokens|yield_time_ms|workdir|login):'
+                                 r'\s*(?:"(?:[^"\\]|\\.)*"|\d+|true|false))*\s*\}\)\)?;?\s*', code)
+                if m:
+                    try:
+                        args = {"command": json.loads(m.group(1))}
+                    except ValueError:
+                        pass
                 pending = {"id": p.get("call_id"), "name": p.get("name"), "input": args if isinstance(args, dict) else {}}
             elif d.get("type") == "response_item" and p.get("type") in ("function_call_output", "custom_tool_call_output"):
                 done.add(p.get("call_id"))

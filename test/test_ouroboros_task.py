@@ -1953,6 +1953,29 @@ class NoFalseNeedsYou(unittest.TestCase):
                 if "own_work" in c["task"]:
                     self.assertEqual(self.agents.own_work(task, live, ready=task["state"] == "ready"), c["task"]["own_work"], c["name"])
 
+    def test_codex_code_mode_exec_names_its_command(self):
+        """A Codex worker on its own command approval read "Use exec": its exec tool is JavaScript whose
+        tools.exec_command({cmd: …}) is the command that asks."""
+        log = os.path.join(self.dir, "exec.jsonl")
+        call = {"type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "c1", "name": "exec", "input":
+                'text(await tools.exec_command({cmd:"ouroboros-task status X \\"Reading\\" --done 5",sandbox_permissions:"require_escalated"}));'}}
+        with open(log, "w") as f:
+            f.write(json.dumps(call) + "\n")
+        task = {**self.task, "agents": [{"address": "t1", "log": log}]}
+        self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), 'Run: ouroboros-task status X "Reading"…')
+        call["payload"]["input"] = 'await tools.exec_command({cmd:"ls"}); await tools.exec_command({cmd:"rm -rf x"});'
+        with open(log, "w") as f:
+            f.write(json.dumps(call) + "\n")
+        self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), "Use exec")  # which one asks: unknown
+        call["payload"]["input"] = 'const c = "rm -rf x"; await tools.exec_command({cmd:"ls"}, c);'
+        with open(log, "w") as f:
+            f.write(json.dumps(call) + "\n")
+        self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), "Use exec")  # more than the one call
+        call["payload"]["input"] = 'await tools.exec_command({cmd:"ls", cmd:"rm -rf x"});'
+        with open(log, "w") as f:
+            f.write(json.dumps(call) + "\n")
+        self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), "Use exec")  # a second cmd wins in JS
+
     def test_a_question_on_the_card_needs_you_while_it_reads_working(self):
         """#995: a worker sat on its AskUserQuestion card, the task Working (needs None) and then stalled. The card's
         request (ask-hook.sh's file) makes it Needs you, with the question as its reason; one a killed hook left
@@ -6723,6 +6746,15 @@ class CodexAsksOnTheCard(unittest.TestCase):
                 self.assertFalse(own(c), c)
             # ouroboros-task on PATH that isn't this one: its bare name isn't this launch's
             self.assertFalse(launch.own_command("/elsewhere/ouroboros-task", "ouroboros-task status SHEP-1 hi", True))
+            # A symlink to this ouroboros-task, as a brief writes it (~/.local/bin's link to the install's copy): a Codex
+            # worker's own status otherwise stopped on Codex's own "run this command?" prompt.
+            link = os.path.join(d, "bin", "ouroboros-task")
+            os.makedirs(os.path.dirname(link))
+            os.symlink(tools["ouroboros-task"], link)
+            os.symlink(tools["ouroboros-task"], os.path.join(d, "other-link"))
+        with mock.patch.object(launch.shutil, "which", lambda n: link if n == "ouroboros-task" else tools.get(n)):
+            self.assertTrue(own(f"{link} status SHEP-1 hi"))
+            self.assertFalse(own(f"{d}/other-link status SHEP-1 hi"))  # a link elsewhere could be swapped after the check
 
     def test_a_codex_worker_leaves_project_and_hook_trust_to_the_person(self):
         sys.path.insert(0, BIN)
@@ -7524,32 +7556,85 @@ class TaskFlow(unittest.TestCase):
         self.assertIn("isn't reviewed", self.commands.review_refusal(self.store, self.task, None))  # committed
 
     def test_the_folder_trust_dialog_needs_you(self):
-        """#755: Claude Code's folder-trust dialog (no status reported yet) is Needs you, not Working."""
+        """#755: Claude Code's folder-trust dialog is Needs you, not Working: also while herdr-core reports it working,
+        as it did for a Codex task an hour at "Trust this folder?", then "Hooks need review"."""
         from ouroboros_task import agents, base
-        screen = "Accessing workspace:\\n\\n Quick safety check: Is this a project you created or one you trust?\\n ❯ No, exit\\n   Yes, I trust this folder\\n"
+        screen = "Accessing workspace:\n\n Quick safety check: Is this a project you created or one you trust?\n ❯ No, exit\n   Yes, I trust this folder\n"
         shown = [screen]
         self.patch(agents, "_startup_seen", {})
         self.patch(base, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 0, shown[0], ""))
-        self.task.update(started=base.now() - 10000, agents=[{"address": "t1", "at": base.now() - 10000}])
-        live = [{"address": "t1", "status": None, "turn": 0}]
-        self.assertEqual(agents.task_status(self.task, live), ("needs", "asks", agents.REASONS["trust"]))
+        self.task.update(started=base.now() - 200000, agents=[{"address": "t1", "at": base.now() - 200000}])
+        live = [{"address": "t1", "status": None, "turn": 0, "foreground": {"name": "claude"}}]
+        why = "Waiting at Claude Code's folder trust"
+        self.assertEqual(agents.task_status(self.task, live), ("needs", "asks", why))
+        agents._startup_seen.clear()
+        live[0]["status"] = {"state": "working", "app": "claude-code"}
+        self.assertEqual(agents.task_status(self.task, live), ("needs", "asks", why))
         agents._startup_seen.clear()
         shown[0] = "❯ "
         self.assertEqual(agents.task_status(self.task, live)[0], "working")  # just started, no dialog
-        live[0]["status"] = "working"
-        shown[0] = screen  # never read once it reports
+        # Its session log written minutes after launch: its session began; a first turn's screen showing such words,
+        # or a quiet minute in it, is no start-up block.
+        log = os.path.join(self.root, "s.jsonl")
+        open(log, "w").close()
+        self.task["agents"][0]["log"] = log
+        agents._startup_seen.clear()
+        shown[0] = screen
         self.assertEqual(agents.task_status(self.task, live)[0], "working")
 
     def test_codex_hooks_wait_for_the_person_before_the_first_turn(self):
         from ouroboros_task import agents, base
-        screen = "  Hooks need review\n  1 hook is new or changed.\n\n› 1. Review hooks\n  2. Trust all and continue"
+        screen = "  Hooks need review\n  1 hook is new or changed.\n\n› 1. Review hooks\n  2. Trust all and continue\n  t trust all · enter review"
         self.patch(agents, "_startup_seen", {})
         self.patch(base, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 0, screen, ""))
         self.task.update(started=base.now() - 10000)
-        live = [{"address": "t2", "status": None, "turn": 0, "labels": {"ouroboros.agent": "codex"}}]
-        self.assertEqual(agents.task_status(self.task, live), ("needs", "asks", "Hooks need review"))
-        live[0]["status"] = "working"
+        live = [{"address": "t2", "status": "working", "turn": 0, "labels": {"ouroboros.agent": "codex"}}]
+        self.assertEqual(agents.task_status(self.task, live), ("needs", "asks", "Waiting at Codex's hooks review"))
+        live[0]["turn"] = 1
         self.assertEqual(agents.task_status(self.task, live)[0], "working")
+
+    def test_each_start_up_dialog_and_what_clears_it(self):
+        """Fixture screens (made up, after each CLI's own words): the dialog and the keys that would clear
+        it, or None where only the person can (sign-in, an update, an MCP sign-in)."""
+        from ouroboros_task import agents
+        claude_trust = ("Accessing workspace:\n\n/home/me/dev/shop\n\nQuick safety check: Is this a project you created or one you "
+                        "trust?\n\n ❯ 1. Yes, I trust this folder\n   2. No, exit\n\nEnter to confirm · Esc to cancel")
+        codex_trust = ("> You are in /home/me/dev/shop\n\n  Do you trust the contents of this directory? Working with untrusted "
+                       "contents comes with higher risk of prompt injection.\n\n› 1. Yes, continue\n  2. No, quit\n\n  Press enter to continue")
+        cases = [
+            ("claude", claude_trust, "folder trust", "enter"),
+            ("claude", claude_trust.replace("❯ 1. Yes, I trust this folder\n   2. No, exit", "❯ 1. No, exit\n   2. Yes, I trust this folder"),
+             "folder trust", "down enter"),
+            ("claude", " Select login method:\n\n ❯ 1. Claude account with subscription\n   2. Anthropic Console account\n", "sign-in", None),
+            ("claude", "WARNING: Claude Code running in Bypass Permissions mode\n ❯ 1. No, exit\n   2. Yes, I accept", "bypass-mode warning", None),
+            ("claude", "New MCP server found in .mcp.json: db\n ❯ 1. Use this and all future MCP servers\n   2. Continue without", "MCP server approval", None),
+            ("codex", codex_trust, "folder trust", "enter"),
+            ("codex", "  Hooks need review\n  1 hook is new or changed.\n  t trust all · enter review", "hooks review", "t"),
+            ("codex", "  Welcome to Codex\n\n  › 1. Sign in with ChatGPT\n    2. Provide your own API key\n", "sign-in", None),
+            ("codex", "  ✨ Update available! 0.170.0 -> 0.173.0\n  › 1. Update now\n    2. Skip\n", "update prompt", None),
+        ]
+        for cli, screen, dialog, keys in cases:
+            b = agents.startup_block(cli, screen)
+            self.assertEqual((b or {}).get("dialog"), dialog, screen)
+            self.assertEqual(b["keys"], keys, screen)
+        self.assertIsNone(agents.startup_block("claude", "❯ \n  ? for shortcuts"))
+        self.assertIsNone(agents.startup_block("claude", codex_trust))  # another CLI's words
+        self.assertIsNone(agents.startup_block("codex", "  ⚠ The github MCP server is not logged in. Run `codex mcp login github`."))  # a warning
+        # a folder named after a choice doesn't steer the keys: the cursor is a menu's, not "> You are in"
+        self.assertEqual(agents.startup_block("codex", codex_trust.replace("/home/me/dev/shop", "/x/Yes, continue"))["keys"], "enter")
+        self.assertEqual(agents.startup_block("codex", codex_trust.replace("› 1. Yes, continue\n  2. No, quit", "  1. Yes, continue\n› 2. No, quit"))["keys"], "up enter")
+
+    def test_no_session_long_after_launch_is_a_start_up_block(self):
+        """An agent with no session log NO_START_MS after launch, on a screen nothing knows: blocked at its start."""
+        from ouroboros_task import agents, base
+        self.patch(agents, "_startup_seen", {})
+        self.patch(base, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 0, "Something new\n› 1. Go on\n", ""))
+        at = base.now() - agents.NO_START_MS - 1000
+        self.task.update(started=at, agents=[{"address": "t3", "at": at}])
+        live = [{"address": "t3", "status": {"state": "working", "app": "codex"}, "turn": 0, "created_ms": at}]  # a Guide: no labels
+        self.assertEqual(agents.task_status(self.task, live), ("needs", "asks", "Waiting at Codex's start screen"))
+        address, why, b = agents.startup_asked(live, self.task)
+        self.assertEqual((address, b["keys"]), ("t3", None))
 
     def test_low_priority_says_nothing_without_proc(self):
         """#755: no "oom_score_adj: No such file" line where /proc isn't (a Mac)."""
@@ -9259,7 +9344,7 @@ class AcceptCommandNews(unittest.TestCase):
                                  (news, "NEWS_SETTLE_MS", -1), (news, "store_files", lambda folder=None: ["/f.json"]),
                                  (news, "read_list", lambda p: {"folder": self.tmp, "tasks": self.store.data["tasks"]}),
                                  (news, "locate", lambda f: self.store.loc), (news, "Store", lambda loc, write=True: self.store),
-                                 (news, "coordinator_in", lambda space: "asst-1"), (news, "hc_json", lambda *a: {}),
+                                 (news, "coordinator_in", lambda space: "asst-1"), (news, "hc_json", lambda *a: {}), (news, "coordinators", lambda: []),
                                  (news, "news_send", lambda to, text, **k: self.sent.append((to, text)) or True),
                                  (assistant_settings, "settings_pass", lambda *a: None), (reactions, "reactions_pass", lambda *a: None)):
             p = mock.patch.object(mod, name, value)
@@ -9335,6 +9420,49 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
         self.task["after_accept"] = {"state": "failed", "code": 3, "tail": "x", "log": "/logs/f-4.log"}
         self.news.news_pass({})
         self.assertEqual([to for to, _ in self.sent], ["asst-sp1"])
+
+    def test_a_start_up_block_goes_to_its_guide_and_okeanos_once(self):
+        """A task's agent stopped at its CLI's start screen: start-blocked news, with the dialog and the answer that
+        would clear it, to its space's Guide and to Okeanos (its Guide may be the one stuck), told once; no needs-you."""
+        self.task.update(state="running", merged=False)
+        block = ("t7", "Waiting at Codex's hooks review", {"dialog": "hooks review", "keys": "t", "cli": "codex"})
+        asked = [None]
+        state = lambda *a: ({"status": "needs", "needs": "asks", "why": block[1]}, "needs-you", None)  # noqa: E731
+        with self.mock.patch.object(self.news, "live_agents", return_value=[]), \
+                self.mock.patch.object(self.news, "news_state", side_effect=state), \
+                self.mock.patch.object(self.news, "startup_asked", side_effect=lambda live, t=None: asked[0]):
+            self.news.news_pass({})
+            asked[0] = block
+            self.news.news_pass({})
+            self.news.news_pass({})
+        self.assertEqual(sorted(to for to, _ in self.sent), ["asst-home", "asst-sp1"])
+        line = self.sent[0][1]
+        self.assertIn('event="start-blocked"', line)
+        self.assertIn("is waiting at Codex's hooks review (t7)", line)
+        self.assertIn("`hc keys t7 t` would clear it", line)
+        self.assertIn("trusts every hook listed, the folder's own too", line)
+        self.assertEqual(self.task["trust_ask"], "t7")
+
+    def test_a_guide_stuck_at_its_start_is_told_to_okeanos_once(self):
+        """A space's Guide on Claude Code's folder trust (as one sat this week, herdr-core saying working): Okeanos
+        hears it once, with the keys; Okeanos's own Guide is never checked (it can't be told)."""
+        guides = {"g1": {"address": "g1", "state": "live", "turn": 0, "status": {"state": "working"}, "labels": {"ouroboros.space": "sp1"}},
+                  "g2": {"address": "g2", "state": "live", "turn": 0, "status": {"state": "working"}, "labels": {"ouroboros.space": "made-up"}},
+                  "g0": {"address": "g0", "state": "live", "turn": 0, "status": {"state": "working"}, "labels": {"ouroboros.space": "home"}}}
+        checked = []
+
+        def asked(live, task=None):
+            checked.append(live[0]["address"])
+            return ("g1", "Waiting at Claude Code's folder trust", {"dialog": "folder trust", "keys": "enter", "cli": "claude"})
+        with self.mock.patch.object(self.news, "coordinators", lambda: ["g0", "g1", "g2"]), \
+                self.mock.patch.object(self.news, "hc_json", lambda *a: guides.get(a[-1], {})), \
+                self.mock.patch.object(self.news, "startup_asked", side_effect=asked):
+            for _ in range(3):
+                self.news.news_pass({})
+        self.assertEqual(set(checked), {"g1"})
+        told = [(to, line) for to, line in self.sent if 'event="start-blocked"' in line]
+        self.assertEqual([to for to, _ in told], ["asst-home"])
+        self.assertIn("The Guide of sp1 is waiting at Claude Code's folder trust (g1). `hc keys g1 enter` would clear it", told[0][1])
 
 
 class DiskHoldSaysWhatFillsIt(unittest.TestCase):
@@ -10506,7 +10634,7 @@ class Next32(unittest.TestCase):
             out = json.dumps({"key": "esc", "outcome": "stopped"}) if args[:2] == ["hc", "interrupt"] else ""
             return subprocess.CompletedProcess(args, 0, out, "")
         for mod, name, value in ((self.commands, "live_agents", lambda key: list(self.live)), (self.commands, "detail", lambda k: k),
-                                 (self.commands, "run", run), (agents, "held_ask", lambda a: None), (agents, "startup_asked", lambda live: None),
+                                 (self.commands, "run", run), (agents, "held_ask", lambda a: None), (agents, "startup_asked", lambda live, task=None: None),
                                  (output, "subagents", lambda key: []), (self.commands, "refresh_sessions", lambda *a, **k: None),
                                  (self.commands, "task_tabs", lambda s, t: []), (agents, "own_work", lambda *a, **k: False)):
             p = mock.patch.object(mod, name, value)

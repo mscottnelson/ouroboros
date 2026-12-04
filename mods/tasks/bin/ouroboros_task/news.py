@@ -17,7 +17,7 @@ from .agents import (
     STATUSES, startup_asked,
 )
 from .sessions import session_of
-from .launch import coordinator_in, everything_of, home_spaces, tilde_of
+from .launch import coordinator_in, coordinators, everything_of, home_spaces, tilde_of
 from .store import locate, read_list, Store, store_files
 from .output import line, minutes, view
 
@@ -77,6 +77,7 @@ def news_line(s, t, v, event, words=None):
             "needs-you": f"{title} needs you: {v.get('why') or 'Needs you'}",
             "failed": f"{title} failed: {v.get('why') or 'Agent stopped'}",
             "stalled": f"{title} {words}",
+            "start-blocked": f"{title} {words}",
             "working-again": f"{title} is working again: {words or (t.get('back') or {}).get('why') or 'its agent is at work again'}",
             # A schedule's run that only had something to say (ready --told): its words, for the space's chat.
             "told": f"{title}, a schedule's run, says: {words}",
@@ -87,6 +88,43 @@ def news_line(s, t, v, event, words=None):
             "done": f"{title} is done" + (": merged" if t.get("merged") else ": nothing to merge" if t.get("nothing_to_merge")
                                           else ": accepted" if t.get("accepted_at") else "")}[event]
     return f'<ouroboros-news task="{attr(ref)}" event="{event}">{text.replace("<", "‹").replace(">", "›")}</ouroboros-news>'
+
+
+def guide_blocks(told, spaces, every, outbox, current):
+    """A space's Guide stopped at its CLI's start screen: start-blocked news to Okeanos, once per block (told: {space:
+    address}). Okeanos's own can't be told: its chat's start-screen card is the person's."""
+    names = {str(sp.get("id")): sp.get("name") for sp in spaces}
+    for addr in coordinators() if every else []:
+        k = hc_json("get", addr) or {}
+        lb = k.get("labels") or {}
+        sid = lb.get("ouroboros.space") or lb.get("ouroboros.coordinator.space")
+        # Only a space the person has, by its own name: a label is any terminal's to set.
+        if k.get("state") != "live" or sid not in names or sid == every:
+            continue
+        startup = startup_asked([k])
+        key = f"guide:{sid}"
+        if not startup:
+            told.pop(sid, None)
+            continue
+        current[key] = {"status": "needs", "why": startup[1], "stall": None}
+        if told.get(sid) == startup[0]:
+            continue
+        told[sid] = startup[0]
+        name = re.sub(r"[`<>\s]+", " ", str(names[sid] or sid)).strip()
+        attr = lambda x: str(x).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
+        text = f"The Guide of {name} {start_words(startup)}".replace("<", "‹").replace(">", "›")
+        outbox.append({"key": key, "space": every, "folder": None, "event": "start-blocked", "status": "needs", "stall": None,
+                       "text": f'<ouroboros-news guide="{attr(name)}" event="start-blocked">{text}</ouroboros-news>', "at": now()})
+
+
+def start_words(startup):
+    """A start-up block in a line (agents.startup_asked): where it waits and what would clear it. Never its screen's
+    words: they are the agent's folder's to write, and Okeanos may press keys (`hc read` shows them)."""
+    address, why, b = startup
+    note = " (it trusts every hook listed, the folder's own too: `hc read` them first)" if b.get("dialog") == "hooks review" else ""
+    clear = (f"`hc keys {address} {b['keys']}` would clear it{note}, if your rules let you answer it; else the person"
+             if b.get("keys") else f"only the person can clear it, in its terminal (`hc read {address}` shows it)")
+    return f"is waiting at {why[len('Waiting at '):]} ({address}). {clear[0].upper() + clear[1:]}."
 
 
 def untold(t):
@@ -168,8 +206,9 @@ def news_pass(report, folder=None):
                         t.pop("waits", None)
                     s.dirty = True
                 # Keep the address in the existing trust_ask field while the startup prompt waits.
-                startup = startup_asked(live) if v.get("needs") == "asks" else None
+                startup = startup_asked(live, t) if v.get("needs") == "asks" else None
                 trust = startup[0] if startup else None
+                blocked_anew = bool(trust) and t.get("trust_ask") != trust
                 if s.write and t.get("trust_ask") != trust:
                     if trust:
                         t["trust_ask"] = trust
@@ -220,7 +259,7 @@ def news_pass(report, folder=None):
                 if over:
                     t["budget"]["told"] = True
                     s.dirty = True
-                if (first and not failed and not told and not over) or t.get("archived") or not t.get("space"):
+                if (first and not failed and not told and not over and not blocked_anew) or t.get("archived") or not t.get("space"):
                     continue
                 lines = [("told", news_line(s, t, v, "told", t["told"]))] if told else []
                 if failed:
@@ -235,6 +274,9 @@ def news_pass(report, folder=None):
                                                  or wait_cleared):
                     event = "working-again"
                 # A schedule's run that ended quietly (ready --nothing / --told) is no "done" news: nothing, or its own words.
+                if blocked_anew:
+                    lines.append(("start-blocked", news_line(s, t, v, "start-blocked", start_words(startup))))
+                    event = None  # said by start-blocked, with its answer
                 if event and (prev or {}).get("status") != v["status"] and not t.get("quiet"):
                     words = "its earlier question or wait has cleared" if event == "working-again" and wait_cleared else None
                     lines.append((event, news_line(s, t, v, event, words)))
@@ -245,11 +287,18 @@ def news_pass(report, folder=None):
                     # A failed command's line stands apart: it neither replaces nor is replaced.
                     outbox[:] = [x for x in outbox if not (x["key"] == key and not APART & {ev, x["event"]}
                                                            and (x["event"] == ev or ev != "stalled"))]
-                    outbox.append({"key": key, "space": told_in(bare(t["space"])), "folder": os.path.basename(s.loc["folder"]), "event": ev, "status": v["status"],
-                                   "stall": stall[0] if ev == "stalled" else None, "text": text, "at": now()})
+                    to = told_in(bare(t["space"]))
+                    # A start-up block goes to Okeanos too: its own Guide may be the one that can't be told.
+                    for sp in [to] + ([every] if ev == "start-blocked" and every and every != to else []):
+                        outbox.append({"key": key, "space": sp, "folder": os.path.basename(s.loc["folder"]), "event": ev, "status": v["status"],
+                                       "stall": stall[0] if ev == "stalled" else None, "text": text, "at": now()})
             ids = {str(t["id"]) for t in s.data["tasks"]}
             for k in [k for k in mine if k not in ids and k != "_init"]:
                 mine.pop(k)
+    try:
+        guide_blocks(state.setdefault("guide_blocks", {}), here, every, outbox, current)
+    except Exception as e:  # never stops the news
+        report["guide_blocks_error"] = str(e)
     report.setdefault("news", [])
     # Still true? A line whose task moved on since (or was removed) goes unsaid.
     def holds(x):

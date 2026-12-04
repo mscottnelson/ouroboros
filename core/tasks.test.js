@@ -28,8 +28,9 @@ describe("a task's status (as ouroboros-task's task_status)", () => {
     const fresh = [{ address: "t1", status: null }];
     expect(at({ id: 1, state: "running", started: NOW - 10_000 }, fresh).section).toBe("working");
     expect(at({ id: 1, state: "running", started: NOW - 10_000, trust_ask: "t1" }, fresh)).toMatchObject({ section: "needs", needs: "asks", why: REASONS.trust });
-    // Answered: it reports a status, and the old mark is no ask.
-    expect(at({ id: 1, state: "running", started: NOW - 10_000, trust_ask: "t1" }, [{ address: "t1", status: "working" }]).section).toBe("working");
+    // herdr-core reports a CLI on its start screen working: the scheduler's mark still holds until it drops it.
+    expect(at({ id: 1, state: "running", started: NOW - 10_000, trust_ask: "t1", waits: "Waiting at Codex's hooks review" }, [{ address: "t1", status: "working" }]))
+      .toMatchObject({ section: "needs", needs: "asks", why: "Waiting at Codex's hooks review" });
   });
   test("working while its agent works, or while just started", () => {
     expect(at({ id: 1, state: "running" }, [{ address: "t1", status: "working" }]).section).toBe("working");

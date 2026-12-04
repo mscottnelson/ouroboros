@@ -23,7 +23,8 @@ def view(s, task, live=None):
         # Why it waits, at most LINE_MAX characters: a standard reason or its own question.
         k = next((k for k in running if status_word(k) == "blocked"), None) or next((k for k in running if asking(k)), None)
         st = k.get("status") if k and isinstance(k.get("status"), dict) else {}
-        v["why"] = own_line(task, k and k["address"]) or (ask_reason(task, k["address"], held_ask(k["address"]), st.get("kind"), st.get("msg")) if k else v["why"])
+        # None asking: stopped at its start (startup_asked), whose why task_status gave.
+        v["why"] = (own_line(task, k["address"]) or ask_reason(task, k["address"], held_ask(k["address"]), st.get("kind"), st.get("msg"))) if k else v["why"]
     # Stopped (3.2): who or what stopped it, and why in one line; never a stale one from the stored task.
     for k in ("stopped_by", "stopped_why", "stopped_at", "stopped_turns"):
         v.pop(k, None)
