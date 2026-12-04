@@ -152,9 +152,9 @@ which attacks every change on a budget of its own, the person sets one number fo
 attacked. Findings come back as fixes. Today `ready` refuses a final commit no round was recorded on while rounds are
 left, whatever the round found; new, `reviewed` records pass or fail, and only a passing round counts.
 
-**Side fixes.** An unrelated problem found mid-task never rides along. The worker runs `ouroboros-task side "<title>"
---why "<what and where>"`, which adds a todo task in the same space linked to its own, and carries on; the Guide decides
-when it starts. One that is a hard prerequisite makes the worker report `blocked`, naming it. A pre-existing security
+**Side fixes.** An unrelated problem found mid-task never rides along. The worker runs `ouroboros-task side <its key> "<title>"
+--why "<what and where>"`, which adds a todo task in the same space linked to its own (listed on its card's details),
+and carries on; the Guide decides when it starts. One that is a hard prerequisite makes the worker report `blocked`, naming it. A pre-existing security
 hole in a public repo gets no pull request or public issue: it goes to the person.
 
 ## The knowledge graph: a provider contract
@@ -239,8 +239,8 @@ a guard's "not the live session") is the cheapest hook of all: the rule arrives 
   matched first and their ids settled among those that fire, so a rule that doesn't fire never silences another. A
   rule fires once per agent a session (a subagent has its own), and again after compaction.
 - Every injection is logged by rule, layer and session in the context log (`context-log/` in the data folder: ids and
-  numbers only, kept whether or not personal analytics is on), so the Dreamers see which rules fire and whether firing
-  goes with good outcomes. One that never fires, or never helps, is pruned.
+  numbers only, kept whether or not personal analytics is on), and a task agent's brief and every SessionStart answer
+  by its size, so the Dreamers see which rules fire and whether firing goes with good outcomes. One that never fires, or never helps, is pruned.
 - A worker's and a helper's start pins the report contract and the stall rule (Harnesses, below). Stop reads the
   Status line into the context log; a message without one counts as partial, and the agent hears so with its next
   prompt. Stop never makes the agent go on: holding a finish is a policy a dream may tune (Dreamers, below).
@@ -497,6 +497,7 @@ groups named streams, display only. 4.1: streams nest, by a stream's `parent` in
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
 session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L4: a worker's Status line moves its task at Stop.
+L5: `ouroboros-task side`, a todo linked to the task that found it.
 
 ### The knowledge graph
 
@@ -538,7 +539,8 @@ session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` w
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
 | 5.1 Token counts | `analytics.py`, the ledger | recorded Claude Code, Codex and pi session logs give each task's tokens in and out | — |
-| 5.2 Seed sizes | `ouro.py`, `launch.py`, the context log | every brief, SessionStart answer and rule injected is logged with its size, ids and numbers only | 3.2 |
+| 5.2 Seed sizes | `ouro.py`, `launch.py`, the context log | every task agent's brief, SessionStart answer and rule injected is logged with its size, ids and numbers only | 3.2 |
+| 5.2b Guide and reviewer seeds | `service/spaces.ts`, `revive.py`, a reviewer's start | a Guide's start and a reviewer's brief are logged with their size like 5.2's | 5.2 |
 | 5.3 Outcomes | `analytics.py` | a fixture repo and task history give each outcome: sent back, review rounds, reopened, follow-up fix within 14 days, reverted, 👍 and 👎 | 5.1 |
 | 5.4 Scorecards | `analytics.py`, `cli.py` | `ouroboros-task scores` gives per `archetype@hash` and per kind × harness × model × effort figures matching the fixture | 5.3 |
 | 5.5 Routing | new `routing.py`, `launch.py` | a kind with too few tasks keeps its priors; past that, the top route is the default and a set share tries the next | 5.4 |

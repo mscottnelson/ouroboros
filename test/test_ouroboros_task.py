@@ -4614,7 +4614,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": []}
         with mock.patch.object(L, "run", run), mock.patch.object(L, "folder_for", lambda s, t: "/tmp"), \
                 mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), mock.patch.object(L, "track", lambda *a: None), \
@@ -4654,7 +4654,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": []}
         with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
                 mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
@@ -4730,7 +4730,7 @@ class CleanEnv(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        s = SimpleNamespace(key=lambda t: "dev#6", ref=lambda t: "DEV-6", dirty=False)
         task = {"id": 6, "title": "fake", "agents": [], "archetype": "every"}
         with mock.patch.dict(os.environ, {"OUROBOROS_MCP": exe}), mock.patch.object(L, "run", run), \
                 mock.patch.object(L, "folder_for", lambda s, t: folder), mock.patch.object(L, "agent_name", lambda *a: "dev-6-fake"), \
@@ -10650,6 +10650,70 @@ class Next32(unittest.TestCase):
         self.assertFalse(hasattr(settings, "instructions_part"))
 
 
+class SideTasks(unittest.TestCase):
+    """L5: an unrelated problem found mid-task becomes a todo in the same space, linked to the task that found it,
+    and that task's card lists it. A real task list on disk (Scheduled's)."""
+    setUp, run_cmd, add, task = Scheduled.setUp, Scheduled.run_cmd, Scheduled.add, Scheduled.task
+
+    def ready(self, **kw):
+        from unittest import mock
+        with mock.patch.object(self.commands, "review_refusal", lambda *a: None), \
+                mock.patch.object(self.commands, "find_proof", lambda *a: None), \
+                mock.patch.object(self.commands, "task_settings", lambda *a: []), \
+                mock.patch.object(self.commands, "ready_turns", lambda *a: {}), \
+                mock.patch.object(self.commands, "merge_policy", lambda *a: "ask"), \
+                mock.patch.object(self.commands, "tell", lambda *a, **k: None), \
+                mock.patch.object(self.commands, "pr_open", lambda *a, **k: None):
+            return self.run_cmd(self.commands.cmd_ready, **{**dict(id="APP-1", summary="Login works.", details="- Ran the login test.",
+                                                               proof=None, agents_md=None, pr=None, nothing=False, told=None), **kw})
+
+    def test_side_adds_a_linked_todo_in_the_same_space_and_the_card_lists_it(self):
+        self.add("Fix login", space="sp7")
+        self.run_cmd(self.commands.cmd_edit, id="APP-1", exit="the login test passes")
+        v = self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails at midnight")
+        side = self.task(2)
+        self.assertEqual((v["ref"], side["state"], side["space"], side["side_of"]), ("APP-2", "todo", "sp7", 1))
+        self.assertIn("test_clock fails at midnight", side["prompt"])
+        self.assertIn("Fix login", side["prompt"])
+        self.assertEqual(self.run_cmd(self.commands.cmd_show, id="APP-1")["sides"], [{"ref": "APP-2", "title": "Flaky clock test", "state": "todo"}])
+        with self.assertRaisesRegex(self.Fail, "--why"):
+            self.run_cmd(self.commands.cmd_side, id="APP-1", title="Another", why=" ")
+        # the card: its details end with the side task, said again (not twice) on a later ready
+        self.task_state(1, "running")
+        self.ready()
+        self.assertEqual(self.task(1)["details"], '- Ran the login test.\n- Side task it found: "Flaky clock test"')
+        self.ready(summary=None, details=None)
+        self.assertEqual(self.task(1)["details"].count("Side task"), 1)
+
+    def test_a_workers_own_side_words_stay_and_a_ready_task_gets_the_line(self):
+        self.add("Fix login")
+        self.run_cmd(self.commands.cmd_edit, id="APP-1", exit="the login test passes")
+        self.task_state(1, "running")
+        own = "- Ran the login test.\n- Side task flake in test_clock seen, not fixed"
+        self.ready(details=own)
+        self.assertEqual(self.task(1)["details"], own)
+        self.ready(summary="Login works again.", details=None)  # Ready with an exit test and no details
+        self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails at midnight")
+        self.assertEqual(self.task(1)["details"], '- Side task it found: "Flaky clock test"')
+
+    def test_side_is_placed_as_add_places_a_task(self):
+        self.add("Fix login")
+        subprocess.run(["git", "-C", self.folder, "checkout", "-q", "--detach"], check=True)
+        if self.task(1)["mode"] == "worktree":
+            with self.assertRaisesRegex(self.Fail, "detached"):
+                self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails")
+        from unittest import mock
+        subprocess.run(["git", "-C", self.folder, "checkout", "-q", "main"], check=True)
+        with mock.patch.object(self.commands, "caller_space", lambda: "sp3"):
+            self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails")
+        self.assertEqual(self.task(2)["space"], "sp3")
+
+    def task_state(self, n, state):
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(n)["state"] = state
+            s.dirty = True
+
+
 class NamedByTitle(unittest.TestCase):
     """SHEP-322: no task numbers for people. A task is named by its title; its key (APP-1) stays the hidden id that
     commands, links and tags carry. Commands take either; a title that fits several is refused, never guessed. A real
@@ -13027,7 +13091,7 @@ class ContextHooks(unittest.TestCase):
         def run(argv, *a, **k):
             ran.append(argv)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
-        s = SimpleNamespace(key=lambda t: "app#2", dirty=False)
+        s = SimpleNamespace(key=lambda t: "app#2", ref=lambda t: "SHOP-2", dirty=False)
         with self.mock.patch.object(L, "run", run), self.mock.patch.object(L, "folder_for", lambda s, t: self.folder), \
                 self.mock.patch.object(L, "agent_name", lambda *a: "shop-2-fix"), self.mock.patch.object(L, "track", lambda *a: None), \
                 self.mock.patch.object(L, "coordinator_tab", lambda a: None), self.mock.patch.object(L, "in_shell", lambda a: a), \
@@ -13582,6 +13646,36 @@ class ContextRules(unittest.TestCase):
         self.assertTrue(all(set(r) <= {"t", "e", "hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n"} for r in rows))
         d = os.path.join(self.tmp, "data", "context-log")
         self.assertNotIn("Python words", "".join(open(os.path.join(d, n)).read() for n in os.listdir(d)))
+
+    def test_every_seed_is_logged_with_its_size_ids_and_numbers_only(self):
+        """5.2 Seed sizes: a brief, a SessionStart answer and a rule injected each leave a row with its size."""
+        import subprocess
+        brief = "Your task, Fix login: secret brief words."
+        t = {"id": 2, "title": "Fix login", "agents": [], "archetype": "worker", "archetype_version": "abcd1234"}
+
+        class S:
+            loc = {"folder": self.folder, "kind": "folder"}
+            key = ref = lambda self, t: "SHOP-2"
+        ok = subprocess.CompletedProcess([], 0, stdout='{"address": "t9"}', stderr="")
+        with self.mock.patch.object(self.launch, "run", lambda *a, **k: ok), \
+                self.mock.patch.object(self.launch, "track", lambda *a: None), \
+                self.mock.patch.object(self.launch, "agent_name", lambda *a: "shop-2"):
+            self.launch.launch(S(), t, ["claude"], "sp1", brief)
+        start = self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})
+        self.rule(self.ruledir, "py", 'paths: ["**/*.py"]', "Python words.")
+        said = self.read("a.py")
+        seeds = {r["hook"]: r for r in self.log("seed")}
+        self.assertEqual((seeds["brief"]["n"], seeds["brief"]["task"], seeds["brief"]["kind"], seeds["brief"]["archetype"]),
+                         (len(brief), "SHOP-2", "worker", "worker@abcd1234"))
+        self.assertEqual((seeds["SessionStart"]["n"], seeds["SessionStart"]["session"]), (len(start), "s-1"))
+        [rule] = [r for r in self.log("injected") if r["rule"] == "py"]
+        self.assertEqual(rule["n"], len(said))
+        for r in self.log():
+            self.assertTrue(all(isinstance(v, (int, bool)) or re.match(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$", v) for v in r.values()), r)
+        d = os.path.join(self.tmp, "data", "context-log")
+        logged = "".join(open(os.path.join(d, n)).read() for n in os.listdir(d))
+        for words in ("secret brief", "Python words", "Bearings"):
+            self.assertNotIn(words, logged)
 
     # ---- registration ------------------------------------------------------------------------------------------
     def test_every_event_is_given_on_each_launch_with_its_tools(self):
