@@ -16,7 +16,7 @@ import { setupGuarded } from './guard.tsx'
 import { HttpError, wakeAll } from './uploads.ts'
 import { SHOW_AFTER } from './pending.ts'
 import { dismiss, toast, type ToastOpts } from './toasts.ts'
-import { boxFiles, boxReplies, DRAFTS_KEY, putDraft, readDrafts, unsent, type Draft } from './drafts.ts'
+import { boxFiles, boxReplies, DRAFTS_KEY, isBox, MORE_KEY, putDraft, readDrafts, storedDrafts, type Draft } from './drafts.ts'
 
 /* ---------- the places plugins fill ---------- */
 
@@ -317,7 +317,7 @@ function store(key: string, v: unknown) {
   }
 }
 
-let drafts: Record<string, Draft> = readDrafts(stored(DRAFTS_KEY, {}), Date.now())
+let drafts: Record<string, Draft> = readDrafts(stored(DRAFTS_KEY, {}), stored(MORE_KEY, {}), Date.now())
 
 /** kept on this device across visits */
 const KEPT: (keyof UI)[] = ['sideOff', 'shown', 'shut', 'banner', 'term', 'tf']
@@ -403,7 +403,7 @@ export function setUI(patch: Partial<UI> | ((ui: UI) => Partial<UI>)) {
   state = { ...state, ui: { ...state.ui, ...p } }
   if (keys.some((k) => KEPT.includes(k))) store('ouroboros.ui', Object.fromEntries(KEPT.map((k) => [k, state.ui[k]])))
   if (p.at) store('ouroboros.at', p.at)
-  if ('files' in p || 'reply' in p) keepBoxes(state.ui.files, state.ui.reply)
+  if ('files' in p || 'reply' in p) keepBoxes(ui, state.ui)
   if (keys.some((k) => STEPS.includes(k))) writeUrl(false)
   watchVisible()
   emit()
@@ -430,7 +430,9 @@ const draftsChanged = () => draftListeners.forEach((l) => l())
 function putDrafts(next: Record<string, Draft>) {
   if (next === drafts) return
   drafts = next
-  store(DRAFTS_KEY, drafts)
+  const { texts, more } = storedDrafts(drafts)
+  store(DRAFTS_KEY, texts)
+  store(MORE_KEY, more)
   draftsChanged()
 }
 export const getDraft = (key: string): string => drafts[key]?.t ?? ''
@@ -438,23 +440,34 @@ export function setDraft(key: string, text: string) {
   if ((drafts[key]?.t ?? '') === text) return
   putDrafts(putDraft(drafts, key, { t: text }, Date.now()))
 }
-/** the files already up and the quoted message of each box, kept with its words */
-function keepBoxes(files: UI['files'], reply: UI['reply']) {
+/** the files already up and the quoted message of the boxes this change touched, kept with their words: only those,
+ *  so a box another tab keeps isn't emptied by this one */
+function keepBoxes(was: UI, now: UI) {
   let next = drafts
-  for (const key of new Set([...Object.keys(files), ...Object.keys(reply), ...Object.keys(drafts)])) {
-    const up = (files[key] ?? []).flatMap((f) => (f.path && !f.failed ? [{ name: f.name, path: f.path }] : []))
+  for (const key of new Set([...Object.keys(was.files), ...Object.keys(now.files), ...Object.keys(was.reply), ...Object.keys(now.reply)])) {
+    if (was.files[key] === now.files[key] && was.reply[key] === now.reply[key]) continue
+    const up = (now.files[key] ?? []).flatMap((f) => (f.path && !f.failed ? [{ name: f.name, path: f.path }] : []))
     const d = next[key]
-    if (JSON.stringify(d?.files ?? []) === JSON.stringify(up) && JSON.stringify(d?.reply ?? null) === JSON.stringify(reply[key] ?? null)) continue
-    next = putDraft(next, key, { files: up, reply: reply[key] }, Date.now())
+    if (JSON.stringify(d?.files ?? []) === JSON.stringify(up) && JSON.stringify(d?.reply ?? null) === JSON.stringify(now.reply[key] ?? null)) continue
+    next = putDraft(next, key, { files: up, reply: now.reply[key] }, Date.now())
   }
   putDrafts(next)
 }
-// another tab of this page typed or sent: its drafts show here too
+// another tab of this page typed, attached, quoted or sent: the same shows here (its files beside this tab's own still
+// going up), so a box isn't sent twice or emptied by the other
 if (typeof window !== 'undefined')
   window.addEventListener('storage', (e) => {
-    if (e.key !== DRAFTS_KEY) return
-    drafts = readDrafts(stored(DRAFTS_KEY, {}))
+    if (e.key !== DRAFTS_KEY && e.key !== MORE_KEY) return
+    drafts = readDrafts(stored(DRAFTS_KEY, {}), stored(MORE_KEY, {}))
+    const kept = boxFiles(drafts)
+    const files: UI['files'] = {}
+    for (const key of new Set([...Object.keys(kept), ...Object.keys(state.ui.files)])) {
+      const fs = [...(kept[key] ?? []), ...(state.ui.files[key] ?? []).filter((f) => !f.path)]
+      if (fs.length) files[key] = fs
+    }
+    state = { ...state, ui: { ...state.ui, files, reply: boxReplies(drafts) } }
     draftsChanged()
+    emit()
   })
 export function useDraft(key: string): [string, (v: string) => void] {
   const v = useSyncExternalStore(
@@ -486,8 +499,18 @@ export function useKept<T>(key: string, start: T): [T, (v: T | ((was: T) => T)) 
   }]
 }
 
-/** the message boxes with something unsent, newest first (pastes: how many long pastes a box holds, chat plugin) */
-export const unsentDrafts = (pastes?: (key: string) => number) => unsent(drafts, pastes)
+/** a box holds something unsent (its row's pen): redraws only when that turns */
+export function useHasDraft(key: string): boolean {
+  const has = () => isBox(key) && (!!drafts[key]?.t.trim() || !!drafts[key]?.files?.length)
+  return useSyncExternalStore(
+    (l) => {
+      draftListeners.add(l)
+      return () => void draftListeners.delete(l)
+    },
+    has,
+    has,
+  )
+}
 export function useDrafts(): Record<string, Draft> {
   return useSyncExternalStore(
     (l) => {
@@ -874,7 +897,10 @@ let reloading: ReturnType<typeof setInterval> | null = null
 let holds = 0
 let looking = 0
 let touched = Date.now()
+/** fields the person typed in: only their words can hold a reload (a field showing what the app put there can't) */
+const typed = new WeakSet<EventTarget>()
 if (typeof window !== 'undefined') {
+  addEventListener('input', (e) => e.target && typed.add(e.target), { capture: true, passive: true })
   addEventListener('pagehide', () => leaveResume(state.ui as unknown as Record<string, unknown>, Date.now()))
   for (const ev of ['input', 'keydown', 'pointerdown', 'wheel', 'touchstart']) addEventListener(ev, () => (touched = Date.now()), { capture: true, passive: true })
   // the line after an update, once; a reload that brought the same page back is kept, so it isn't tried again soon
@@ -914,7 +940,7 @@ export const newerServed = (s: State) => !!(BUILD && s.served?.build && s.served
 
 /** what reloading now would lose */
 function nowFacts(): Now {
-  const fields = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input')].map((f) => ({ value: f.value, type: f instanceof HTMLTextAreaElement ? 'textarea' : f.type, kept: !!f.closest('[data-kept]') }))
+  const fields = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input')].filter((f) => typed.has(f)).map((f) => ({ value: f.value, type: f instanceof HTMLTextAreaElement ? 'textarea' : f.type, kept: !!f.closest('[data-kept]') }))
   return {
     holds,
     looking,

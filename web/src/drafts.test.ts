@@ -21,9 +21,9 @@ test("an older page's drafts (bare text by chat) read back under the same key", 
   expect(k.getDraft('shop')).toBe('half a thought')
   expect(k.getDraft('SHOP-3/worker')).toBe('hello')
   k.setDraft('shop', 'half a thought, and more')
-  const raw = JSON.parse(kept.get('ouroboros.drafts')!)
-  expect(raw.shop.t).toBe('half a thought, and more')
-  expect(raw['SHOP-3/worker'].t).toBe('hello')
+  // the words stay bare text under the same key, so a page on an older build still reads them; when and the rest beside
+  expect(JSON.parse(kept.get('ouroboros.drafts')!)).toEqual({ shop: 'half a thought, and more', 'SHOP-3/worker': 'hello' })
+  expect(JSON.parse(kept.get('ouroboros.drafts.more')!).shop.at).toBeGreaterThan(0)
 })
 
 test('files already up and the message replied to come back after a reload; one still going up does not', async () => {
@@ -40,6 +40,7 @@ test('files already up and the message replied to come back after a reload; one 
   b.setDraft('shop', '')
   b.setUI({ files: { shop: [] }, reply: {} })
   expect(JSON.parse(kept.get('ouroboros.drafts')!)).toEqual({})
+  expect(JSON.parse(kept.get('ouroboros.drafts.more')!)).toEqual({})
 })
 
 test('a field other than a message box is kept by where it was typed, and is no chat draft', async () => {
@@ -47,11 +48,12 @@ test('a field other than a message box is kept by where it was typed, and is no 
   const k = await load()
   k.setDraft('art:a1#note', 'make the title bigger')
   expect((await load()).getDraft('art:a1#note')).toBe('make the title bigger')
-  expect(k.unsentDrafts().map((d: { key: string }) => d.key)).toEqual([])
+  expect(unsent(readDrafts(JSON.parse(kept.get('ouroboros.drafts')!), JSON.parse(kept.get('ouroboros.drafts.more')!)))).toEqual([])
 })
 
 test('the unsent list: message boxes with words, files or pastes, newest first', () => {
-  let all = readDrafts({ old: 'from before', blank: '   ' })
+  let all = readDrafts({ old: 'from before', blank: '   ' }, { gone: { at: 9 } })
+  expect(Object.keys(all)).toEqual(['old', 'blank'])
   all = putDraft(all, 'shop', { t: 'newer' }, 200)
   all = putDraft(all, 'docs', { t: '', files: [{ name: 'a', path: '/a' }] }, 100)
   all = putDraft(all, 'art:a#note', { t: 'not a box' }, 300)

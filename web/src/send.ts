@@ -13,6 +13,8 @@ const newCid = () => `${Date.now().toString(36)}-${Math.random().toString(36).sl
 export const MAX_FILE = 25 * 1024 * 1024
 
 const uploads = new Map<string, Promise<string>>()
+/** a file going up holds a new build's reload (it is only in this page until it is up); taken out, it holds no more */
+const holding = new Map<string, () => void>()
 const gates = new Map<string, Promise<void>>()
 
 /** what this screen still has of a file it put in a box: the file itself, a link to it for its picture and, once
@@ -28,9 +30,14 @@ type UIFile = ReturnType<typeof getState>['ui']['files'][string][number]
 function upload(key: string, chat: string, id: string, f: File) {
   const up = retrying(() => postFile(chat, f), Date.now())
   uploads.set(id, up)
-  // the file itself is only in this page until it is up: a reload would lose it
+  holding.get(id)?.()
   const release = holdReload()
-  void up.then(release, release)
+  holding.set(id, release)
+  const done = () => {
+    release()
+    if (holding.get(id) === release) holding.delete(id)
+  }
+  void up.then(done, done)
   up.then(
     (path) => {
       fromPath.set(path, id)
@@ -88,6 +95,8 @@ export function detach(key: string, index: number) {
     if (l?.url) URL.revokeObjectURL(l.url)
     local.delete(gone.id)
     uploads.delete(gone.id)
+    holding.get(gone.id)?.()
+    holding.delete(gone.id)
   }
   setBox(key, (fs) => fs.filter((_, i) => i !== index))
 }

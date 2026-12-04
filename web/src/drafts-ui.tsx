@@ -4,7 +4,7 @@ import type { Snapshot } from '@shared/types.ts'
 import { agoShort, taskChat } from '@shared/view.ts'
 import { focusBox } from './commands.ts'
 import { unsent, type Draft } from './drafts.ts'
-import { getState, go, openTask, setUI, useDrafts } from './kernel.ts'
+import { getState, go, openTask, setUI, useDrafts, useHasDraft } from './kernel.ts'
 import { openMenu } from './overlay.tsx'
 import { Cnt, I, Row } from './ui.tsx'
 
@@ -16,12 +16,9 @@ export function draftWhere(snap: Snapshot, key: string): { name: string; place: 
   return t ? { name: t.name, place: t.place, task: t.id } : null
 }
 
-const hasUnsent = (d: Draft | undefined) => !!d && (!!d.t.trim() || !!d.files?.length)
-
 /** the pen on a row (none while that chat is the one open: its box is in front of you) */
 export function DraftMark({ chat, open }: { chat: string; open?: boolean }) {
-  const has = hasUnsent(useDrafts()[chat])
-  if (!has || open) return null
+  if (!useHasDraft(chat) || open) return null
   return (
     <span className="dmk" data-draft="">
       <I n="pen" c="s16" />
@@ -36,8 +33,9 @@ const listed = (snap: Snapshot, all: Record<string, Draft>) => unsent(all).flatM
 })
 
 /** go to a draft's chat, the cursor at the end of its words (the box draws a moment after the chat opens) */
-export function goDraft(snap: Snapshot, key: string) {
-  const w = draftWhere(snap, key)
+export function goDraft(key: string) {
+  const snap = getState().snap
+  const w = snap && draftWhere(snap, key)
   if (!w) return
   if (w.task) openTask(w.task)
   else go(w.place)
@@ -60,7 +58,7 @@ function DraftList({ snap, close }: { snap: Snapshot; close: () => void }) {
           value={draft.at ? agoShort(draft.at, now) : ''}
           onClick={() => {
             close()
-            goDraft(snap, key)
+            goDraft(key)
           }}
         />
       ))}

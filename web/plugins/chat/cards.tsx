@@ -160,7 +160,8 @@ export function QuestionCard({ q, chat, place }: { q: Question; chat: string; pl
   }
   // several questions in one: one at a time, each with its quick answers
   if (q.parts?.length) {
-    const cur = q.parts[part]!
+    // a step kept from before (drafts.ts) past the card's last one starts it again
+    const cur = q.parts[part] ?? q.parts[0]!
     const next = (a: Step) => {
       setPicked([])
       setOther(null)
@@ -219,7 +220,7 @@ export function QuestionCard({ q, chat, place }: { q: Question; chat: string; pl
       </div>
     )
   return (
-    <div className="chips" data-card={q.id} data-ask="">
+    <div className="chips" data-card={q.id} data-ask="" data-kept="">
       {other === null && q.choices.map((c, i) => say(`c${i}`, { choice: i }, c.label, { chip: true }))}
       {ways((o) => ({ other: o }))}
       <ActError acts={acts} />

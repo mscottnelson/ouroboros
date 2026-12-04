@@ -1,10 +1,13 @@
-// What you typed and haven't sent, kept on this device under one key, `ouroboros.drafts`, by where it was typed: a
-// chat's message box by its chat key (with the files already up and the message it replies to), any other field by
-// `<where>#<field>` (an artifact's note, a card's own answer, the search box). A reload, an update or a closed tab
-// brings each back where it was. Older pages kept bare text per chat; that reads as a draft of no age.
+// What you typed and haven't sent, kept on this device by where it was typed: a chat's message box by its chat key
+// (with the files already up and the message it replies to), any other field by `<where>#<field>` (an artifact's note,
+// a card's own answer). A reload, an update or a closed tab brings each back where it was.
+// The words stay bare text under `ouroboros.drafts`, as older pages kept them, so a page on an older build (a rollback,
+// a branch's web app on the same host) still reads and writes them; what came with them (when, the files, the reply)
+// is beside it under `ouroboros.drafts.more`, by the same keys. Text with nothing beside it is a draft of no age.
 import type { ReplyQuote } from '@shared/types.ts'
 
 export const DRAFTS_KEY = 'ouroboros.drafts'
+export const MORE_KEY = 'ouroboros.drafts.more'
 
 export type DraftFile = { name: string; path: string }
 export type DraftReply = ReplyQuote & { id: string }
@@ -21,19 +24,18 @@ const empty = (d: Draft) => !d.t && !d.files?.length && !d.reply
 /** a field's draft (not a message box's) untouched this long is let go: its card or page is long gone */
 export const FIELD_DAYS = 14
 
-/** what storage held, as drafts: bare text (older pages) included, anything unreadable dropped; with `now`, a field's
- *  draft older than FIELD_DAYS too */
-export function readDrafts(raw: unknown, now?: number): Record<string, Draft> {
+/** what storage held, as drafts (texts: ouroboros.drafts; more: ouroboros.drafts.more), anything unreadable dropped;
+ *  with `now`, a field's draft older than FIELD_DAYS too */
+export function readDrafts(texts: unknown, more: unknown = {}, now?: number): Record<string, Draft> {
   const out: Record<string, Draft> = {}
-  if (!raw || typeof raw !== 'object') return out
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof v === 'string') {
-      if (v) out[k] = { t: v, at: 0 }
-      continue
-    }
-    if (!v || typeof v !== 'object') continue
-    const o = v as Partial<Draft>
-    const d: Draft = { t: typeof o.t === 'string' ? o.t : '', at: typeof o.at === 'number' ? o.at : 0 }
+  const t = texts && typeof texts === 'object' ? (texts as Record<string, unknown>) : {}
+  const m = more && typeof more === 'object' ? (more as Record<string, unknown>) : {}
+  for (const k of new Set([...Object.keys(t), ...Object.keys(m)])) {
+    const v = t[k]
+    // a whole draft in place of the text: kept so by a build of this change before it was split
+    const o = (v && typeof v === 'object' ? v : m[k] && typeof m[k] === 'object' ? m[k] : {}) as Partial<Draft>
+    const text = typeof v === 'string' ? v : typeof o.t === 'string' ? o.t : ''
+    const d: Draft = { t: text, at: typeof o.at === 'number' ? o.at : 0 }
     const files = Array.isArray(o.files) ? o.files.filter((f) => f && typeof f.name === 'string' && typeof f.path === 'string') : []
     if (files.length) d.files = files.map((f) => ({ name: f.name, path: f.path }))
     if (o.reply && typeof o.reply === 'object' && typeof o.reply.id === 'string') d.reply = o.reply
@@ -41,6 +43,17 @@ export function readDrafts(raw: unknown, now?: number): Record<string, Draft> {
     if (!empty(d)) out[k] = d
   }
   return out
+}
+
+/** the two stored maps a set of drafts is kept as */
+export function storedDrafts(all: Record<string, Draft>): { texts: Record<string, string>; more: Record<string, Omit<Draft, 't'>> } {
+  const texts: Record<string, string> = {}
+  const more: Record<string, Omit<Draft, 't'>> = {}
+  for (const [k, { t, ...rest }] of Object.entries(all)) {
+    if (t) texts[k] = t
+    more[k] = rest
+  }
+  return { texts, more }
 }
 
 /** one draft changed: a new map, the empty one taken out */
