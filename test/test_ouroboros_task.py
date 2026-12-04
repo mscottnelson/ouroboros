@@ -13442,7 +13442,7 @@ class ContextRules(unittest.TestCase):
             with open(path, "w") as f:
                 json.dump(d, f)
             return d["tasks"][0]
-        task(state="running", started=1)
+        task(state="running", started=1, exit="pytest test/test_login.py passes")
         idle = [{"address": "t9", "status": "idle", "labels": {"ouroboros.task": f"{slug}#2"}}]
         stop = lambda said: self.hook("Stop", {"session_id": "s-1", "cwd": self.folder, "last_assistant_message": said})  # noqa: E731
         spawned, real = [], subprocess.Popen
@@ -13461,8 +13461,9 @@ class ContextRules(unittest.TestCase):
             stop("Which table owns refunds, ledger or payments?\n\nStatus: needs-input after 1 pass: where refunds live\n"
                  "<hc suggest=\"ledger\"/>")
         self.assertNotIn("attention", task())   # no card for the person
+        self.assertEqual(task()["exit"], "pytest test/test_login.py passes")   # its exit test untouched
         [argv] = spawned
-        self.assertEqual(argv[:3], [self.base.ENTRY, "tell-assistant", "t5"])   # its Guide
+        self.assertEqual(argv[:3], [self.base.ENTRY, "tell-assistant", "sp1"])   # its space's live Guide
         self.assertIn("SHOP-2", argv[3])
         self.assertIn("Which table owns refunds, ledger or payments?", argv[3])
         self.assertNotIn("hc suggest", argv[3])

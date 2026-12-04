@@ -121,8 +121,8 @@ intake -> orient -> plan -> build -> verify -> ship -> report
   it once more, then report it as flaky; a flaky pass is no pass.
 - **Exit state:** the report's `Status:` line (Harnesses, below), which Stop reads into the context log. `done` moves
   nothing: Ready still comes only from `ready`. A worker's `partial` and `blocked` set Needs you, `why` from the
-  reason, until its next report or the person's reply; `needs-input` sends the question above the line to its Guide,
-  never a question card.
+  reason, until its next report or the person's reply; `needs-input` sends the question above the line to its
+  Guide's space.
 
 **The one question batch.** After Orient, a Guide asks the person once, in one question card: every question whose
 answer changes the plan, every permission the plan will need through its end (merge, push, anything outward-facing),

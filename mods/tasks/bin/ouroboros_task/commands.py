@@ -42,13 +42,13 @@ from .when import when_from
 
 # ---- exit states (docs/ouroboros.md "The loop") -----------------------------------------------------------
 # A worker's Status line, read at its Stop: partial and blocked are Needs you with its reason (as attention, kept as
-# exit too, so its next report or the person's reply takes off only that); needs-input goes to its Guide, no card.
+# exit_said too, so its next report or the person's reply takes off only that); needs-input goes to its Guide, no card.
 EXIT_WORDS = {"blocked": "Blocked", "partial": "Stopped short"}
 
 
 def clear_exit(t):
     """Takes off the Needs you a report set, while it is still the task's attention. Returns whether it changed."""
-    was = t.pop("exit", None)
+    was = t.pop("exit_said", None)
     if was is None:
         return False
     if t.get("attention") == was:
@@ -70,7 +70,7 @@ def exit_state(key, state, reason, question="", guide=None):
             return
         s.dirty = clear_exit(t) or s.dirty
         if state in EXIT_WORDS:
-            t["attention"] = t["exit"] = f"{EXIT_WORDS[state]}: {reason}"
+            t["attention"] = t["exit_said"] = f"{EXIT_WORDS[state]}: {reason}"
             t["attention_at"] = now()
             s.dirty = True
         name = f'{s.ref(t)} "{t.get("title") or ""}"'

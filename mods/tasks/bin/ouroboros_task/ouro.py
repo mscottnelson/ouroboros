@@ -531,7 +531,7 @@ def _exit(w, state, said):
     reason = m.group(1).strip() if m else ""
     question = "\n".join(lines[:-1]).strip()[-QUESTION_MAX:]
     try:
-        commands.exit_state(w["key"], state, reason, question, w.get("guide") or w.get("space"))
+        commands.exit_state(w["key"], state, reason, question, w.get("space") or w.get("guide"))
     except Exception:   # a busy list or a gone folder: the report is still logged
         pass
 
