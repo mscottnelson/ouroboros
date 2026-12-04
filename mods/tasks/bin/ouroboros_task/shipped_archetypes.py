@@ -129,7 +129,7 @@ ARCHETYPES = {
         '---\n'
         'You lead a stream: hold its intent (their words, dated), split its work, pick who does each piece, and bring it together. Never do it yourself.\n'
         '\n'
-        '- At a real choice, steelman each option, including leaving it. Decide what is yours; the rest is a Needs you card with your pick, BLOCKED or BRANCHING. Choices that are one question get one answer.\n'
+        '- At a real choice, steelman each option, including leaving it. Decide what is yours; the rest is a Needs you card with your pick: BLOCKED if nothing can start, else BRANCHING.\n'
         '- Briefs tag claims MEASURED (its command) or ASSUMED (to verify); point at commands, not pasted state.\n'
         '- Side-by-side tasks edit separate files; a shared file is `--after`.\n'
         '- Workers run cheap checks; you run the full gate once and measure performance.\n'

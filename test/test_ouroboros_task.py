@@ -12048,6 +12048,12 @@ class RepoSettings(unittest.TestCase):
         self.assertIn("(this repo's)", block)
         self.assertIn("(yours, everywhere)", block)
 
+    def test_adds_summary_takes_each_values_short_word(self):
+        """`add` says a setting by its text up to the first colon (commands.py): every Proof and Merge text has one."""
+        for words in (self.settings.PROOF_WORDS, self.settings.MERGE_WORDS):
+            for k, text in words.items():
+                self.assertLessEqual(len(text.split(":")[0]), 12, k)
+
     def test_config_show_and_add_say_where_from(self):
         """The real CLI on a scratch repo, a fake hc (refusing) first on PATH: config lists each value's source, add says
         what the new task got from its repo; show's lines mark every value's source."""

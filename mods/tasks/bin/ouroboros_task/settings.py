@@ -467,7 +467,7 @@ SET_KEYS = {"review": "review", "brief.review": "review", "merge": "merge", "bri
             "task.permission": "perm",
             "flags": "flags", "task.flags": "flags", "extra-flags": "flags", "extra_flags": "flags"}
 # The Proof line (as Ouroboros's skill asks of its task agents), on and off.
-PROOF_WORDS = {"on": "publish one proof page (`ouroboros-artifact publish <dir> --task <key> --proof`), then ready with --proof <its id>",
+PROOF_WORDS = {"on": "on: one proof page, as `ouroboros-artifact guide` says (`publish <dir> --task <key> --proof`), then ready with --proof <its id>",
                "off": "none: say in your summary how you checked it"}
 MERGE_VALUES = {"ask": "ask", "ask me first": "ask", "ask first": "ask", "ask the person first": "ask", "wait": "ask",
                 "checks": "checks", "after checks": "checks", "after github checks": "checks", "after checks pass": "checks", "after all checks": "checks", "after all checks pass": "checks", "right away": "auto",
