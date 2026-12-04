@@ -322,5 +322,102 @@ class StartDream(unittest.TestCase):
         self.assertIn("Dream now (past its threshold)", argv[-1])
 
 
+class Gardener(unittest.TestCase):
+    """6.3: over a fixture context log with a rule that never fires and a seed over budget, a dream retires one and
+    shortens the other, and `compress` proposals go through the checker."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.rules, self.log = os.path.join(self.tmp, "rules"), os.path.join(self.tmp, "context-log")
+        os.makedirs(self.rules)
+        os.makedirs(self.log)
+        env = {"OUROBOROS_TASK_ARCHETYPES": os.path.join(self.tmp, "archetypes"), "OUROBOROS_TASK_RULES": self.rules,
+               "OUROBOROS_DREAMS": os.path.join(self.tmp, "dreams"), "OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")}
+        for p in (mock.patch.dict(os.environ, env), mock.patch.object(dreams, "_mode", return_value="apply"),
+                  mock.patch.object(dreams, "log_dir", return_value=self.log),
+                  mock.patch("ouroboros_task.graph.configured", return_value=None)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.now = 1_800_000_000_000
+        old = (self.now - 30 * dreams.DAY) / 1000
+        self.quiet = self.rule("quiet", "commands: [terraform]\n", "Plan before apply.", old)
+        self.long = self.rule("long", "commands: [make]\n", "Run make check first. " * 40, old)
+        self.busy = self.rule("busy", "commands: [git]\n", "Never git stash.", old)
+        rows = [{"t": self.now - d * dreams.DAY, "e": "injected", "rule": r, "layer": "user", "n": 40}
+                for d in (1, 3) for r in ("long", "busy")]
+        with open(os.path.join(self.log, "2027-01.jsonl"), "w") as f:
+            f.writelines(json.dumps(r) + "\n" for r in rows)
+        from ouroboros_task import graph
+        mem = lambda i, text, **kw: {"id": i, "kind": "memory", "scope": "stream:s1", "text": text, **kw}
+        graph.answer(graph.client(), {"op": "put", "nodes": [
+            mem("m1", "The deploy runs on Fridays"), mem("m2", "The deploy runs on Fridays"),
+            mem("m3", "Keep the logo blue", pinned=True), mem("m4", "Keep the logo blue", pinned=True)]})
+
+    def rule(self, name, front, body, mtime):
+        p = os.path.join(self.rules, name + ".md")
+        with open(p, "w") as f:
+            f.write(f"---\n{front}---\n{body}\n")
+        os.utime(p, (mtime, mtime))
+        return p
+
+    def read(self, p):
+        with open(p) as f:
+            return f.read()
+
+    # ---- the exit test ----
+
+    def test_a_dream_retires_the_rule_that_never_fires_and_shortens_the_seed_over_budget(self):
+        s = dreams.survey(self.now)
+        self.assertEqual([r["path"] for r in s["never_fired"]], [os.path.realpath(self.quiet)])
+        self.assertEqual([r["path"] for r in s["over_budget"]], [os.path.realpath(self.long)])
+        short = "---\ncommands: [make]\n---\nRun make check first.\n"
+        busy = self.read(self.busy)
+        e = dreams.garden(self.now, shorter={self.long: short})
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertFalse(os.path.exists(self.quiet))
+        self.assertEqual(self.read(self.long), short)
+        self.assertEqual(self.read(self.busy), busy)                        # fires and fits: left alone
+        self.assertIn("quiet", e["evidence"])
+        self.assertIn("long", e["evidence"])
+        dreams.undo(e["id"])
+        self.assertTrue(os.path.exists(self.quiet))
+
+    def test_compress_proposals_go_through_the_checker(self):
+        e = dreams.garden(self.now, shorter={self.long: "---\ncommands: [make]\n---\nRun make check first.\n"})
+        drops = [c["memory"] for c in e["proposals"]]
+        self.assertEqual(drops, ["m2"])                                      # the duplicate, held for the person
+        self.assertIn("m4", e["saw"])                                       # the pinned one, refused
+        refused = dreams.check([{"memory": "m4", "scope": "stream:s1"}])
+        self.assertEqual([c["check"] for c in refused], ["pinned"])
+        self.assertTrue(refused[0]["counterexample"].strip())
+        self.assertEqual([c["check"] for c in dreams.check([{"memory": "nope", "scope": "stream:s1"}])], ["memory"])
+        from ouroboros_task import graph
+        self.assertEqual(len(graph.answer(graph.client(), {"op": "nodes", "kind": "memory"})["nodes"]), 4)   # none applied
+
+    # ----
+
+    def test_a_shortening_still_over_budget_and_no_shorter_is_refused(self):
+        e = dreams.garden(self.now, shorter={self.long: self.read(self.long) + "More.\n"})
+        self.assertEqual(e["state"], "refused")
+        self.assertIn("budget", [c["check"] for c in e["counterexamples"]])
+        self.assertTrue(os.path.exists(self.quiet))
+
+    def test_without_its_shorter_words_a_seed_over_budget_is_only_reported(self):
+        e = dreams.garden(self.now)
+        self.assertEqual(e["state"], "applied")
+        self.assertFalse(os.path.exists(self.quiet))
+        self.assertIn("long", e["saw"])
+        self.assertNotEqual(self.read(self.long).count("Run make"), 1)
+
+    def test_no_log_no_verdict(self):
+        os.remove(os.path.join(self.log, "2027-01.jsonl"))
+        self.assertEqual(dreams.survey(self.now)["never_fired"], [])
+
+    def test_a_new_rule_is_not_judged_yet(self):
+        os.utime(self.quiet, (self.now / 1000, self.now / 1000))
+        self.assertEqual(dreams.survey(self.now)["never_fired"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
