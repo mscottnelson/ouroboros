@@ -12379,7 +12379,8 @@ class Archetypes(unittest.TestCase):
         self.assertIn('"medium"', re.search(rf"const {row.group(1)} = (\[.*?\])", agents).group(1))
         with open(os.path.join(self.tmp, "settings.json"), "w") as f:
             json.dump({"everywhere": {"worker": {"agent": "claude", "model": "opus", "effort": "high"}}}, f)
-        with self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
+        with self.mock.patch.object(settings, "cli_usable", lambda k: True), \
+                self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
             pick = lambda **t: {k: v for k, v in settings.worker_pick(s, {"id": 1, **t}, "sp1").items() if k in ("agent", "model", "effort")}
             # the archetype over Settings, the task's own over the archetype
             self.assertEqual(pick(archetype="writer"), {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
@@ -12387,6 +12388,28 @@ class Archetypes(unittest.TestCase):
             self.assertEqual(pick(archetype="writer", effort="high")["effort"], "high")
             # the task's own CLI keeps Settings' pick whole: Astra never goes to Claude
             self.assertEqual(pick(archetype="writer", agent="claude"), {"agent": "claude", "model": "opus", "effort": "high"})
+
+    def test_an_archetypes_cli_that_cant_run_here_falls_back_to_settings_and_says_so(self):
+        """Portable defaults: an archetype's favoured CLI that isn't installed or signed in here gives way to Settings'
+        task agent whole, and the Agent line says why; a CLI the task names itself is never swapped."""
+        from ouroboros_task import settings
+        with open(os.path.join(self.tmp, "settings.json"), "w") as f:
+            json.dump({"everywhere": {"worker": {"agent": "claude", "model": "opus", "effort": "high"}}}, f)
+        self.write("scribe", "extends: worker\nkind: worker\nagent: codex\nmodel: gpt-6-astra", "SCRIBE")
+        usable = {"claude": True, "codex": False}
+        with self.mock.patch.object(settings, "cli_usable", lambda k: usable.get(k, False)), \
+                self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
+            sub = lambda **t: {k: v for k, v in settings.worker_pick(s, {"id": 1, **t}, "sp1").items() if k in ("agent", "model", "effort")}
+            self.assertEqual(sub(archetype="scribe"), {"agent": "claude", "model": "opus", "effort": "high"})
+            self.assertEqual(sub(archetype="scribe", agent="codex")["agent"], "codex")
+            t = {"id": 1, "archetype": "scribe", "mode": "worktree"}
+            line = next(x for x in settings.task_settings(s, t, "sp1") if x["label"] == "Agent")
+            self.assertIn("Codex", line["notice"])
+            self.assertIn("scribe", line["notice"])
+            usable["codex"] = True
+            self.assertEqual(sub(archetype="scribe")["model"], "gpt-6-astra")
+            line = next(x for x in settings.task_settings(s, t, "sp1") if x["label"] == "Agent")
+            self.assertNotIn("notice", line)
 
     def test_show_says_what_an_archetype_favours(self):
         """`archetypes show` starts with the agent, model and effort a task of this archetype gets unless it names its
