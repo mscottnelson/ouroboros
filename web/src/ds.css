@@ -743,3 +743,8 @@ textarea.cin{overflow-y:auto}
 .quietb .helper{display:grid;gap:4px;padding-inline-start:8px;box-shadow:inset 2px 0 0 var(--line)}
 .quietb .helper .hbrief{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted)}
 .quietb .helper .hsaid{color:var(--fg)}
+/* a draft's pen on a row (drafts-ui.tsx): quiet, beside the count */
+.dmk{display:inline-flex;align-items:center;flex:none;color:var(--muted);margin-left:auto;padding-left:6px}
+.dmk+.cnt,.dmk+.v{margin-left:6px}
+.drafts{display:grid;min-width:0}
+.drafts .row .n{min-width:0;flex:1}.drafts .row .l1,.drafts .row .l2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

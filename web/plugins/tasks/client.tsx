@@ -10,6 +10,7 @@ import { confirm, openDialog, openForm, openMenu } from '@client/overlay.tsx'
 import { AgentField, pickFor, PickSummary, reportedPick, useCatalog, type Pick } from '@client/picker.tsx'
 import { edge } from '@client/resize.ts'
 import { ActBtn, ActError, Btn, Cnt, cx, Empty, Hd, I, IB, MenuGroup, Row, useCardActs } from '@client/ui.tsx'
+import { DraftMark } from '@client/drafts-ui.tsx'
 import { waiting } from '@client/pending.ts'
 import { copyText } from '@client/copy.ts'
 import { alertWhat, taskAlerts, type Alert } from '@shared/needs-you.ts'
@@ -574,6 +575,7 @@ function TaskRow({ snap, t, tag, alert, close }: { snap: Snapshot; t: Task; tag:
           <TaskAgentSummary t={t} className="l2" />
           {tag && t.work && <RepoLine snap={snap} t={t} />}
         </span>
+        <DraftMark chat={taskChat(t)} open={cur} />
         {when && <span className="v">{when}</span>}
       </button>
       {close && <IB icon="check" label={`Mark ${t.name} as done`} className={moving.className} style={moving.style} onClick={() => markDone(t)} />}
