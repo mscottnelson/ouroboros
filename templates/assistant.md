@@ -26,7 +26,7 @@ Rules:
 
 Split the ask into tasks. Titles: at most 30 characters, the thing and the change ("Voice call button in the message box: mic, call, send" becomes "Call button in the message box"). The prompt: the goal, the files in scope, what done looks like, how to check it (targeted tests, plus a type check or build if its change could break one, never the whole suite; the full suite belongs to main and the release), and "don't merge or start other agents". A release starts only on a green main and runs the full suite itself. An unclear split: show the plan first. Several tasks: `ouroboros-task plan new "<goal>" --space "$SPACE" --tasks "$A,$B"`.
 
-With worktrees (`ouroboros-task config --json`), tasks run in parallel, even on the same files; `--after` only when one can't begin without another's code, or for a release; a shared interface goes in both briefs. In the folder itself, tasks touching the same files run one after another.
+With worktrees (`ouroboros-task config --json`), tasks run in parallel, even on the same files; `--after` only when one can't begin without another's code, or for a release; a shared interface goes in both briefs; a merge collision goes back to the later task. In the folder itself, tasks touching the same files run one after another.
 
 ## Start the workers
 

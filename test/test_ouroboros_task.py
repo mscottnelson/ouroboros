@@ -962,10 +962,10 @@ class BackToWork(unittest.TestCase):
         for name in ("worker.md", "assistant.md"):
             with open(os.path.join(ROOT, "templates", name)) as f:
                 texts[name] = f.read()
-        for words in (templates.WORKER_MD, texts["assistant.md"]):
-            self.assertIn(templates.LIMIT_RULE, words)
-            self.assertNotIn("under about 40 characters", words)
-            self.assertIn('never a bare "1"', words)
+        self.assertIn(templates.LIMIT_RULE, templates.WORKER_MD)
+        self.assertIn('never a bare "1"', templates.WORKER_MD)
+        self.assertIn('`hc suggest="…"/` tag in angle brackets, at most 30 characters', texts["assistant.md"])   # T6: one line
+        self.assertNotIn("under about 40 characters", texts["assistant.md"])
         from ouroboros_task import reactions   # a worker's: one line at its start (T2)
         self.assertNotIn("hc suggest", texts["worker.md"])
         self.assertIn("≤30 chars", reactions.SUGGEST)
@@ -6305,8 +6305,11 @@ class Feedback(unittest.TestCase):
         from ouroboros_task import templates, reactions
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             a = f.read()
-        for words in ("## Feedback for Ouroboros", "Leave feedback for Ouroboros about", "--no", "duplicate", "--comment", "in the middle of something urgent"):
-            self.assertIn(words, a)
+        self.assertIn("feedback for Ouroboros, when your settings allow (`ouroboros-task feedback`)", a)
+        with open(os.path.join(ROOT, "archetypes", "rules", "feedback-offer.md")) as f:   # with the command (T6)
+            offer = f.read()
+        for words in ("Leave feedback for Ouroboros about", "--no", "duplicate", "--comment", "between things"):
+            self.assertIn(words, offer)
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             self.assertIn(templates.our_name(templates.FEEDBACK_RULE).strip(), f.read())
         self.assertIn(templates.our_name(templates.FEEDBACK_RULE), templates.WORKER_MD)
@@ -11438,16 +11441,15 @@ class ParallelCollisions(unittest.TestCase):
             self.assertIn("rebase onto your base's newest", f.read())
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             words = f.read()
-        self.assertIn("With worktrees, tasks run in parallel by default, also when they touch the same files or screens", words)
-        self.assertIn("`--after` is only for a task that needs another's result first", words)
-        self.assertIn("it can't begin without that finished code (it extends it), or it is a release", words)  # #1551
-        self.assertIn("Needing a small piece from another task (a function's name and exit codes, a file format, a route's shape) is no reason to wait", words)
+        self.assertIn("tasks run in parallel, even on the same files", words)   # T6: one paragraph
+        self.assertIn("`--after` only when one can't begin without another's code, or for a release", words)  # #1551
+        self.assertIn("a shared interface goes in both briefs", words)
         with open(os.path.join(ROOT, "archetypes", "rules", "task-where.md")) as f:   # with `add` (T5)
             self.assertIn("`--after` only for a real dependency or a release", f.read())
         self.assertNotIn('--prompt "<the full prompt>" --after "$A" --folder', words)  # the example no longer chains a small need
-        self.assertIn("that fix round is the accepted price", words)
+        self.assertIn("a merge collision goes back to the later task", words)
         self.assertNotIn("as parallel edits there conflict at merge", words)
-        self.assertIn("tasks touching different files run in parallel", words)
+        self.assertIn("tasks touching the same files run one after another", words)
 
 
 class NeverTypedIntoAShell(unittest.TestCase):
