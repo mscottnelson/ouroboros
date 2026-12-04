@@ -346,8 +346,12 @@ test('4.1: a stream with a parent shows under it, indented, and folds with it; i
   expect(html).toMatch(/data-heading="s:ledgers"[^>]*data-depth="1"/)
   expect(listOf(nested, 'All')[0]!.groups.map((g) => [g.id, g.depth])).toEqual([['s:billing', 0], ['s:ledgers', 1]])
   // its parent folded: the child stream and its spaces fold away too
+  expect(html).toMatch(/data-project="shop"[^>]*data-within="s:billing"/)
   setUI({ shut: { 's:billing': true } })
   expect(renderToStaticMarkup(<List snap={nested} />)).not.toContain('data-heading="s:ledgers"')
+  // but the open space inside it stays in sight, as in a folded stream
+  setUI({ at: 'shop', shut: { 's:billing': true } })
+  expect(renderToStaticMarkup(<List snap={nested} />)).toContain('data-project="shop"')
   setUI({ shut: {} })
   // a stream's menu moves it into any stream of its machine but itself and those inside it, or back to the top
   const was = getState().snap

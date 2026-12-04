@@ -483,14 +483,14 @@ function dragSpace(snap: Snapshot, p: Space, under: string, siblings: string[]) 
 /** a nested stream's rows step in by its depth (ds.css) */
 const nested = (depth = 0) => (depth > 0 ? { 'data-depth': depth, style: { '--depth': depth } as React.CSSProperties } : {})
 
-function SpaceRow({ snap, p, sub, under, siblings, section, depth }: { snap: Snapshot; p: Space; sub?: boolean; under: string; siblings: string[]; section?: string; depth?: number }) {
+function SpaceRow({ snap, p, sub, under, siblings, section, depth, within }: { snap: Snapshot; p: Space; sub?: boolean; under: string; siblings: string[]; section?: string; depth?: number; within?: string }) {
   const at = useUI((u) => u.at)
   const n = needsCount(snap, p.id)
   const dim = !!placeDown(snap, p.id) || p.archived
   const tilde = isTilde(snap, p)
   const fresh = at !== p.id && spaceUnread(snap, p)
   return (
-    <div className="rowx" data-project={p.id} data-section={section} data-machine={p.machine} data-drop={under} {...nested(depth)} onPointerDown={dragSpace(snap, p, under, siblings)}>
+    <div className="rowx" data-project={p.id} data-section={section} data-machine={p.machine} data-drop={under} data-within={within} {...nested(depth)} onPointerDown={dragSpace(snap, p, under, siblings)}>
       <Row lead={<SpaceIcon snap={snap} id={p.id} />} label={tilde ? '~' : p.name} {...(tilde ? { 'aria-label': spaceLabel(snap, p.id) } : {})} className={[sub ? 'sub' : '', dim ? 'dim' : '', fresh ? 'unread' : ''].join(' ')} current={at === p.id} end={<Cnt n={n} />} onClick={() => go(p.id)} />
       <IB
         icon="dots"
@@ -689,14 +689,11 @@ export function inMachineOrder<T>(list: T[], keyOf: (x: T) => string, want: stri
   return list.map((x, i) => [x, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([x]) => x)
 }
 
-/** whether a stream sits inside a folded one */
-function foldedAbove(groups: ListGroup[], g: ListGroup, shut: Record<string, boolean>) {
-  const seen = new Set<string>()
-  for (let up = g.parent; up && !seen.has(up); up = groups.find((x) => x.id === up)?.parent) {
-    if (shut[up]) return true
-    seen.add(up)
-  }
-  return false
+/** the streams a stream sits inside, nearest first */
+function above(groups: ListGroup[], g: ListGroup) {
+  const out: string[] = []
+  for (let up = g.parent; up && !out.includes(up); up = groups.find((x) => x.id === up)?.parent) out.push(up)
+  return out
 }
 
 export function List({ snap }: { snap: Snapshot }) {
@@ -743,16 +740,23 @@ export function List({ snap }: { snap: Snapshot }) {
         return [
           head,
           ...(filter === 'Archived' && !spaces.length ? [<p key={`${machine.id}:empty`} className="hint mempty" data-machine={key}>No archived spaces.</p>] : []),
-          // a stream inside a folded one folds away with it
-          ...groups.filter((g) => !foldedAbove(groups, g, ui.shut)).flatMap((g) => [
+          ...groups.flatMap((g) => {
+            // a stream inside a folded one folds away with it, but for its open and unread spaces, as a folded one's;
+            // data-within puts its rows in each enclosing stream's block when that one is dragged (drag.ts)
+            const up = above(groups, g)
+            const hid = up.some((id) => ui.shut[id])
+            const within = up.length ? up.join(' ') : undefined
+            const shown = hid || ui.shut[g.id] ? g.spaces.filter((p) => p.id === ui.at || spaceUnread(snap, p)) : g.spaces
+            return [
             // a group is dragged by its heading, among the groups beside it; its spaces and streams go with it
-            <div
+            ...(hid ? [] : [<div
               className="rowx"
               key={g.id}
               data-section={g.id}
               data-machine={key}
               data-heading={g.id}
               data-drop={g.id}
+              data-within={within}
               {...nested(g.depth)}
               onPointerDown={(e) => {
                 if ((e.target as HTMLElement).closest('.ib')) return
@@ -761,9 +765,10 @@ export function List({ snap }: { snap: Snapshot }) {
             >
               <Row icon={ui.shut[g.id] ? 'right' : 'down'} label={g.name} expanded={!ui.shut[g.id]} onClick={() => setUI({ shut: { ...ui.shut, [g.id]: !ui.shut[g.id] } })} />
               <IB icon="dots" label={`More for ${g.name}`} aria-haspopup="menu" onClick={(e) => groupMenu(e.currentTarget, g.id, g.name, g.spaces)} />
-            </div>,
-            ...(ui.shut[g.id] ? g.spaces.filter((p) => p.id === ui.at || spaceUnread(snap, p)) : g.spaces).map((p) => <SpaceRow key={p.id} snap={snap} p={p} sub under={g.id} siblings={g.spaces.map((x) => x.id)} section={g.id} depth={g.depth} />),
-          ]),
+            </div>]),
+            ...shown.map((p) => <SpaceRow key={p.id} snap={snap} p={p} sub under={g.id} siblings={g.spaces.map((x) => x.id)} section={g.id} depth={g.depth} within={within} />),
+            ]
+          }),
           ...spaces.map((p) => <SpaceRow key={p.id} snap={snap} p={p} under={`m:${key}`} siblings={spaces.map((x) => x.id)} />),
         ]
       })}
