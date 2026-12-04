@@ -14,7 +14,7 @@ from .base import bundle, ENTRY, Fail, guard, run, STORE, sync_held, VERSION
 from .agents import LINE_MAX, ROW_MAX, SUMMARY_MAX
 from .launch import cmd_allow, name_tabs
 from .commands import (
-    cmd_accept, cmd_add, cmd_alert, cmd_archive, cmd_config, cmd_edit, cmd_fix, cmd_list, cmd_merge, cmd_ready, cmd_reply,
+    cmd_accept, cmd_add, cmd_alert, cmd_side, cmd_archive, cmd_config, cmd_edit, cmd_fix, cmd_list, cmd_merge, cmd_ready, cmd_reply,
     cmd_resume, cmd_review, cmd_review_more, cmd_reviewed, cmd_rm, cmd_show, cmd_start, cmd_state, cmd_status,
     cmd_setup_failed, cmd_stop, cmd_switch, cmd_unarchive, cmd_where,
 )
@@ -281,6 +281,10 @@ def main():
     c = cmd("list", cmd_list, "list tasks", id=False)
     c.add_argument("--all", action="store_true", help="every folder's tasks on this machine")
     c.add_argument("--archived", action="store_true", help="the archived tasks instead (Done ones archive themselves after a week), latest first")
+    c = cmd("side", cmd_side, "an unrelated problem found mid-task: a todo in the same space, linked to this task and listed "
+            "on its card; the Guide decides when it starts")
+    c.add_argument("title")
+    c.add_argument("--why", required=True, help="what is wrong, and where")
     c = cmd("add", cmd_add, "add a task; prints its id", id=False)
     c.add_argument("title", help=TITLE_HELP)
     c.add_argument("--prompt")
@@ -645,10 +649,11 @@ def main():
                        "sync puts this machine's loop in it, serve speaks JSON lines, check tests the settings' provider "
                        "(writing scope graph-check)")
     c.add_argument("op", choices=["hello", "put", "node", "nodes", "subtree", "open_questions", "decisions", "memory",
-                                  "plan", "related", "compress", "sync", "serve", "check"])
+                                  "plan", "related", "compress", "graph", "changes", "sync", "serve", "check"])
     for k in ("id", "scope", "kind", "state", "text", "edge"):
         c.add_argument(f"--{k}")
     c.add_argument("--limit", type=int)
+    c.add_argument("--since", type=int)
     c.add_argument("--settled", choices=["yes", "no"])
     c.set_defaults(fn=lambda a: __import__("ouroboros_task.graph", fromlist=["cmd_graph"]).cmd_graph(a), json=True)
     c = sub.add_parser("_track")

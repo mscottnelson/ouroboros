@@ -11,7 +11,7 @@ import sys
 import time
 
 from . import budget, sandbox, stack
-from .base import Fail, git, guard, now, own_core_check, run, STORE, stop_note, VERSION
+from .base import ENTRY, Fail, git, guard, now, own_core_check, run, STORE, stop_note, VERSION
 from .settings import (
     agent_argv, agent_key, bare, check_automatic_agent, merge_policy, review_limits, set_opts, set_task, settings_block, settings_for, space_base,
     require_task_cli, reviewer_pick, task_settings, worker_argv, worktrees_on, setting_sources, SET_BY,
@@ -39,6 +39,46 @@ from .when import when_from
 
 
 # ---- commands -------------------------------------------------------------------------------
+
+# ---- exit states (docs/ouroboros.md "The loop") -----------------------------------------------------------
+# A worker's Status line, read at its Stop: partial and blocked are Needs you with its reason (as attention, kept as
+# exit_said too, so its next report or the person's reply takes off only that); needs-input goes to its Guide, no card.
+EXIT_WORDS = {"blocked": "Blocked", "partial": "Stopped short"}
+
+
+def clear_exit(t):
+    """Takes off the Needs you a report set, while it is still the task's attention. Returns whether it changed."""
+    was = t.pop("exit_said", None)
+    if was is None:
+        return False
+    if t.get("attention") == was:
+        t.pop("attention", None)
+        t.pop("attention_at", None)
+    return True
+
+
+def exit_state(key, state, reason, question="", guide=None):
+    """A worker's report (key: its task's label, <slug>#<id>) moves its Working task, as EXIT_WORDS above. Never waits
+    long: Stop runs it."""
+    slug, _, num = (key or "").rpartition("#")
+    d = read_list(os.path.join(STORE, slug + ".json")) if slug and num.isdigit() else None
+    if not is_task_list(d):
+        return
+    with Store(locate(d["folder"]), wait=2) as s:
+        t = next((x for x in s.data["tasks"] if isinstance(x, dict) and x.get("id") == int(num)), None)
+        if not t or t.get("state") != "running":
+            return
+        s.dirty = clear_exit(t) or s.dirty
+        if state in EXIT_WORDS:
+            t["attention"] = t["exit_said"] = f"{EXIT_WORDS[state]}: {reason}"
+            t["attention_at"] = now()
+            s.dirty = True
+        name = f'{s.ref(t)} "{t.get("title") or ""}"'
+    if state == "needs-input" and guide:
+        text = f"{name} needs input from you, its Guide: {reason}" + (f"\n\n{question}" if question else "")
+        subprocess.Popen([ENTRY, "tell-assistant", guide, text], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+
 
 def cmd_where(args):
     loc = locate(args.folder)
@@ -114,10 +154,7 @@ def cmd_add(args):
         # The person's setting wins: worktrees off for this repo means in the folder, --worktree or not.
         mode = "here" if args.here or not worktrees_on(s) else "worktree"
         t = s.new(args.title.strip(), prompt, mode)
-        space = bare(args.space) if args.space else (space_for_folder(s.loc["folder"], caller_space()) or caller_space())
-        if space:
-            # the space it is for, from the start (3.2: a task not started yet shows there, and `edit --space` moves it)
-            t["space"] = bare(space)
+        space = new_space(s, t, args.space)
         set_opts(t, args, s, space)
         set_base(s, t, args.base, space, new=True)
         set_branch(s, t, getattr(args, "branch", None))
@@ -147,6 +184,54 @@ def cmd_add(args):
     say(args, v, f"{s.name(t)} added (its key, for commands only: {s.ref(t)})" + (f": {v['why']}" if at else "")
         + (f"\nIts settings: {said}." if said else "") + (f"\nHeads-up: {v['warning']}" if v.get("warning") else "")
         + (f"\nOver budget: {v['budget']['words']}" if v.get("budget") else ""))
+
+
+def new_space(s, t, given):
+    """The space a new task is for, from the start (3.2: a task not started yet shows there, and `edit --space` moves it)."""
+    space = bare(given) if given else (space_for_folder(s.loc["folder"], caller_space()) or caller_space())
+    if space:
+        t["space"] = bare(space)
+    return space
+
+
+def cmd_side(args):
+    """L5: an unrelated problem found mid-task, as a todo in the same space linked to the task that found it
+    (side_of); the Guide decides when it starts."""
+    title, why = " ".join(str(args.title or "").split()), " ".join(str(args.why or "").split())
+    if not title or not why:
+        raise Fail('Say what and where: side <its task> "<title>" --why "<what is wrong, and where>".')
+    with open_store(args) as s:
+        p = s.find(args.id)
+        t = s.new(title, f"Found while working on {s.name(p)}: {why}", "here" if not worktrees_on(s) else "worktree")
+        t["side_of"] = p["id"]
+        set_base(s, t, None, new_space(s, t, p.get("space")), new=True)
+        detached_refusal(s, t)
+        if p["state"] == "ready":
+            p["details"] = with_sides(s, p, p.get("details"))
+        v = view(s, t)
+    say(args, v, f"{s.name(t)} added as a side task of {s.name(p)} (its key, for commands only: {s.ref(t)}). Carry on.")
+
+
+SIDE_LINE = re.compile(r"- Side tasks? it found: ")
+
+
+def sides_of(s, t):
+    return [{"ref": s.ref(o), "title": o["title"], "state": o["state"]} for o in s.data["tasks"] if o.get("side_of") == t["id"]]
+
+
+def own_details(details):
+    lines = str(details or "").strip().split("\n")
+    return "\n".join(lines[:-1] if SIDE_LINE.match(lines[-1]) else lines).strip()
+
+
+def with_sides(s, t, details):
+    """Details as its card shows them: its own, then one line naming its side tasks (replaced, never repeated)."""
+    own = own_details(details)
+    sides = sides_of(s, t)
+    if not sides:
+        return own
+    line_ = f"- Side task{'s' if len(sides) > 1 else ''} it found: " + ", ".join(quoted(x["title"]) for x in sides)
+    return "\n".join(x for x in (own, line_) if x)
 
 
 def detached_refusal(s, t):
@@ -420,6 +505,7 @@ def cmd_show(args):
             if last:
                 v["review_rounds"]["last"] = {"head": last.get("head"), "text": last.get("text") or ""}
         v["after_refs"] = after_refs(s, t)
+        v["sides"] = sides_of(s, t)
         # SHEP-322: what it comes after, by title (its keys stay in after_refs, for commands)
         known = {o["id"]: o for o in s.data["tasks"]}
         after_names = [s.name(known[i]) for i in t.get("after") or [] if i in known] + [
@@ -437,6 +523,8 @@ def cmd_show(args):
         text.append(f"merges into: {v['base']} (" + ("its repo's base branch" if v.get("base_by") == "space" else "set for this task") + ")")
     if v.get("after_refs"):
         text.append("comes after: " + ", ".join(after_names))
+    if v["sides"]:
+        text.append("side tasks: " + ", ".join(f"{quoted(x['title'])} ({x['state']})" for x in v["sides"]))
     if v.get("review_rounds"):
         r = v["review_rounds"]
         text.append(f"review rounds: {r['used']} of {r['of']} used" + (f" ({r['added']} added by the assistant)" if r["added"] else "")
@@ -754,7 +842,7 @@ def cmd_ready(args):
             refresh_sessions(s, t, [k for k in live_agents(s.key(t)) if k["address"] == me])
         if t["state"] == "done":
             raise Fail(f"{s.name(t)} is already done.")
-        if not (t.get("exit") or details or (not said and t.get("details"))):  # a new summary drops older details
+        if not (t.get("exit") or own_details(details) or (not said and own_details(t.get("details")))):  # a new summary drops older details
             raise Fail(f"{s.name(t)} has no exit test: say what shows its goal is met with --details \"…\" (the commands "
                        "you ran and what they gave), then run ready again.")
         wt = t.get("worktree") if t.get("mode") == "worktree" else None
@@ -813,6 +901,8 @@ def cmd_ready(args):
                     t.pop("details", None)
             elif details:
                 t["details"] = details
+            if t.get("details") or sides_of(s, t):
+                t["details"] = with_sides(s, t, t.get("details"))
             # Its proof artifact (--proof <id>, else its newest one titled "... · Proof"), linked from
             # the person's Accept card.
             proof = find_proof(s, t, getattr(args, "proof", None))
@@ -1872,7 +1962,7 @@ def cmd_reply(args):
             t["state"], t["reopened_at"] = "running", now()
             s.dirty = True
         sent, started = tell(s, t, str(text), args, person=True)
-        if clear_stopped(t):
+        if clear_stopped(t) | clear_exit(t):
             s.dirty = True
         v = view(s, t)
     say(args, {**v, "terminal": sent, "new_agent": started, "reopened": was == "done"},

@@ -120,8 +120,9 @@ intake -> orient -> plan -> build -> verify -> ship -> report
   or a pass that adds no new evidence: stop, report `partial`. A check that changes result with no change is flaky: run
   it once more, then report it as flaky; a flaky pass is no pass.
 - **Exit state:** the report's `Status:` line (Harnesses, below), which Stop reads into the context log. `done` moves
-  nothing: Ready still comes only from `ready`. New: `partial` and `blocked` set Needs you, `why` from the reason;
-  `needs-input` sends the question to the Guide.
+  nothing: Ready still comes only from `ready`. A worker's `partial` and `blocked` set Needs you, `why` from the
+  reason, until its next report or the person's reply; `needs-input` sends the question above the line to its
+  Guide's space.
 
 **The one question batch.** After Orient, a Guide asks the person once, in one question card: every question whose
 answer changes the plan, every permission the plan will need through its end (merge, push, anything outward-facing),
@@ -151,9 +152,9 @@ which attacks every change on a budget of its own, the person sets one number fo
 attacked. Findings come back as fixes. Today `ready` refuses a final commit no round was recorded on while rounds are
 left, whatever the round found; new, `reviewed` records pass or fail, and only a passing round counts.
 
-**Side fixes.** An unrelated problem found mid-task never rides along. The worker runs `ouroboros-task side "<title>"
---why "<what and where>"`, which adds a todo task in the same space linked to its own, and carries on; the Guide decides
-when it starts. One that is a hard prerequisite makes the worker report `blocked`, naming it. A pre-existing security
+**Side fixes.** An unrelated problem found mid-task never rides along. The worker runs `ouroboros-task side <its key> "<title>"
+--why "<what and where>"`, which adds a todo task in the same space linked to its own (listed on its card's details),
+and carries on; the Guide decides when it starts. One that is a hard prerequisite makes the worker report `blocked`, naming it. A pre-existing security
 hole in a public repo gets no pull request or public issue: it goes to the person.
 
 ## The knowledge graph: a provider contract
@@ -183,6 +184,7 @@ runs it (K2). Streams arrive with 4.1.
 | `put` | add or update nodes and edges, idempotent by id |
 | `node(id)`, `nodes(scope?, kind?, state?)` | one node; nodes by kind or state (the minimap's running tasks) |
 | `subtree(id, edge?)` | what a node oversees, all the way down, with the edges among them (the minimap) |
+| `graph(scope)`, `changes(since?)` | a whole scope's nodes and the edges among them, with `at`; `at` moves on any write, so `changes` is the feed a page polls (the loop DAG minimap) |
 | `open_questions(scope)` | a Guide's batch and its report |
 | `decisions(scope, settled?)` | a Guide rebuilding a plan; a worker's brief naming what is already settled |
 | `memory(scope, text, limit)` | UserPromptSubmit's memory match |
@@ -492,10 +494,11 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 3.3: a command rule fires on its program's full path,
 a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 3.4: known remedies, a rule's `errors:` matched to a failed tool's output. 4.0: the sidebar's
-groups named streams, display only. K1: the knowledge graph's contract and default store, with the loop's
+groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
-session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`.
+session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L4: a worker's Status line moves its task at Stop.
+L5: `ouroboros-task side`, a todo linked to the task that found it.
 
 ### The knowledge graph
 
@@ -528,7 +531,7 @@ session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` w
 
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
-| 4.1 Nesting | `service/settings.ts`, `service/spaces.ts`, `web/src/` | a stream with a parent shows under it; moving a space between streams persists and syncs | — |
+| 4.1 Nesting | `core/spaces.js` (a stream's `parent` in the sidebar's shared data, which already syncs), `service/actions.ts`, `service/compat.ts`, `web/shared/`, `web/src/` | a stream with a parent shows under it; moving a space between streams persists and syncs | — |
 | 4.2 Stream Guides and memory | `service/spaces.ts`, `ouroboros_task/` Guide start, `ouro.py` bearings | a stream's Guide starts with bearings naming its stream, and writes and reads its stream's memory | 4.1 |
 | 4.3 Dreamers | `service/spaces.ts`, new `archetypes/dreamer-*.md`, `shipped_archetypes.py` | the Dreamers stream can't be removed or archived; it lists six Guides, each composed from `dreamer` | 4.2 |
 
