@@ -16,9 +16,9 @@ import time
 from types import SimpleNamespace
 
 from .base import ASK_HOME, ENTRY, Fail, git, hc_json, HOME, now, run, SHARE, WORKTREES
-from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for, TEMPLATES
+from .settings import agent_key, ASSISTANT_TEMPLATES, cli_usable, worker_argv, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for, TEMPLATES
 from .templates import instructions
-from . import archetypes, ouro
+from . import archetypes, ouro, routing
 from .agents import detail, LINE_MAX, live_agents
 from .github import finish, remote_of
 from .guard import guard_argv
@@ -1126,6 +1126,19 @@ def setup_for(s, task, space, had):
 def setup_argv(s, task, setup, cmd):
     """cmd run after the setup command, only when it succeeds (SETUP_SH)."""
     return ["sh", "-c", SETUP_SH, "ouroboros-setup", setup, setup_log(s, task), own_path(), s.ref(task), s.loc["folder"], *cmd]
+
+
+def route(s, task, argv, space):
+    """5.5: the argv a task's first start runs: its kind's route (routing.py) when it would start on its default pick,
+    kept on the task as its own agent, model and effort (its ledger row names them). An own pick, a custom argv or a
+    later start keeps `argv`."""
+    if task.get("agents") or any(task.get(k) for k in ("agent", "model", "effort")) or argv != worker_argv(s, task, space):
+        return argv
+    r = routing.pick(routing.rows(), routing.kind(task), s.ref(task), cli_usable)
+    if not r:
+        return argv
+    task.update({k: v for k, v in (("agent", r["harness"]), ("model", r["model"]), ("effort", r["effort"])) if v})
+    return worker_argv(s, task, space)
 
 
 def launch(s, task, argv, space, message=None, parent=None, resume=None, role=None, setup=None):
