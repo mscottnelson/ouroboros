@@ -339,8 +339,13 @@ def main():
     c.add_argument("--told", metavar="TEXT", help="a schedule's run that only has something to say (a brief, a reminder): the "
                                                   "text goes to its space's chat as written and the task is Done, no review "
                                                   "(refused when it changed anything)")
-    c = cmd("reviewed", cmd_reviewed, "a task's agent records one review round of its current commit (Review: on): ready then "
-                                      "accepts that commit; uses one of its Review rounds")
+    c = cmd("reviewed", cmd_reviewed, "a task's agent records one review round of its current commit (Review: on), --pass or --fail: "
+                                      "ready then accepts that commit if it passed; uses one of its Review rounds")
+    g = c.add_mutually_exclusive_group()
+    g.add_argument("--pass", dest="result", action="store_const", const="pass",
+                   help="nothing at or above Must fix: ready takes this commit")
+    g.add_argument("--fail", dest="result", action="store_const", const="fail",
+                   help="something at or above Must fix: the round is used, ready doesn't take this commit")
     c.add_argument("--report", help="the round's findings in a line (levels, what was fixed)")
     c.add_argument("--commit", help="the commit the round reviewed, when fixes were committed since (default: the newest commit of "
                                          "the task's branch, wherever it is checked out)")
