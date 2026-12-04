@@ -1966,6 +1966,10 @@ class NoFalseNeedsYou(unittest.TestCase):
         with open(log, "w") as f:
             f.write(json.dumps(call) + "\n")
         self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), "Use exec")  # more than the one call
+        call["payload"]["input"] = 'await tools.exec_command({cmd:"ls", cmd:"rm -rf x"});'
+        with open(log, "w") as f:
+            f.write(json.dumps(call) + "\n")
+        self.assertEqual(self.agents.ask_reason(task, "t1", None, "permission"), "Use exec")  # a second cmd wins in JS
 
     def test_a_question_on_the_card_needs_you_while_it_reads_working(self):
         """#995: a worker sat on its AskUserQuestion card, the task Working (needs None) and then stalled. The card's

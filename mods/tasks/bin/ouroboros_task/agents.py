@@ -781,7 +781,8 @@ def ask_reason(task, address, req=None, kind=None, msg=None):
                 # it is the one call there (a script could show one command and run another).
                 code = str(p.get("input") or "")
                 m = re.fullmatch(r'\s*(?:text\()?\s*(?:await\s+)?tools\.exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")'
-                                 r'(?:\s*,\s*\w+:\s*(?:"(?:[^"\\]|\\.)*"|\d+|true|false))*\s*\}\)\)?;?\s*', code)
+                                 r'(?:\s*,\s*(?:sandbox_permissions|justification|max_output_tokens|yield_time_ms|workdir|login):'
+                                 r'\s*(?:"(?:[^"\\]|\\.)*"|\d+|true|false))*\s*\}\)\)?;?\s*', code)
                 if m:
                     try:
                         args = {"command": json.loads(m.group(1))}
