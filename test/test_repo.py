@@ -436,7 +436,9 @@ class ShippedArchetypes(unittest.TestCase):
             if f.endswith(".md"):
                 with open(J("archetypes", f), encoding="utf-8") as fh:
                     files[f[:-3]] = fh.read()
-        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "okeanos", "verifier", "writer"])
+        self.assertEqual(sorted(files), ["adversary", "dreamer", "dreamer-architect", "dreamer-cartographer", "dreamer-gardener",
+                                         "dreamer-ouroboros", "dreamer-reassessor", "dreamer-router", "helper", "lead", "okeanos",
+                                         "verifier", "writer"])
         self.assertEqual(mod.ARCHETYPES, files, "archetypes/ changed: run bin/sync-shared")
         r = subprocess.run([J("bin", "sync-shared"), "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -642,7 +644,7 @@ class NoTaskNumbers(unittest.TestCase):
         self.assertIn("name a task by its title, never by a key or a number", a)
         self.assertIn("Every `ouroboros-task` command takes a task by its title", a)
         self.assertIn("never write it in anything the person reads", a)
-        self.assertIn("which wait, by title.", a)
+        self.assertIn("which wait, by title.", _read("archetypes", "rules", "task-start.md"))   # with `start` (T5)
         # the news it gets: the title in its words, the key only in the tag
         for line in re.findall(r"<ouroboros-news task=\"[A-Z]+-\d+\" event=\"[a-z-]+\">([^<]*)</ouroboros-news>", a):
             self.assertNotRegex(line, r"\b[A-Z]{2,}-\d+\b", line)
@@ -650,12 +652,10 @@ class NoTaskNumbers(unittest.TestCase):
         for said in re.findall(r'\("([^"]+)"\)', a):
             self.assertNotRegex(said, r"\b[A-Z]{2,}-\d+\b", said)
 
-    def test_the_review_bullet_is_one_line(self):
-        """L2: verify starts the round and says the rest, so the brief only points at it."""
-        review = next(l for l in self.read("worker.md").splitlines() if l.startswith("- Review,"))
-        self.assertIn("ouroboros-task verify", review)
-        self.assertNotIn("ouroboros.role=reviewer", review)
-        self.assertLess(len(review), 700)
+    def test_review_is_a_clause_of_the_closing_line(self):
+        """L2, T3: verify starts the round and says the rest, so the brief only names it in its closing sentence."""
+        self.assertNotIn("- Review,", self.read("worker.md"))
+        self.assertIn("when Review is on, first commit and run `{ht} verify {at}`", _read("mods", "tasks", "bin", "ouroboros_task", "launch.py"))
 
     def test_the_worker_names_tasks_by_title(self):
         w = self.read("worker.md")
@@ -663,11 +663,10 @@ class NoTaskNumbers(unittest.TestCase):
         self.assertIn("is for commands only: never write it anywhere the person reads", w)
         self.assertIn("[@Fix login](task:", _read("archetypes", "rules", "chat-tags.md"))   # when a task mention arrives
 
-    def test_the_worker_proof_starts_with_for_you(self):
-        w = self.read("worker.md")
-        proof = next(l for l in w.splitlines() if l.startswith("- Proof,"))
+    def test_the_proof_rule_starts_with_for_you(self):
+        proof = _read("archetypes", "rules", "proof.md")   # T3: with `ouroboros-artifact` itself
         self.assertLess(proof.index('"For you"'), proof.index("what changed"))
-        for words in ("check or decide", "could not prove", "decisions you took on your own"):
+        for words in ("check or decide", "couldn't prove", "decided alone"):
             self.assertIn(words, proof)
 
 

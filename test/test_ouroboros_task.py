@@ -949,7 +949,8 @@ class BackToWork(unittest.TestCase):
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             assistant = f.read()
         self.assertIn("never the whole suite; the full suite belongs to main", assistant)
-        self.assertIn("add one small fix-forward task at once", assistant)
+        with open(os.path.join(ROOT, "archetypes", "rules", "news-main-red.md")) as f:   # with the news (T5)
+            self.assertIn("add one small fix-forward task at once", f.read())
         with open(ghnews.__file__) as f:
             self.assertIn("add one small fix-forward task at once", f.read())
 
@@ -982,7 +983,7 @@ class BackToWork(unittest.TestCase):
             worker = f.read()
         with open(os.path.join(ROOT, "templates", "reviewer.md")) as f:
             reviewer = f.read()
-        self.assertIn("--since <the last reviewed commit>", worker)  # L2: verify's output carries the rest
+        self.assertNotIn("- Review,", worker)  # T3: the closing line names verify, whose output says --since (VerifyStartsTheRound)
         for words in (templates.WORKER_MD_BEFORE_VERIFY,):  # #1557 reworded the round limit after these
             self.assertIn(templates.DELTA_RULE.replace(templates.ROUNDS_DELTA_OLD, templates.ROUNDS_DELTA_RULE), words)
             self.assertIn(templates.MUST_RULE.replace(templates.ROUNDS_MUST_OLD, templates.ROUNDS_MUST_RULE), words)
@@ -3164,8 +3165,9 @@ class ReviewAsAHelperAgent(unittest.TestCase):
         from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker):  # L2: verify starts the reviewers and says the rest
-            self.assertIn("ouroboros-task verify", words)
+        self.assertIn("ouroboros-task verify", templates.WORKER_MD)  # L2: verify starts the reviewers and says the rest
+        self.assertNotIn("- Review,", worker)  # T3: the closing line names it (ContextRules.test_the_finish_arrives_with_its_commands)
+        for words in (templates.WORKER_MD, worker):
             self.assertNotIn("permission-mode plan", words)
             self.assertNotIn("< /dev/null", words)
         for words in (templates.WORKER_MD_BEFORE_VERIFY,):
@@ -4390,7 +4392,7 @@ class ReviewedNamesItsCommit(unittest.TestCase):
 
     def reviewed(self, commit=None):
         self.commands.cmd_reviewed(self.argparse.Namespace(id="SHEP-1", json=True, folder=None, report="one major, fixed",
-                                                           commit=commit))
+                                                           commit=commit, result="pass"))
         return self.task["reviews"][-1]["head"]
 
     def test_a_round_on_the_commit_it_reviewed(self):
@@ -4399,7 +4401,7 @@ class ReviewedNamesItsCommit(unittest.TestCase):
         self.assertEqual(self.reviewed(a[:9]), a)
         self.task["head"] = b
         refusal = self.commands.review_refusal(self.store, self.task, self.wt)
-        self.assertIn(f"your final commit {b[:7]} (rounds are recorded on {a[:7]})", refusal)
+        self.assertIn(f"your final commit {b[:7]} (rounds passed on {a[:7]})", refusal)
         self.assertEqual(self.reviewed(), b)  # by default HEAD, as before
         self.assertIsNone(self.commands.review_refusal(self.store, self.task, self.wt))
 
@@ -4512,9 +4514,31 @@ class VerifyStartsTheRound(unittest.TestCase):
         # what the brief's review bullet said, now said when it is needed
         for words in ("hc wait <name> --timeout 600", "at turn 0", "startup screen", "hc read <name> --lines 400",
                       "hc kill <name>", "makes this no round", "at or above Must fix (major)", "reviewed --commit",
-                      "verify --since", "wasn't reviewed again", "ends the review: say ready",
+                      "verify --since", "wasn't reviewed again", "--pass|--fail", "run verify again",
                       "clean merge of the base", "couldn't run here"):
             self.assertIn(words, " ".join(self.said.split()))
+
+    def test_after_a_passing_round_the_adversary_when_on(self):
+        """L3: a round passed on this commit: verify starts the adversary alone when review.adversary is on, and
+        refuses (say ready) when it is off. Its round counts like any other."""
+        head = self.git(self.wt, "rev-parse", "HEAD")
+        self.task["reviews"] = [{"round": 1, "result": "pass", "head": head, "at": 1}]
+        self.task["set"] = {"adversary": "on"}
+        self.verify()
+        got = self.started()
+        self.assertEqual([n for n, _, _ in got], ["shep-1-review-adversary"])
+        self.assertEqual(got[0][1], ["ouroboros.task=f#1", "ouroboros.role=reviewer", "ouroboros.agent=claude"])
+        self.assertIn("adversary.md", got[0][2][-1])
+        self.assertIn(f"git -C {self.wt} diff main...HEAD", got[0][2][-1])
+        self.assertIn("2 of 3", " ".join(self.said.split()))
+        self.hc.clear()
+        self.task["set"] = {"adversary": "off"}
+        with self.assertRaisesRegex(self.reviewers.Fail, "passed"):
+            self.verify()
+        self.assertEqual(self.hc, [])
+        self.task["reviews"][0]["result"] = "fail"
+        self.verify(since="HEAD")
+        self.assertEqual([n for n, _, _ in self.started()][-1], "shep-1-review-verify")
 
     def test_a_later_round_reviews_only_what_changed(self):
         self.verify(since="HEAD~1")
@@ -4586,7 +4610,7 @@ class ReviewedFindsTheTaskWorktree(unittest.TestCase):
 
     def reviewed(self, commit=None, folder=None):
         self.commands.cmd_reviewed(self.argparse.Namespace(id="SHEP-1", json=True, folder=folder, report="clean",
-                                                           commit=commit))
+                                                           commit=commit, result="pass"))
         return self.task["reviews"][-1]["head"]
 
     def test_commit_from_the_workers_worktree_is_accepted(self):
@@ -6683,7 +6707,7 @@ class TaskFlow(unittest.TestCase):
         sys.path.insert(0, BIN)
         import ouroboros_task.commands as commands
         self.commands, self.mock = commands, mock
-        self.root = tempfile.mkdtemp()
+        self.root = os.path.realpath(tempfile.mkdtemp())  # macOS: /var is /private/var, and the store keys on the real path
         self.addCleanup(shutil.rmtree, self.root, True)
         self.main, wt = os.path.join(self.root, "repo"), os.path.join(self.root, "wt")
         self.git(self.root, "init", "-q", "-b", "main", self.main)
@@ -7928,8 +7952,39 @@ class ReadyMergeGit(unittest.TestCase):
         return self.args(id=ref, folder=self.main, summary="Done.", details="- Checked.", proof=None, agents_md=None, pr=None,
                          nothing=False, told=None, **kw)
 
-    def reviewed_args(self, ref, commit):
-        return self.args(id=ref, folder=self.main, report="no findings", commit=commit)
+    def reviewed_args(self, ref, commit, result="pass"):
+        return self.args(id=ref, folder=self.main, report="no findings", commit=commit, result=result)
+
+    def test_ready_counts_only_a_passing_round(self):
+        """L3: `reviewed` takes pass or fail; a failed round uses a round but ready doesn't take its commit."""
+        loc, ref = self.ready_on_disk(rounds=3)
+        a = self.commit(self.task["worktree"], "work", "a.txt")
+        with self.assertRaisesRegex(self.commands.Fail, "--pass .*--fail"):
+            self.commands.cmd_reviewed(self.reviewed_args(ref, a, result=None))
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a, result="fail"))
+        with self.assertRaisesRegex(self.commands.Fail, "isn't reviewed"):
+            self.commands.cmd_ready(self.ready_args(ref))
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a))
+        self.commands.cmd_ready(self.ready_args(ref))
+        import ouroboros_task.store as store
+        with store.Store(loc, write=False) as s:
+            self.assertEqual([r["result"] for r in s.find(ref)["reviews"]], ["fail", "pass"])
+
+    def test_with_the_adversary_on_ready_waits_for_its_pass(self):
+        """L3: after a passing round on a change to auth, the adversary's round (the next one on that commit) is
+        needed before ready, and it counts in Review rounds."""
+        loc, ref = self.ready_on_disk(rounds=3)
+        a = self.commit(self.task["worktree"], "work", "auth.py")
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a))
+        with self.assertRaisesRegex(self.commands.Fail, "adversary"):
+            self.commands.cmd_ready(self.ready_args(ref))
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a))
+        self.commands.cmd_ready(self.ready_args(ref))
+        import ouroboros_task.store as store
+        with store.Store(loc, write=False) as s:
+            t = s.find(ref)
+            self.assertEqual([r.get("by_role") for r in t["reviews"]], [None, "adversary"])
+            self.assertEqual(self.commands.rounds_used(t), 2)
 
     def test_ready_keeps_its_head_and_takes_two_rounds_on_one_commit(self):
         """#1488, #1489: ready set the task's head, its fetch let the list go and read it again, and the head was lost:
@@ -7960,6 +8015,25 @@ class ReadyMergeGit(unittest.TestCase):
             self.assertEqual((t["state"], t["head"]), ("ready", b))
             self.assertEqual([r["head"] for r in t["reviews"]], [a, b, b])
             self.assertEqual(t["review_rounds_added"], 1)
+
+    def test_a_clean_merge_of_main_before_the_adversary(self):
+        """L3 review: a pass, then a clean merge of main: the adversary is still due on the merge, not carried over
+        (reviewed recorded nothing and ready refused for ever)."""
+        import ouroboros_task.reviewers as reviewers
+        loc, ref = self.ready_on_disk(rounds=3)
+        wt = self.task["worktree"]
+        a = self.commit(wt, "work", "auth.py")
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a))
+        self.commit(self.main, "another task", "b.txt")
+        self.git(wt, "merge", "-q", "--no-edit", "main")
+        m = self.git(wt, "rev-parse", "HEAD")
+        import ouroboros_task.store as store
+        with store.Store(loc, write=False) as s:
+            self.assertTrue(reviewers.adversary_next(s, s.find(ref), wt, m))
+        self.commands.cmd_reviewed(self.reviewed_args(ref, m))
+        self.commands.cmd_ready(self.ready_args(ref))
+        with store.Store(loc, write=False) as s:
+            self.assertEqual([r.get("by_role") for r in s.find(ref)["reviews"]], [None, "adversary"])
 
     def test_review_more_says_when_the_round_did_not_stick(self):
         """#1494: review-more said nothing while the round wasn't there after; now it reads the list back."""
@@ -11432,17 +11506,16 @@ class ParallelCollisions(unittest.TestCase):
 
     def test_the_brief_and_the_assistant_say_so(self):
         t = self.task(1, "A")
-        line = self.launch.closing_line(self.store, t)
-        self.assertIn("before ready, fetch and rebase your branch onto main's newest", line)
-        self.assertIn("git rebase origin/main", line)
-        self.assertNotIn("rebase your branch", self.launch.closing_line(self.store, {**t, "mode": "here"}))
+        with open(os.path.join(ROOT, "archetypes", "rules", "ready.md")) as f:   # with `ready` itself (T3)
+            self.assertIn("rebase onto your base's newest", f.read())
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             words = f.read()
         self.assertIn("With worktrees, tasks run in parallel by default, also when they touch the same files or screens", words)
         self.assertIn("`--after` is only for a task that needs another's result first", words)
         self.assertIn("it can't begin without that finished code (it extends it), or it is a release", words)  # #1551
         self.assertIn("Needing a small piece from another task (a function's name and exit codes, a file format, a route's shape) is no reason to wait", words)
-        self.assertIn("with `--after` only for a real dependency or a release", words)
+        with open(os.path.join(ROOT, "archetypes", "rules", "task-where.md")) as f:   # with `add` (T5)
+            self.assertIn("`--after` only for a real dependency or a release", f.read())
         self.assertNotIn('--prompt "<the full prompt>" --after "$A" --folder', words)  # the example no longer chains a small need
         self.assertIn("that fix round is the accepted price", words)
         self.assertNotIn("as parallel edits there conflict at merge", words)
@@ -12149,7 +12222,7 @@ class ReviewerThatNeverAnswers(unittest.TestCase):
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             installed = f.read()
         self.assertIn(templates.our_name(templates.NOROUND_RULE), templates.WORKER_MD_BEFORE_VERIFY)
-        self.assertIn("ouroboros-task verify", installed)  # L2: verify's output says it (VerifyStartsTheRound)
+        self.assertNotIn("- Review,", installed)  # T3: the closing line names verify, whose output says it (VerifyStartsTheRound)
         self.assertIn(templates.WORKER_MD_BEFORE_NOROUND, templates.OLD_WORKERS)
 
 
@@ -12651,7 +12724,7 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(one["favours"], {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
 
     def test_the_guide_is_told_to_pick_writer_for_work_a_person_reads(self):
-        for f in (("templates", "assistant.md"), ("archetypes", "lead.md")):
+        for f in (("archetypes", "rules", "archetypes.md"), ("archetypes", "lead.md")):   # the Guide's: with `add` (T5)
             with open(os.path.join(ROOT, *f)) as fh:
                 text = fh.read()
             self.assertRegex(text, r"`writer`[^\n]*person|person[^\n]*`writer`", f)
@@ -12683,6 +12756,17 @@ class Archetypes(unittest.TestCase):
         lines = self.cli().stdout.splitlines()
         self.assertIn("model and effort are ignored", next(x for x in lines if x.startswith("lost ")))
         self.assertNotIn("ignored", next(x for x in lines if x.startswith("kept ")))
+
+    def test_the_dreamers_six_guides_each_compose_from_dreamer(self):
+        """4.3: the Dreamers stream's Guides (core/spaces.js DREAMER_GUIDES, gated against archetypes/ by
+        service/dreamers.test.ts) are shipped Guide archetypes, each composed from `dreamer`."""
+        names = sorted(n for n in self.arch.files() if n.startswith("dreamer-"))
+        self.assertEqual(len(names), 6)
+        dreamer = self.arch.compose("dreamer")["text"]
+        for n in names:
+            a = self.arch.compose(n)
+            self.assertEqual((a["kind"], a["chain"], a["origin"]), ("guide", ["guide", "dreamer", n], "shipped"))
+            self.assertTrue(a["text"].startswith(dreamer + "\n\n"), n)
 
     def test_the_list_and_one_composed(self):
         self.write("fixer", "extends: worker\npick-when: a small fix\nstatus: draft", "FIX THINGS")
@@ -13702,6 +13786,61 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(prompt("the hc command fails on a task", "e"), "")
         self.assertIn("--details", self.run_cmd('ouroboros-task feedback "the board froze"'))
 
+    def test_the_finish_arrives_with_its_commands(self):
+        """docs/ouroboros.md T3: review, proof, pages and finishing leave worker.md for their commands; the closing line
+        is one sentence."""
+        ready = self.run_cmd('/home/me/.local/bin/ouroboros-task ready SHOP-2 --folder /home/me/dev/shop --summary "x"')
+        for words in ("rebase onto your base's newest", "ouroboros-task keep --pid", "--pr <number>", "--agents-md", "- ` bullets",
+                      "Run it again"):
+            self.assertIn(words, ready)
+        page = self.run_cmd("ouroboros-artifact publish proof --task SHOP-2 --proof")
+        for words in ("For you", "Not proven", "failing before", "ouroboros-artifact preview", "390", "Markdown image"):
+            self.assertIn(words, page)
+        self.assertIn("ouroboros.role=helper", self.run_cmd('hc run --bg --name shop-2-helper -- claude "look"'))
+        with open(os.path.join(ROOT, "templates", "worker.md")) as f:
+            worker = f.read()
+        for gone in ("- Review, when", "- Proof, as", "- Check every page", "- Show it in the chat", "- Stop what you started",
+                     "- When the work is finished", "- One pull request per task", "--agents-md"):
+            self.assertNotIn(gone, worker)
+        from ouroboros_task import launch, store
+        s = store.Store.__new__(store.Store)
+        s.loc, s.ref = {"folder": "/home/me/dev/shop"}, (lambda t: "SHOP-2")
+        for t, review in (({"mode": "worktree", "base": "main"}, (True, 2)), ({"mode": "here", "exit": "x"}, (False, 0))):
+            with self.mock.patch.object(launch, "review_limits", lambda s, t: review), \
+                    self.mock.patch.object(launch, "own_path", lambda: "/home/me/.local/bin/ouroboros-task"):
+                line, closing = launch.ready_line(s, t), launch.closing_line(s, t)
+            bare = re.sub(r"`[^`]*`|\([^()]*\)", "", line)
+            self.assertEqual(len(re.findall(r"[.!?](?:\s|$)", bare)), 1, line)
+            self.assertTrue(line.endswith("."), line)
+            self.assertIn("verify SHOP-2", line)   # Review may turn on after the start
+            self.assertTrue(closing.startswith(line + " "), closing)
+            self.assertNotIn("rebase", line)
+
+    def test_the_guides_workers_and_news_arrive_with_their_command_and_tag(self):
+        """docs/ouroboros.md T5: starting workers comes with `ouroboros-task add` and `start`, task news with its tag
+        and event; assistant.md keeps neither."""
+        prompt = lambda text, sid: self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        news = lambda e, sid: prompt(f'<ouroboros-news task="HAT-4" event="{e}">"Sticker book" {e}</ouroboros-news>', sid)  # noqa: E731
+        add = self.run_cmd('A=$(ouroboros-task add "Fix login" --prompt "…" --json | jq -r .ref)')
+        for words in ("review.mustFix=", "--archetype", "--after", "--here"):
+            self.assertIn(words, add)
+        self.assertNotIn("left out", add)   # all of it under the cap
+        self.assertIn("never start it again", self.run_cmd("ouroboros-task start HAT-4 --space sp1", session="s-2"))
+        ready = news("ready", "a")
+        self.assertIn("<no-reply>", ready)
+        self.assertIn("For AGENTS.md", ready)
+        self.assertIn("never approve on their behalf", news("needs-you", "b"))
+        self.assertIn("fix-forward", prompt('<ouroboros-news event="main-red" branch="main">red</ouroboros-news>', "c"))
+        self.assertEqual(prompt("is the sticker book ready?", "d"), "")
+        with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
+            guide = f.read()
+        for gone in ("review.mustFix=", "never approve on their behalf", "fix-forward", "For AGENTS.md: <a line>"):
+            self.assertNotIn(gone, guide)
+        # the Guide's first message is its template: it must not spend the news rules' one firing
+        prompt(guide, "e")
+        self.assertIn("For AGENTS.md", news("ready", "e"))
+        self.assertIn("never approve on their behalf", news("needs-you", "e"))
+
     def test_a_when_rule_fires_on_the_words_of_a_message(self):
         self.rule(self.ruledir, "release", 'when: ["release", "cut a version"]', "Releases go through the person.")
         prompt = lambda text, sid="s-1": self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
@@ -14040,7 +14179,7 @@ class ContextRules(unittest.TestCase):
     def test_a_message_tag_rule_fires_once_on_the_tag_with_its_attributes(self):
         self.rule(self.ruledir, "gh-news", 'when: ["<ouroboros-github>"]', "A failure your change caused: fix it.")
         prompt = lambda text: self.context("UserPromptSubmit", {"session_id": "s-1", "cwd": self.folder, "prompt": text})  # noqa: E731
-        self.assertEqual(prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'), "")
+        self.assertNotIn("fix it", prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'))
         self.assertIn("fix it", prompt('<ouroboros-github task="SHOP-2" pr="7">Check failed</ouroboros-github>'))
         self.assertEqual(prompt('<ouroboros-github task="SHOP-2" pr="7">Review</ouroboros-github>'), "")   # once
 
@@ -14271,6 +14410,77 @@ class Sidecars(unittest.TestCase):
         import shutil
         shutil.rmtree(self.cars)
         self.assertEqual(self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"), "")
+
+
+class MemoryByPrompt(unittest.TestCase):
+    """Unit 3.6 (docs/ouroboros.md "Context, just in time"): a prompt matching an entry of its stream's memory or its
+    sidecar's gets it once a session, within the cap; another stream's or sidecar's never. Sidecars' world, in a stream."""
+
+    hook, context = ContextHooks.hook, ContextHooks.context
+
+    def setUp(self):
+        Sidecars.setUp(self)
+        from ouroboros_task import graph, launch
+        self.graph = graph
+        bar = {"sections": [{"id": "st1", "name": "billing", "machine": None, "spaces": ["sp1"]}]}
+        docs = {"ouroboros": {"value": {"spaces": [{"id": "sp1", "name": "shop", "folder": self.folder}], "spaces-chat": bar}}}
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else None),
+                  self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    car, rule = Sidecars.car, ContextRules.rule
+
+    def remember(self, scope, text, i):
+        self.graph.ask(self.graph.client(), {"op": "put", "nodes": [{"id": f"memory:{scope}-{i}", "kind": "memory",
+                                                                      "scope": scope, "text": text}]})
+
+    def ask(self, text, sid="s-1", cwd=None):
+        return self.context("UserPromptSubmit", {"session_id": sid, "cwd": cwd or self.folder, "prompt": text})
+
+    def test_a_prompt_matching_stream_or_sidecar_memory_gets_it_once_within_the_cap(self):
+        self.remember("stream:st1", "Invoices go out on the first business day of each month", 1)
+        self.remember("stream:st2", "Invoices in the other stream are weekly", 2)
+        self.remember("sidecar:personal", "Deploy the shop with the staging profile first", 3)
+        self.remember("sidecar:work", "Deploy with the acme release train", 4)
+        said = self.ask("when do invoices go out this month, and how do I deploy the shop?")
+        self.assertIn("first business day", said)
+        self.assertIn("staging profile", said)
+        self.assertNotIn("weekly", said)        # another stream's
+        self.assertNotIn("release train", said)   # another sidecar's
+        self.assertEqual(self.ask("invoices: when do they go out each month? deploy the shop?"), "")   # once a session
+        self.assertIn("first business day", self.ask("invoices go out which month day?", sid="s-2"))
+        self.assertEqual(self.ask("the and for you"), "")   # small words alone match nothing
+        for i in range(40):   # a flood of matches stays under the cap, and says how many were left out
+            self.remember("stream:st1", f"Refund rule {i}: refunds over {i}00 dollars need a second approver " + "x" * 80, 10 + i)
+        said = self.ask("who approves refunds over the dollars limit?", sid="s-3")
+        self.assertLessEqual(len(said), self.ouro.CAP)
+        self.assertIn("Refund rule", said)
+        self.assertIn("left out", said)
+
+    def test_short_words_and_entries_already_given_never_crowd_out_a_match(self):
+        for i in range(25):
+            self.remember("stream:st1", f"the and for you are not {i}", i)
+        self.remember("stream:st1", "Invoices monthly", 99)
+        self.assertIn("Invoices monthly", self.ask("the and for you are not: invoices monthly?"))
+        for i in range(25):
+            self.remember("stream:st1", f"Ledger close step {i} needs ledger sign-off", 100 + i)
+        given = set()
+        for _ in range(3):
+            given |= set(re.findall(r"step (\d+)", self.ask("ledger close sign-off?", sid="s-9")))
+        self.assertEqual(len(given), 25)
+
+    def test_a_broken_sidecar_gives_no_sidecar_memory(self):
+        self.remember("sidecar:personal", "Deploy the shop with the staging profile first", 3)
+        self.assertIn("staging profile", self.ask("how do I deploy the shop?", sid="s-1"))
+        os.makedirs(os.path.join(self.cars, "broken"))
+        with open(os.path.join(self.cars, "broken", "sidecar.json"), "w") as f:
+            f.write("{")
+        self.assertNotIn("staging profile", self.ask("how do I deploy the shop?", sid="s-2"))
+
+    def test_a_graph_that_does_not_answer_holds_nothing_up(self):
+        with self.mock.patch.object(self.graph, "ask", lambda *a, **k: None):
+            self.assertEqual(self.ask("when do invoices go out?"), "")
 
 
 class AgentBudget(unittest.TestCase):

@@ -6,7 +6,7 @@ Each is a folder under root(), named for it: `sidecar.json` and `rules/` (the ru
 A folder is in the first sidecar, by name, whose scope holds it: a path glob it, a parent or its repo's main checkout
 matches, or a git remote's owner (any case; `host/owner` pins
 its host). In none, it is in the one with no scope (personal, the rest). Only that
-one's rules and identity reach the session: never another sidecar's.
+one's rules, identity and memory (graph scope `sidecar:<name>`) reach the session: never another sidecar's.
 """
 
 import json
@@ -117,6 +117,13 @@ def of(top):
     if len(rest) > 1:
         return None, {}, f"the sidecars {', '.join(n for n, _ in rest)} all have no scope, so none is the rest"
     return (*rest[0], None) if rest else (None, {}, None)
+
+
+def memory_scope(top):
+    """The graph scope of a folder's sidecar memory (3.6), None in none or when the sidecars can't say: a session
+    reads only its own sidecar's, never another's."""
+    name = of(top)[0]
+    return f"sidecar:{name}" if name else None
 
 
 COMMANDS = ["git commit", "git tag", "gh"]
