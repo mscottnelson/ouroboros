@@ -189,6 +189,45 @@ def cmd_add(args):
         + (f"\nOver budget: {v['budget']['words']}" if v.get("budget") else ""))
 
 
+def cmd_side(args):
+    """L5: an unrelated problem found mid-task, as a todo in the same space linked to the task that found it
+    (side_of); the Guide decides when it starts."""
+    title, why = " ".join(str(args.title or "").split()), " ".join(str(args.why or "").split())
+    if not title or not why:
+        raise Fail('Say what and where: side <its task> "<title>" --why "<what is wrong, and where>".')
+    with open_store(args) as s:
+        p = s.find(args.id)
+        t = s.new(title, f"Found while working on {s.name(p)}: {why}", "here" if not worktrees_on(s) else "worktree")
+        t["side_of"] = p["id"]
+        if p.get("space"):
+            t["space"] = p["space"]
+        if p["state"] == "ready" and p.get("details"):
+            p["details"] = with_sides(s, p, p["details"])
+        v = view(s, t)
+    say(args, v, f"{s.name(t)} added as a side task of {s.name(p)} (its key, for commands only: {s.ref(t)}). Carry on.")
+
+
+SIDE_LINE = "- Side task"
+
+
+def sides_of(s, t):
+    return [{"ref": s.ref(o), "title": o["title"], "state": o["state"]} for o in s.data["tasks"] if o.get("side_of") == t["id"]]
+
+
+def own_details(details):
+    return "\n".join(x for x in str(details or "").split("\n") if not x.startswith(SIDE_LINE)).strip()
+
+
+def with_sides(s, t, details):
+    """Details as its card shows them: its own, then one line naming its side tasks (replaced, never repeated)."""
+    own = own_details(details)
+    sides = sides_of(s, t)
+    if not sides:
+        return own
+    names = ", ".join(f"{quoted(x['title'])} ({STATUSES.get(x['state'], x['state']).lower()})" for x in sides)
+    return "\n".join(x for x in (own, f"{SIDE_LINE}{'s' if len(sides) > 1 else ''} it found: {names}") if x)
+
+
 def detached_refusal(s, t):
     """#1533: a worktree task with no base of its own takes the folder's checked-out branch; on a detached commit
     there is none to merge into (its pull request can't open), so it's refused at add."""
@@ -460,6 +499,7 @@ def cmd_show(args):
             if last:
                 v["review_rounds"]["last"] = {"head": last.get("head"), "text": last.get("text") or ""}
         v["after_refs"] = after_refs(s, t)
+        v["sides"] = sides_of(s, t)
         # SHEP-322: what it comes after, by title (its keys stay in after_refs, for commands)
         known = {o["id"]: o for o in s.data["tasks"]}
         after_names = [s.name(known[i]) for i in t.get("after") or [] if i in known] + [
@@ -477,6 +517,8 @@ def cmd_show(args):
         text.append(f"merges into: {v['base']} (" + ("its repo's base branch" if v.get("base_by") == "space" else "set for this task") + ")")
     if v.get("after_refs"):
         text.append("comes after: " + ", ".join(after_names))
+    if v["sides"]:
+        text.append("side tasks: " + ", ".join(f"{quoted(x['title'])} ({x['state']})" for x in v["sides"]))
     if v.get("review_rounds"):
         r = v["review_rounds"]
         text.append(f"review rounds: {r['used']} of {r['of']} used" + (f" ({r['added']} added by the assistant)" if r["added"] else "")
@@ -794,7 +836,7 @@ def cmd_ready(args):
             refresh_sessions(s, t, [k for k in live_agents(s.key(t)) if k["address"] == me])
         if t["state"] == "done":
             raise Fail(f"{s.name(t)} is already done.")
-        if not (t.get("exit") or details or (not said and t.get("details"))):  # a new summary drops older details
+        if not (t.get("exit") or details or (not said and own_details(t.get("details")))):  # a new summary drops older details
             raise Fail(f"{s.name(t)} has no exit test: say what shows its goal is met with --details \"…\" (the commands "
                        "you ran and what they gave), then run ready again.")
         wt = t.get("worktree") if t.get("mode") == "worktree" else None
@@ -853,6 +895,8 @@ def cmd_ready(args):
                     t.pop("details", None)
             elif details:
                 t["details"] = details
+            if t.get("details") or sides_of(s, t):
+                t["details"] = with_sides(s, t, t.get("details"))
             # Its proof artifact (--proof <id>, else its newest one titled "... · Proof"), linked from
             # the person's Accept card.
             proof = find_proof(s, t, getattr(args, "proof", None))
