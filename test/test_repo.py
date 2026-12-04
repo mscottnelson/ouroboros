@@ -658,8 +658,8 @@ class NoTaskNumbers(unittest.TestCase):
 
     def test_the_worker_names_tasks_by_title(self):
         w = self.read("worker.md")
-        self.assertIn("Name tasks by their titles in everything you write", w)
-        self.assertIn("is for commands only: never write it anywhere the person reads", w)
+        self.assertIn("Name tasks by title wherever the person reads", w)
+        self.assertIn("is for commands only", w)
         self.assertIn("[@Fix login](task:", _read("archetypes", "rules", "chat-tags.md"))   # when a task mention arrives
 
     def test_the_proof_rule_starts_with_for_you(self):
@@ -1049,6 +1049,13 @@ class SeedBudgets(unittest.TestCase):
         budgets = self.budgets()
         self.assertEqual(set(ceilings) - set(budgets), set(), "a ceiling for a seed the doc's Budgets doesn't have")
         self.assertEqual(self.problems(self.sizes(), budgets, ceilings, self.base_ceilings()), [])
+
+    def test_the_worker_brief_is_within_its_budget(self):
+        """T4: a worker's brief without its task fits its budget, with no ceiling left to lean on."""
+        seed = "A worker's brief without its task"
+        with open(self.CEILINGS) as f:
+            self.assertNotIn(seed, json.load(f)["ceilings"])
+        self.assertLessEqual(self.sizes()[seed], self.budgets()[seed])
 
     def test_the_brief_fixture_is_rendered_from_todays_code(self):
         with open(self.CEILINGS) as f:

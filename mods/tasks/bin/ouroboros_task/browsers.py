@@ -50,16 +50,11 @@ def browser_line():
     bp = browser_path()
     if not bp:
         return ""
-    text = (f" You have your own tab in your space's browser (agent-browser; sign-ins are shared with the space's other agents, and "
-            f"the person can watch it and take over in Ouroboros): run `{bp} <agent-browser command>`, e.g. `{bp} open "
-            f"http://localhost:3000`, `{bp} snapshot -i`, `{bp} screenshot`; never pass --session or --profile, and its commands "
-            f"run without asking. A step only a person can do there (a sign-in code, a captcha, a payment): `{bp} hands \"<what, in a "
-            f"few words>\"`, then stop and wait for their message.")
+    text = f" Your browser tab: `{bp} <agent-browser command>`"
     dp = desktop_path()
     if dp:
-        text += (f" For what a page can't do (a desktop app, a file dialog) you have a desktop too: `{dp} <agent-desktop command>`, "
-                 f"e.g. `{dp} snapshot`, `{dp} click @e3`; `{dp} hands \"<what>\"` asks for the person there.")
-    return text
+        text += f"; a desktop: `{dp} <agent-desktop command>`"
+    return text + "."
 
 
 def browser_env(key, space):

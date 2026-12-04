@@ -19,7 +19,7 @@ from .base import ASK_HOME, ENTRY, Fail, git, hc_json, HOME, now, run, SHARE, WO
 from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for, TEMPLATES
 from .templates import instructions
 from . import archetypes, ouro
-from .agents import detail, LINE_MAX, live_agents, ROW_MAX, SUMMARY_MAX
+from .agents import detail, LINE_MAX, live_agents
 from .github import finish, remote_of
 from .guard import guard_argv
 from .browsers import browser_env, browser_line, browser_path, desktop_path
@@ -687,35 +687,20 @@ def ready_line(s, task):
     ouroboros-task by its full path: only that form runs without asking (own_argv)."""
     done = "finished and committed" if task.get("mode") == "worktree" else "finished"
     ht, at = own_path(), f"{s.ref(task)} --folder {shlex.quote(s.loc['folder'])}"
-    return (f"When the work is {done}, run `{ht} ready {at} --summary \"<what the person now sees or can do, plain words, at "
-            f"most {SUMMARY_MAX} characters>\"` ({'optionally' if task.get('exit') else 'with'} `--details \"<a few short "
-            f"bullets: what changed, then how it was checked>\"`, and `--proof <id>` from `ouroboros-artifact publish <dir> "
-            f"--task {s.ref(task)} --proof` when the Proof line asks; a bug fix's proof is its repro failing before the fix and "
-            f"passing after); when Review is on, first commit and run `{ht} verify {at}`.")
+    return (f"When the work is {done}, run `{ht} ready {at} --summary \"<what the person can now do, in plain words>\"` "
+            f"({'optionally' if task.get('exit') else 'with'} `--details \"<what changed, how it was checked>\"`; `--proof <id>` "
+            f"when the Proof line asks); when Review is on, first commit and run `{ht} verify {at}`.")
 
 
 def closing_line(s, task, parent=None, argv=None):
     ht = own_path()
     text = ready_line(s, task)
-    text += (f" At the start, at each natural step and at least every 5 minutes while you work, say how it's going: `{ht} status {s.ref(task)} --folder {shlex.quote(s.loc['folder'])} "
-             f"\"<what you're doing now, at most {ROW_MAX} characters, a few plain words>\" --done <% of the whole task> --left <your best guess of how long is left, like 20m>`: "
-             f"always give `--left`, from your very first status on, from the clock, not a feeling: `date +%s` once at the start, again "
-             f"at each status, then minutes worked x (100 - done) / done, in your own working minutes and hours, never a person's "
-             f"days; revise it honestly each time by as much as you were off; a rough guess beats none.")
-    text += (f" Only for what truly can't wait, `{ht} alert \"<what, a few words>\" --body \"<why>\"` reaches the person at once "
-             f"(a toast and a sound); a question waits in your chat instead.")
-    from .feedback import feedback_on
-    if feedback_on(task.get("space")):
-        text += (f" A problem in Ouroboros itself, not this task's code: `{ht} feedback \"<one line>\" --details \"<goal, what was "
-                 f"tried, what went wrong, expected, suggested fix>\"` returns at once and your Guide offers the person to file "
-                 f"it; carry on.")
-    text += (f" Your ouroboros-task command is {ht}: write that full path each time (never the bare name), as one plain command; "
-             f"then its {', '.join(OWN)} commands run without asking.")
+    text += (f" At the start, at each step and at least every 5 minutes while you work: `{ht} status {s.ref(task)} --folder "
+             f"{shlex.quote(s.loc['folder'])} \"<doing now>\" --done <%> --left <time>`; only what can't wait: `{ht} alert \"<what>\"`. "
+             f"Always write that full path, one plain command each: then it runs without asking.")
     text += browser_line()
     if secret_path():
-        text += (" Secrets (keys, tokens, passwords) are used by name, never seen: `ouroboros-secret ask NAME --why \"…\"` "
-                 "(then end your turn), `ouroboros-secret cancel NAME` once you no longer need it, `ouroboros-secret run NAME -- <command>`, "
-                 "`ouroboros-secret list`; these run without asking too.")
+        text += " Secrets: `ouroboros-secret ask NAME`."
     if argv and agent_key(argv) == "codex":
         # #1136 #1142: run in the sandbox, hc can't open Herdr's core and the browser's socket folder is read-only
         text += (" Codex's sandbox can't reach Herdr nor write git's data, so give those commands, ouroboros-browser's (your task's "

@@ -177,6 +177,13 @@ RULES = {
         '---\n'
         "A task's agent starts as `worker` unless `--archetype <name>`; `ouroboros-task archetypes [show <name>]` says what each is for and favours (the task's own `--agent`, `--model`, `--effort` win). Work a person reads (Slack, docs, a summary) goes to `writer`; have its facts checked. None fits: write one in the folder its list ends with, `extends:` the closest, saying only what it adds, `status: draft`.\n"
     ),
+    'browser': (
+        '---\n'
+        'id: browser\n'
+        'commands: ["ouroboros-browser", "ouroboros-desktop"]\n'
+        '---\n'
+        'Use it whenever the work has a page: check it really works before you say so. Look with `snapshot -i`, act on its refs (`click @e2`, `fill @e3 "text"`), `screenshot <file>` to keep what you saw. Never pass --session or --profile. A step only a person can do: `hands "<what>"`, then wait. If a command says the person took over, stop until their message. If `ouroboros-desktop --status` says what is missing, ask the person with that; never work around it.\n'
+    ),
     'chat-tags': (
         '---\n'
         'id: chat-tags\n'
@@ -212,12 +219,26 @@ RULES = {
         '---\n'
         'A helper of your task (research, a second opinion): `hc run --bg --name <task key, lower case>-helper --label "ouroboros.task=$OUROBOROS_BROWSER_TASK" --label ouroboros.role=helper -- <the Reviewer line\'s command> "<prompt>"`.\n'
     ),
+    'live-session': (
+        '---\n'
+        'id: live-session\n'
+        'commands: ["hc server", "hc update", "kill", "pkill", "systemctl"]\n'
+        '---\n'
+        'Never stop, restart, update or reconfigure the live herdr-core or Ouroboros. A test names a throwaway session on every command (`HC_SESSION=<throwaway> hc …`; an `export` is gone by the next call) and uses a throwaway HOME. If the live one really needs it, ask the person.\n'
+    ),
     'lockfiles': (
         '---\n'
         'id: lockfiles\n'
         'paths: ["package-lock.json", "bun.lock", "bun.lockb", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "poetry.lock", "uv.lock", "Gemfile.lock", "go.sum"]\n'
         '---\n'
         'A lockfile is written by its package manager: change the manifest and run its install, never edit the lockfile by hand.\n'
+    ),
+    'mod-saves': (
+        '---\n'
+        'id: mod-saves\n'
+        'paths: ["mods/*/*.js", "mods/*/mod.json"]\n'
+        '---\n'
+        "A save of a Herdr mod file hot-reloads every open copy, and too many reloads once crashed Herdr: make all of a file's changes in one save, and check with `herdr-app check`, not by saving.\n"
     ),
     'news-main-red': (
         '---\n'
@@ -281,6 +302,21 @@ RULES = {
         'commands: ["ouroboros-task ready"]\n'
         '---\n'
         'In a worktree, rebase onto your base\'s newest (`git fetch`, `git rebase <remote>/<base>`, or `git rebase <base>` without a remote); ready refuses a branch that conflicts with it. Your own branch may be force-pushed with lease, never the base. Stop the servers, previews and watchers you started; one the person keeps using: `ouroboros-task keep --pid <pid> --why "…"`, said in your details. Never mark the task done, nor merge unless the Merge line says so.\n'
+    ),
+    'secrets': (
+        '---\n'
+        'id: secrets\n'
+        'commands: ["ouroboros-secret"]\n'
+        'when: ["API key", "token", "password", "secret"]\n'
+        '---\n'
+        'Secrets are used by name, never seen. `ouroboros-secret ask NAME --why "…"`, then end your turn: the person fills a masked box. `cancel NAME` once you no longer need it; `run NAME[,NAME] -- <command>` (output masked); `env NAME --file .env` only in a repo that ignores it. Never print or open a value, or a file holding one; none in a chat, brief, log or commit. A value pasted in the chat: don\'t repeat it, ask for the box.\n'
+    ),
+    'status': (
+        '---\n'
+        'id: status\n'
+        'commands: ["ouroboros-task status"]\n'
+        '---\n'
+        'The text at most 30 characters, a few plain words ("Running the full tests"). `--done` is the honest share of the whole task, tests and fixes included. `--left` from the clock, not a feeling: `date +%s` at the start and at each status, then minutes worked x (100 - done) / done, in your own working minutes and hours, never a person\'s days; the likelier, smaller number. Revise it honestly each time by as much as you were off; a rough guess beats none.\n'
     ),
     'task-settings': (
         '---\n'
