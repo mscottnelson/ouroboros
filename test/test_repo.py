@@ -27,6 +27,15 @@ def text_files():
 
 
 class Repo(unittest.TestCase):
+    def test_readme_stands_on_its_own(self):
+        with open(J("README.md")) as f:
+            readme = f.read()
+        footer = "Built on [Shepherdr](https://github.com/eliasstravik/shepherdr)."
+        self.assertTrue(readme.rstrip().endswith(footer))
+        self.assertNotIn("shepherdr", readme[:-len(footer) - 1].lower())
+        self.assertNotIn("snakeherdr", readme.lower())
+        self.assertIn("## Where it's heading", readme)
+
     def test_the_window_is_gone(self):
         """3.2 is one web app: no layout, no window mods, no keys of Ouroboros's own, no shared-module copies, no
         add-on or feature manifest, no herdr.dev listing. Of mods/, only the helpers that keep their 3.1 paths stay
