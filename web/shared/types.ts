@@ -1529,17 +1529,17 @@ export type ServerEvent =
   /** a tap on the phone app's alert (POST /api/open, SHEP-246): this screen goes where it points, in place */
   | { type: 'go'; url: string }
 
-/** how Ouroboros's last update of itself went (update.json in its folder, written by the supervisor) */
+/** how main's last landing went (main lands live: ouroboros_task/main_lands.py's status.json, sent by the service):
+ *  checking and installing on the way, ok or failed after; restarting: the service starts again on it now */
 export interface UpdateStatus {
-  /** ok: running the newest commit; failed: kept the running version; restarting: about to come back on a new one */
-  state: 'ok' | 'failed' | 'restarting'
-  /** the commit tried last, and its subject line */
-  commit: string
+  state: 'checking' | 'installing' | 'ok' | 'failed' | 'restarting'
+  /** the commit installed before, and the one landing */
+  from: string | null
+  to: string
+  /** how many commits of main it brings */
+  n: number
+  /** the landing commit's subject line */
   subject: string
-  /** the commit the running build was made from */
-  built: string | null
-  /** the release folder (in .releases) the server runs from */
-  release?: string
   error?: string
   at: number
 }

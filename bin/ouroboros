@@ -612,6 +612,86 @@ def find_source(given, record):
     raise Stop("no Ouroboros checkout found: run ./install.sh from one, or pass --source <checkout>")
 
 
+# ---- one commit of the source, as committed (main lands live) -----------------------------------------------
+# `update --commit <sha>` installs exactly that commit of the source checkout, never its working tree: it is put in a
+# staging folder of its own (git archive) and installed from there by its own installer, while the record keeps the
+# checkout as the source and notes the commit. ouroboros-task's main-lands pass runs it when the checkout's main moves.
+STAGING = ".local/share/ouroboros-staging"
+KEEP_STAGED = 3
+
+
+def git_out(src, *args):
+    p = subprocess.run(["git", "-C", src, *args], capture_output=True, text=True)
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def commit_of(src):
+    """The commit a git checkout is on when nothing tracked in it is changed (what was installed is that commit), else
+    None."""
+    if not src or not os.path.exists(os.path.join(src, ".git")):
+        return None
+    head = git_out(src, "rev-parse", "HEAD")
+    dirty = git_out(src, "status", "--porcelain", "--untracked-files=no")
+    return head if head and dirty == "" else None
+
+
+def stage_commit(a, root):
+    """--commit: that commit of the checkout in its own staging folder. Returns (checkout, full sha, folder)."""
+    rec = load_record(root) or old_record(root) or {}
+    checkout = a.source or rec.get("source") or ""
+    if not checkout or not os.path.exists(os.path.join(checkout, ".git")):
+        raise Stop(f"--commit needs a git checkout to install from; {checkout or 'none'} isn't one (pass --source <checkout>)")
+    checkout = os.path.realpath(checkout)
+    sha = git_out(checkout, "rev-parse", "--verify", "--quiet", f"{a.commit}^{{commit}}")
+    if not sha:
+        raise Stop(f"{a.commit} isn't a commit in {checkout}: nothing was changed")
+    top = os.path.join(root, STAGING)
+    dest = os.path.join(top, sha)
+    if not is_source(dest):
+        shutil.rmtree(dest, ignore_errors=True)
+        os.makedirs(dest)
+        arch = subprocess.Popen(["git", "-C", checkout, "archive", sha], stdout=subprocess.PIPE)
+        untar = subprocess.run(["tar", "-x", "-C", dest], stdin=arch.stdout, capture_output=True)
+        arch.stdout.close()
+        if arch.wait() != 0 or untar.returncode != 0 or not is_source(dest):
+            shutil.rmtree(dest, ignore_errors=True)
+            raise Stop(f"couldn't take {sha[:12]} out of {checkout}: nothing was changed")
+    # only the newest few staged commits stay (a rollback reinstalls the one before from its own)
+    olds = sorted((os.path.join(top, d) for d in os.listdir(top) if d != sha), key=os.path.getmtime)
+    for d in olds[:max(0, len(olds) - (KEEP_STAGED - 1))]:
+        shutil.rmtree(d, ignore_errors=True)
+    return checkout, sha, dest
+
+
+def without(argv, *flags):
+    """argv with these options (and their values) taken out"""
+    out, skip = [], False
+    for x in argv:
+        if skip:
+            skip = False
+            continue
+        if x in flags:
+            skip = True
+            continue
+        if any(x.startswith(f + "=") for f in flags):
+            continue
+        out.append(x)
+    return out
+
+
+# What a gentle update (main lands live) can swap under a running service: the built web app (the service sees a new
+# index.html by itself and each page updates, web/src/update.ts), the agents' hooks and instructions (read anew on each
+# run). Anything else of its own (the service, core, ouroboros-task, the helpers it runs) is swapped with the service
+# stopped, as every install does (stop_service, SHEP-295): ouroboros-task's runner waits for a quiet moment first.
+NO_RESTART = tuple(f"{SHARE}/{p}" for p in ("web/dist/", "hooks/", "templates/"))
+
+
+def restart_for(rels):
+    """What a gentle update does about the service for these changed files: "none", or "stop" (stopped while the
+    files change, started again after)."""
+    return "stop" if any(r.startswith(f"{SHARE}/") and not r.startswith(NO_RESTART) for r in rels) else "none"
+
+
 # ---- the web app's build ------------------------------------------------------------------------
 # web/dist isn't in git, so a fresh clone has no page: the installer builds it with Bun (which the service runs on
 # anyway) when it's missing or older than what it's built from. A source without web/src (an installed service
@@ -1035,6 +1115,9 @@ def install_service(r, rec, home):
     if not managed:
         rec.setdefault("files", {})[rel] = fsha(rel, data)
     if not home or r.dry:
+        return
+    # a gentle update that changed only what a running service doesn't hold (restart_for): nothing to start again
+    if getattr(r, "gentle", False) and getattr(r, "restart", "stop") == "none" and same_unit and has_unit(r.root):
         return
     # SHEP-173: a voice call on now would be cut by the restart: the service starts again on the new code by itself
     # once no call is on (service/main.ts restart-when-free)
@@ -2078,7 +2161,9 @@ def cmd_install(a, update=False):
         r.notes.append(HELD_NOTE)
     # SHEP-295: the running service stops while files move (this is the new installer's side: an older installed
     # copy hands an update over to the source's own bin/ouroboros first, hand_over), and starts again after
-    stopped = stop_service(r, home)
+    r.gentle = bool(getattr(a, "gentle", False))
+    r.restart = restart_for([x[1] for x in actions if x[2] != "same"] + gone)
+    stopped = False if r.gentle and r.restart == "none" else stop_service(r, home)
     try:
         return finish_install(a, r, rec, old, src, home, root, actions, old_files, gone, button, notes, switching)
     finally:
@@ -2154,7 +2239,12 @@ def finish_install(a, r, rec, old, src, home, root, actions, old_files, gone, bu
     ensure_agent_desktop(r, home)
     if switching:
         convert_artifacts(r)
-    rec.update({"version": VERSION, "source": src, "at": r.stamp, "root": root})
+    rec.update({"version": VERSION, "source": os.environ.get("OUROBOROS_SOURCE_AS") or src, "at": r.stamp, "root": root})
+    commit = os.environ.get("OUROBOROS_COMMIT") or commit_of(src)
+    if commit:
+        rec["commit"] = commit
+    else:
+        rec.pop("commit", None)
     rec.pop("web", None)
     rec.pop("mods", None)
     rec["whole"] = False   # not known whole until its checks pass: a stamped record without it reads as whole, releasing the hold
@@ -2181,7 +2271,8 @@ def finish_install(a, r, rec, old, src, home, root, actions, old_files, gone, bu
         for x in whole_bad:
             say(f"  ✗ {x}")
         say("  NOT DONE: the install isn't whole. Fix the ✗ lines above, then run `ouroboros doctor`" + ("" if home else f" --root {root}") + ".")
-        return 0
+        # main lands live (--gentle) puts the last commit back on this, so it is no success there
+        return 3 if getattr(a, "gentle", False) else 0
     say("  done. Next: `ouroboros doctor`" + ("" if home else f" --root {root}")
         + (", then open Ouroboros in a browser (`ouroboros web status` says its link)." if home else "."))
     if rec.get("keys"):
@@ -2845,6 +2936,8 @@ def main(argv):
             c.add_argument("--https-port", type=int, help="the tailnet HTTPS port the web app is shared on (default 443; kept "
                                                           "for updates, `ouroboros web https-port` changes it): when something else here holds 443")
             c.add_argument("--no-build", action="store_true", help="install the web app as it is in the checkout: no build, even when it's missing or old")
+            c.add_argument("--commit", help="install this commit of the source checkout as committed (its working tree is never read)")
+            c.add_argument("--gentle", action="store_true", help="leave the service running when only the web app, hooks or instructions change (main lands live)")
             # 3.1's options, still accepted (an older `ouroboros update` hands them on): every install is the web one now
             c.add_argument("--web", action="store_true", help=argparse.SUPPRESS)
             c.add_argument("--guard", action="store_true", help=argparse.SUPPRESS)
@@ -2878,6 +2971,11 @@ def main(argv):
     a = ap.parse_args(argv)
     try:
         if a.cmd in ("install", "update"):
+            if a.commit:
+                checkout, sha, dest = stage_commit(a, os.path.realpath(a.root or real_home()))
+                os.environ.update(OUROBOROS_SOURCE_AS=checkout, OUROBOROS_COMMIT=sha)
+                a.source, a.commit = dest, None
+                argv = without(argv, "--commit", "--source") + ["--source", dest]
             hand_over(a, argv)
             return cmd_install(a, update=a.cmd == "update")
         if a.cmd == "uninstall":

@@ -52,6 +52,8 @@ import * as SPm from "../core/spaces.js";
 import * as MA from "../core/machine-add.js";
 import { createScreens, SCREEN_PASSWORD } from "./screens.ts";
 import { voiceCall, callToResume, callsOn, handOff, type ChatView } from "./voice.ts";
+import { quietAt, whileBusy } from "./quiet.ts";
+import { landStatus } from "./main-lands.ts";
 import type { HearIO } from "./voice-hear.ts";
 import type { VoiceIO } from "./voice-tools.ts";
 import { Artifacts, artifactAction, artifactRoute } from "./artifacts.ts";
@@ -155,6 +157,7 @@ const ownLink = () => (me ? webLink(me.dns, hp) : null);
 const live = new Live(hub, store, () => me, VERSION, ownLink);
 const loopGraph = loopFeed((cmd) => runFor(cmd));
 live.web = webBuild(WEB);
+live.land = landStatus();
 const compat = new Compat();
 const model = new Model(hub, live);
 live.chats = new Chats(hub);
@@ -997,7 +1000,7 @@ const server = Bun.serve<{ who: string }>({
     const url = new URL(req.url);
     const path = url.pathname.startsWith("/ouroboros/") ? url.pathname.slice(10) : url.pathname;
     // the CLI asks this (bin/ouroboros): jobs says this service runs the background work
-    if (path === "/api/health") return json({ ok: true, app: "ouroboros", ...(localCaller(req, PORT) ? { id: SERVICE_ID, calls: callsOn() } : {}), version: VERSION, core: hub.up, jobs: jobs.on && hub.up, serving: host.serving(), host: host.hubName() ?? null, reachable: host.reachable(),
+    if (path === "/api/health") return json({ ok: true, app: "ouroboros", ...(localCaller(req, PORT) ? { id: SERVICE_ID, calls: callsOn(), quiet: quietAt(Date.now()) } : {}), version: VERSION, core: hub.up, jobs: jobs.on && hub.up, serving: host.serving(), host: host.hubName() ?? null, reachable: host.reachable(),
       // the other machines this service ticks (Serve from: the host the ones with no service of their own)
       ticks: jobs.on ? host.tickOn() : [] });
     // OUROBOROS_WEB=off: nothing for the tailnet (this machine's own callers still get the API)
@@ -1110,7 +1113,7 @@ const server = Bun.serve<{ who: string }>({
       const shot = pluginOn("screens") ? await screens.shotOf((url.searchParams.get("key") ?? "").slice(0, 300), url.searchParams.get("src") === "d" ? "d" : "b").catch(() => null) : null;
       return shot ? new Response(shot.body as any, { headers: { "content-type": shot.type, "cache-control": "no-store" } }) : new Response("no picture", { status: 404 });
     }
-    if (path === "/api/upload" && req.method === "POST") {
+    if (path === "/api/upload" && req.method === "POST") return whileBusy(async () => {
       // a file from the message box (+, the camera, a paste or a drop): kept in data/chat-attach until it goes with a message as its path (another machine's agent gets a copy there)
       const form = await req.formData().catch(() => null);
       const f = form?.get("file");
@@ -1120,7 +1123,7 @@ const server = Bun.serve<{ who: string }>({
       const name = `web-${Date.now().toString(36)}-${(f.name || "file").replace(/[^\w.-]+/g, "-").replace(/^[-.]+/, "").slice(-80) || "file"}`;
       await Bun.write(join(dir, name), f);
       return json({ path: join(dir, name), name: f.name });
-    }
+    });
     if (path === "/api/dictate" && req.method === "POST") {
       try { return json({ text: await dictate(hub, await req.blob(), fetch, undefined, url.searchParams.getAll("word")) }); } catch (err) { return json({ error: (err as Error).message }, 400); }
     }
@@ -1266,7 +1269,7 @@ const server = Bun.serve<{ who: string }>({
       if (url.searchParams.get("what") === "helper") return json(await helperTurns(r, id));
       return json(await activity(r, id));
     }
-    if (path === "/api/action" && req.method === "POST") return doAction(await req.json().catch(() => null));
+    if (path === "/api/action" && req.method === "POST") return whileBusy(async () => doAction(await req.json().catch(() => null)));
     if (path === "/api/glance" && req.method === "GET") {
       // the phone's and watch's small live feed (SHEP-246, docs/glance.md): the doc, or its stream (one frame per change)
       if (url.searchParams.get("stream") !== "1") {
