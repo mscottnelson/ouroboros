@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import time
 
 from .base import WHERE
@@ -615,3 +616,111 @@ def cmd_analytics(args):
     s["unreached"] = unreached
     print(json.dumps(s, separators=(",", ":")) if args.json else s["text"] + (f"\n(Not reached: {', '.join(unreached)}.)" if unreached else ""))
     return 0
+
+
+# ---- outcomes: what bad work can't fake (docs/ouroboros.md, Measuring) ------------------------------------------
+
+FOLLOW_UP_DAYS = 14
+# a person's reaction as their agent reads it (core/send.js reactionLine), at a line's start in a user message
+REACTION = re.compile(r'^<hc from="person" (reaction|reaction-removed)="([^"]+)" to=', re.M)
+
+
+def outcomes(t, evs, folder, now_ms=None):
+    """Task `t`'s outcomes: from its history (`evs`, the record's events), its agents' session logs, and the repo at
+    `folder`. follow_up_fix and reverted are None when not known: no repo, not merged, or its 14 days aren't over."""
+    now_ms = now_ms or int(time.time() * 1000)
+    mine = [e for e in evs if e.get("task") == t.get("ref")]
+    n = lambda name: sum(e["e"] == name for e in mine)
+    up, down = thumbs([a.get("log") for a in t.get("agents") or [] if isinstance(a, dict)])
+    out = {"sent_back": n("task.sent_back"), "review_rounds": max([e.get("round") or 0 for e in mine if e["e"] == "review.done"] or [0]),
+           "reopened": n("task.reopened"), "follow_up_fix": None, "reverted": None, "thumbs_up": up, "thumbs_down": down}
+    try:
+        out.update(_git_outcomes(t, folder, now_ms))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return out
+
+
+def _git(folder, *a):
+    r = subprocess.run(["git", "-C", folder, *a], capture_output=True, text=True, timeout=60)
+    return r.stdout if r.returncode == 0 else None
+
+
+def _git_outcomes(t, folder, now_ms):
+    start, own, base, at = t.get("start"), t.get("own"), t.get("base"), t.get("done_at")
+    if not (isinstance(folder, str) and start and own and base) or _git(folder, "merge-base", "--is-ancestor", own, base) is None:
+        return {}
+    work = set((_git(folder, "rev-list", f"{start}..{own}") or "").split())
+    merges = {c[0] for c in (x.split() for x in (_git(folder, "rev-list", "--merges", "--parents", f"{own}..{base}") or "").splitlines()) if own in c[1:]}
+    # every later commit but merges (a revert is never one): sha, commit time, message
+    later = [x.strip().split("\0") for x in (_git(folder, "log", "--no-merges", "--format=%H%x00%ct%x00%B%x01", f"{own}..{base}") or "").split("\x01") if "\0" in x]
+    reverts = {c: re.findall(r"This reverts commit ([0-9a-f]{7,40})", body) for c, _, body in later}
+    full = lambda s: _git(folder, "rev-parse", "--verify", "--quiet", s + "^{commit}") or ""
+    reverted = any(full(s).strip() in work | merges for ss in reverts.values() for s in ss)
+    if not isinstance(at, (int, float)):
+        return {"reverted": reverted}
+    end = at + FOLLOW_UP_DAYS * 86400_000
+    touched = (_git(folder, "diff", "--name-only", start, own, "--") or "").split("\n")
+    fix = any(not reverts[c] and _changes_lines_of(folder, c, work, [f for f in touched if f])
+              for c, ct, _ in later if at < int(ct) * 1000 <= end)
+    return {"reverted": reverted, "follow_up_fix": True if fix else False if now_ms >= end else None}
+
+
+def _changes_lines_of(folder, c, work, files):
+    """Commit `c` changes a line one of `work`'s commits last wrote (blamed at its parent)."""
+    if not files:
+        return False
+    path = None
+    for line in (_git(folder, "diff", "-U0", "--no-color", "--no-renames", f"{c}^", c, "--", *files) or "").splitlines():
+        if line.startswith("--- "):
+            path = line[6:] if line.startswith("--- a/") else None
+        m = re.match(r"@@ -(\d+)(?:,(\d+))? ", line)
+        if m and path and m.group(2) != "0":
+            blame = _git(folder, "blame", "--porcelain", "-L", f"{m.group(1)},+{m.group(2) or 1}", f"{c}^", "--", path) or ""
+            if any(x.split(" ", 1)[0] in work for x in blame.splitlines() if re.match(r"^[0-9a-f]{40} ", x)):
+                return True
+    return False
+
+
+def thumbs(paths):
+    """(👍, 👎) the person left on the agents' messages, read from the user messages of their session logs (a removed
+    reaction takes one back). Claude Code's replayed lines count once by uuid."""
+    seen, net = set(), {"👍": 0, "👎": 0}
+    for p in dict.fromkeys(os.path.realpath(x) for x in paths if isinstance(x, str)):
+        try:
+            f = open(p, errors="replace")
+        except OSError:
+            continue
+        with f:
+            for line in f:
+                if 'from=\\"person' not in line:  # JSON escapes the tag's quotes
+                    continue
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                text, key = _user_text(o)
+                if not text or key in seen:
+                    continue
+                if key:
+                    seen.add(key)
+                for kind, emoji in REACTION.findall(text):
+                    for e in net:
+                        if emoji.startswith(e):
+                            net[e] += 1 if kind == "reaction" else -1
+    return max(net["👍"], 0), max(net["👎"], 0)
+
+
+def _user_text(o):
+    """A user message's text and its id, in Claude Code's, Codex's or pi's shape; ("", None) for anything else."""
+    if not isinstance(o, dict):
+        return "", None
+    p = o.get("payload")
+    if isinstance(p, dict) and p.get("type") == "user_message":  # Codex (its response_item copy is skipped)
+        return str(p.get("message") or ""), None
+    m = o.get("message")
+    if o.get("type") not in ("user", "message") or not isinstance(m, dict) or m.get("role") != "user":
+        return "", None
+    c = m.get("content")
+    text = c if isinstance(c, str) else "\n".join(x.get("text") or "" for x in c if isinstance(x, dict) and x.get("type") == "text") if isinstance(c, list) else ""
+    return text, o.get("uuid") if o.get("type") == "user" else None

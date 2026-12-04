@@ -496,7 +496,9 @@ a `when:` tag on the tag with attributes, and a worker's status nudge after 5 qu
 groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
-session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L4: a worker's Status line moves its task at Stop.
+session logs. 5.3: each task's outcomes (`analytics.outcomes`): sent back, review rounds and reopened from its
+history; a follow-up fix is any later commit changing a line its commits wrote within 14 days of done, and a revert one
+naming its commits or merge; 👍 and 👎 are the person's reactions in its agents' session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L4: a worker's Status line moves its task at Stop.
 L5: `ouroboros-task side`, a todo linked to the task that found it.
 
 ### The knowledge graph
