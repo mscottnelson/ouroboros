@@ -608,24 +608,24 @@ def _long(text):
 
 
 def memory(w, top, message, fired):
-    """3.6: the stream's and the sidecar's memory entries the message matches, each once a session, pinned first. An
-    entry matches on two of its longer words (all, when it has fewer). The graph gets HOOK_WAIT in all and never holds
-    up the prompt."""
+    """3.6: the stream's and then the sidecar's memory entries the message matches, each once a session (keyed by a
+    hash of its id, so no words reach the logs). An entry matches on two of its longer words (all, when it has fewer).
+    The graph gets HOOK_WAIT in all and never holds up the prompt."""
     from . import graph, sidecars
-    want = _long(message)
-    scopes = [(s, layer) for s, layer in ((f"stream:{w['stream']}" if w.get("stream") else None, "stream"),
-                                          (sidecars.memory_scope(top), "sidecar")) if s]
-    if not want or not scopes:
-        return []
-    g, end, out = graph.client(), time.monotonic() + graph.HOOK_WAIT, []
+    want, out, g = _long(message), [], None
     try:
-        for scope, layer in scopes:
-            a = graph.ask(g, {"op": "memory", "scope": scope, "text": message, "limit": 20},
+        scopes = [(s, layer) for s, layer in ((f"stream:{w['stream']}" if w.get("stream") else None, "stream"),
+                                              (sidecars.memory_scope(top), "sidecar")) if s]
+        if not want or not scopes:
+            return []
+        g, end = graph.client(), time.monotonic() + graph.HOOK_WAIT
+        for scope, layer in scopes:   # the graph ranks on the long words only; given ones still take its slots
+            a = graph.ask(g, {"op": "memory", "scope": scope, "text": " ".join(sorted(want)), "limit": 20 + len(fired)},
                           max(0.0, end - time.monotonic())) or {}
             for n in a.get("nodes") or []:
-                has = _long(n.get("text"))
-                if n.get("id") not in fired and has and len(has & want) >= min(2, len(has)):
-                    out.append((n["id"], f"{layer.capitalize()} memory: {n['text']}", layer))
+                has, key = _long(n.get("text")), "memory:" + hashlib.sha1(str(n.get("id")).encode()).hexdigest()[:12]
+                if key not in fired and has and len(has & want) >= min(2, len(has)):
+                    out.append((key, f"{layer.capitalize()} memory: {n['text']}", layer))
     except Exception:   # a provider that breaks the contract costs the memory, not the rules
         pass
     finally:

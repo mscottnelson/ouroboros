@@ -14319,6 +14319,18 @@ class MemoryByPrompt(unittest.TestCase):
         self.assertIn("Refund rule", said)
         self.assertIn("left out", said)
 
+    def test_short_words_and_entries_already_given_never_crowd_out_a_match(self):
+        for i in range(25):
+            self.remember("stream:st1", f"the and for you are not {i}", i)
+        self.remember("stream:st1", "Invoices monthly", 99)
+        self.assertIn("Invoices monthly", self.ask("the and for you are not: invoices monthly?"))
+        for i in range(25):
+            self.remember("stream:st1", f"Ledger close step {i} needs ledger sign-off", 100 + i)
+        given = set()
+        for _ in range(3):
+            given |= set(re.findall(r"step (\d+)", self.ask("ledger close sign-off?", sid="s-9")))
+        self.assertEqual(len(given), 25)
+
     def test_a_broken_sidecar_gives_no_sidecar_memory(self):
         self.remember("sidecar:personal", "Deploy the shop with the staging profile first", 3)
         self.assertIn("staging profile", self.ask("how do I deploy the shop?", sid="s-1"))
