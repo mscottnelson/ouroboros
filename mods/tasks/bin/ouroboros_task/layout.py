@@ -3,7 +3,7 @@
 Ouroboros's data lives in its own `ouroboros` folders (XDG, on macOS too; caches in ~/Library/Caches
 there), never under Herdr's name:
 
-  config  ~/.config/ouroboros/          settings.json, model-picks.json
+  config  ~/.config/ouroboros/          settings.json, model-picks.json, sidecars/ (sidecars.py)
   data    ~/.local/share/ouroboros/     tasks/, artifacts/, secrets/{vault.json,remote}, worktrees/ (new
                                         tasks' worktrees; a setting picks another root), tools.json, LAYOUT
   state   ~/.local/state/ouroboros/     service/ (the web service's token, socket, log, usage), browser/
@@ -140,6 +140,10 @@ class Where:
     def path(self, kind):
         """Where `kind` is now: the new path once migrated, else the old one."""
         return self.new(kind) if self.migrated else self.old(kind)
+
+    def sidecars(self):
+        """The sidecars' folders (sidecars.py): config, never moved (sidecars came after the move)."""
+        return os.path.join(self.roots["config"], "sidecars")
 
     def worktrees(self, setting=None):
         """Where new task worktrees go: the setting's folder (Settings > Tasks > Worktree folder), else

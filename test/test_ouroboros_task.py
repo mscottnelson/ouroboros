@@ -14154,6 +14154,125 @@ class ContextRules(unittest.TestCase):
             self.assertIn("record", self.stop_note(repo))
 
 
+class Sidecars(unittest.TestCase):
+    """snakeherdr unit 3.5 (docs/ouroboros.md "Sidecars: personal and work"): a session in a work-scoped folder (by a
+    path glob or a git remote's owner) gets the work sidecar's rules and identity, never the personal one's; anywhere
+    else, the personal one's. ContextRules' world, with throwaway sidecars."""
+
+    hook, context, rule = ContextHooks.hook, ContextHooks.context, ContextRules.rule
+
+    def setUp(self):
+        ContextRules.setUp(self)
+        self.cars = os.path.join(self.tmp, "sidecars")
+        p = self.mock.patch.dict(os.environ, {"OUROBOROS_TASK_SIDECARS": self.cars})
+        p.start()
+        self.addCleanup(p.stop)
+        self.car("personal", {"identity": {"name": "Ada", "email": "ada@home.example", "gh": "ada"}}, "Personal style.")
+        self.car("work", {"scope": {"paths": [os.path.join(self.tmp, "work")], "owners": ["Acme"]},
+                          "identity": {"name": "Ada L", "email": "ada@acme.example", "gh": "ada-acme"}}, "Work style.")
+
+    def car(self, name, conf, style):
+        os.makedirs(os.path.join(self.cars, name), exist_ok=True)
+        with open(os.path.join(self.cars, name, "sidecar.json"), "w") as f:
+            json.dump(conf, f)
+        self.rule(os.path.join(self.cars, name, "rules"), "style", 'paths: ["**/*.py"]', style)
+
+    def git(self, cwd, *args):
+        subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True)
+
+    def tool(self, cwd, session, tool_input, tool="Read"):
+        return self.context("PreToolUse", {"session_id": session, "cwd": cwd, "tool_name": tool, "tool_input": tool_input})
+
+    def assertWork(self, cwd, session):
+        text = self.tool(cwd, session, {"file_path": os.path.join(cwd, "src", "a.py")})
+        self.assertIn("Work style.", text)
+        self.assertNotIn("Personal style", text)
+        self.assertNotIn("personal", text)   # not even named as another layer's rule
+        who = self.tool(cwd, session, {"command": "git commit -m x"}, "Bash")
+        self.assertIn("ada@acme.example", who)
+        self.assertIn("ada-acme", who)
+        self.assertNotIn("ada@home.example", who)
+
+    def test_a_folder_of_a_work_owners_repo_gets_the_work_sidecar(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "git@github.com:acme/app.git")
+        self.assertWork(self.folder, "s-1")
+
+    def test_a_folder_under_a_work_path_and_a_worktree_of_one_get_the_work_sidecar(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        self.assertWork(repo, "s-1")
+        self.git(repo, "init", "-q")
+        self.git(repo, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "--allow-empty", "-m", "x")
+        tree = os.path.join(self.tmp, "trees", "api-1")
+        self.git(repo, "worktree", "add", "-q", tree)
+        self.assertWork(tree, "s-2")
+
+    def test_a_git_file_naming_a_work_repo_is_not_its_worktree(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        self.git(repo, "init", "-q")
+        with open(os.path.join(self.folder, ".git"), "w") as f:   # what a cloned repo could carry
+            f.write("gitdir: " + os.path.join(repo, ".git") + "\n")
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"))
+
+    def test_an_owner_with_its_host_matches_only_that_host(self):
+        self.car("work", {"scope": {"owners": ["github.com/acme"]}, "identity": {"email": "ada@acme.example"}}, "Work style.")
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "https://evil.example/acme/app.git")
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"))
+        self.git(self.folder, "remote", "add", "up", "ssh://git@github.com:22/Acme/app.git")
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-2", {"command": "git commit -m x"}, "Bash"))
+
+    def test_anywhere_else_gets_the_personal_sidecar_and_never_the_work_one(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "https://github.com/someone/app.git")
+        text = self.tool(self.folder, "s-1", {"file_path": os.path.join(self.folder, "a.py")})
+        self.assertIn("Personal style.", text)
+        self.assertNotIn("Work style", text)
+        who = self.tool(self.folder, "s-1", {"command": "gh pr list"}, "Bash")
+        self.assertIn("ada@home.example", who)
+        self.assertNotIn("acme", who)
+
+    def test_a_broken_or_ambiguous_sidecar_gives_none_and_says_so(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        commit = lambda sid: self.tool(repo, sid, {"command": "git commit -m x"}, "Bash")  # noqa: E731
+        with open(os.path.join(self.cars, "work", "sidecar.json"), "w") as f:
+            f.write('{"scope": {"paths": ["x"],}}')   # a typo
+        got = commit("s-1")
+        self.assertIn("work can't be read", got)
+        self.assertNotIn("ada@", got)
+        self.car("work", {"scope": {"paths": repo}}, "Work style.")   # a scope that isn't a list
+        self.assertIn("work can't be read", commit("s-2"))
+        self.car("work", {"identity": {"email": "ada@acme.example"}}, "Work style.")   # two with no scope
+        got = commit("s-3")
+        self.assertIn("personal, work all have no scope", got)
+        self.assertNotIn("ada@", got)
+
+    def test_the_sidecar_is_where_a_command_acts_not_where_the_session_began(self):
+        repo = os.path.join(self.tmp, "work", "api")
+        os.makedirs(repo)
+        got = self.tool(self.tmp, "s-1", {"command": f"cd {repo} && git commit -m x"}, "Bash")
+        self.assertIn("ada@acme.example", got)
+        self.assertNotIn("ada@home.example", got)
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-2", {"command": f"git -C {repo} -c a=b commit -m x"}, "Bash"))
+        self.assertIn("ada@home.example", self.tool(self.folder, "s-2", {"command": "git commit -m y"}, "Bash"))   # its own
+
+    def test_git_options_before_the_subcommand_still_call_the_identity(self):
+        self.git(self.folder, "init", "-q")
+        self.git(self.folder, "remote", "add", "origin", "git@github.com:acme/app.git")
+        self.assertIn("ada@acme.example", self.tool(self.folder, "s-1", {"command": "git -C . -c x=y --no-pager commit -m x"}, "Bash"))
+
+    def test_an_edit_to_a_sidecar_is_flagged(self):
+        self.assertTrue(self.rules.is_workflow(os.path.join(self.cars, "work", "sidecar.json"), self.folder))
+
+    def test_no_sidecars_no_layer(self):
+        import shutil
+        shutil.rmtree(self.cars)
+        self.assertEqual(self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"), "")
+
+
 class AgentBudget(unittest.TestCase):
     """A Guide's soft agent budget: its space's running task agents weighed by model cost, one
     unit being 20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra. Over it, a start still works and says so."""
