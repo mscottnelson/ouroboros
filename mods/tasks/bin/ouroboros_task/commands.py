@@ -154,10 +154,7 @@ def cmd_add(args):
         # The person's setting wins: worktrees off for this repo means in the folder, --worktree or not.
         mode = "here" if args.here or not worktrees_on(s) else "worktree"
         t = s.new(args.title.strip(), prompt, mode)
-        space = bare(args.space) if args.space else (space_for_folder(s.loc["folder"], caller_space()) or caller_space())
-        if space:
-            # the space it is for, from the start (3.2: a task not started yet shows there, and `edit --space` moves it)
-            t["space"] = bare(space)
+        space = new_space(s, t, args.space)
         set_opts(t, args, s, space)
         set_base(s, t, args.base, space, new=True)
         set_branch(s, t, getattr(args, "branch", None))
@@ -189,6 +186,14 @@ def cmd_add(args):
         + (f"\nOver budget: {v['budget']['words']}" if v.get("budget") else ""))
 
 
+def new_space(s, t, given):
+    """The space a new task is for, from the start (3.2: a task not started yet shows there, and `edit --space` moves it)."""
+    space = bare(given) if given else (space_for_folder(s.loc["folder"], caller_space()) or caller_space())
+    if space:
+        t["space"] = bare(space)
+    return space
+
+
 def cmd_side(args):
     """L5: an unrelated problem found mid-task, as a todo in the same space linked to the task that found it
     (side_of); the Guide decides when it starts."""
@@ -199,15 +204,15 @@ def cmd_side(args):
         p = s.find(args.id)
         t = s.new(title, f"Found while working on {s.name(p)}: {why}", "here" if not worktrees_on(s) else "worktree")
         t["side_of"] = p["id"]
-        if p.get("space"):
-            t["space"] = p["space"]
-        if p["state"] == "ready" and p.get("details"):
-            p["details"] = with_sides(s, p, p["details"])
+        set_base(s, t, None, new_space(s, t, p.get("space")), new=True)
+        detached_refusal(s, t)
+        if p["state"] == "ready":
+            p["details"] = with_sides(s, p, p.get("details"))
         v = view(s, t)
     say(args, v, f"{s.name(t)} added as a side task of {s.name(p)} (its key, for commands only: {s.ref(t)}). Carry on.")
 
 
-SIDE_LINE = "- Side task"
+SIDE_LINE = re.compile(r"- Side tasks? it found: ")
 
 
 def sides_of(s, t):
@@ -215,7 +220,8 @@ def sides_of(s, t):
 
 
 def own_details(details):
-    return "\n".join(x for x in str(details or "").split("\n") if not x.startswith(SIDE_LINE)).strip()
+    lines = str(details or "").strip().split("\n")
+    return "\n".join(lines[:-1] if SIDE_LINE.match(lines[-1]) else lines).strip()
 
 
 def with_sides(s, t, details):
@@ -224,8 +230,8 @@ def with_sides(s, t, details):
     sides = sides_of(s, t)
     if not sides:
         return own
-    names = ", ".join(f"{quoted(x['title'])} ({STATUSES.get(x['state'], x['state']).lower()})" for x in sides)
-    return "\n".join(x for x in (own, f"{SIDE_LINE}{'s' if len(sides) > 1 else ''} it found: {names}") if x)
+    line_ = f"- Side task{'s' if len(sides) > 1 else ''} it found: " + ", ".join(quoted(x["title"]) for x in sides)
+    return "\n".join(x for x in (own, line_) if x)
 
 
 def detached_refusal(s, t):
@@ -836,7 +842,7 @@ def cmd_ready(args):
             refresh_sessions(s, t, [k for k in live_agents(s.key(t)) if k["address"] == me])
         if t["state"] == "done":
             raise Fail(f"{s.name(t)} is already done.")
-        if not (t.get("exit") or details or (not said and own_details(t.get("details")))):  # a new summary drops older details
+        if not (t.get("exit") or own_details(details) or (not said and own_details(t.get("details")))):  # a new summary drops older details
             raise Fail(f"{s.name(t)} has no exit test: say what shows its goal is met with --details \"…\" (the commands "
                        "you ran and what they gave), then run ready again.")
         wt = t.get("worktree") if t.get("mode") == "worktree" else None

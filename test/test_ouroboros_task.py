@@ -10674,9 +10674,32 @@ class SideTasks(unittest.TestCase):
         # the card: its details end with the side task, said again (not twice) on a later ready
         self.task_state(1, "running")
         self.ready()
-        self.assertEqual(self.task(1)["details"], '- Ran the login test.\n- Side task it found: "Flaky clock test" (to do)')
+        self.assertEqual(self.task(1)["details"], '- Ran the login test.\n- Side task it found: "Flaky clock test"')
         self.ready(summary=None, details=None)
         self.assertEqual(self.task(1)["details"].count("Side task"), 1)
+
+    def test_a_workers_own_side_words_stay_and_a_ready_task_gets_the_line(self):
+        self.add("Fix login")
+        self.run_cmd(self.commands.cmd_edit, id="APP-1", exit="the login test passes")
+        self.task_state(1, "running")
+        own = "- Ran the login test.\n- Side task flake in test_clock seen, not fixed"
+        self.ready(details=own)
+        self.assertEqual(self.task(1)["details"], own)
+        self.ready(summary="Login works again.", details=None)  # Ready with an exit test and no details
+        self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails at midnight")
+        self.assertEqual(self.task(1)["details"], '- Side task it found: "Flaky clock test"')
+
+    def test_side_is_placed_as_add_places_a_task(self):
+        self.add("Fix login")
+        subprocess.run(["git", "-C", self.folder, "checkout", "-q", "--detach"], check=True)
+        if self.task(1)["mode"] == "worktree":
+            with self.assertRaisesRegex(self.Fail, "detached"):
+                self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails")
+        from unittest import mock
+        subprocess.run(["git", "-C", self.folder, "checkout", "-q", "main"], check=True)
+        with mock.patch.object(self.commands, "caller_space", lambda: "sp3"):
+            self.run_cmd(self.commands.cmd_side, id="APP-1", title="Flaky clock test", why="test_clock fails")
+        self.assertEqual(self.task(2)["space"], "sp3")
 
     def task_state(self, n, state):
         with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
