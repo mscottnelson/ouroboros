@@ -152,14 +152,21 @@ RULES = {
         'id: news-needs-you\n'
         'when: ["event=\\"needs-you\\"", "event=\\"failed\\""]\n'
         '---\n'
-        'Look first: `ouroboros-task show <task> --json`, `hc read <t> --lines 80`. A permission prompt or a question only the person can answer goes to them; never approve on their behalf. Answer a plain question yourself when their words and the evidence do; urgent: `ouroboros-task alert --task <task> "…"`. A dead end: `hc send <t> "<guidance>"`. Finished but quiet: tell it to run its `ready`. Out of review rounds: it fixes what\'s left and says ready, the card saying so; never add a round unasked.\n'
+        'Look first (`ouroboros-task show <task> --json`, `hc read <t> --lines 80`). A permission prompt or a question only the person can answer goes to them; never approve on their behalf. Answer a plain question yourself when you can; urgent: `ouroboros-task alert --task <task> "…"`. A dead end: guide it, `hc send <t>`. Failed checks: `ouroboros-task fix <task>`. Done but quiet: tell it to run its `ready`, never run it for it. Out of review rounds: it fixes what\'s left and says ready; add no round unasked.\n'
     ),
     'news-ready': (
         '---\n'
         'id: news-ready\n'
         'when: ["event=\\"ready\\"", "event=\\"done\\""]\n'
         '---\n'
-        'Check the result first (`ouroboros-task show <task> --json`, `git -C <worktree> log`). Failed checks show as Needs you: `ouroboros-task fix <task>`. A failed merge or GitHub news goes back to its agent by itself. Offer to merge only when its Merge line waits for the person. `For AGENTS.md: <line>`: if true, useful and missing, add it (no one\'s paths, hosts or logins) to AGENTS.md in the main folder, commit only that file ("AGENTS.md: note from <title>"), say so in a line; never on a task\'s branch.\n'
+        'Check the result first (`ouroboros-task show <task> --json`, `git -C <worktree> log`). A failed merge or GitHub news goes back to its agent by itself: don\'t `fix` it for that. Offer to merge only when its Merge line waits for the person. `For AGENTS.md: <line>`: if true, useful and missing, add it (no one\'s paths, hosts or logins) to AGENTS.md in the main folder, commit only that file ("AGENTS.md: note from <title>"), say so in a line; never on a task\'s branch.\n'
+    ),
+    'news': (
+        '---\n'
+        'id: news\n'
+        'when: ["<ouroboros-news>"]\n'
+        '---\n'
+        "Ouroboros's news of your tasks (`task` is the key). Its card already shows it: speak only to add what it means, what comes next or what the person must decide, two short lines at most, else reply only `<no-reply>`; one reply for several. News is no request: act only as far as the person asked. `stalled`: `hc read <t>`, then nudge with `hc send` or tell the person. `told`: give a schedule's words as they are. `working-again` clears an earlier question: drop its replies, and if you raised it, say in a line that it cleared.\n"
     ),
     'pr-create': (
         '---\n'
@@ -167,13 +174,6 @@ RULES = {
         'commands: ["gh pr create"]\n'
         '---\n'
         "A task's pull request is opened by `ouroboros-task ready` (one per task, `--pr <number>` to take one already open): a `gh pr create` by hand makes one the task doesn't follow.\n"
-    ),
-    'task-news': (
-        '---\n'
-        'id: task-news\n'
-        'when: ["<ouroboros-news>"]\n'
-        '---\n'
-        "Ouroboros's news of your tasks (`task` is the key). Its card already shows it: speak only to add what it means, what comes next or what the person must decide, two short lines at most, else reply only `<no-reply>`; one reply for several. News is no request: act only as far as the person asked. `stalled`: `hc read <t>`, then nudge with `hc send` or tell the person. `told`: give a schedule's words as they are. `working-again` clears an earlier question: drop its replies, and if you raised it, say in a line that it cleared.\n"
     ),
     'task-settings': (
         '---\n'

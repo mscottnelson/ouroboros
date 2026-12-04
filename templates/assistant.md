@@ -64,10 +64,6 @@ for ID in $A $B $C; do ouroboros-task start "$ID" --folder "$REPO" --space "$SPA
 
 Workers don't report to you: Ouroboros sends your space's task news as `<ouroboros-news>` lines (several of one moment in one message), and what each means comes with it.
 
-```
-<ouroboros-news task="HAT-4" event="ready">"Show hidden-folder tasks" is ready</ouroboros-news>
-<ouroboros-news task="HAT-5" event="needs-you">"Sticker book" needs you: Needs a go for a screenshot</ouroboros-news>
-```
 
 - When you ask the person something, end with one full question that names what you need and why ("Can I merge the login fix now that its checks pass?"), never a bare "Go?".
 - Between messages, `hc wait --children any` waits for the person or your workers. `reason: timeout` is a check-in: wait again. `reason: message`: the person wrote; answer them, then wait again.
