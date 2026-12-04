@@ -4,8 +4,6 @@ A team of agents on your machines, growing toward a team that measures and impro
 
 Tell a Guide what needs doing. It breaks the work into tasks, gives each agent an archetype and a brief, and brings decisions back to you. Ouroboros runs on [herdr-core](https://herdr.dev), which holds the agents' terminals and connects your machines. The web app is where you talk to the team, follow its work and decide what lands.
 
-[![Ouroboros on a desktop and phone](assets/ouroboros-launch.webp)](assets/ouroboros-launch.mp4)
-
 ## The team today
 
 **Okeanos** is the root Guide. Each **space** has its own Guide and chat; **streams** group spaces in a nested sidebar and can have lead Guides and memory. Tasks can run in separate git worktrees, with fresh reviewers and cards for questions, permissions and approval.
