@@ -183,6 +183,7 @@ runs it (K2). Streams arrive with 4.1.
 | `put` | add or update nodes and edges, idempotent by id |
 | `node(id)`, `nodes(scope?, kind?, state?)` | one node; nodes by kind or state (the minimap's running tasks) |
 | `subtree(id, edge?)` | what a node oversees, all the way down, with the edges among them (the minimap) |
+| `graph(scope)`, `changes(since?)` | a whole scope's nodes and the edges among them, with `at`; `at` moves on any write, so `changes` is the feed a page polls (the loop DAG minimap) |
 | `open_questions(scope)` | a Guide's batch and its report |
 | `decisions(scope, settled?)` | a Guide rebuilding a plan; a worker's brief naming what is already settled |
 | `memory(scope, text, limit)` | UserPromptSubmit's memory match |

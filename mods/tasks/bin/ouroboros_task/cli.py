@@ -642,10 +642,11 @@ def main():
     c = sub.add_parser("graph", help="the knowledge graph: one operation as JSON (put reads {nodes, edges} on stdin); "
                        "sync puts this machine's loop in it, serve speaks JSON lines")
     c.add_argument("op", choices=["hello", "put", "node", "nodes", "subtree", "open_questions", "decisions", "memory",
-                                  "plan", "related", "compress", "sync", "serve"])
+                                  "plan", "related", "compress", "graph", "changes", "sync", "serve"])
     for k in ("id", "scope", "kind", "state", "text", "edge"):
         c.add_argument(f"--{k}")
     c.add_argument("--limit", type=int)
+    c.add_argument("--since", type=int)
     c.add_argument("--settled", choices=["yes", "no"])
     c.set_defaults(fn=lambda a: __import__("ouroboros_task.graph", fromlist=["cmd_graph"]).cmd_graph(a), json=True)
     c = sub.add_parser("_track")

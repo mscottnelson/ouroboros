@@ -10,7 +10,8 @@ import sys
 import urllib.parse
 
 CONTRACT = "1"
-OPS = ("hello", "put", "node", "nodes", "subtree", "open_questions", "decisions", "memory", "plan", "related", "compress")
+OPS = ("hello", "put", "node", "nodes", "subtree", "open_questions", "decisions", "memory", "plan", "related", "compress",
+       "graph", "changes")
 LOOP_KINDS = {"okeanos", "stream", "space", "guide", "task", "agent", "subagent"}
 KINDS = LOOP_KINDS | {"plan", "decision", "question", "memory", "evidence"}
 EDGES = {"in-plan", "decides", "answers", "side-of", "after", "supersedes", "cites", "oversees", "in-stream", "in-space"}
@@ -183,6 +184,12 @@ def answer(g, req):
     N, E = g.nodes, [_edge(e) for e in g.edges.values()]
     scope = req.get("scope")
     inscope = [n for n in N.values() if scope is None or n["scope"] == scope]
+    if op == "changes":  # the change feed: `at` moves whenever any write lands, here or from another process
+        since = req.get("since")
+        return {"at": g.seq, "changed": not isinstance(since, int) or g.seq > since}
+    if op == "graph":
+        ids = {n["id"] for n in inscope}
+        return {"at": g.seq, "nodes": _sorted(inscope), "edges": [e for e in E if e["from"] in ids and e["to"] in ids]}
     if op == "node":
         return {"node": N.get(req.get("id"))}
     if op == "nodes":
@@ -266,13 +273,16 @@ def derive(lists, guides, terms, machine):
         t = term.get(g["address"])
         state = ((t.get("status") or "live") if t else "gone") if local else "live"
         i = "okeanos" if g.get("role") == "everything" else f"guide:{g['target']}"
-        node(i, "okeanos" if i == "okeanos" else "guide", state=state, machine=g.get("machine"), address=g["target"])
-        if g.get("space"):
-            node(f"space:{g['space']}", "space", name=g.get("space_name"), machine=g.get("machine"))
-            edge(i, "in-space", f"space:{g['space']}")
+        # a space id is its machine's own: one reached over a link carries the route, as the web app's place id does
+        sp = g.get("space") and (f"{g['route']}/{g['space']}" if g.get("route") else g["space"])
+        node(i, "okeanos" if i == "okeanos" else "guide", state=state, machine=g.get("machine"), address=g["target"],
+             space=sp or None, name=g.get("space_name"))
+        if sp:
+            node(f"space:{sp}", "space", name=g.get("space_name"), machine=g.get("machine"))
+            edge(i, "in-space", f"space:{sp}")
             if g.get("stream"):
                 node(f"stream:{g['stream']}", "stream", machine=g.get("machine"))
-                edge(f"space:{g['space']}", "in-stream", f"stream:{g['stream']}")
+                edge(f"space:{sp}", "in-stream", f"stream:{g['stream']}")
         if local:
             gid[g["address"]] = i
             by_space.setdefault(g.get("space"), i)
@@ -355,7 +365,7 @@ def cmd_graph(args):
     if args.op == "put":
         body = json.load(sys.stdin)
         req.update(nodes=body.get("nodes"), edges=body.get("edges"))
-    for k in ("id", "scope", "kind", "state", "text", "limit", "edge"):
+    for k in ("id", "scope", "kind", "state", "text", "limit", "edge", "since"):
         if getattr(args, k, None) is not None:
             req[k] = getattr(args, k)
     if args.settled:
