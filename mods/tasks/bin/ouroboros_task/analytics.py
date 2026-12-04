@@ -550,11 +550,11 @@ def _others():
         return []
 
 
-def _theirs(machine, argv):
-    """ouroboros-task analytics on one of the person's own machines, over its herdr-core link: its JSON, or None."""
+def _theirs(machine, argv, cmd="analytics"):
+    """ouroboros-task `cmd` on one of the person's own machines, over its herdr-core link: its JSON, or None."""
     from .cli import remote_run
     try:
-        r = remote_run(machine, ["analytics", *argv, "--here", "--json"], timeout=60)
+        r = remote_run(machine, [cmd, *argv, "--here", "--json"], timeout=60)
         return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 and r.stdout.strip() else None
     except Exception:
         return None
@@ -775,3 +775,84 @@ def _person_text(o):
     if o.get("type") == "user":
         return _text(m.get("content")), o.get("uuid") or id(o)
     return (_text(m.get("content")), id(o)) if o.get("type") == "message" else ("", None)  # pi
+
+
+# ---- scorecards: the ledger's done tasks grouped, each group's outcomes (docs/ouroboros.md, Measuring) -------------
+
+def _now_ms():
+    return int(time.time() * 1000)
+
+
+def ledger(lists, evs, now_ms=None):
+    """One row per task done in `evs` (its last task.done): who did it, its tokens and its outcomes, ids and numbers
+    only. `lists` is [(repo folder, tasks)]: a task still there is read in its repo and session logs too."""
+    found = {t["ref"]: (folder, t) for folder, tasks in lists for t in tasks if isinstance(t, dict) and isinstance(t.get("ref"), str)}
+    done = {e["task"]: e for e in evs if isinstance(e, dict) and e.get("e") == "task.done" and isinstance(e.get("task"), str)}
+    rows = []
+    for ref, e in done.items():
+        folder, t = found.get(ref, (None, {"ref": ref}))
+        rows.append({"task": ref, "kind": t.get("kind") or e.get("archetype"), "archetype": e.get("archetype"),
+                     "version": e.get("archetype_version"), "harness": e.get("agent"), "model": e.get("model"),
+                     "effort": e.get("effort"), "tokens_in": e.get("tokens_in"), "tokens_out": e.get("tokens_out"),
+                     **outcomes(t, evs, folder, now_ms)})
+    return rows
+
+
+def card(rows):
+    """A group's figures. A not-yet-known outcome counts in neither part of its [yes, known]."""
+    n = len(rows)
+    known = lambda k: [r[k] for r in rows if isinstance(r.get(k), bool)]
+    tokens = [r["tokens_in"] + (r.get("tokens_out") or 0) for r in rows if isinstance(r.get("tokens_in"), int)]
+    return {"tasks": n, "first_time": sum(not r["sent_back"] for r in rows), "sent_back": sum(r["sent_back"] for r in rows),
+            "review_rounds": round(sum(r["review_rounds"] for r in rows) / n, 1) if n else 0,
+            "reopened": sum(r["reopened"] > 0 for r in rows),
+            "follow_up_fix": [sum(known("follow_up_fix")), len(known("follow_up_fix"))],
+            "reverted": [sum(known("reverted")), len(known("reverted"))],
+            "thumbs_up": sum(r["thumbs_up"] for r in rows), "thumbs_down": sum(r["thumbs_down"] for r in rows),
+            "tokens_per_accepted": round(sum(tokens) / len(tokens)) if tokens else None}
+
+
+ROUTE = ("kind", "harness", "model", "effort")
+
+
+def scores(rows):
+    """Scorecards per archetype@hash, and per task kind × harness × model × effort, most tasks first."""
+    def by(key):
+        groups = {}
+        for r in rows:
+            groups.setdefault(key(r), []).append(r)
+        return sorted(groups.items(), key=lambda kv: (-len(kv[1]), str(kv[0])))
+    arch = lambda r: f"{r.get('archetype') or '?'}@{r['version']}" if r.get("version") else r.get("archetype") or "?"
+    return {"tasks": len(rows),
+            "by_archetype": [{"archetype": k, **card(v)} for k, v in by(arch)],
+            "by_route": [{**dict(zip(ROUTE, k)), **card(v)} for k, v in by(lambda r: tuple(r.get(x) for x in ROUTE))]}
+
+
+def _card_words(c):
+    yes = lambda k: f"{c[k][0]} of {c[k][1]}"
+    return (f"{c['tasks']} tasks, {c['first_time']} first time, {c['review_rounds']} review rounds, {c['reopened']} reopened, "
+            f"follow-up fix {yes('follow_up_fix')}, reverted {yes('reverted')}, 👍 {c['thumbs_up']} 👎 {c['thumbs_down']}"
+            + (f", {c['tokens_per_accepted']} tokens a task" if c["tokens_per_accepted"] is not None else ""))
+
+
+def cmd_scores(args):
+    days = max(1, min(int(args.days or KEEP_DAYS), 3660))
+    now = _now_ms()
+    from .store import read_list, store_files
+    lists = [(d["folder"], d["tasks"]) for d in map(read_list, store_files())]
+    rows, unreached = ledger(lists, events(days, now), now), []
+    for m in [] if args.here else _others():
+        r = _theirs(m, ["--days", str(days)], cmd="scores")
+        if r is None:
+            unreached.append(m)
+        else:
+            rows += [dict(x, machine=m) for x in r.get("rows") or [] if isinstance(x, dict)]
+    out = {"days": days, **scores(rows), "rows": rows, "unreached": unreached}
+    if args.json:
+        print(json.dumps(out, separators=(",", ":")))
+        return 0
+    lines = [f"{out['tasks']} tasks done in the last {days} days."]
+    lines += [f"{c['archetype']}: {_card_words(c)}" for c in out["by_archetype"]]
+    lines += [f"{' '.join(str(c[k] or '?') for k in ROUTE[1:])} ({c['kind'] or '?'}): {_card_words(c)}" for c in out["by_route"]]
+    print("\n".join(lines) + (f"\n(Not reached: {', '.join(unreached)}.)" if unreached else ""))
+    return 0

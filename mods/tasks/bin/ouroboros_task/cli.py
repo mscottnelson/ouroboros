@@ -649,6 +649,12 @@ def main():
     c.add_argument("--here", action="store_true", help="this machine only, not your other machines too")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=analytics.cmd_analytics)
+    c = sub.add_parser("scores", help="scorecards from personal analytics: done tasks' outcomes per archetype@hash and per "
+                       "task kind × harness × model × effort")
+    c.add_argument("--days", type=int, help=f"tasks done in the last N days (default {analytics.KEEP_DAYS}, all the record keeps)")
+    c.add_argument("--here", action="store_true", help="this machine only, not your other machines too")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=analytics.cmd_scores)
     c = sub.add_parser("graph", help="the knowledge graph: one operation as JSON (put reads {nodes, edges} on stdin); "
                        "sync puts this machine's loop in it, serve speaks JSON lines, check tests the settings' provider "
                        "(writing scope graph-check)")

@@ -500,7 +500,7 @@ nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, 
 session logs. 5.3: each task's outcomes (`analytics.outcomes`): sent back, review rounds and reopened from its
 history; a follow-up fix is a commit within 14 days of done that changes a line the task's own commits (or its squash)
 wrote; a revert is a commit whose "This reverts commit" names one of them or its merge; both unknown until merged and,
-for a follow-up fix, until the 14 days end; 👍 and 👎 are the person's reactions in its agents' session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
+for a follow-up fix, until the 14 days end; 👍 and 👎 are the person's reactions in its agents' session logs. 5.4: `ouroboros-task scores`, the ledger's done tasks grouped per `archetype@hash` and per task kind × harness × model × effort, each group's outcomes and tokens per accepted task; a task's kind is its archetype's name until tasks carry one. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
 `ouroboros-task verify` starts a round's reviewers and verifier; the worker's review bullet is one line. L4: a worker's
 Status line moves its task at Stop. L5: `ouroboros-task side`, a todo linked to the task that found it. L6: `ouroboros-task
 plan` (new, add, decide, park, show, close, list), the record in the graph with `in-plan` edges; a Guide's SessionStart
