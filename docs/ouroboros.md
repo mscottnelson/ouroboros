@@ -497,7 +497,10 @@ a `when:` tag on the tag with attributes, and a worker's status nudge after 5 qu
 groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. 4.2: a stream's lead Guide (`ouroboros-task stream`, labelled `ouroboros.stream`), its bearings naming its stream, and stream memory (`ouroboros-task memory add|find`, graph scope `stream:<id>`). K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
-session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
+session logs. 5.3: each task's outcomes (`analytics.outcomes`): sent back, review rounds and reopened from its
+history; a follow-up fix is a commit within 14 days of done that changes a line the task's own commits (or its squash)
+wrote; a revert is a commit whose "This reverts commit" names one of them or its merge; both unknown until merged and,
+for a follow-up fix, until the 14 days end; 👍 and 👎 are the person's reactions in its agents' session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
 `ouroboros-task verify` starts a round's reviewers and verifier; the worker's review bullet is one line. L4: a worker's
 Status line moves its task at Stop. L5: `ouroboros-task side`, a todo linked to the task that found it. L6: `ouroboros-task
 plan` (new, add, decide, park, show, close, list), the record in the graph with `in-plan` edges; a Guide's SessionStart
