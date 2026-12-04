@@ -386,17 +386,21 @@ def changes(before, tasks, space_of=None, now_ms=None):
 
 # ---- tokens: each agent's own session log on this machine; no provider is asked ------------------------------------
 
-def tokens_of(path):
-    """{"in", "out"} from one Claude Code, Codex or pi session log (and a Claude log's subagents), or None. "in" counts
-    cached input too, as each harness's usage reports it; each line is read by its own shape, so no kind is needed."""
-    seen, tin, tout, codex, found = {}, 0, 0, None, False
-    paths = [path] + sorted(glob.glob(os.path.join(path[:-6] if path.endswith(".jsonl") else path, "subagents", "*.jsonl")))
-    for p in paths:
+def tokens_of(paths):
+    """{"in", "out"} over Claude Code, Codex and pi session logs (and a Claude log's subagents), or None when none
+    could be read. Each file counts once, and a Claude reply once by its id, which a resumed session's copy repeats.
+    "in" counts cached input too, as each harness's usage reports it. Each line is read by its own shape."""
+    files = []
+    for path in [paths] if isinstance(paths, str) else paths:
+        if isinstance(path, str):
+            files += [path] + sorted(glob.glob(os.path.join(path[:-6] if path.endswith(".jsonl") else path, "subagents", "*.jsonl")))
+    replies, tin, tout, found = {}, 0, 0, False
+    for p in dict.fromkeys(os.path.realpath(f) for f in files):
         try:
             f = open(p, errors="replace")
         except OSError:
             continue
-        found = True
+        found, codex = True, None
         with f:
             for line in f:
                 if '"usage"' not in line and '"token_count"' not in line:
@@ -405,44 +409,73 @@ def tokens_of(path):
                     o = json.loads(line)
                 except ValueError:
                     continue
-                if not isinstance(o, dict):
-                    continue
-                m = o.get("message")
+                m = o.get("message") if isinstance(o, dict) else None
                 u = m.get("usage") if isinstance(m, dict) else None
                 if isinstance(u, dict) and "input_tokens" in u:  # Claude Code: one reply may span lines with one id
-                    seen[(p, m.get("id") or len(seen))] = (sum(_n(u.get(k)) for k in ("input_tokens", "cache_creation_input_tokens",
-                                                                                     "cache_read_input_tokens")), _n(u.get("output_tokens")))
+                    k = m.get("id") if isinstance(m.get("id"), str) else (p, len(replies))
+                    replies[k] = (sum(_n(u.get(x)) for x in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
+                                  _n(u.get("output_tokens")))
                 elif isinstance(u, dict) and "input" in u:  # pi: input excludes its cache reads and writes
-                    tin += sum(_n(u.get(k)) for k in ("input", "cacheRead", "cacheWrite"))
+                    tin += sum(_n(u.get(x)) for x in ("input", "cacheRead", "cacheWrite"))
                     tout += _n(u.get("output"))
-                elif o.get("type") == "event_msg" and (o.get("payload") or {}).get("type") == "token_count":
-                    total = ((o["payload"].get("info") or {}).get("total_token_usage"))  # Codex: a running total
+                elif isinstance(o, dict) and isinstance(o.get("payload"), dict) and o["payload"].get("type") == "token_count":
+                    info = o["payload"].get("info")  # Codex: a running total per rollout
+                    total = info.get("total_token_usage") if isinstance(info, dict) else None
                     if isinstance(total, dict):
                         codex = (_n(total.get("input_tokens")), _n(total.get("output_tokens")))
+        if codex:
+            tin, tout = tin + codex[0], tout + codex[1]
     if not found:
         return None
-    tin += sum(i for i, _ in seen.values()) + (codex[0] if codex else 0)
-    tout += sum(o for _, o in seen.values()) + (codex[1] if codex else 0)
-    return {"in": tin, "out": tout}
+    return {"in": tin + sum(i for i, _ in replies.values()), "out": tout + sum(o for _, o in replies.values())}
 
 
 def _n(v):
     return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
 
 
+PI_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z_.*\.jsonl$")
+
+
+def pi_logs(a, folder):
+    """A pi agent's session logs: pi files them by folder and start time (its getDefaultSessionDir), and records
+    neither on the agent's row, so take the ones in its folder that started while it ran."""
+    import calendar
+    at = a.get("at")
+    if not isinstance(folder, str) or not isinstance(at, (int, float)):
+        return []
+    end = a.get("ended") if isinstance(a.get("ended"), (int, float)) else at + 86400000
+    home = os.environ.get("PI_CODING_AGENT_DIR") or os.path.join(os.path.expanduser("~"), ".pi", "agent")
+    d = os.path.join(home, "sessions", "--" + re.sub(r"[/\\:]", "-", re.sub(r"^[/\\]", "", folder)) + "--")
+    out = []
+    for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        m = PI_FILE.match(name)
+        if m:
+            ms = calendar.timegm(time.strptime(f"{m.group(1)} {m.group(2)}:{m.group(3)}:{m.group(4)}", "%Y-%m-%d %H:%M:%S")) * 1000 + int(m.group(5))
+            if at - 60000 <= ms <= end:
+                out.append(os.path.join(d, name))
+    return out
+
+
 def task_tokens(t):
-    """{"tokens_in", "tokens_out"} over every agent of task `t` that has a log, or {} when none has."""
-    tin = tout = 0
-    logged = False
+    """{"tokens_in", "tokens_out"} over task `t`'s agents' logs, or {} when none has one. Never raises."""
+    logs = []
     for a in t.get("agents") or []:
-        log = a.get("log") if isinstance(a, dict) else None
-        if not log and isinstance(a, dict) and a.get("session") and a.get("agent") in ("claude", "codex"):
-            from .sessions import log_by_session
-            log = log_by_session(a["agent"], a["session"])
-        n = tokens_of(log) if log else None
-        if n:
-            logged, tin, tout = True, tin + n["in"], tout + n["out"]
-    return {"tokens_in": tin, "tokens_out": tout} if logged else {}
+        try:
+            if a.get("agent") == "pi":  # never a log another harness's search gave it
+                logs += pi_logs(a, a.get("cwd") or t.get("worktree"))
+            elif isinstance(a.get("log"), str):
+                logs.append(a["log"])
+            elif isinstance(a.get("session"), str) and a.get("agent") in ("claude", "codex"):
+                from .sessions import log_by_session
+                logs.append(log_by_session(a["agent"], a["session"]))
+        except Exception:
+            continue
+    try:
+        n = tokens_of([x for x in logs if x])
+    except Exception:
+        n = None
+    return {"tokens_in": n["in"], "tokens_out": n["out"]} if n else {}
 
 
 def _since(a, b):
