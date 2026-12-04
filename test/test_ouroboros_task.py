@@ -14311,6 +14311,77 @@ class Sidecars(unittest.TestCase):
         self.assertEqual(self.tool(self.folder, "s-1", {"command": "git commit -m x"}, "Bash"), "")
 
 
+class MemoryByPrompt(unittest.TestCase):
+    """Unit 3.6 (docs/ouroboros.md "Context, just in time"): a prompt matching an entry of its stream's memory or its
+    sidecar's gets it once a session, within the cap; another stream's or sidecar's never. Sidecars' world, in a stream."""
+
+    hook, context = ContextHooks.hook, ContextHooks.context
+
+    def setUp(self):
+        Sidecars.setUp(self)
+        from ouroboros_task import graph, launch
+        self.graph = graph
+        bar = {"sections": [{"id": "st1", "name": "billing", "machine": None, "spaces": ["sp1"]}]}
+        docs = {"ouroboros": {"value": {"spaces": [{"id": "sp1", "name": "shop", "folder": self.folder}], "spaces-chat": bar}}}
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else None),
+                  self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    car, rule = Sidecars.car, ContextRules.rule
+
+    def remember(self, scope, text, i):
+        self.graph.ask(self.graph.client(), {"op": "put", "nodes": [{"id": f"memory:{scope}-{i}", "kind": "memory",
+                                                                      "scope": scope, "text": text}]})
+
+    def ask(self, text, sid="s-1", cwd=None):
+        return self.context("UserPromptSubmit", {"session_id": sid, "cwd": cwd or self.folder, "prompt": text})
+
+    def test_a_prompt_matching_stream_or_sidecar_memory_gets_it_once_within_the_cap(self):
+        self.remember("stream:st1", "Invoices go out on the first business day of each month", 1)
+        self.remember("stream:st2", "Invoices in the other stream are weekly", 2)
+        self.remember("sidecar:personal", "Deploy the shop with the staging profile first", 3)
+        self.remember("sidecar:work", "Deploy with the acme release train", 4)
+        said = self.ask("when do invoices go out this month, and how do I deploy the shop?")
+        self.assertIn("first business day", said)
+        self.assertIn("staging profile", said)
+        self.assertNotIn("weekly", said)        # another stream's
+        self.assertNotIn("release train", said)   # another sidecar's
+        self.assertEqual(self.ask("invoices: when do they go out each month? deploy the shop?"), "")   # once a session
+        self.assertIn("first business day", self.ask("invoices go out which month day?", sid="s-2"))
+        self.assertEqual(self.ask("the and for you"), "")   # small words alone match nothing
+        for i in range(40):   # a flood of matches stays under the cap, and says how many were left out
+            self.remember("stream:st1", f"Refund rule {i}: refunds over {i}00 dollars need a second approver " + "x" * 80, 10 + i)
+        said = self.ask("who approves refunds over the dollars limit?", sid="s-3")
+        self.assertLessEqual(len(said), self.ouro.CAP)
+        self.assertIn("Refund rule", said)
+        self.assertIn("left out", said)
+
+    def test_short_words_and_entries_already_given_never_crowd_out_a_match(self):
+        for i in range(25):
+            self.remember("stream:st1", f"the and for you are not {i}", i)
+        self.remember("stream:st1", "Invoices monthly", 99)
+        self.assertIn("Invoices monthly", self.ask("the and for you are not: invoices monthly?"))
+        for i in range(25):
+            self.remember("stream:st1", f"Ledger close step {i} needs ledger sign-off", 100 + i)
+        given = set()
+        for _ in range(3):
+            given |= set(re.findall(r"step (\d+)", self.ask("ledger close sign-off?", sid="s-9")))
+        self.assertEqual(len(given), 25)
+
+    def test_a_broken_sidecar_gives_no_sidecar_memory(self):
+        self.remember("sidecar:personal", "Deploy the shop with the staging profile first", 3)
+        self.assertIn("staging profile", self.ask("how do I deploy the shop?", sid="s-1"))
+        os.makedirs(os.path.join(self.cars, "broken"))
+        with open(os.path.join(self.cars, "broken", "sidecar.json"), "w") as f:
+            f.write("{")
+        self.assertNotIn("staging profile", self.ask("how do I deploy the shop?", sid="s-2"))
+
+    def test_a_graph_that_does_not_answer_holds_nothing_up(self):
+        with self.mock.patch.object(self.graph, "ask", lambda *a, **k: None):
+            self.assertEqual(self.ask("when do invoices go out?"), "")
+
+
 class AgentBudget(unittest.TestCase):
     """A Guide's soft agent budget: its space's running task agents weighed by model cost, one
     unit being 20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra. Over it, a start still works and says so."""

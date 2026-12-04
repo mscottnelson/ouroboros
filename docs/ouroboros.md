@@ -271,7 +271,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | Reacting, suggested replies | session note, `worker.md` | SessionStart, one line each, only when the setting is on |
 | Reading a reaction, a reply-to, a task or space mention | session note, both role files | UserPromptSubmit when the message holds that tag |
 | Task news, GitHub news after `ready` | both role files | UserPromptSubmit when the message holds `<ouroboros-news>` (its event) or `<ouroboros-github>` |
-| Stream and sidecar memory | — | UserPromptSubmit, matched to the message |
+| Stream and sidecar memory | the hook | UserPromptSubmit, matched to the message |
 | What Stop found | the hook | UserPromptSubmit |
 | Saying how it's going | `worker.md` | one Settings line; PostToolUse (any tool) once 5 minutes pass without a status |
 | Starting workers, archetypes, flags | `assistant.md` | PreToolUse on `ouroboros-task add`, `start` |
@@ -318,8 +318,9 @@ A sidecar is a context overlay bound by scope, like a chezmoi base with a `.work
 - **Holds:** context rules, a memory store, identity (git author, `gh` account), secret names (values stay in
   `ouroboros-secret` or the person's vault), and archetype overrides. Each is `sidecars/<name>/` in the config folder:
   `sidecar.json` (`scope`, `identity`, `local`) and `rules/`, the rules' `sidecar` layer. Its identity arrives as a
-  rule at the first `git commit`, `git tag` or `gh`. Not built: secret names, archetype overrides, the memory
-  store (3.6) and `local`'s effect on sync.
+  rule at the first `git commit`, `git tag` or `gh`. Its memory is the graph's scope `sidecar:<name>`
+  (written with `ouroboros-task graph put`). Not built: secret names, archetype overrides, a `memory add` for a sidecar and
+  `local`'s effect on sync.
 - Memory written inside a sidecar's scope stays there. A session sees the shared base and its own sidecar, never the
   other.
 - The base syncs to every machine. A sidecar marked `local` stays on the machines that have it.
@@ -500,7 +501,8 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 (`ouroboros-task archetypes`), `--archetype` on tasks, ledger columns in analytics, the person's archetypes synced with
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 3.3: a command rule fires on its program's full path,
-a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 3.4: known remedies, a rule's `errors:` matched to a failed tool's output. 3.5: sidecars' scope, rules and identity. 4.0: the sidebar's
+a `when:` tag on the tag with attributes, and a worker's status nudge after 5 quiet minutes. 3.4: known remedies, a rule's `errors:` matched to a failed tool's output. 3.5: sidecars' scope, rules and identity. 3.6: a prompt gets the stream's and the sidecar's memory it matches (graph scopes
+`stream:<id>` and `sidecar:<name>`), once a session. 4.0: the sidebar's
 groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. 4.2: a stream's lead Guide (`ouroboros-task stream`, labelled `ouroboros.stream`), its bearings naming its stream, and stream memory (`ouroboros-task memory add|find`, graph scope `stream:<id>`). 4.3: the Dreamers stream (`dreamers` in the sidebar's shared data), kept by the service, never deleted or nested, listing its six Guides (`archetypes/dreamer-*.md`). K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
