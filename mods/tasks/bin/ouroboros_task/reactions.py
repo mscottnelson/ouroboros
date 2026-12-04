@@ -20,14 +20,17 @@ LABEL = "ouroboros.reactions"
 STATE = os.path.join(STORE, ".reactions.json")
 EVERY_MS = 60000  # looked at again this often, and at once when the settings file changes
 
-GUIDE = ("Reactions (on in Settings): react to some of the person's messages with one emoji, as a person would in a chat: "
-         "pick the most specific, delightful or funny emoji that fits that message, not a generic 👍 or 👀 by default: "
-         "🚀 for a launch, 🔥 for a great result, 🐛 for a bug report, 🧹 for a cleanup ask, 🫡 for a direct order, 🤌 for a nice detail, "
-         "🍿 for drama, 😂 at a joke, 🙏 for thanks, ✅ on their ask once it's done; 👀 or 👍 only when nothing more fitting does. "
-         "Keep it tasteful: most messages get none; never more than one per message; never instead of an answer they need. "
-         "Write it on a line of its own in the reply that ends your turn: <hc react=\"👀\" to=\"first words of their message\"/>. In to=, leave out double quotes or make them curly (“ ”). "
-         "A message that needs no words back (a thanks, an ok, a joke) gets only the reaction: that line, then <hc no-reply/>, nothing else.")
-TURNED_ON = "Reactions are now on in Settings. " + GUIDE.split(": ", 1)[1]
+# One line each at a session's start (docs/ouroboros.md "Budgets"): reading the chat's tags arrives with them, as the
+# shipped rule chat-tags, for an agent with Ouroboros's hooks; one without (a plain agent tab) gets TAB_NOTE here.
+GUIDE = ("Reactions (on): react to some of the person's messages with one fitting emoji, on its own last line: "
+         "<hc react=\"👀\" to=\"their first words\"/>. A thanks gets only that and <hc no-reply/>.")
+SUGGEST = ("Suggested replies (on): end each reply with 1-3 <hc suggest=\"…\"/> lines, the person's likely next "
+           "messages (≤30 characters).")
+TAB_NOTE = ("Ouroboros chat: <hc from=\"person\" reaction=\"👍\" to=\"…\"/> is the person's reaction to your message; it needs "
+            "no reply: if it is all you got, answer only <hc no-reply/>. <hc reply-to=\"…\"/> starts their reply to one of "
+            "yours. <hc task=\"HAT-1\" …>its prompt</hc> is the task they mention. To show something richer than text (a "
+            "report, chart, board or form), publish an artifact: run `ouroboros-artifact guide` first.")
+TURNED_ON = "Reactions are now on in Settings: " + GUIDE.split(": ", 1)[1]
 OFF = "Reactions are off in Settings: never react to the person's messages (no <hc react> lines)."
 TURNED_OFF = "Reactions are now off in Settings: don't react to the person's messages any more (no <hc react> lines)."
 # A notice to an agent that may be at work (a worker mid-task): it carries on.
@@ -65,8 +68,27 @@ def agent_note(terminal, k):
     space = space_of(k)
     on = reactions_on(space)
     run(["hc", "label", terminal, f"{LABEL}={'on' if on else 'off'}"])
-    from .feedback import AGENT_NOTE, feedback_on
-    return (GUIDE if on else OFF) + (f"\n{AGENT_NOTE}" if feedback_on(space) else "")
+    from .feedback import feedback_on
+    return note(on, _agents_on("suggestions", space), feedback_on(space), hooked=bool((k.get("labels") or {}).get("ouroboros.task")))
+
+
+def _agents_on(key, space, d=None):
+    """Settings › Agents' `key` in a space: its own, else Everywhere's, else on."""
+    d = read_settings() if d is None else d
+    for layer in ((d.get("spaces") or {}).get(bare(space)) if space else None, d.get("everywhere")):
+        a = layer.get("agents") if isinstance(layer, dict) else None
+        if isinstance(a, dict) and isinstance(a.get(key), bool):
+            return a[key]
+    return True
+
+
+def note(react, suggest, feedback, hooked):
+    """The start's chat lines, one per setting that shapes every reply; hooked: a task's agent, which Ouroboros's hooks
+    give the tags' meaning when they arrive."""
+    from .feedback import AGENT_NOTE
+    lines = ([] if hooked else [TAB_NOTE]) + [GUIDE if react else OFF] + ([SUGGEST] if suggest else []) + \
+        ([AGENT_NOTE] if feedback else [])
+    return "\n".join(lines)
 
 
 def told(on, scope="everywhere"):

@@ -928,9 +928,10 @@ class BackToWork(unittest.TestCase):
         from ouroboros_task import ghnews, templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker):
-            self.assertIn(templates.ASK_RULE, words)
-            self.assertNotIn(templates.ASK_OLD, words)
+        self.assertIn(templates.ASK_RULE, templates.WORKER_MD)
+        self.assertNotIn(templates.ASK_OLD, worker)
+        with open(os.path.join(ROOT, "archetypes", "rules", "github-news.md")) as f:   # with the news itself (T2)
+            self.assertIn("ask with your CLI's question tool", f.read())
         self.assertIn(templates.WORKER_MD_BEFORE_ASK, templates.OLD_WORKERS)  # an unedited old one gets today's
         with open(ghnews.__file__) as f:
             self.assertIn("ask the person with your CLI's question tool", f.read())
@@ -960,10 +961,13 @@ class BackToWork(unittest.TestCase):
         for name in ("worker.md", "assistant.md"):
             with open(os.path.join(ROOT, "templates", name)) as f:
                 texts[name] = f.read()
-        for words in (templates.WORKER_MD, *texts.values()):
+        for words in (templates.WORKER_MD, texts["assistant.md"]):
             self.assertIn(templates.LIMIT_RULE, words)
             self.assertNotIn("under about 40 characters", words)
             self.assertIn('never a bare "1"', words)
+        from ouroboros_task import reactions   # a worker's: one line at its start (T2)
+        self.assertNotIn("hc suggest", texts["worker.md"])
+        self.assertIn("≤30 characters", reactions.SUGGEST)
         self.assertIn("at most 30 characters", templates.LIMIT_RULE)
         self.assertIn(templates.WORKER_MD_BEFORE_LIMIT, templates.OLD_WORKERS)
         with open(os.path.join(ROOT, "web", "shared", "suggest.ts")) as f:
@@ -5577,18 +5581,21 @@ class AgentReactions(unittest.TestCase):
         self.write({"spaces": {"sp2": {"agents": {"reactions": False}}, "sp4": {"folder": "/repos/shop", "agents": {"reactions": False}}}})
         notes = {a: self.aset.session_note(a) for a in ("t9", "t10", "t11", "t12")}
         from ouroboros_task.feedback import AGENT_NOTE
-        fb = "\n" + AGENT_NOTE  # Feedback offers (SHEP-78), on by default
-        self.assertEqual(notes, {"t9": self.reactions.OFF + fb, "t10": self.reactions.GUIDE + fb, "t11": self.reactions.OFF + fb, "t12": self.reactions.GUIDE + fb})
+        r = self.reactions
+        rest = "\n" + r.SUGGEST + "\n" + AGENT_NOTE  # Suggested replies and Feedback offers (SHEP-78), on by default
+        tab = r.TAB_NOTE + "\n"   # a plain agent tab has no Ouroboros hooks to explain the chat's tags as they come
+        self.assertEqual(notes, {"t9": r.OFF + rest, "t10": r.GUIDE + rest, "t11": tab + r.OFF + rest, "t12": tab + r.GUIDE + rest})
         self.assertEqual([self.terminals[a]["labels"]["ouroboros.reactions"] for a in ("t9", "t10", "t11", "t12")], ["off", "on", "off", "on"])
         self.write({"everywhere": {"agents": {"reactions": False}}})
         for a in ("t9", "t10", "t11", "t12"):
             self.assertIn("never react", self.aset.session_note(a))
-        for words in ("👀", "👍", "✅", "😂", "🙏", "<hc react=", "never more than one", "never instead of an answer", "<hc no-reply/>", "In to=, leave out double quotes",
-                      "most specific, delightful or funny emoji", "not a generic 👍 or 👀 by default", "🚀", "🔥", "🐛", "🧹", "🫡", "🤌", "🍿",
-                      "Keep it tasteful", "most messages get none"):
-            self.assertIn(words, self.reactions.GUIDE)
+        self.write({"everywhere": {"agents": {"suggestions": False}}, "spaces": {"sp1": {"agents": {"feedback": False}}}})
+        self.assertEqual(self.aset.session_note("t10"), r.GUIDE)
+        self.assertEqual(self.aset.session_note("t9"), r.GUIDE + "\n" + AGENT_NOTE)
+        for words in ("<hc react=\"👀\"", "one fitting emoji", "<hc no-reply/>"):
+            self.assertIn(words, r.GUIDE)
         # the turned-on notice carries the same guidance
-        self.assertIn("most specific, delightful or funny emoji", self.reactions.TURNED_ON)
+        self.assertIn("one fitting emoji", r.TURNED_ON)
 
     def test_running_agents_of_every_type_are_told_once(self):
         """Workers, automation runs and agent tabs their hook taught are told once when it changes for their
@@ -5784,7 +5791,7 @@ class AssistantSettings(unittest.TestCase):
         note = self.aset.session_note("t9")
         self.assertNotIn("Your settings", note)
         from ouroboros_task.feedback import AGENT_NOTE
-        self.assertEqual(note, self.aset.reactions.GUIDE + "\n" + AGENT_NOTE)  # and Feedback (SHEP-78), on by default
+        self.assertEqual(note, "\n".join([self.aset.reactions.GUIDE, self.aset.reactions.SUGGEST, AGENT_NOTE]))  # all on by default
         self.assertEqual(self.terminals["t9"]["labels"], {"ouroboros.task": "SHEP-1", "ouroboros.reactions": "on"})
         self.assertEqual(self.aset.session_note("nope"), "")  # not a terminal here
 
@@ -13390,6 +13397,16 @@ class ContextRules(unittest.TestCase):
         self.assertTrue({"lockfiles", "pr-create"} <= set(self.rules.SHIPPED))
         self.assertIn("package manager", self.read("web/package-lock.json", tool="Edit"))
         self.assertIn("ouroboros-task ready", self.run_cmd("gh pr create --fill"))
+
+    def test_the_chat_words_arrive_with_their_tags(self):
+        """docs/ouroboros.md T2: a worker's start holds one line per chat setting; what a tag means comes with it."""
+        prompt = lambda text, sid: self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        self.assertIn("no reply needed", prompt('<hc from="person" reaction="👍" to="Done"/>', "a"))
+        self.assertIn("tell-assistant", prompt("send it to [#shop](space:vm-demo/sp1)", "b"))
+        self.assertIn("ouroboros-task show", prompt("like [@Fix login](task:SHOP-2)", "c"))
+        self.assertIn("run `ready` again", prompt('<ouroboros-github task="SHOP-2" pr="4">a check failed</ouroboros-github>', "d"))
+        self.assertEqual(prompt("the hc command fails on a task", "e"), "")
+        self.assertIn("--details", self.run_cmd('ouroboros-task feedback "the board froze"'))
 
     def test_a_when_rule_fires_on_the_words_of_a_message(self):
         self.rule(self.ruledir, "release", 'when: ["release", "cut a version"]', "Releases go through the person.")
