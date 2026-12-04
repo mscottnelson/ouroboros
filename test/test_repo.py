@@ -650,12 +650,10 @@ class NoTaskNumbers(unittest.TestCase):
         for said in re.findall(r'\("([^"]+)"\)', a):
             self.assertNotRegex(said, r"\b[A-Z]{2,}-\d+\b", said)
 
-    def test_the_review_bullet_is_one_line(self):
-        """L2: verify starts the round and says the rest, so the brief only points at it."""
-        review = next(l for l in self.read("worker.md").splitlines() if l.startswith("- Review,"))
-        self.assertIn("ouroboros-task verify", review)
-        self.assertNotIn("ouroboros.role=reviewer", review)
-        self.assertLess(len(review), 700)
+    def test_review_is_a_clause_of_the_closing_line(self):
+        """L2, T3: verify starts the round and says the rest, so the brief only names it in its closing sentence."""
+        self.assertNotIn("- Review,", self.read("worker.md"))
+        self.assertIn("Review is on, so first commit and run `{ht} verify {at}`", _read("mods", "tasks", "bin", "ouroboros_task", "launch.py"))
 
     def test_the_worker_names_tasks_by_title(self):
         w = self.read("worker.md")
@@ -663,11 +661,10 @@ class NoTaskNumbers(unittest.TestCase):
         self.assertIn("is for commands only: never write it anywhere the person reads", w)
         self.assertIn("[@Fix login](task:", _read("archetypes", "rules", "chat-tags.md"))   # when a task mention arrives
 
-    def test_the_worker_proof_starts_with_for_you(self):
-        w = self.read("worker.md")
-        proof = next(l for l in w.splitlines() if l.startswith("- Proof,"))
+    def test_the_proof_rule_starts_with_for_you(self):
+        proof = _read("archetypes", "rules", "proof.md")   # T3: with `ouroboros-artifact` itself
         self.assertLess(proof.index('"For you"'), proof.index("what changed"))
-        for words in ("check or decide", "could not prove", "decisions you took on your own"):
+        for words in ("check or decide", "couldn't prove", "decided alone"):
             self.assertIn(words, proof)
 
 

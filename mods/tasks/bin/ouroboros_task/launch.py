@@ -681,29 +681,22 @@ def retag_tabs(s):
     return name_tabs(pairs)
 
 
-def closing_line(s, task, parent=None, argv=None):
-    """How the worker finishes: every task, worktree or in the folder, says ready with a summary.
-    It names this ouroboros-task by its full path: only that form runs without asking (own_argv)."""
+def ready_line(s, task):
+    """How the worker finishes, in one sentence (T3): rebasing, review rounds, proof pages and the pull request arrive
+    with `ready`, `verify` and `ouroboros-artifact` themselves (shipped rules, and their refusals). It names this
+    ouroboros-task by its full path: only that form runs without asking (own_argv)."""
     done = "finished and committed" if task.get("mode") == "worktree" else "finished"
+    ht, at = own_path(), f"{s.ref(task)} --folder {shlex.quote(s.loc['folder'])}"
+    review = f"; Review is on, so first commit and run `{ht} verify {at}`" if review_limits(s, task)[0] else ""
+    return (f"When the work is {done}, run `{ht} ready {at} --summary \"<what the person now sees or can do, plain words, at "
+            f"most {SUMMARY_MAX} characters>\"` ({'optionally' if task.get('exit') else 'with'} `--details \"<a few short "
+            f"bullets: what changed, then how it was checked>\"`, and `--proof <id>` from `ouroboros-artifact publish <dir> "
+            f"--task {s.ref(task)} --proof` when the Proof line asks){review}.")
+
+
+def closing_line(s, task, parent=None, argv=None):
     ht = own_path()
-    text = (f"When the work is {done}, run `{ht} ready {s.ref(task)} --folder {shlex.quote(s.loc['folder'])} "
-            f"--summary \"<what the person now sees or can do, plain words, at most {SUMMARY_MAX} characters>\"` ({'optionally' if task.get('exit') else 'with'} "
-            f"`--details \"<a few short bullets in plain words, one per line: what changed for the person first, then how it was checked>\"`; with `--agents-md \"<one line>\"` when you learned something "
-            f"about setting up or testing this repo that its AGENTS.md lacks). The person marks it as done from there; never mark it done yourself.")
-    if task.get("mode") == "worktree":
-        # SHEP-320: tasks run in parallel, also on the same files: catching up with its base is part of finishing
-        base = task.get("base") or "main"
-        text += (f" Other tasks run in parallel and may merge into {base} meanwhile: before ready, fetch and rebase your "
-                 f"branch onto {base}'s newest (`git fetch`, then `git rebase {remote_of(s.loc['folder'])}/{base}`, or "
-                 f"`git rebase {base}` without a remote) and resolve what collides; ready refuses a branch that conflicts "
-                 f"with it. Your own branch may be force-pushed with lease, never {base}.")
-    on, rounds = review_limits(s, task)
-    if on:
-        text += (f" Review is on: after each review round, record it on the commit it reviewed with `{ht} reviewed {s.ref(task)} "
-                 f"--folder {shlex.quote(s.loc['folder'])} --report \"<its findings in a line>\"` (add `--commit <sha>` if you committed fixes since; at most {rounds} rounds, "
-                 f"the number the person asked for: never more); ready refuses a final commit no round was recorded on while "
-                 f"rounds are left. Once all {rounds} are used, fix the last round's must-fix findings and say ready without "
-                 f"another round, writing in --details that the last fix wasn't reviewed again.")
+    text = ready_line(s, task)
     text += (f" At the start, at each natural step and at least every 5 minutes while you work, say how it's going: `{ht} status {s.ref(task)} --folder {shlex.quote(s.loc['folder'])} "
              f"\"<what you're doing now, at most {ROW_MAX} characters, a few plain words>\" --done <% of the whole task> --left <your best guess of how long is left, like 20m>`: "
              f"always give `--left`, from your very first status on, from the clock, not a feeling: `date +%s` once at the start, again "

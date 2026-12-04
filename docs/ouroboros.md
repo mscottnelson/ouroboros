@@ -280,7 +280,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | Secrets | both role files | PreToolUse on `ouroboros-secret`; UserPromptSubmit on "key", "token", "password" |
 | Browser and desktop | `worker.md` | PreToolUse on `ouroboros-browser`, `ouroboros-desktop` |
 | Proof, checking a page, showing it in the chat | `worker.md` | PreToolUse on `ouroboros-artifact`; the Proof line |
-| Review | `worker.md` | `ouroboros-task verify`, and `ready`'s refusal |
+| Review | `worker.md` | a clause of the closing line naming `ouroboros-task verify`, which says the rest; `ready`'s refusal |
 | Finishing: rebase, stop servers, one pull request, `--agents-md` | `worker.md`, closing line | PreToolUse on `ouroboros-task ready`, and its refusals |
 | Feedback for Ouroboros | both role files | one SessionStart line; PreToolUse on `ouroboros-task feedback` |
 | Never touch the live session | `worker.md` | the guard's refusal; PreToolUse on `hc server`, `kill`, `pkill`, `systemctl` |
