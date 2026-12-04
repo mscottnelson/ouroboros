@@ -982,7 +982,8 @@ class BackToWork(unittest.TestCase):
             worker = f.read()
         with open(os.path.join(ROOT, "templates", "reviewer.md")) as f:
             reviewer = f.read()
-        for words in (templates.WORKER_MD, worker):  # #1557 reworded the round limit after these
+        self.assertIn("--since <the last reviewed commit>", worker)  # L2: verify's output carries the rest
+        for words in (templates.WORKER_MD_BEFORE_VERIFY,):  # #1557 reworded the round limit after these
             self.assertIn(templates.DELTA_RULE.replace(templates.ROUNDS_DELTA_OLD, templates.ROUNDS_DELTA_RULE), words)
             self.assertIn(templates.MUST_RULE.replace(templates.ROUNDS_MUST_OLD, templates.ROUNDS_MUST_RULE), words)
             self.assertNotIn("the diff against the base branch and", words)
@@ -3163,7 +3164,11 @@ class ReviewAsAHelperAgent(unittest.TestCase):
         from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker):
+        for words in (templates.WORKER_MD, worker):  # L2: verify starts the reviewers and says the rest
+            self.assertIn("ouroboros-task verify", words)
+            self.assertNotIn("permission-mode plan", words)
+            self.assertNotIn("< /dev/null", words)
+        for words in (templates.WORKER_MD_BEFORE_VERIFY,):
             self.assertIn("--label ouroboros.role=reviewer", words)
             self.assertIn("ouroboros.task=$OUROBOROS_BROWSER_TASK", words)
             self.assertIn("codex --no-daemon --sandbox read-only", words)
@@ -3176,6 +3181,7 @@ class ReviewAsAHelperAgent(unittest.TestCase):
             self.assertIn("exactly as the Reviewer line gives it", words)
             self.assertIn("hc wait <its name>", words)
             self.assertNotIn("< /dev/null", words)
+        self.assertIn(templates.WORKER_MD_BEFORE_VERIFY, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_STARTUP, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_SUBAGENTS, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_COMMAND, templates.OLD_WORKERS)
@@ -4412,6 +4418,127 @@ class ReviewedNamesItsCommit(unittest.TestCase):
             with self.assertRaises(Exception):
                 self.reviewed(bad)
         self.assertNotIn("reviews", self.task)
+
+
+class VerifyStartsTheRound(unittest.TestCase):
+    """L2: `verify` starts a review round for its worker: one reviewer per Reviewer line plus a verifier, each named and
+    labelled as the brief's recipe did, as its hc children. A throwaway git repo; hc is faked (its calls recorded)."""
+
+    def setUp(self):
+        import argparse
+        import shutil
+        from unittest import mock
+        sys.path.insert(0, BIN)
+        import ouroboros_task.reviewers as reviewers
+        self.reviewers, self.argparse = reviewers, argparse
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        main, self.wt = os.path.join(self.root, "repo"), os.path.join(self.root, "wt")
+        self.git(self.root, "init", "-q", "-b", "main", main)
+        for k, v in (("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+            self.git(main, "config", k, v)
+        self.git(main, "commit", "-q", "--allow-empty", "-m", "base")
+        self.git(main, "worktree", "add", "-q", "-b", "task/1", self.wt)
+        self.git(self.wt, "commit", "-q", "--allow-empty", "-m", "the change")
+        self.store = Store([{"id": 1, "title": "Fix login", "prompt": "Fix login on the phone.", "exit": "test_login passes",
+                             "state": "running", "mode": "worktree", "worktree": self.wt, "branch": "task/1", "base": "main",
+                             "agents": []}])
+        self.store.loc["folder"] = main
+        self.task = self.store.data["tasks"][0]
+        self.lines = [
+            {"label": "Reviewer", "value": {"agent": "claude", "command": "env claude --permission-mode dontAsk --tools=Read"}},
+            {"label": "Reviewer 2", "value": {"agent": "codex", "command": "codex --no-daemon --sandbox read-only"}},
+            {"label": "Must fix", "value": "major"}]
+        self.hc, real = [], reviewers.run
+
+        def run(args, **kw):
+            if args[0] == "hc":
+                self.hc.append(args)
+                return subprocess.CompletedProcess(args, 0, "", "")
+            return real(args, **kw)
+        self.limits = (True, 3)
+        for name, value in (("open_store", lambda args, write=True, wait=None: self.store), ("run", run),
+                            ("task_settings", lambda *a, **k: self.lines), ("review_limits", lambda *a: self.limits),
+                            ("TEMPLATES", self.root)):
+            p = mock.patch.object(reviewers, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        for mod in (__import__("ouroboros_task.templates", fromlist=["x"]),):
+            p = mock.patch.object(mod, "TEMPLATES", self.root)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def git(self, cwd, *args):
+        return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    def verify(self, since=None):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.reviewers.cmd_verify(self.argparse.Namespace(id="SHEP-1", json=False, folder=None, since=since))
+        self.said = out.getvalue()
+
+    def started(self):
+        out = []
+        for a in self.hc:
+            self.assertEqual(a[:3], ["hc", "run", "--bg"])
+            cut = a.index("--")
+            opts, argv = a[3:cut], a[cut + 1:]
+            name = opts[opts.index("--name") + 1]
+            labels = [opts[i + 1] for i, x in enumerate(opts) if x == "--label"]
+            out.append((name, labels, argv))
+        return out
+
+    def test_one_reviewer_per_line_plus_a_verifier(self):
+        self.verify()
+        got = self.started()
+        self.assertEqual([n for n, _, _ in got], ["shep-1-review", "shep-1-review-2", "shep-1-review-verify"])
+        for (name, labels, argv), agent in zip(got, ("claude", "codex", "claude")):
+            self.assertEqual(labels, ["ouroboros.task=f#1", "ouroboros.role=reviewer", f"ouroboros.agent={agent}"], name)
+        self.assertEqual(got[0][2][:-1], ["env", "claude", "--permission-mode", "dontAsk", "--tools=Read"])
+        self.assertEqual(got[1][2][:-1], ["codex", "--no-daemon", "--sandbox", "read-only"])
+        self.assertEqual(got[2][2][:-1], got[0][2][:-1])  # the verifier runs on the first Reviewer line's CLI
+        review, verifier = got[0][2][-1], got[2][2][-1]
+        self.assertEqual(got[1][2][-1], review)  # every reviewer gets the same prompt
+        for prompt in (review, verifier):
+            self.assertIn("Fix login on the phone.", prompt)
+            self.assertIn("test_login passes", prompt)
+            self.assertIn(f"git -C {self.wt} diff main...HEAD", prompt)
+        self.assertIn("reviewer.md", review)
+        self.assertIn("major", review)
+        self.assertIn("verifier.md", verifier)
+        self.assertTrue(os.path.exists(os.path.join(self.root, ".archetypes", "verifier.md")))
+        # what the brief's review bullet said, now said when it is needed
+        for words in ("hc wait <name> --timeout 600", "at turn 0", "startup screen", "hc read <name> --lines 400",
+                      "hc kill <name>", "makes this no round", "at or above Must fix (major)", "reviewed --commit",
+                      "verify --since", "wasn't reviewed again", "ends the review: say ready",
+                      "clean merge of the base", "couldn't run here"):
+            self.assertIn(words, " ".join(self.said.split()))
+
+    def test_a_later_round_reviews_only_what_changed(self):
+        self.verify(since="HEAD~1")
+        self.assertIn(f"git -C {self.wt} diff HEAD~1..HEAD", self.started()[0][2][-1])
+
+    def test_refused_without_review_or_rounds_or_a_commit(self):
+        Fail = self.reviewers.Fail
+        self.limits = (False, 0)
+        with self.assertRaisesRegex(Fail, "Review is off"):
+            self.verify()
+        self.limits = (True, 1)
+        self.task["reviews"] = [{"round": 1, "result": "report"}]
+        with self.assertRaisesRegex(Fail, "rounds .* are used"):
+            self.verify()
+        self.task["reviews"] = []
+        with open(os.path.join(self.wt, "x.txt"), "w") as f:
+            f.write("x")
+        self.git(self.wt, "add", "x.txt")
+        with self.assertRaisesRegex(Fail, "uncommitted"):
+            self.verify()
+        self.git(self.wt, "reset", "-q")
+        with self.assertRaisesRegex(Fail, "isn't a commit"):
+            self.verify(since="nope")
+        self.assertEqual(self.hc, [])
 
 
 class ReviewedFindsTheTaskWorktree(unittest.TestCase):
@@ -12021,8 +12148,8 @@ class ReviewerThatNeverAnswers(unittest.TestCase):
         from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             installed = f.read()
-        for words in (templates.WORKER_MD, installed):
-            self.assertIn(templates.our_name(templates.NOROUND_RULE), words)
+        self.assertIn(templates.our_name(templates.NOROUND_RULE), templates.WORKER_MD_BEFORE_VERIFY)
+        self.assertIn("ouroboros-task verify", installed)  # L2: verify's output says it (VerifyStartsTheRound)
         self.assertIn(templates.WORKER_MD_BEFORE_NOROUND, templates.OLD_WORKERS)
 
 
@@ -13233,6 +13360,23 @@ class ContextHooks(unittest.TestCase):
         self.assertIn('"Fix login"', text)
         self.assertIn(f"reviewer archetype, version {self.arch.compose('reviewer')['version']}", text)
 
+    def test_a_guides_bearings_after_compaction_name_its_open_plans_and_nothing_more(self):
+        from ouroboros_task import graph, plan
+        g = os.path.join(self.tmp, "graph")
+        with self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": g, "HC_TERMINAL_ID": "t5"}):
+            mine = plan.new(graph.client(), "Ship checkout", "sp1", ["SHOP-2"])
+            plan.decide(graph.client(), mine, "Stripe", "me")
+            other = plan.new(graph.client(), "Not this space's", "sp2", [])
+            closed = plan.new(graph.client(), "Old plan", "sp1", [])
+            plan.close(graph.client(), closed)
+            self.terminals["t5"] = {"address": "t5", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+            text = self.context("SessionStart", {"session_id": "g-2", "source": "compact"})
+        self.assertIn(mine, text)
+        self.assertIn('"Ship checkout"', text)
+        self.assertIn("plan show", text)
+        for no in (other, closed, "Stripe", "SHOP-2", "Old plan"):
+            self.assertNotIn(no, text)
+
     def test_what_it_adds_is_capped(self):
         with open(os.path.join(self.store, "app.json"), "w") as f:
             json.dump({"folder": self.folder, "prefix": "SHOP", "tasks": [{"id": 2, "title": "T" * 5000, "space": "sp1"}]}, f)
@@ -13340,6 +13484,92 @@ class ContextHooks(unittest.TestCase):
         with self.mock.patch.dict(os.environ, {"HC_TERMINAL_ID": ""}):   # outside Herdr: no bearings
             self.assertEqual(self.hook("SessionStart", {"session_id": "s-1", "source": "startup"}), (None, 0))
 
+
+
+class StreamGuides(unittest.TestCase):
+    """Unit 4.2 (docs/ouroboros.md "Shape"): a stream's lead Guide starts with bearings naming its stream, and writes
+    and reads its stream's memory (the graph's `memory` nodes in scope stream:<id>). ContextHooks' throwaway setup."""
+    setUp0, hook, context = ContextHooks.setUp, ContextHooks.hook, ContextHooks.context
+
+    def setUp(self):
+        self.setUp0()
+        from ouroboros_task import graph, launch, streams
+        self.streams = streams
+        bar = {"sections": [{"id": "st1", "name": "billing", "machine": None, "spaces": ["sp1"]},
+                            {"id": "st2", "name": "home", "machine": None, "spaces": []}]}
+        docs = {"ouroboros": {"value": {"spaces": [{"id": "sp1", "name": "shop", "folder": self.folder}], "spaces-chat": bar}}}
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else None),
+                  self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.assertEqual(graph.root(), os.path.join(self.tmp, "graph"))
+
+    def lead(self, stream):
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.stream": stream}}
+
+    def test_a_stream_guide_starts_with_bearings_naming_its_stream(self):
+        self.lead("st1")
+        said = self.context("SessionStart", {"source": "startup", "session_id": "s1"})
+        self.assertIn("You are the lead Guide of the stream billing. You started as the lead archetype", said)
+        self.assertIn("ouroboros-task memory", said)
+
+    def test_off_the_serving_machine_streams_come_from_the_one_that_serves(self):
+        from ouroboros_task import carry_over, launch, machines
+        bar = {"sections": [{"id": "st9", "name": "ledgers", "machine": "laptop", "spaces": ["laptop/sp1"]}]}
+        docs = {"ouroboros.host": {"value": {"id": "c-mini", "at": 1}}}
+        asked = []
+        for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else {"id": "c-laptop"}),
+                  self.mock.patch.object(machines, "connected_machines", lambda: [{"name": "mini", "id": "c-mini", "state": "connected"}]),
+                  self.mock.patch.object(carry_over, "rpc", lambda s, calls, **k: asked.append(calls) or [{"value": {"spaces-chat": bar}}])):
+            p.start()
+            self.addCleanup(p.stop)
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.assertIn("You are the Guide of the space shop, in the stream ledgers.",
+                      self.context("SessionStart", {"source": "startup", "session_id": "s1"}))
+        self.assertEqual(asked[0], [("doc.get", {"name": "ouroboros", "on": "mini"})])
+
+    def test_a_space_guide_in_a_stream_is_told_its_stream(self):
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp1"}}
+        self.assertIn("You are the Guide of the space shop, in the stream billing.",
+                      self.context("SessionStart", {"source": "startup", "session_id": "s1"}))
+
+    def test_a_stream_guide_writes_and_reads_its_streams_memory(self):
+        self.lead("st1")
+        self.streams.remember("Invoices go out on the first of the month")
+        self.streams.remember("Invoices go out on the first of the month")   # idempotent
+        [hit] = self.streams.recall("when do invoices go out?")
+        self.assertEqual((hit["scope"], hit["kind"]), ("stream:st1", "memory"))
+        self.lead("st2")   # another stream's Guide never sees it
+        self.assertEqual(self.streams.recall("when do invoices go out?"), [])
+        self.assertEqual(len(self.streams.recall("invoices", stream="billing")), 1)
+        self.streams.remember("Never bill on Sundays", stream="billing", pin=True)
+        self.streams.remember("Never bill on Sundays", stream="billing")   # the same words again keep its pin
+        self.assertTrue(self.streams.recall("sundays", stream="billing")[0].get("pinned"))
+        self.terminals["t9"] = {"address": "t9", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "sp9"}}
+        with self.assertRaises(self.base.Fail):   # in no stream, and none named
+            self.streams.remember("x")
+
+    def test_starting_a_streams_guide_labels_it_and_never_starts_a_second(self):
+        ran = []
+        live = []
+        ls = lambda *a: {"terminals": live} if a[:1] == ("ls",) else self.terminals.get(a[1]) if a[:1] == ("get",) else None
+        fake = types.SimpleNamespace(returncode=0, stdout=json.dumps({"address": "t40"}), stderr="")
+        with self.mock.patch.object(self.base, "hc_json", ls), \
+                self.mock.patch.object(self.streams, "run", lambda argv, **k: ran.append(argv) or fake):
+            self.assertEqual(self.streams.start_guide("billing"), "t40")
+            live.append({"address": "t40", "state": "live", "labels": {"ouroboros.stream": "st1"}})
+            self.assertEqual(self.streams.start_guide("st1"), "t40")
+            live[0]["state"] = "ended"   # kept (--keep), its agent gone: a new one starts
+            self.assertEqual(self.streams.start_guide("st1"), "t40")
+        self.assertEqual(len(ran), 2)
+        argv = ran[0]
+        self.assertIn("--keep", argv)
+        self.assertIn("--no-parent", argv)
+        self.assertEqual(argv[:3], ["hc", "run", "--bg"])
+        for label in ("ouroboros.role=coordinator", "ouroboros.stream=st1"):
+            self.assertIn(label, argv)
+        with self.assertRaises(self.base.Fail):
+            self.streams.start_guide("nowhere")
 
 
 class ContextRules(unittest.TestCase):
@@ -13511,6 +13741,9 @@ class ContextRules(unittest.TestCase):
         with open(os.path.join(self.store, "app.json")) as f:   # the list as a real task's label names it
             d = {**json.load(f), "folder": os.path.realpath(self.folder)}
         os.remove(os.path.join(self.store, "app.json"))
+        p = self.mock.patch.object(store, "STORE", self.store)   # bound at its first import, maybe another test's
+        p.start()
+        self.addCleanup(p.stop)
         slug, path, _ = store.resolve_store(d["folder"])
         with open(path, "w") as f:
             json.dump(d, f)
