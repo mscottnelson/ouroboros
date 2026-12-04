@@ -2,6 +2,7 @@
 MIN_TASKS done tasks on a known harness keeps its priors (Settings' and the archetype's pick); past that, a task's
 first start takes the top route, and SHARE of them try the next."""
 import hashlib
+import math
 
 from . import analytics
 
@@ -28,7 +29,8 @@ def _good(r):
 
 
 def ranked(rows, kind):
-    """The kind's routes, best first: smoothed share of good tasks, then fewer tokens a task. [] below MIN_TASKS."""
+    """The kind's routes, best first: the lower bound of their share of good tasks (one lucky task never outranks a
+    long record), then fewer tokens a task. [] below MIN_TASKS."""
     mine = [r for r in rows if r.get("kind") == kind and r.get("harness")]
     if len(mine) < MIN_TASKS:
         return []
@@ -39,9 +41,14 @@ def ranked(rows, kind):
     for (h, m, e), rs in groups.items():
         tokens = [r["tokens_in"] + (r["tokens_out"] or 0) for r in rs if r["tokens_in"] is not None]
         out.append({"harness": h, "model": m, "effort": e, "tasks": len(rs),
-                    "score": (sum(map(_good, rs)) + 1) / (len(rs) + 2),
+                    "score": _wilson(sum(map(_good, rs)), len(rs)),
                     "tokens": sum(tokens) / len(tokens) if tokens else float("inf")})
     return sorted(out, key=lambda x: (-x["score"], x["tokens"], -x["tasks"]))
+
+
+def _wilson(good, n, z=1.96):
+    p = good / n
+    return (p + z * z / (2 * n) - z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / (1 + z * z / n)
 
 
 def pick(rows, kind, ref, usable=lambda harness: True):
@@ -50,4 +57,4 @@ def pick(rows, kind, ref, usable=lambda harness: True):
     if not routes:
         return None
     draw = int(hashlib.sha256(str(ref).encode()).hexdigest()[:8], 16) / 0x100000000
-    return routes[1] if len(routes) > 1 and draw < SHARE else routes[0]
+    return dict(routes[1], which="next") if len(routes) > 1 and draw < SHARE else dict(routes[0], which="top")

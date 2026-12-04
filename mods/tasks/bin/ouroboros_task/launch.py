@@ -1130,15 +1130,22 @@ def setup_argv(s, task, setup, cmd):
 
 def route(s, task, argv, space):
     """5.5: the argv a task's first start runs: its kind's route (routing.py) when it would start on its default pick,
-    kept on the task as its own agent, model and effort (its ledger row names them). An own pick, a custom argv or a
-    later start keeps `argv`."""
-    if task.get("agents") or any(task.get(k) for k in ("agent", "model", "effort")) or argv != worker_argv(s, task, space):
+    kept on the task as its own agent, model and effort (its ledger row names them), `routed` saying it was. An own
+    pick, a custom argv, a task with no kind or a later start keeps `argv`."""
+    if task.get("agents") or any(task.get(k) for k in ("agent", "model", "effort", "speed", "perm")) or not routing.kind(task):
         return argv
-    r = routing.pick(routing.rows(), routing.kind(task), s.ref(task), cli_usable)
-    if not r:
+    try:
+        if argv != worker_argv(s, task, space):
+            return argv
+        r = routing.pick(routing.rows(), routing.kind(task), s.ref(task), cli_usable)
+        if not r:
+            return argv
+        routed = dict(task, **{k: v for k, v in (("agent", r["harness"]), ("model", r["model"]), ("effort", r["effort"])) if v})
+        out = worker_argv(s, routed, space)
+    except Fail:
         return argv
-    task.update({k: v for k, v in (("agent", r["harness"]), ("model", r["model"]), ("effort", r["effort"])) if v})
-    return worker_argv(s, task, space)
+    task.update(routed, routed=r["which"])
+    return out
 
 
 def launch(s, task, argv, space, message=None, parent=None, resume=None, role=None, setup=None):
