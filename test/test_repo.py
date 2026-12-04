@@ -436,8 +436,9 @@ class ShippedArchetypes(unittest.TestCase):
             if f.endswith(".md"):
                 with open(J("archetypes", f), encoding="utf-8") as fh:
                     files[f[:-3]] = fh.read()
-        self.assertEqual(sorted(files), ["dreamer", "dreamer-architect", "dreamer-cartographer", "dreamer-gardener", "dreamer-ouroboros",
-                                        "dreamer-reassessor", "dreamer-router", "helper", "lead", "okeanos", "verifier", "writer"])
+        self.assertEqual(sorted(files), ["adversary", "dreamer", "dreamer-architect", "dreamer-cartographer", "dreamer-gardener",
+                                         "dreamer-ouroboros", "dreamer-reassessor", "dreamer-router", "helper", "lead", "okeanos",
+                                         "verifier", "writer"])
         self.assertEqual(mod.ARCHETYPES, files, "archetypes/ changed: run bin/sync-shared")
         r = subprocess.run([J("bin", "sync-shared"), "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
