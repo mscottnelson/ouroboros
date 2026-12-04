@@ -146,6 +146,65 @@ class TaskChanges(Base):
         self.assertNotIn("Couldn't", "".join(open(p).read() for p in A.files()))
 
 
+class TokenCounts(Base):
+    """The ledger's tokens in and out, from each agent's own session log, in each harness's recorded shape."""
+
+    def write(self, name, rows):
+        p = os.path.join(self.tmp, name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in rows) + "not json\n")
+        return p
+
+    def claude(self):
+        u = lambda i, cw, cr, o: {"input_tokens": i, "cache_creation_input_tokens": cw, "cache_read_input_tokens": cr, "output_tokens": o}
+        p = self.write("claude/s1.jsonl", [
+            {"type": "user", "message": {"role": "user", "content": "secret brief"}},
+            # one reply streamed as two lines with the same id: counted once
+            {"type": "assistant", "message": {"id": "msg_1", "role": "assistant", "usage": u(10, 100, 0, 5)}},
+            {"type": "assistant", "message": {"id": "msg_1", "role": "assistant", "usage": u(10, 100, 0, 7)}},
+            {"type": "assistant", "message": {"id": "msg_2", "role": "assistant", "usage": u(2, 20, 110, 30)}},
+        ])
+        self.write("claude/s1/subagents/agent-a1.jsonl", [
+            {"type": "assistant", "message": {"id": "msg_3", "role": "assistant", "usage": u(1, 0, 50, 3)}}])
+        return p
+
+    def codex(self):
+        tc = lambda i, o: {"type": "event_msg", "payload": {"type": "token_count", "info": {
+            "total_token_usage": {"input_tokens": i, "cached_input_tokens": i // 2, "output_tokens": o, "reasoning_output_tokens": 0, "total_tokens": i + o},
+            "last_token_usage": {"input_tokens": 1, "output_tokens": 1}}}}
+        return self.write("codex/rollout-2026-12-04T08-59-05-x.jsonl", [
+            {"type": "session_meta", "payload": {"id": "x", "source": "cli"}},
+            tc(500, 20), {"type": "event_msg", "payload": {"type": "token_count", "info": None}}, tc(1200, 45)])
+
+    def pi(self):
+        u = lambda i, o, cr, cw: {"input": i, "output": o, "cacheRead": cr, "cacheWrite": cw, "totalTokens": i + o + cr + cw,
+                                  "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}
+        return self.write("pi/2026-12-04T09-00-00_y.jsonl", [
+            {"type": "session", "id": "y", "cwd": "/x"},
+            {"type": "message", "id": "a", "message": {"role": "user", "content": "secret brief"}},
+            {"type": "message", "id": "b", "message": {"role": "assistant", "usage": u(40, 9, 0, 300)}},
+            {"type": "message", "id": "c", "message": {"role": "assistant", "usage": u(5, 11, 300, 0)}},
+        ])
+
+    def test_each_harness_log(self):
+        self.assertEqual(A.tokens_of(self.claude()), {"in": 110 + 132 + 51, "out": 7 + 30 + 3})
+        self.assertEqual(A.tokens_of(self.codex()), {"in": 1200, "out": 45})
+        self.assertEqual(A.tokens_of(self.pi()), {"in": 340 + 305, "out": 20})
+        self.assertIsNone(A.tokens_of(os.path.join(self.tmp, "missing.jsonl")))
+
+    def test_a_done_task_carries_its_tokens(self):
+        agents = [{"agent": "claude", "log": self.claude()}, {"agent": "codex", "role": "reviewer", "log": self.codex()},
+                  {"agent": "pi", "log": self.pi()}, {"agent": "claude"}]
+        t = {"id": 4, "state": "ready", "space": "sp1", "agent": "claude", "started": 1, "ready_at": 2, "agents": agents}
+        got = A.changes(A.snapshot([t]), [dict(t, state="done", done_at=3, ref="T-4")], now_ms=3)
+        self.assertEqual(got[0][0], "task.done")
+        self.assertEqual((got[0][1]["tokens_in"], got[0][1]["tokens_out"]), (293 + 1200 + 645, 40 + 45 + 20))
+        A.record(*got[0][:1], **got[0][1])
+        self.assertEqual(self.lines()[0]["tokens_in"], 2138)
+        self.assertNotIn("secret", "".join(open(p).read() for p in A.files()))
+
+
 class Retention(Base):
     def test_old_days_fold_into_a_months_rollup_and_old_rollups_go(self):
         os.makedirs(self.dir)

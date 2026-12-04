@@ -487,7 +487,8 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 4.0: the sidebar's
 groups named streams, display only. K1: the knowledge graph's contract and default store, with the loop's
-nodes (`ouroboros-task graph`).
+nodes (`ouroboros-task graph`). 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code,
+Codex and pi session logs.
 
 ### The knowledge graph
 

@@ -12,6 +12,7 @@ One file per day, `YYYY-MM-DD.jsonl`, one event a line: {"t": ms, "e": name, ...
 fold into one small `rollup-YYYY-MM.json` per month (counts and summed timings), and rollups older than KEEP_MONTHS
 go. A day's file stops growing at DAY_MAX. Off (Settings › Personal analytics) records nothing at all.
 """
+import glob
 import json
 import os
 import re
@@ -35,7 +36,7 @@ EVENTS = {
     "task.started": "a task's agent started (waited_ms: from added to started; archetype: which one it started as, and its version)",
     "task.ready": "a task said it is ready for review (worked_ms: from started)",
     "task.sent_back": "a ready task sent back to work with feedback (wait_ms: how long it sat in Ready)",
-    "task.done": "a task marked as done (wait_ms: how long it sat in Ready; merged)",
+    "task.done": "a task marked as done (wait_ms: how long it sat in Ready; merged; tokens_in, tokens_out: its agents' own session logs)",
     "task.reopened": "a done task opened again",
     "task.stopped": "a task's agent stopped (by: you, error or limit)",
     "task.carried_on": "a stopped task's agent carried on (blocked_ms: how long it was stopped)",
@@ -56,7 +57,7 @@ EVENTS = {
 FIELDS = {
     "task", "space", "machine", "chat", "agent", "model", "effort", "how", "device", "by", "mode", "key", "kind",
     "merged", "auto", "n", "ms", "wait_ms", "worked_ms", "waited_ms", "blocked_ms", "round", "version", "archetype",
-    "archetype_version", "hook", "rule", "session",
+    "archetype_version", "hook", "rule", "session", "tokens_in", "tokens_out",
 }
 # fields whose words are one of a few, so nothing else fits there
 CHOICES = {
@@ -361,7 +362,7 @@ def changes(before, tasks, space_of=None, now_ms=None):
             elif b == "running" and a == "ready":
                 out.append(("task.sent_back", {**base, "wait_ms": _since(t.get("ready_at"), now_ms)}))
             elif b == "done":
-                out.append(("task.done", {**base, **who, "merged": bool(t.get("merged")),
+                out.append(("task.done", {**base, **who, **task_tokens(t), "merged": bool(t.get("merged")),
                                           "wait_ms": _since(t.get("ready_at"), t.get("done_at") or now_ms) if a == "ready" else None}))
             elif a == "done":
                 out.append(("task.reopened", base))
@@ -381,6 +382,67 @@ def changes(before, tasks, space_of=None, now_ms=None):
         if i not in after:
             out.append(("task.removed", {"task": str(i)}))
     return out
+
+
+# ---- tokens: each agent's own session log on this machine; no provider is asked ------------------------------------
+
+def tokens_of(path):
+    """{"in", "out"} from one Claude Code, Codex or pi session log (and a Claude log's subagents), or None. "in" counts
+    cached input too, as each harness's usage reports it; each line is read by its own shape, so no kind is needed."""
+    seen, tin, tout, codex, found = {}, 0, 0, None, False
+    paths = [path] + sorted(glob.glob(os.path.join(path[:-6] if path.endswith(".jsonl") else path, "subagents", "*.jsonl")))
+    for p in paths:
+        try:
+            f = open(p, errors="replace")
+        except OSError:
+            continue
+        found = True
+        with f:
+            for line in f:
+                if '"usage"' not in line and '"token_count"' not in line:
+                    continue
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(o, dict):
+                    continue
+                m = o.get("message")
+                u = m.get("usage") if isinstance(m, dict) else None
+                if isinstance(u, dict) and "input_tokens" in u:  # Claude Code: one reply may span lines with one id
+                    seen[(p, m.get("id") or len(seen))] = (sum(_n(u.get(k)) for k in ("input_tokens", "cache_creation_input_tokens",
+                                                                                     "cache_read_input_tokens")), _n(u.get("output_tokens")))
+                elif isinstance(u, dict) and "input" in u:  # pi: input excludes its cache reads and writes
+                    tin += sum(_n(u.get(k)) for k in ("input", "cacheRead", "cacheWrite"))
+                    tout += _n(u.get("output"))
+                elif o.get("type") == "event_msg" and (o.get("payload") or {}).get("type") == "token_count":
+                    total = ((o["payload"].get("info") or {}).get("total_token_usage"))  # Codex: a running total
+                    if isinstance(total, dict):
+                        codex = (_n(total.get("input_tokens")), _n(total.get("output_tokens")))
+    if not found:
+        return None
+    tin += sum(i for i, _ in seen.values()) + (codex[0] if codex else 0)
+    tout += sum(o for _, o in seen.values()) + (codex[1] if codex else 0)
+    return {"in": tin, "out": tout}
+
+
+def _n(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+
+def task_tokens(t):
+    """{"tokens_in", "tokens_out"} over every agent of task `t` that has a log, or {} when none has."""
+    tin = tout = 0
+    logged = False
+    for a in t.get("agents") or []:
+        log = a.get("log") if isinstance(a, dict) else None
+        if not log and isinstance(a, dict) and a.get("session") and a.get("agent") in ("claude", "codex"):
+            from .sessions import log_by_session
+            log = log_by_session(a["agent"], a["session"])
+        n = tokens_of(log) if log else None
+        if n:
+            logged, tin, tout = True, tin + n["in"], tout + n["out"]
+    return {"tokens_in": tin, "tokens_out": tout} if logged else {}
 
 
 def _since(a, b):
