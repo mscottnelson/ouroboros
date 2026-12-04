@@ -285,7 +285,9 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 ### Budgets
 
 Tokens are characters ÷ 4, measured on `main` at `2b642397` (file sizes; the brief and SessionStart from a live task's
-own). A seed's budget is enforced by a test that fails when it is exceeded, never by prose.
+own). A seed's budget is enforced by a test that fails when it is exceeded, never by prose: `test/test_repo.py`'s
+SeedBudgets holds each seed over its budget to a ceiling in `test/seed-ceilings.json`, and GuidanceInventory holds
+every row above to the rule or file `test/guidance-inventory.json` names.
 
 | Seed | Today | Budget |
 |---|---|---|
