@@ -342,6 +342,16 @@ def snapshot(tasks):
     return {t.get("id"): _snap(t) for t in tasks or [] if isinstance(t, dict)}
 
 
+def _ran_on(t):
+    """The agent, model and effort its last agent started on (5.5: a default pick is ranked too)."""
+    from .settings import agent_key, argv_model
+    argv = next((a["argv"] for a in reversed(t.get("agents") or []) if isinstance(a, dict) and isinstance(a.get("argv"), list) and a["argv"]), None)
+    if not argv:
+        return {"agent": None, "model": None, "effort": None}
+    model, effort = argv_model([str(x) for x in argv])
+    return {"agent": agent_key([str(argv[0])]), "model": model, "effort": effort}
+
+
 def changes(before, tasks, space_of=None, now_ms=None):
     """The events a saved task list says happened since `before` (snapshot()). Only ids and timings."""
     now_ms = now_ms or int(time.time() * 1000)
@@ -350,8 +360,8 @@ def changes(before, tasks, space_of=None, now_ms=None):
     for i, t in after.items():
         was, now = before.get(i), _snap(t)
         base = {"task": t.get("ref") or (str(i) if i is not None else None), "space": t.get("space"), "mode": t.get("mode")}
-        who = {"agent": t.get("agent"), "model": t.get("model"), "effort": t.get("effort"), "archetype": t.get("archetype"),
-               "archetype_version": t.get("archetype_version")}
+        who = {**_ran_on(t), **{k: t[k] for k in ("agent", "model", "effort") if t.get(k)},
+               "archetype": t.get("archetype"), "archetype_version": t.get("archetype_version")}
         if was is None:
             out.append(("task.added", {**base, "auto": bool(t.get("automation"))}))
             was = {"state": None, "stopped_by": None, "stopped_at": None, "attention": False, "reviews": 0, "merge_failed": False}

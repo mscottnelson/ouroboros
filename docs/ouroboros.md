@@ -511,7 +511,7 @@ nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, 
 session logs. 5.3: each task's outcomes (`analytics.outcomes`): sent back, review rounds and reopened from its
 history; a follow-up fix is a commit within 14 days of done that changes a line the task's own commits (or its squash)
 wrote; a revert is a commit whose "This reverts commit" names one of them or its merge; both unknown until merged and,
-for a follow-up fix, until the 14 days end; 👍 and 👎 are the person's reactions in its agents' session logs. 5.4: `ouroboros-task scores`, the ledger's done tasks grouped per `archetype@hash` and per task kind × harness × model × effort, each group's outcomes and tokens per accepted task; a task's kind is its archetype's name until tasks carry one. 5.5: a task's first start on its default pick takes its kind's top route from the record's own outcomes (`routing.py`), and 10% try the next; under 5 done tasks on a known harness, Settings' and the archetype's pick stand. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
+for a follow-up fix, until the 14 days end; 👍 and 👎 are the person's reactions in its agents' session logs. 5.4: `ouroboros-task scores`, the ledger's done tasks grouped per `archetype@hash` and per task kind × harness × model × effort, each group's outcomes and tokens per accepted task; a task's kind is its archetype's name until tasks carry one. 5.5: a task's first start on its default pick takes its kind's top route from the record's own outcomes (`routing.py`), and 10% try the next (marked `routed`); under 5 done tasks on a known harness, Settings' and the archetype's pick stand; a ledger row names the agent a task ran on when it picked none. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L2:
 `ouroboros-task verify` starts a round's reviewers and verifier; the worker's review bullet is one line. L3: `reviewed`
 takes pass or fail, `ready` counts only a pass, and `verify` starts the adversary after one. L4: a worker's
 Status line moves its task at Stop. L5: `ouroboros-task side`, a todo linked to the task that found it. L6: `ouroboros-task
@@ -562,7 +562,7 @@ names its open plans.
 | 5.2b Guide and reviewer seeds | `service/spaces.ts`, `revive.py`, a reviewer's start | a Guide's start and a reviewer's brief are logged with their size like 5.2's | 5.2 |
 | 5.3 Outcomes | `analytics.py` | a fixture repo and task history give each outcome: sent back, review rounds, reopened, follow-up fix within 14 days, reverted, 👍 and 👎 | 5.1 |
 | 5.4 Scorecards | `analytics.py`, `cli.py` | `ouroboros-task scores` gives per `archetype@hash` and per kind × harness × model × effort figures matching the fixture | 5.3 |
-| 5.5 Routing | new `routing.py`, `launch.py`, `commands.py`'s `begin` | a kind with too few tasks keeps its priors; past that, the top route is the default and a set share tries the next | 5.4 |
+| 5.5 Routing | new `routing.py`, `launch.py`, `commands.py`'s `begin`, `analytics.py` (a default pick's ledger row) | a kind with too few tasks keeps its priors; past that, the top route is the default and a set share tries the next | 5.4 |
 
 ### 6. Dreaming
 
