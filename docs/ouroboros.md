@@ -102,7 +102,7 @@ intake -> orient -> plan -> build -> verify -> ship -> report
 | Orient | Guide, with researcher helpers | stream and space memory, `ouroboros-task list`, the repo's docs and real gates | a `researcher` helper archetype |
 | Plan | Guide | tasks with disjoint scopes (`ouroboros-task add`), each with an archetype, agent and model; order by `--after` | each task's exit test (`--exit`); the plan record; the one question batch |
 | Build | task's agent | a worker in its worktree; red, green, check; the stall rule | — |
-| Verify | task's agent, with helpers | Review on/off, rounds and Must fix; one reviewer per Reviewer line; `ouroboros-task reviewed` | a `verifier` and an `adversary` helper; `ouroboros-task verify` starts them |
+| Verify | task's agent, with helpers | Review on/off, rounds and Must fix; `ouroboros-task verify` starts one reviewer per Reviewer line and a `verifier` helper; `ouroboros-task reviewed` | an `adversary` helper, started by `verify` |
 | Ship | person | `ready`, the Accept card, Merge as its setting says | — |
 | Report | task's agent, then Guide | `ready`'s summary and details; the Status line | the Guide's plan report |
 
@@ -142,7 +142,7 @@ lives in `ouroboros-task` and isn't copied. After a restart or compaction a Guid
 The ledger under Measuring is the other one: one row per finished task, for scoring.
 
 **Verify, then attack.** A round is the Reviewer lines' reviewers plus one `verifier`, all fresh and read-only, started
-together by `ouroboros-task verify` (which replaces the review bullet's manual `hc run` recipe). The verifier runs the
+together by `ouroboros-task verify`, which then says how to wait for, read and record the round. The verifier runs the
 repo's real gates and reports raw pass or fail; it never invents a command. Once a round finds nothing at or above Must
 fix, an `adversary` attacks the change for security holes and exploit paths (throwaway proofs outside the repo only),
 fresh each pass, when the task's `review.adversary` setting is on (default: on for a change to auth, secrets,
@@ -491,7 +491,7 @@ launch, with bearings. 3.2: context rules by layer, the report contract, agent-w
 groups named streams, display only. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code,
 Codex and pi session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for
-`--details`.
+`--details`. L2: `ouroboros-task verify` starts a round's reviewers and verifier; the worker's review bullet is one line.
 
 ### The knowledge graph
 
@@ -514,7 +514,7 @@ Codex and pi session logs. L1: `--exit` on tasks, in the brief and the Review ca
 | Unit | Edits | Exit test | After |
 |---|---|---|---|
 | L1 Exit tests | `cli.py`, `launch.py`, `commands.py`, `web/plugins/tasks/`, the task's fields in `service/model.ts`, `service/compat.ts`, `web/shared/types.ts` | a task added with `--exit` has it in its brief and card; `ready` on a task without one and without `--details` evidence refuses | — |
-| L2 `ouroboros-task verify` | `reviewers.py`, `cli.py`, new `archetypes/verifier.md`, `shipped_archetypes.py` (`bin/sync-shared`), `templates/worker.md` | with a fake hc, it starts one reviewer per Reviewer line plus a verifier, named and labelled as today; the review bullet becomes one line | — |
+| L2 `ouroboros-task verify` | `reviewers.py`, `cli.py`, `launch.py` (`OWN`), new `archetypes/verifier.md`, `shipped_archetypes.py` (`bin/sync-shared`), `templates/worker.md` with its mirrors (`templates.py`, `released.json`, the brief fixture and ceilings) | with a fake hc, it starts one reviewer per Reviewer line plus a verifier, named and labelled as today; the review bullet becomes one line | — |
 | L3 Pass or fail, then the adversary | `commands.py` (`reviewed`, `ready`), `reviewers.py`, settings, new `archetypes/adversary.md`, `shipped_archetypes.py` | `reviewed` takes pass or fail and `ready` counts only a pass; after a passing round, `verify` starts the adversary when `review.adversary` is on and not when off; its rounds count in Review rounds | L2 |
 | L4 Exit states move tasks | `ouro.py`, `commands.py` | a Stop with `Status: blocked …` sets Needs you with the reason; `needs-input` reaches the Guide, not a card | 3.2 |
 | L5 Side tasks | `cli.py`, `commands.py` | `ouroboros-task side` adds a todo in the same space linked to its parent, and the parent's card lists it | — |

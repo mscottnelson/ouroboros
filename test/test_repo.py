@@ -436,7 +436,7 @@ class ShippedArchetypes(unittest.TestCase):
             if f.endswith(".md"):
                 with open(J("archetypes", f), encoding="utf-8") as fh:
                     files[f[:-3]] = fh.read()
-        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "okeanos", "writer"])
+        self.assertEqual(sorted(files), ["dreamer", "helper", "lead", "okeanos", "verifier", "writer"])
         self.assertEqual(mod.ARCHETYPES, files, "archetypes/ changed: run bin/sync-shared")
         r = subprocess.run([J("bin", "sync-shared"), "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -649,6 +649,13 @@ class NoTaskNumbers(unittest.TestCase):
         # what it says to the person, in its examples, never holds a key
         for said in re.findall(r'\("([^"]+)"\)', a):
             self.assertNotRegex(said, r"\b[A-Z]{2,}-\d+\b", said)
+
+    def test_the_review_bullet_is_one_line(self):
+        """L2: verify starts the round and says the rest, so the brief only points at it."""
+        review = next(l for l in self.read("worker.md").splitlines() if l.startswith("- Review,"))
+        self.assertIn("ouroboros-task verify", review)
+        self.assertNotIn("ouroboros.role=reviewer", review)
+        self.assertLess(len(review), 700)
 
     def test_the_worker_names_tasks_by_title(self):
         w = self.read("worker.md")

@@ -4410,6 +4410,116 @@ class ReviewedNamesItsCommit(unittest.TestCase):
         self.assertNotIn("reviews", self.task)
 
 
+class VerifyStartsTheRound(unittest.TestCase):
+    """L2: `verify` starts a review round for its worker: one reviewer per Reviewer line plus a verifier, each named and
+    labelled as the brief's recipe did, as its hc children. A throwaway git repo; hc is faked (its calls recorded)."""
+
+    def setUp(self):
+        import argparse
+        import shutil
+        from unittest import mock
+        sys.path.insert(0, BIN)
+        import ouroboros_task.reviewers as reviewers
+        self.reviewers, self.argparse = reviewers, argparse
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        main, self.wt = os.path.join(self.root, "repo"), os.path.join(self.root, "wt")
+        self.git(self.root, "init", "-q", "-b", "main", main)
+        for k, v in (("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+            self.git(main, "config", k, v)
+        self.git(main, "commit", "-q", "--allow-empty", "-m", "base")
+        self.git(main, "worktree", "add", "-q", "-b", "task/1", self.wt)
+        self.git(self.wt, "commit", "-q", "--allow-empty", "-m", "the change")
+        self.store = Store([{"id": 1, "title": "Fix login", "prompt": "Fix login on the phone.", "exit": "test_login passes",
+                             "state": "running", "mode": "worktree", "worktree": self.wt, "branch": "task/1", "base": "main",
+                             "agents": []}])
+        self.store.loc["folder"] = main
+        self.task = self.store.data["tasks"][0]
+        self.lines = [
+            {"label": "Reviewer", "value": {"agent": "claude", "command": "env claude --permission-mode dontAsk --tools=Read"}},
+            {"label": "Reviewer 2", "value": {"agent": "codex", "command": "codex --no-daemon --sandbox read-only"}},
+            {"label": "Must fix", "value": "major"}]
+        self.hc, real = [], reviewers.run
+
+        def run(args, **kw):
+            if args[0] == "hc":
+                self.hc.append(args)
+                return subprocess.CompletedProcess(args, 0, "", "")
+            return real(args, **kw)
+        self.limits = (True, 3)
+        for name, value in (("open_store", lambda args, write=True, wait=None: self.store), ("run", run),
+                            ("task_settings", lambda *a, **k: self.lines), ("review_limits", lambda *a: self.limits),
+                            ("TEMPLATES", self.root)):
+            p = mock.patch.object(reviewers, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        for mod in (__import__("ouroboros_task.templates", fromlist=["x"]),):
+            p = mock.patch.object(mod, "TEMPLATES", self.root)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def git(self, cwd, *args):
+        return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    def verify(self, since=None):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.reviewers.cmd_verify(self.argparse.Namespace(id="SHEP-1", json=True, folder=None, since=since))
+
+    def started(self):
+        out = []
+        for a in self.hc:
+            self.assertEqual(a[:3], ["hc", "run", "--bg"])
+            cut = a.index("--")
+            opts, argv = a[3:cut], a[cut + 1:]
+            name = opts[opts.index("--name") + 1]
+            labels = [opts[i + 1] for i, x in enumerate(opts) if x == "--label"]
+            out.append((name, labels, argv))
+        return out
+
+    def test_one_reviewer_per_line_plus_a_verifier(self):
+        self.verify()
+        got = self.started()
+        self.assertEqual([n for n, _, _ in got], ["shep-1-review", "shep-1-review-2", "shep-1-review-verify"])
+        for (name, labels, argv), agent in zip(got, ("claude", "codex", "claude")):
+            self.assertEqual(labels, ["ouroboros.task=f#1", "ouroboros.role=reviewer", f"ouroboros.agent={agent}"], name)
+        self.assertEqual(got[0][2][:-1], ["env", "claude", "--permission-mode", "dontAsk", "--tools=Read"])
+        self.assertEqual(got[1][2][:-1], ["codex", "--no-daemon", "--sandbox", "read-only"])
+        self.assertEqual(got[2][2][:-1], got[0][2][:-1])  # the verifier runs on the first Reviewer line's CLI
+        review, verifier = got[0][2][-1], got[2][2][-1]
+        self.assertEqual(got[1][2][-1], review)  # every reviewer gets the same prompt
+        for prompt in (review, verifier):
+            self.assertIn("Fix login on the phone.", prompt)
+            self.assertIn("test_login passes", prompt)
+            self.assertIn(f"git -C {self.wt} diff main...HEAD", prompt)
+        self.assertIn("reviewer.md", review)
+        self.assertIn("major", review)
+        self.assertIn("verifier.md", verifier)
+        self.assertTrue(os.path.exists(os.path.join(self.root, ".archetypes", "verifier.md")))
+
+    def test_a_later_round_reviews_only_what_changed(self):
+        self.verify(since="HEAD~1")
+        self.assertIn(f"git -C {self.wt} diff HEAD~1..HEAD", self.started()[0][2][-1])
+
+    def test_refused_without_review_or_rounds_or_a_commit(self):
+        Fail = self.reviewers.Fail
+        self.limits = (False, 0)
+        with self.assertRaisesRegex(Fail, "Review is off"):
+            self.verify()
+        self.limits = (True, 1)
+        self.task["reviews"] = [{"round": 1, "result": "report"}]
+        with self.assertRaisesRegex(Fail, "rounds .* are used"):
+            self.verify()
+        self.task["reviews"] = []
+        with open(os.path.join(self.wt, "x.txt"), "w") as f:
+            f.write("x")
+        self.git(self.wt, "add", "x.txt")
+        with self.assertRaisesRegex(Fail, "uncommitted"):
+            self.verify()
+        self.assertEqual(self.hc, [])
+
+
 class ReviewedFindsTheTaskWorktree(unittest.TestCase):
     """#1443/#1444: a task added to work in the folder itself, the folder on an unrelated branch, its worker in a
     worktree of its own on a branch off main. reviewed checks and stamps that branch, never the folder's HEAD; edit
