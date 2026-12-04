@@ -286,7 +286,9 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 ### Budgets
 
 Tokens are characters ÷ 4, measured on `main` at `2b642397` (file sizes; the brief and SessionStart from a live task's
-own). A seed's budget is enforced by a test that fails when it is exceeded, never by prose.
+own). A seed's budget is enforced by a test that fails when it is exceeded, never by prose: `test/test_repo.py`'s
+SeedBudgets holds each seed over its budget to a ceiling in `test/seed-ceilings.json`, and GuidanceInventory holds
+every row above to the rule or file `test/guidance-inventory.json` names.
 
 | Seed | Today | Budget |
 |---|---|---|
@@ -488,7 +490,8 @@ the units it comes after. `ouroboros_task/` is `mods/tasks/bin/ouroboros_task/`;
 the serving machine, a Guide's archetype by space. 3.1: the hook dispatcher (`ouroboros-task ouro-hook`) on every
 launch, with bearings. 3.2: context rules by layer, the report contract, agent-workflow flags. 4.0: the sidebar's
 groups named streams, display only. K1: the knowledge graph's contract and default store, with the loop's
-nodes (`ouroboros-task graph`).
+nodes (`ouroboros-task graph`). 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code,
+Codex and pi session logs.
 
 ### The knowledge graph
 

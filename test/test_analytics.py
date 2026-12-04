@@ -3,6 +3,7 @@ person's own machines. What it records (events and timings, never content), its 
 all, and the promise itself: nothing in its code path opens a network connection or feeds what goes out (feedback
 reports, GitHub issues)."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import calendar
 import io
 import json
 import os
@@ -144,6 +145,82 @@ class TaskChanges(Base):
         self.assertEqual([(e["e"], e["task"]) for e in got], [("task.needs_you", "SHOP-2"), ("task.needs_answered", "SHOP-2")])
         self.assertIsInstance(got[1].get("wait_ms"), int)
         self.assertNotIn("Couldn't", "".join(open(p).read() for p in A.files()))
+
+
+class TokenCounts(Base):
+    """The ledger's tokens in and out, from each agent's own session log, in each harness's recorded shape."""
+
+    def write(self, name, rows):
+        p = os.path.join(self.tmp, name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in rows) + "not json\n")
+        return p
+
+    def claude(self):
+        u = lambda i, cw, cr, o: {"input_tokens": i, "cache_creation_input_tokens": cw, "cache_read_input_tokens": cr, "output_tokens": o}
+        p = self.write("claude/s1.jsonl", [
+            {"type": "user", "message": {"role": "user", "content": "secret brief"}},
+            # one reply streamed as two lines with the same id: counted once
+            {"type": "assistant", "message": {"id": "msg_1", "role": "assistant", "usage": u(10, 100, 0, 5)}},
+            {"type": "assistant", "message": {"id": "msg_1", "role": "assistant", "usage": u(10, 100, 0, 7)}},
+            {"type": "assistant", "message": {"id": "msg_2", "role": "assistant", "usage": u(2, 20, 110, 30)}},
+        ])
+        self.write("claude/s1/subagents/agent-a1.jsonl", [
+            {"type": "assistant", "message": {"id": "msg_3", "role": "assistant", "usage": u(1, 0, 50, 3)}}])
+        return p
+
+    def codex(self):
+        tc = lambda i, o: {"type": "event_msg", "payload": {"type": "token_count", "info": {
+            "total_token_usage": {"input_tokens": i, "cached_input_tokens": i // 2, "output_tokens": o, "reasoning_output_tokens": 0, "total_tokens": i + o},
+            "last_token_usage": {"input_tokens": 1, "output_tokens": 1}}}}
+        return self.write("codex/rollout-2026-12-04T08-59-05-x.jsonl", [
+            {"type": "session_meta", "payload": {"id": "x", "source": "cli"}},
+            tc(500, 20), {"type": "event_msg", "payload": {"type": "token_count", "info": None}}, tc(1200, 45)])
+
+    def pi(self):
+        u = lambda i, o, cr, cw: {"input": i, "output": o, "cacheRead": cr, "cacheWrite": cw, "totalTokens": i + o + cr + cw,
+                                  "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}
+        return self.write("pi/sessions/--dev-shop-wt--/2026-12-04T09-00-00-000Z_y.jsonl", [
+            {"type": "session", "id": "y", "cwd": "/x"},
+            {"type": "message", "id": "a", "message": {"role": "user", "content": "secret brief"}},
+            {"type": "message", "id": "b", "message": {"role": "assistant", "usage": u(40, 9, 0, 300)}},
+            {"type": "message", "id": "c", "message": {"role": "assistant", "usage": u(5, 11, 300, 0)}},
+        ])
+
+    def test_each_harness_log(self):
+        self.assertEqual(A.tokens_of(self.claude()), {"in": 110 + 132 + 51, "out": 7 + 30 + 3})
+        self.assertEqual(A.tokens_of(self.codex()), {"in": 1200, "out": 45})
+        self.assertEqual(A.tokens_of(self.pi()), {"in": 340 + 305, "out": 20})
+        self.assertIsNone(A.tokens_of(os.path.join(self.tmp, "missing.jsonl")))
+
+    def test_a_done_task_carries_its_tokens(self):
+        claude = self.claude()
+        resumed = self.write("claude/s2.jsonl", [  # a resumed session repeats msg_2, then adds msg_4
+            {"type": "assistant", "message": {"id": "msg_2", "role": "assistant", "usage": {"input_tokens": 2, "cache_creation_input_tokens": 20,
+                                                                                         "cache_read_input_tokens": 110, "output_tokens": 30}}},
+            {"type": "assistant", "message": {"id": "msg_4", "role": "assistant", "usage": {"input_tokens": 7, "output_tokens": 1}}}])
+        self.pi()
+        start = calendar.timegm((2026, 12, 4, 9, 0, 0)) * 1000
+        agents = [{"agent": "claude", "log": claude, "session": "s1"}, {"agent": "claude", "log": claude, "session": "s1"},
+                  {"agent": "claude", "log": resumed}, {"agent": "codex", "log": self.codex()},
+                  {"agent": "pi", "at": start - 1000, "ended": start + 5000, "log": claude},  # a pi row is never given another's log
+                  {"agent": "pi", "at": start + 10000},  # started after that log: not its own
+                  {"agent": "claude"}, {"agent": "codex", "log": 7, "session": 7}, "junk"]
+        t = {"id": 4, "state": "ready", "space": "sp1", "agent": "claude", "started": 1, "ready_at": 2, "agents": agents,
+             "worktree": "/dev/shop-wt"}
+        with mock.patch.dict(os.environ, {"PI_CODING_AGENT_DIR": os.path.join(self.tmp, "pi")}):
+            got = A.changes(A.snapshot([t]), [dict(t, state="done", done_at=3, ref="T-4")], now_ms=3)
+        self.assertEqual(got[0][0], "task.done")
+        self.assertEqual((got[0][1]["tokens_in"], got[0][1]["tokens_out"]), (293 + 7 + 1200 + 645, 40 + 1 + 45 + 20))
+        A.record(*got[0][:1], **got[0][1])
+        self.assertEqual(self.lines()[0]["tokens_in"], 2145)
+        self.assertNotIn("secret", "".join(open(p).read() for p in A.files()))
+
+    def test_no_logs_no_numbers(self):
+        t = {"id": 4, "state": "ready", "agents": [{"agent": "claude"}, {"agent": "pi", "at": 1}]}
+        got = A.changes(A.snapshot([t]), [dict(t, state="done", ref="T-4")], now_ms=3)
+        self.assertNotIn("tokens_in", got[0][1])
 
 
 class Retention(Base):
