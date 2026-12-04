@@ -978,7 +978,8 @@ class BackToWork(unittest.TestCase):
             worker = f.read()
         with open(os.path.join(ROOT, "templates", "reviewer.md")) as f:
             reviewer = f.read()
-        for words in (templates.WORKER_MD, worker):  # #1557 reworded the round limit after these
+        self.assertIn("--since <the last reviewed commit>", worker)  # L2: verify's output carries the rest
+        for words in (templates.WORKER_MD_BEFORE_VERIFY,):  # #1557 reworded the round limit after these
             self.assertIn(templates.DELTA_RULE.replace(templates.ROUNDS_DELTA_OLD, templates.ROUNDS_DELTA_RULE), words)
             self.assertIn(templates.MUST_RULE.replace(templates.ROUNDS_MUST_OLD, templates.ROUNDS_MUST_RULE), words)
             self.assertNotIn("the diff against the base branch and", words)
@@ -3159,7 +3160,11 @@ class ReviewAsAHelperAgent(unittest.TestCase):
         from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker):
+        for words in (templates.WORKER_MD, worker):  # L2: verify starts the reviewers and says the rest
+            self.assertIn("ouroboros-task verify", words)
+            self.assertNotIn("permission-mode plan", words)
+            self.assertNotIn("< /dev/null", words)
+        for words in (templates.WORKER_MD_BEFORE_VERIFY,):
             self.assertIn("--label ouroboros.role=reviewer", words)
             self.assertIn("ouroboros.task=$OUROBOROS_BROWSER_TASK", words)
             self.assertIn("codex --no-daemon --sandbox read-only", words)
@@ -3172,6 +3177,7 @@ class ReviewAsAHelperAgent(unittest.TestCase):
             self.assertIn("exactly as the Reviewer line gives it", words)
             self.assertIn("hc wait <its name>", words)
             self.assertNotIn("< /dev/null", words)
+        self.assertIn(templates.WORKER_MD_BEFORE_VERIFY, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_STARTUP, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_SUBAGENTS, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_COMMAND, templates.OLD_WORKERS)
@@ -4464,8 +4470,10 @@ class VerifyStartsTheRound(unittest.TestCase):
     def verify(self, since=None):
         import contextlib
         import io
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.reviewers.cmd_verify(self.argparse.Namespace(id="SHEP-1", json=True, folder=None, since=since))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.reviewers.cmd_verify(self.argparse.Namespace(id="SHEP-1", json=False, folder=None, since=since))
+        self.said = out.getvalue()
 
     def started(self):
         out = []
@@ -4497,6 +4505,11 @@ class VerifyStartsTheRound(unittest.TestCase):
         self.assertIn("major", review)
         self.assertIn("verifier.md", verifier)
         self.assertTrue(os.path.exists(os.path.join(self.root, ".archetypes", "verifier.md")))
+        # what the brief's review bullet said, now said when it is needed
+        for words in ("hc wait <name> --timeout 600", "at turn 0", "startup screen", "hc read <name> --lines 400",
+                      "hc kill <name>", "makes this no round", "at or above Must fix (major)", "reviewed --commit",
+                      "verify --since", "wasn't reviewed again"):
+            self.assertIn(words, " ".join(self.said.split()))
 
     def test_a_later_round_reviews_only_what_changed(self):
         self.verify(since="HEAD~1")
@@ -12060,8 +12073,8 @@ class ReviewerThatNeverAnswers(unittest.TestCase):
         from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             installed = f.read()
-        for words in (templates.WORKER_MD, installed):
-            self.assertIn(templates.our_name(templates.NOROUND_RULE), words)
+        self.assertIn(templates.our_name(templates.NOROUND_RULE), templates.WORKER_MD_BEFORE_VERIFY)
+        self.assertIn("ouroboros-task verify", installed)  # L2: verify's output says it (VerifyStartsTheRound)
         self.assertIn(templates.WORKER_MD_BEFORE_NOROUND, templates.OLD_WORKERS)
 
 
