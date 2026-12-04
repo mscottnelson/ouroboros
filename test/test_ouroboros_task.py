@@ -949,7 +949,8 @@ class BackToWork(unittest.TestCase):
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             assistant = f.read()
         self.assertIn("never the whole suite; the full suite belongs to main", assistant)
-        self.assertIn("add one small fix-forward task at once", assistant)
+        with open(os.path.join(ROOT, "archetypes", "rules", "news-main-red.md")) as f:   # with the news (T5)
+            self.assertIn("add one small fix-forward task at once", f.read())
         with open(ghnews.__file__) as f:
             self.assertIn("add one small fix-forward task at once", f.read())
 
@@ -11442,7 +11443,8 @@ class ParallelCollisions(unittest.TestCase):
         self.assertIn("`--after` is only for a task that needs another's result first", words)
         self.assertIn("it can't begin without that finished code (it extends it), or it is a release", words)  # #1551
         self.assertIn("Needing a small piece from another task (a function's name and exit codes, a file format, a route's shape) is no reason to wait", words)
-        self.assertIn("with `--after` only for a real dependency or a release", words)
+        with open(os.path.join(ROOT, "archetypes", "rules", "task-where.md")) as f:   # with `add` (T5)
+            self.assertIn("`--after` only for a real dependency or a release", f.read())
         self.assertNotIn('--prompt "<the full prompt>" --after "$A" --folder', words)  # the example no longer chains a small need
         self.assertIn("that fix round is the accepted price", words)
         self.assertNotIn("as parallel edits there conflict at merge", words)
@@ -12651,7 +12653,7 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(one["favours"], {"agent": "codex", "model": "gpt-6-astra", "effort": "medium"})
 
     def test_the_guide_is_told_to_pick_writer_for_work_a_person_reads(self):
-        for f in (("templates", "assistant.md"), ("archetypes", "lead.md")):
+        for f in (("archetypes", "rules", "archetypes.md"), ("archetypes", "lead.md")):   # the Guide's: with `add` (T5)
             with open(os.path.join(ROOT, *f)) as fh:
                 text = fh.read()
             self.assertRegex(text, r"`writer`[^\n]*person|person[^\n]*`writer`", f)
@@ -13702,6 +13704,31 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(prompt("the hc command fails on a task", "e"), "")
         self.assertIn("--details", self.run_cmd('ouroboros-task feedback "the board froze"'))
 
+    def test_the_guides_workers_and_news_arrive_with_their_command_and_tag(self):
+        """docs/ouroboros.md T5: starting workers comes with `ouroboros-task add` and `start`, task news with its tag
+        and event; assistant.md keeps neither."""
+        prompt = lambda text, sid: self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
+        news = lambda e, sid: prompt(f'<ouroboros-news task="HAT-4" event="{e}">"Sticker book" {e}</ouroboros-news>', sid)  # noqa: E731
+        add = self.run_cmd('A=$(ouroboros-task add "Fix login" --prompt "…" --json | jq -r .ref)')
+        for words in ("review.mustFix=", "--archetype", "--after", "--here"):
+            self.assertIn(words, add)
+        self.assertNotIn("left out", add)   # all of it under the cap
+        self.assertIn("never start it again", self.run_cmd("ouroboros-task start HAT-4 --space sp1", session="s-2"))
+        ready = news("ready", "a")
+        self.assertIn("<no-reply>", ready)
+        self.assertIn("For AGENTS.md", ready)
+        self.assertIn("never approve on their behalf", news("needs-you", "b"))
+        self.assertIn("fix-forward", prompt('<ouroboros-news event="main-red" branch="main">red</ouroboros-news>', "c"))
+        self.assertEqual(prompt("is the sticker book ready?", "d"), "")
+        with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
+            guide = f.read()
+        for gone in ("review.mustFix=", "never approve on their behalf", "fix-forward", "For AGENTS.md: <a line>"):
+            self.assertNotIn(gone, guide)
+        # the Guide's first message is its template: it must not spend the news rules' one firing
+        prompt(guide, "e")
+        self.assertIn("For AGENTS.md", news("ready", "e"))
+        self.assertIn("never approve on their behalf", news("needs-you", "e"))
+
     def test_a_when_rule_fires_on_the_words_of_a_message(self):
         self.rule(self.ruledir, "release", 'when: ["release", "cut a version"]', "Releases go through the person.")
         prompt = lambda text, sid="s-1": self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": text})  # noqa: E731
@@ -14040,7 +14067,7 @@ class ContextRules(unittest.TestCase):
     def test_a_message_tag_rule_fires_once_on_the_tag_with_its_attributes(self):
         self.rule(self.ruledir, "gh-news", 'when: ["<ouroboros-github>"]', "A failure your change caused: fix it.")
         prompt = lambda text: self.context("UserPromptSubmit", {"session_id": "s-1", "cwd": self.folder, "prompt": text})  # noqa: E731
-        self.assertEqual(prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'), "")
+        self.assertNotIn("fix it", prompt('<ouroboros-news task="SHOP-2">Moved</ouroboros-news>'))
         self.assertIn("fix it", prompt('<ouroboros-github task="SHOP-2" pr="7">Check failed</ouroboros-github>'))
         self.assertEqual(prompt('<ouroboros-github task="SHOP-2" pr="7">Review</ouroboros-github>'), "")   # once
 
