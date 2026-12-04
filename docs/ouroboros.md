@@ -278,6 +278,7 @@ The per-harness reach of each event, and its fallback, is "Hooks by harness" bel
 | Schedules | `assistant.md` | PreToolUse on `ouroboros-task auto`; UserPromptSubmit on "every", "remind" |
 | Other machines | `assistant.md` | UserPromptSubmit naming a machine; `--on`'s own refusals |
 | Secrets | both role files | PreToolUse on `ouroboros-secret`; UserPromptSubmit on "key", "token", "password" |
+| The person's own usage | `assistant.md` | PreToolUse on `ouroboros-task analytics`; UserPromptSubmit on "usage", "habits" |
 | Browser and desktop | `worker.md` | PreToolUse on `ouroboros-browser`, `ouroboros-desktop` |
 | Proof, checking a page, showing it in the chat | `worker.md` | PreToolUse on `ouroboros-artifact`; the Proof line |
 | Review | `worker.md` | a clause of the closing line naming `ouroboros-task verify` (every brief, as Review can turn on later), which says the rest; `ready`'s refusal |
