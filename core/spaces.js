@@ -184,7 +184,7 @@ export function withoutSection(d, id) {
   return x;
 }
 
-// The Dreamers (docs/ouroboros.md "Dreamers"): a permanent stream at the serving machine's top, kept by the service
+// The Dreamers (docs/ouroboros.md "Dreamers"): a permanent stream of the serving machine, never nested, kept by the service
 // (service/model.ts) like Okeanos. Its Guides are archetypes/dreamer-<concern>.md, each extending `dreamer`.
 export const DREAMERS = "dreamers";
 export const DREAMER_GUIDES = ["dreamer-cartographer", "dreamer-reassessor", "dreamer-router", "dreamer-gardener", "dreamer-ouroboros", "dreamer-architect"];

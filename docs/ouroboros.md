@@ -548,7 +548,7 @@ names its open plans.
 |---|---|---|---|
 | 4.1 Nesting | `core/spaces.js` (a stream's `parent` in the sidebar's shared data, which already syncs), `service/actions.ts`, `service/compat.ts`, `web/shared/`, `web/src/` | a stream with a parent shows under it; moving a space between streams persists and syncs | — |
 | 4.2 Stream Guides and memory | `service/spaces.ts`, `ouroboros_task/` Guide start, `ouro.py` bearings | a stream's Guide starts with bearings naming its stream, and writes and reads its stream's memory | 4.1 |
-| 4.3 Dreamers | `core/spaces.js`, `service/model.ts` (kept like Okeanos), `service/actions.ts` (refusals), new `archetypes/dreamer-*.md`, `shipped_archetypes.py` | the Dreamers stream can't be removed or archived; it lists six Guides, each composed from `dreamer` | 4.2 |
+| 4.3 Dreamers | `core/spaces.js`, `service/model.ts` (kept like Okeanos), `service/actions.ts` (refusals), `web/src/list.tsx` (its menu), new `archetypes/dreamer-*.md`, `shipped_archetypes.py` | the Dreamers stream can't be removed or archived; it lists six Guides, each composed from `dreamer` | 4.2 |
 
 ### 5. Token counts, scorecards, routing
 

@@ -25,7 +25,7 @@ function world() {
 }
 const dreamers = (bar: any) => bar.sections.find((s: any) => s.id === DREAMERS);
 
-test("the Dreamers stream is kept at the top, the serving machine's, unnested, listing its six Guides", () => {
+test("the Dreamers stream is kept, the serving machine's, unnested, listing its six Guides", () => {
   const bar = withDreamers({ icons: { inv: "📦" }, sections: [{ id: "billing", name: "billing", spaces: ["inv"] }] });
   expect(bar.sections.map((s: any) => s.id)).toEqual([DREAMERS, "billing"]);
   expect(dreamers(bar)).toMatchObject({ name: "Dreamers", machine: null, spaces: [], guides: DREAMER_GUIDES });

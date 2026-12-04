@@ -215,7 +215,7 @@ export class Model {
         });
       } catch {} finally { this.carrying = false; }
     }
-    // The Dreamers stream, kept like Everything: made again, or put back at the top, whoever changed it
+    // The Dreamers stream, kept like Everything: made again, or out of another stream, whoever changed it
     if (S.everythingOf(this.doc().spaces ?? [], HOME) && S.withDreamers(this.doc()["spaces-chat"]) !== this.doc()["spaces-chat"]) {
       this.carrying = true;
       try { await this.own.update((v) => { const bar = S.withDreamers(v["spaces-chat"]); return bar === v["spaces-chat"] ? v : { ...v, "spaces-chat": bar }; }); }
