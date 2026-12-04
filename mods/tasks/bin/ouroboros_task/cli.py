@@ -27,6 +27,7 @@ from .assistant_settings import cmd_session_note
 from .feedback import cmd_feedback
 from .sandbox import cmd_sandbox
 from .archetypes import cmd_archetypes
+from .reviewers import cmd_verify
 from .adopt import cmd_adopt, cmd_sessions, DAYS as ADOPT_DAYS
 
 # SHEP-370: a title a phone's task row shows uncut (only asked, never refused)
@@ -343,6 +344,9 @@ def main():
     c.add_argument("--report", help="the round's findings in a line (levels, what was fixed)")
     c.add_argument("--commit", help="the commit the round reviewed, when fixes were committed since (default: the newest commit of "
                                          "the task's branch, wherever it is checked out)")
+    c = cmd("verify", cmd_verify, "a task's agent starts one review round (Review: on): a reviewer per Reviewer line and a "
+                                  "verifier that runs the repo's gates, as its helpers; then says how to wait, read and record it")
+    c.add_argument("--since", help="a later round: the last reviewed commit, so only what changed since is reviewed")
     cmd("review-more", cmd_review_more, "the Guide gives a task one more review round, once all are used (never its own agent)")
     c = cmd("status", cmd_status, "a task's agent says what it's doing now, at the start, each natural step and at least every 5 minutes: status 4 \"Fixing the two failing tests\" --done 40 --left 5m")
     c.add_argument("text", help=f"what it is doing, at most {ROW_MAX} characters to show uncut on a phone, a few plain words "
