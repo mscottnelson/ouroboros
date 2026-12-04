@@ -139,10 +139,10 @@ class AskHook(unittest.TestCase):
         ask = self.waiting()
         self.assertIsNotNone(ask, "no mark: the card asks")
         with open(os.path.join(self.asks, "req", ask + ".json")) as f:
-            self.assertIn("isn't trusted in Codex", json.load(f)["ouroboros_note"])
+            self.assertIn("didn't answer", json.load(f)["ouroboros_note"])
         self.assertEqual(self.out(p), b"")
         with open(os.path.join(self.asks, "end", ask)) as f:
-            self.assertIn("isn't trusted in Codex", f.read())
+            self.assertIn("didn't answer", f.read())
 
     def test_a_task_workers_claude_hands_it_over_through_its_own_hook(self):
         # SHEP-139: a Claude worker gets `ouroboros-task _allow` in its --settings (own_argv), so a machine without this hook in

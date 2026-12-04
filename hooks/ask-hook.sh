@@ -76,8 +76,9 @@ note="" mark=""
 sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi 2>/dev/null | cut -d' ' -f1; }
 if [ "$chained" = 1 ]; then
   # Claude's --settings hook always runs, and without a hash this copy can't tell: step aside.
+  grep -q '"turn_id"' "$req.tmp" 2>/dev/null || done_
   h=$(sha < "$req.tmp")
-  grep -q '"turn_id"' "$req.tmp" 2>/dev/null && [ -n "$h" ] || done_
+  [ -n "$h" ] || done_
   # The worker's own hook (`ouroboros-task _allow`) marks each Codex request it runs for (chained/<sha256>).
   mark="$d/chained/$h"
   w="${OUROBOROS_ASK_CHAIN_WAIT:-3}"
@@ -88,7 +89,7 @@ if [ "$chained" = 1 ]; then
     sleep 0.3
     j=$((j + 1))
   done
-  note="Ouroboros's own hook for this task isn't trusted in Codex, so its own commands ask too: trust it in Codex's /hooks."
+  note="Ouroboros's own hook for this task didn't answer, so its own commands ask too: if Codex hasn't trusted it, trust it in Codex's /hooks."
   jq -c --arg n "$note" '. + {ouroboros_note: $n}' "$req.tmp" > "$req.tmp2" 2>/dev/null && mv "$req.tmp2" "$req.tmp"
 fi
 mv "$req.tmp" "$req" 2>/dev/null || done_
