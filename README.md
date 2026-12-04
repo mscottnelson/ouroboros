@@ -8,9 +8,9 @@ Tell a Guide what needs doing. It breaks the work into tasks, gives each agent a
 
 ## The team today
 
-**Okeanos** is the root Guide. Each **space** has its own Guide and chat; **streams** group spaces in the sidebar. Tasks can run in separate git worktrees, with fresh reviewers and cards for questions, permissions and approval.
+**Okeanos** is the root Guide. Each **space** has its own Guide and chat; **streams** group spaces in a nested sidebar and can have lead Guides and memory. Tasks can run in separate git worktrees, with fresh reviewers and cards for questions, permissions and approval.
 
-**Archetypes** give the team reusable roles. A specialised archetype extends a parent, adding only what it needs. Tasks record the composed archetype's version, and your archetypes sync between connected machines. Guides can have their own archetypes too.
+**Archetypes** give the team reusable roles. A specialised archetype extends a parent, adding only what it needs. Tasks record the composed archetype's version, and your archetypes sync between connected machines. Guides can have their own archetypes too. **Dreamers** is a permanent stream with six Guide roles; its autonomous improvement cycle is still being built.
 
 ## The agentic loop
 
@@ -23,7 +23,7 @@ intake → orient → plan → build → verify → ship → report
 
 The Guide gathers context and plans the work. A task acts, checks real evidence—tests, command output, files and independent review—and tries again until it meets its goal, stalls or needs input. Review and merge settings govern how it reaches you. A task reports its outcome and evidence, not just that it finished.
 
-The direction draws on [agentic-dev-configs' Claude workflow](https://github.com/ericlakich/agentic-dev-configs/tree/main/Claude). The [design and build status](docs/ouroboros.md) distinguish today's task workflow from the planned outer-loop ledger, explicit exit tests and automated verification.
+Tasks can carry explicit exit tests. A plan record keeps decisions and linked tasks in a knowledge graph, and a verification command starts reviewers and a verifier. The direction draws on [agentic-dev-configs' Claude workflow](https://github.com/ericlakich/agentic-dev-configs/tree/main/Claude); the [design and build status](docs/ouroboros.md) track what is built.
 
 ## Context when it matters
 
@@ -31,16 +31,16 @@ Context should arrive just in time through harness hooks, close to the work that
 
 - **SessionStart** gives bearings, a report contract and a stall rule.
 - **PreToolUse** supplies matching rules for a path or command, once per session.
-- **PostToolUse** flags edits to agent-workflow files for review.
-- **Stop** records the report and checks for workflow changes; **UserPromptSubmit** brings those findings into the next prompt.
+- **PostToolUse** flags edits to agent-workflow files for review and supplies known remedies for matching failures.
+- **Stop** records the report and checks for workflow changes; **UserPromptSubmit** brings those findings and matching stream or sidecar memory into the next prompt.
 
 Rule injections are logged locally. Hooks are supplied at launch; harnesses without them receive context in the launch brief. Moving the remaining long role instructions into small, timely rules is still ahead.
 
 ## Where it's heading
 
-**Dreamers** will be the permanent stream that watches the team: arranging streams, tending memory and context, reassessing archetypes and choosing models from measured outcomes. Scorecards, nested streams, stream Guides, the knowledge-graph contract and checked, reversible policy changes are planned—not working features yet.
+**Dreamers** will watch and improve the team: arranging streams, tending memory and context, reassessing archetypes and choosing models from measured outcomes. Task token counts and outcomes are recorded today; scorecards, model routing and checked, reversible policy changes are still planned.
 
-The outer loop will gain a durable plan record, explicit exit tests, a verifier and an adversary. **pi** is the planned harness for direct control of per-turn context and loop budgets; its context extension is not built. The [design](docs/ouroboros.md) lists each build unit and its exit test.
+The verification loop will gain an adversary to attack changes after review. **pi** is the planned harness for direct control of per-turn context and loop budgets; its context extension is not built. The [design](docs/ouroboros.md) lists each build unit and its exit test.
 
 ## Install
 
