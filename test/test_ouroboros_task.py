@@ -967,7 +967,7 @@ class BackToWork(unittest.TestCase):
             self.assertIn('never a bare "1"', words)
         from ouroboros_task import reactions   # a worker's: one line at its start (T2)
         self.assertNotIn("hc suggest", texts["worker.md"])
-        self.assertIn("≤30 characters", reactions.SUGGEST)
+        self.assertIn("≤30 chars", reactions.SUGGEST)
         self.assertIn("at most 30 characters", templates.LIMIT_RULE)
         self.assertIn(templates.WORKER_MD_BEFORE_LIMIT, templates.OLD_WORKERS)
         with open(os.path.join(ROOT, "web", "shared", "suggest.ts")) as f:

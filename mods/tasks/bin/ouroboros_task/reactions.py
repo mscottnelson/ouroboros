@@ -22,10 +22,10 @@ EVERY_MS = 60000  # looked at again this often, and at once when the settings fi
 
 # One line each at a session's start (docs/ouroboros.md "Budgets"): reading the chat's tags arrives with them, as the
 # shipped rule chat-tags, for an agent with Ouroboros's hooks; one without (a plain agent tab) gets TAB_NOTE here.
-GUIDE = ("Reactions (on): react to some of the person's messages with one apt emoji, on its own last line: "
+GUIDE = ("Reactions (on): react now and then to the person with one apt emoji, on a last line: "
          "<hc react=\"👀\" to=\"their first words\"/>. A thanks gets only that and <hc no-reply/>.")
-SUGGEST = ("Suggested replies (on): end each reply with 1-3 <hc suggest=\"…\"/> lines, the person's likely next "
-           "messages (≤30 characters).")
+SUGGEST = ("Suggested replies (on): end each reply with 1-3 <hc suggest=\"…\"/> lines, their likely next messages "
+           "(≤30 chars).")
 TAB_NOTE = ("Ouroboros chat: <hc from=\"person\" reaction=\"👍\" to=\"…\"/> is the person's reaction to your message; it needs "
             "no reply: if it is all you got, answer only <hc no-reply/>. <hc reply-to=\"…\"/> starts their reply to one of "
             "yours. <hc task=\"HAT-1\" …>its prompt</hc> is the task they mention. To show something richer than text (a "
