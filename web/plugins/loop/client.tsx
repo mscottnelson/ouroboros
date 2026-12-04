@@ -7,44 +7,21 @@ import { openDialog } from '@client/overlay.tsx'
 import { cx, IB } from '@client/ui.tsx'
 import { everything } from '@shared/view.ts'
 import { openChat } from '../fleet/client.tsx'
+import { makeFeed } from './feed.ts'
 import { BOX_H, BOX_W, dagOf, flat, layout, LEVEL_WORD, targetOf, type DagNode, type Graph, type Layout, type Level } from './dag.ts'
 import './loop.css'
 
 /* ---------- the feed: one poll for the page, while anything shows the map ---------- */
 
-const EVERY = 4_000
-let graph: Graph | null = null
-let error = ''
-const listeners = new Set<() => void>()
-let timer: ReturnType<typeof setTimeout> | null = null
+const feed = makeFeed(
+  async (since) => (await fetch(`api/graph${since === undefined ? '' : `?since=${since}`}`, { headers: { 'x-ouroboros': '1' } })).json(),
+  (f) => setTimeout(() => (typeof document !== 'undefined' && document.visibilityState === 'hidden' ? document.addEventListener('visibilitychange', f, { once: true }) : f()), 4_000),
+)
 
-async function poll() {
-  timer = null
-  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
-    try {
-      const r = await (await fetch(`api/graph${graph ? `?since=${graph.at}` : ''}`, { headers: { 'x-ouroboros': '1' } })).json()
-      if (r.error) error = r.error
-      else {
-        error = ''
-        if (r.nodes) graph = r
-      }
-    } catch {
-      error = "Ouroboros didn't answer."
-    }
-    for (const l of listeners) l()
-  }
-  if (listeners.size) timer = setTimeout(poll, EVERY)
-}
-
-function useGraph(): { graph: Graph | null; error: string } {
+function useGraph() {
   const [, bump] = useState(0)
-  useEffect(() => {
-    const l = () => bump((n) => n + 1)
-    listeners.add(l)
-    if (!timer) void poll()
-    return () => void listeners.delete(l)
-  }, [])
-  return { graph, error }
+  useEffect(() => feed.watch(() => bump((n) => n + 1)), [])
+  return feed.now()
 }
 
 function useLayout() {
@@ -94,7 +71,7 @@ function Drawing({ lay, mini, onPick }: { lay: Layout; mini?: boolean; onPick?: 
       })}
       {lay.boxes.map((b) => (
         <g key={b.n.id} className={cx('nd', `k-${b.n.kind}`, `l-${b.n.level}`)} transform={`translate(${b.x} ${b.y})`} data-node={b.n.id}
-          {...(onPick && targetOf(b.n) ? { role: 'button', tabIndex: 0, 'aria-label': `${b.n.label}, ${b.n.role}, ${LEVEL_WORD[b.n.level]}${b.n.machine ? ` on ${b.n.machine}` : ''}`, onClick: () => onPick(b.n), onKeyDown: (e: React.KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && onPick(b.n) } : {})}>
+          {...(onPick && targetOf(b.n) ? { role: 'button', tabIndex: 0, 'aria-label': `${b.n.label}, ${b.n.role}, ${LEVEL_WORD[b.n.level]}${b.n.machine ? ` on ${b.n.machine}` : ''}`, onClick: () => onPick(b.n), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(b.n) } } } : {})}>
           <rect width={BOX_W} height={BOX_H} rx={mini ? 6 : 8} />
           {!mini && (
             <>
@@ -141,14 +118,13 @@ function fit(lay: Layout, w: number, h: number): View {
 }
 
 function LoopMap({ close }: { close: () => void }) {
-  const { root, lay, error: err } = useLayout()
+  const { root, lay, ready, error: err } = useLayout()
   const box = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View | null>(null)
   const drag = useRef<{ x: number; y: number; v: View; moved: boolean } | null>(null)
   const size = () => ({ w: box.current?.clientWidth ?? 800, h: box.current?.clientHeight ?? 600 })
-  const n = lay.boxes.length
-  // fit once there is something to fit, and again when the tree grows or shrinks
-  useEffect(() => { const s = size(); setView(fit(lay, s.w, s.h)) }, [n])
+  // fit once, when the graph first arrives; later changes leave the view where the person put it (Fit fits again)
+  useEffect(() => { if (ready && !view) { const s = size(); setView(fit(lay, s.w, s.h)) } }, [ready])
   const zoom = (f: number, cx?: number, cy?: number) => setView((v) => {
     if (!v) return v
     const s = size(), px = cx ?? s.w / 2, py = cy ?? s.h / 2, k = Math.min(3, Math.max(0.15, v.k * f))

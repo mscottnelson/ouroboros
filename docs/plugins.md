@@ -55,8 +55,10 @@ Settings › Plugins has the switches. They are kept as `everywhere.plugins_off`
   (its task where Fleet is off).
 - Every node and edge comes from the knowledge graph's `loop` scope (`ouroboros-task graph graph --scope loop`), never from the
   app's own state: the page asks `GET /api/graph?since=<at>` every few seconds and gets the scope again only when the
-  graph's `changes` moved (`service/graph.ts`). Until the scheduler keeps the graph current, the service runs
-  `graph sync` while a page watches, at most every 5 s.
+  graph's `changes` moved (`service/graph.ts`). The scheduler syncs the graph once a minute; while a page watches, the
+  service syncs it at most every 5 s, and gives up on a graph command after 20 s, showing the last map with the error.
+- Known gap: the graph holds only this machine's tasks and agents, so a Guide on another machine shows without its
+  tasks, and Idle whatever it is doing.
 
 ## Files
 

@@ -43,3 +43,16 @@ test('a graph that does not answer says so', async () => {
   const read = loopFeed(async () => ({ code: 1, stdout: '', stderr: 'boom' }), () => 0)
   expect(await read()).toEqual({ error: 'boom' })
 })
+
+test('a graph command that hangs is given up on, and the last graph comes back with the error', async () => {
+  let hang = false
+  const read = loopFeed(async (cmd) => {
+    if (hang) return new Promise(() => {})
+    return { code: 0, stdout: JSON.stringify(cmd[2] === 'changes' ? { at: 1, changed: true } : { at: 1, nodes: [], edges: [] }), stderr: '' }
+  }, () => 0, 50)
+  await read()
+  hang = true
+  const t = Date.now()
+  expect(await read(1)).toMatchObject({ at: 1, error: expect.stringContaining('answer') })
+  expect(Date.now() - t).toBeLessThan(1000)
+})

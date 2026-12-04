@@ -38,7 +38,7 @@ export function dagOf(g: Graph): DagNode {
     })
   const taskNode = (t: GNode): DagNode | null => {
     const agent = out(t.id, 'oversees').find((n) => n.kind === 'agent')
-    if ((t.state === 'done' || t.state === 'archived') && (!agent || gone(agent))) return null
+    if (gone(t) || ((t.state === 'done' || t.state === 'archived') && (!agent || gone(agent)))) return null
     const key = t.id.replace(/^task:/, '')
     const kids = agent ? subs(agent.id, key, new Set([agent.id])) : []
     const after = out(t.id, 'after').map((n) => n.id)

@@ -37,7 +37,7 @@ import { catalogOf, configOf, enrich, offPlugins, pluginOn, plansOf, reposOf, sc
 import { ensureShell, shellFolder, shellOf, type ShellAt } from "./shells.ts";
 import { Chats } from "./chats.ts";
 import { act, findMachines, hc as hcRun, run as runCmd } from "./actions.ts";
-import { loopFeed } from "./graph.ts";
+import { loopFeed, runFor } from "./graph.ts";
 import * as ADOPT from "./adopt.ts";
 import { analyticsAction, howOf, noteVersion, record as note } from "./analytics.ts";
 import { AgentWatch } from "./watch.ts";
@@ -153,7 +153,7 @@ let hp = httpsPort();
 g.httpsPort = hp;
 const ownLink = () => (me ? webLink(me.dns, hp) : null);
 const live = new Live(hub, store, () => me, VERSION, ownLink);
-const loopGraph = loopFeed(runCmd);
+const loopGraph = loopFeed((cmd) => runFor(cmd));
 live.web = webBuild(WEB);
 const compat = new Compat();
 const model = new Model(hub, live);
@@ -1157,13 +1157,14 @@ const server = Bun.serve<{ who: string }>({
       const sp = compat.spaceOf(url.searchParams.get("place") ?? "");
       try { return json(await newSpaceInfo(hub, machine, sp && (sp.machine ?? null) === machine ? sp.folder : null, settings.startFolder(machine))); } catch (err) { return json({ error: (err as Error).message }, 400); }
     }
-    // Adopt sessions (service/adopt.ts): GET lists them (?offer=1: nothing once the first-run offer was seen), POST
-    // adopts the rows picked ({items}) or only marks the offer seen ({dismiss})
+    // the loop map (service/graph.ts): the graph's loop scope, or only its `at` when ?since= is still current
     if (path === "/api/graph") {
       if (!pluginOn("loop")) return json({ error: "The loop map is off" }, 404);
       const since = Number(url.searchParams.get("since"));
       return json(await loopGraph(Number.isInteger(since) && url.searchParams.has("since") ? since : undefined));
     }
+    // Adopt sessions (service/adopt.ts): GET lists them (?offer=1: nothing once the first-run offer was seen), POST
+    // adopts the rows picked ({items}) or only marks the offer seen ({dismiss})
     if (path === "/api/adopt") {
       if (req.method !== "POST") {
         if (url.searchParams.get("offer") && ADOPT.offered()) return json({ sessions: [], offered: true });

@@ -99,3 +99,8 @@ test('the layout: a column per kind, a row per leaf, after edges between tasks',
   expect(l.links.filter((k) => k.after).map((k) => [k.from.n.id, k.to.n.id])).toEqual([['task:SHOP-2', 'task:SHOP-1']])
   expect(l.w).toBeGreaterThan(0)
 })
+
+test('a task the graph keeps only as gone (removed from its list) is left out, not piled under Okeanos', () => {
+  const g: Graph = { at: 1, nodes: [{ id: 'task:T-1', kind: 'task', scope: 'loop', state: 'gone' }, { id: 'agent:m/t1', kind: 'agent', scope: 'loop', state: 'gone' }], edges: [{ from: 'task:T-1', type: 'oversees', to: 'agent:m/t1' }] }
+  expect(flat(dagOf(g)).map((n) => n.id)).toEqual(['okeanos'])
+})

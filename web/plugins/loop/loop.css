@@ -2,6 +2,8 @@
 /* always in sight: it sticks to the list's bottom edge while the list scrolls */
 .side .sidefoot{position:sticky;bottom:-8px;z-index:1;margin:auto -8px -8px;padding:8px 8px 8px;background:var(--canvas)}
 .side .sidefoot+.foot{margin-top:8px}
+.side .sidefoot:empty{display:none}
+.side .sidefoot:empty+.foot{margin-top:auto}
 .loopmini{display:flex;flex-direction:column;gap:4px;width:100%;margin:0;padding:6px 8px 8px;border-radius:8px;background:var(--control);color:inherit;text-align:left}
 .loopmini:hover{background:var(--control2)}
 .lmhead{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--muted)}
