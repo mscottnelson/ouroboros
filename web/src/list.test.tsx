@@ -359,6 +359,10 @@ test('4.1: a stream with a parent shows under it, indented, and folds with it; i
   try {
     expect(groupRows('s:billing', 'Billing', []).find((r) => r.label === 'Move into stream')).toBeUndefined()
     expect(groupRows('s:ledgers', 'Ledgers', []).find((r) => r.label === 'Move into stream')!.sub!.map((r) => r.label)).toEqual(['Top level'])
+    // 4.3: the Dreamers stream is permanent: no Remove, no Move into stream, still renamed
+    getState().snap = { ...nested, sections: [{ id: 's:dreamers', name: 'Dreamers', machine: 'mini', spaces: [] }, ...nested.sections!] }
+    expect(groupRows('s:dreamers', 'Dreamers', []).map((r) => r.label)).toEqual(['Rename'])
+    expect(groupRows('s:billing', 'Billing', []).map((r) => r.label)).toContain('Remove stream')
   } finally {
     getState().snap = was
   }
