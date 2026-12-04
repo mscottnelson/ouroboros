@@ -439,6 +439,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     return { ok: true };
   }
   if (b?.type === "section" && sh) {
+    if ((b.op === "delete" || b.op === "nest") && sec(b.id) === SP.DREAMERS) throw new Error(SP.DREAMERS_STAYS);
     if (b.op === "new" && typeof b.name === "string" && b.name.trim()) {
       const machine = typeof b.machine === "string" && b.machine !== compat.host ? b.machine : null;
       const id = `sec-${Date.now().toString(36)}`;
