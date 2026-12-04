@@ -182,7 +182,7 @@ def task_status(task, live):
         return "needs", "stopped", error_words(live)
     if "blocked" in states:
         return "needs", "asks", REASONS["question"]
-    startup = startup_asked(live)
+    startup = startup_asked(live, task)
     if startup:
         return "needs", "asks", startup[1]
     # Out of review rounds (ready refused, review_out): its agent was told to end its turn and wait for its
@@ -443,40 +443,111 @@ SUMMARY_MAX = 160
 REASONS = {"plan": "Plan to approve", "permission": "Asks permission", "question": "Question for you",
            "reply": "Waits for your reply", "signed_out": "Signed out", "trust": "Asks to trust this folder"}
 
-# These startup prompts are visible before the agent reports a status.
+# ---- start-up blocks ---------------------------------------------------------------------------
+# A CLI's own screen before its session (folder trust, hooks review, sign-in, an update or MCP prompt): herdr-core
+# reports such an agent working from its launch (measured with Codex 0.173 and Claude Code 2.1), so the screen is read
+# while it is before its session: no turn yet and its session log not written lately (Codex writes none until its
+# dialogs are answered, measured). The answer, when a key clears it, is for its Guide and Okeanos to pass on; Ouroboros
+# presses nothing (AGENTS.md "Nothing that risks a ban").
+CLI_NAMES = {"claude": "Claude Code", "codex": "Codex", "pi": "pi"}
 CLAUDE_TRUST = re.compile(r"Quick safety check|Do you trust the files in this folder|Yes, I trust this folder", re.I)
 CODEX_TRUST = re.compile(r"Do you trust the contents of this directory|allow Codex to work in this folder", re.I)
+# (cli, dialog, what its screen's last lines show, the choice that clears it: a label to move to, or a key)
+DIALOGS = [
+    ("claude", "folder trust", CLAUDE_TRUST, ("label", "Yes, I trust this folder")),
+    ("claude", "sign-in", re.compile(r"select (?:a )?login method.*(?:Claude account|Anthropic Console)", re.I), None),
+    ("claude", "bypass-mode warning", re.compile(r"Bypass Permissions mode.*Yes, I accept", re.I), None),
+    ("claude", "MCP server approval", re.compile(r"New MCP servers? found in \.mcp\.json", re.I), None),
+    ("claude", "model error", re.compile(r"issue with the selected model", re.I), None),
+    ("codex", "folder trust", CODEX_TRUST, ("label", "Yes, continue")),
+    ("codex", "hooks review", re.compile(r"Hooks need review.*(?:Review hooks|trust all)", re.I), ("key", "t")),
+    ("codex", "sign-in", re.compile(r"Choose how you want to use Codex.*Sign in with ChatGPT|Welcome to Codex.*Sign in with ChatGPT", re.I), None),
+    ("codex", "update prompt", re.compile(r"Update available!?.*(?:Update now|Skip)", re.I), None),
+    ("codex", "MCP sign-in", re.compile(r"codex mcp login", re.I), None),
+    ("codex", "model choice", re.compile(r"Choose (?:a|your) model|model .{0,40}(?:is not supported|does not exist)", re.I), None),
+    ("pi", "sign-in", re.compile(r"No (?:API key|models? available)|/login", re.I), None),
+]
+START_LOG_QUIET_MS = 60_000     # a session log written this recently: its session runs
+NO_START_MS = 5 * 60_000        # no session log this long after launch, whatever the screen: blocked at its start
 _startup_seen = {}
 
 
-def startup_reason(cli, screen):
-    words = " ".join(screen.split())
-    if (CODEX_TRUST if cli == "codex" else CLAUDE_TRUST).search(words):
-        return REASONS["trust"]
-    if cli == "codex" and re.search(r"^\s*Hooks need review\s*$", screen, re.M) and "Review hooks" in words:
-        return "Hooks need review"
-    if cli == "codex" and "Choose how you want to use Codex" in words and "Sign in with ChatGPT" in words:
-        return "Codex needs you to sign in"
-    if cli == "claude" and re.search(r"select (?:a )?login method", words, re.I) and ("Claude account" in words or "Anthropic Console" in words):
-        return "Claude Code needs you to sign in"
+def _keys_to(lines, label):
+    """The keys that move a menu's cursor (❯ or ›) to the choice holding label and take it, or None."""
+    to = next((i for i, l in enumerate(lines) if label.casefold() in l.casefold()), None)
+    marks = [i for i, l in enumerate(lines) if re.match(r"\s*[❯›>]\s", l)]
+    if to is None or not marks:
+        return None
+    at = min(marks, key=lambda i: abs(i - to))
+    if abs(to - at) > 6:
+        return None
+    return " ".join((["down"] * (to - at) if to > at else ["up"] * (at - to)) + ["enter"])
+
+
+def startup_block(cli, screen):
+    """{dialog, excerpt, keys} when screen's last lines are one of cli's start-up dialogs; keys: what would clear it
+    (hc keys words), None when only the person can (a sign-in, an error)."""
+    lines = [l.replace("│", " ").rstrip() for l in str(screen or "").split("\n")]
+    lines = [l for l in lines if l.strip()][-25:]
+    words = " ".join(" ".join(lines).split())
+    for c, dialog, pattern, choice in DIALOGS:
+        m = c == cli and pattern.search(words)
+        if not m:
+            continue
+        keys = _keys_to(lines, choice[1]) if choice and choice[0] == "label" else choice[1] if choice else None
+        line = next((l.strip() for l in lines if pattern.search(" ".join(l.split()))), None) or m.group(0)
+        return {"dialog": dialog, "excerpt": fit(line, 120), "keys": keys}
     return None
 
 
-def startup_asked(live):
-    """An agent's address and startup prompt, if it hasn't reported status or taken a turn.
-    Read its screen at most every 5 seconds."""
+def startup_reason(cli, screen):
+    b = startup_block(cli, screen)
+    return block_why(cli, b) if b else None
+
+
+def block_why(cli, b):
+    return f"Waiting at {CLI_NAMES.get(cli, cli)}'s {b['dialog']}"
+
+
+def before_session(k, log):
+    """Whether a live agent hasn't begun its session: no turn, not asking, and its session log not written lately."""
+    if status_word(k) in ("blocked", "idle", "done") or k.get("turn"):
+        return False
+    try:
+        return now() - os.path.getmtime(log) * 1000 > START_LOG_QUIET_MS
+    except (OSError, TypeError):
+        return True
+
+
+def resume_log(k):
+    """The session log revive records on an agent's terminal (its ouroboros.resume label), or None."""
+    try:
+        return json.loads((k.get("labels") or {}).get("ouroboros.resume") or "{}").get("log")
+    except (ValueError, AttributeError):
+        return None
+
+
+def startup_asked(live, task=None):
+    """(address, why, block) for an agent of these stopped at its start: a known dialog on its screen, or no session
+    log NO_START_MS after launch (block's dialog "start screen"). Its screen read at most every 5 seconds."""
     from .base import run
     for k in live:
         cli = (k.get("labels") or {}).get("ouroboros.agent", "claude")
-        if status_word(k) or k.get("turn") or cli not in ("claude", "codex"):
-            continue
         address = k.get("address")
+        log = agent_log(task or {}, address) or resume_log(k)
+        if cli not in CLI_NAMES or not before_session(k, log):
+            continue
         seen = _startup_seen.get(address)
         if not seen or now() - seen[0] > 5000:
             screen = run(["hc", "read", address]).stdout or ""
-            seen = _startup_seen[address] = (now(), startup_reason(cli, screen))
+            b = startup_block(cli, screen)
+            born = k.get("created_ms") or ((task or {}).get("agents") or [{}])[-1].get("at") or now()
+            if not b and not (log and os.path.exists(log)) and now() - born > NO_START_MS:
+                tail = [l.strip() for l in screen.split("\n") if l.strip()][-3:]
+                b = {"dialog": "start screen", "excerpt": fit(" · ".join(tail), 120), "keys": None}
+            seen = _startup_seen[address] = (now(), b and {**b, "cli": cli})
         if seen[1]:
-            return address, seen[1]
+            return address, block_why(cli, seen[1]), seen[1]
     return None
 
 

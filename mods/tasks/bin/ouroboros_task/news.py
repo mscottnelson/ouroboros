@@ -77,6 +77,7 @@ def news_line(s, t, v, event, words=None):
             "needs-you": f"{title} needs you: {v.get('why') or 'Needs you'}",
             "failed": f"{title} failed: {v.get('why') or 'Agent stopped'}",
             "stalled": f"{title} {words}",
+            "start-blocked": f"{title} {words}",
             "working-again": f"{title} is working again: {words or (t.get('back') or {}).get('why') or 'its agent is at work again'}",
             # A schedule's run that only had something to say (ready --told): its words, for the space's chat.
             "told": f"{title}, a schedule's run, says: {words}",
@@ -87,6 +88,14 @@ def news_line(s, t, v, event, words=None):
             "done": f"{title} is done" + (": merged" if t.get("merged") else ": nothing to merge" if t.get("nothing_to_merge")
                                           else ": accepted" if t.get("accepted_at") else "")}[event]
     return f'<ouroboros-news task="{attr(ref)}" event="{event}">{text.replace("<", "‹").replace(">", "›")}</ouroboros-news>'
+
+
+def start_words(startup):
+    """A start-up block in a line (agents.startup_asked): where it waits, its screen, and what would clear it."""
+    address, why, b = startup
+    clear = (f"`hc keys {address} {b['keys']}` would clear it, if your rules let you answer it; else the person"
+             if b.get("keys") else "only the person can clear it, in its terminal")
+    return f"is waiting at {why[len('Waiting at '):]} ({address}): \u201c{b['excerpt']}\u201d. {clear[0].upper() + clear[1:]}."
 
 
 def untold(t):
@@ -168,8 +177,9 @@ def news_pass(report, folder=None):
                         t.pop("waits", None)
                     s.dirty = True
                 # Keep the address in the existing trust_ask field while the startup prompt waits.
-                startup = startup_asked(live) if v.get("needs") == "asks" else None
+                startup = startup_asked(live, t) if v.get("needs") == "asks" else None
                 trust = startup[0] if startup else None
+                blocked_anew = bool(trust) and t.get("trust_ask") != trust
                 if s.write and t.get("trust_ask") != trust:
                     if trust:
                         t["trust_ask"] = trust
@@ -235,6 +245,9 @@ def news_pass(report, folder=None):
                                                  or wait_cleared):
                     event = "working-again"
                 # A schedule's run that ended quietly (ready --nothing / --told) is no "done" news: nothing, or its own words.
+                if blocked_anew:
+                    lines.append(("start-blocked", news_line(s, t, v, "start-blocked", start_words(startup))))
+                    event = None  # said by start-blocked, with its answer
                 if event and (prev or {}).get("status") != v["status"] and not t.get("quiet"):
                     words = "its earlier question or wait has cleared" if event == "working-again" and wait_cleared else None
                     lines.append((event, news_line(s, t, v, event, words)))
@@ -245,8 +258,11 @@ def news_pass(report, folder=None):
                     # A failed command's line stands apart: it neither replaces nor is replaced.
                     outbox[:] = [x for x in outbox if not (x["key"] == key and not APART & {ev, x["event"]}
                                                            and (x["event"] == ev or ev != "stalled"))]
-                    outbox.append({"key": key, "space": told_in(bare(t["space"])), "folder": os.path.basename(s.loc["folder"]), "event": ev, "status": v["status"],
-                                   "stall": stall[0] if ev == "stalled" else None, "text": text, "at": now()})
+                    to = told_in(bare(t["space"]))
+                    # A start-up block goes to Okeanos too: its own Guide may be the one that can't be told.
+                    for sp in [to] + ([every] if ev == "start-blocked" and every and every != to else []):
+                        outbox.append({"key": key, "space": sp, "folder": os.path.basename(s.loc["folder"]), "event": ev, "status": v["status"],
+                                       "stall": stall[0] if ev == "stalled" else None, "text": text, "at": now()})
             ids = {str(t["id"]) for t in s.data["tasks"]}
             for k in [k for k in mine if k not in ids and k != "_init"]:
                 mine.pop(k)
