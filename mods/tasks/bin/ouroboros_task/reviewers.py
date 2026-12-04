@@ -11,7 +11,7 @@ import shutil
 from .base import Fail, git, hc_json, now, own_core_check, run, STORE
 from .agents import error_words, parent_of, status_word
 from .output import say
-from .settings import CLAUDE_PROFILE, review_limits, reviewer_command, task_settings, TEMPLATES
+from .settings import CLAUDE_PROFILE, review_limits, reviewer_command, settings_for, task_settings, TEMPLATES
 from .store import open_store
 
 STATE = os.path.join(STORE, ".reviewers.json")
@@ -152,11 +152,36 @@ def argv_of(cmd):
     return [w.replace("$PATH", os.environ.get("PATH", "")) for w in shlex.split(cmd)]
 
 
+PASSED = ("pass", "report")  # report: a round recorded before reviewed took pass or fail
+# review.adversary's default: on for a change to auth, secrets, sandboxing or what a hook may run, judged by its paths.
+RISKY = re.compile(r"auth|secret|credential|token|password|keychain|sandbox|permission|guard|hook", re.I)
+
+
+def adversary_on(s, t, where, ref="HEAD"):
+    """review.adversary: the task's --set, else Settings' tasks.adversary (on, off, auto), auto judged by the paths
+    the change touches against its base."""
+    want = (t.get("set") or {}).get("adversary") or str(settings_for(s, t.get("space"))["tasks"].get("adversary") or "auto")
+    if want in ("on", "off"):
+        return want == "on"
+    ok, out, _ = git(where, "diff", "--name-only", f"{t.get('base')}...{ref}") if where and t.get("base") else (False, "", "")
+    return bool(ok and RISKY.search(out))
+
+
+def adversary_next(s, t, where, head, ref="HEAD"):
+    """The next round on head is the adversary's: the last one passed on head, wasn't the adversary's, and
+    review.adversary is on."""
+    from .commands import rounds_this_run
+    last = (rounds_this_run(t) or [{}])[-1]
+    return (last.get("result") in PASSED and last.get("head") == head and last.get("by_role") != "adversary"
+            and adversary_on(s, t, where, ref))
+
+
 def cmd_verify(args):
     """L2: one review round's helpers, started together as the worker's hc children: one reviewer per Reviewer line
-    and a verifier (the first line's CLI) that runs the repo's real gates. Says how to wait, read and record it."""
+    and a verifier (the first line's CLI) that runs the repo's real gates; L3: after a round passed on this commit,
+    the adversary alone when review.adversary is on. Says how to wait, read and record it."""
     from . import archetypes, templates
-    from .commands import rounds_used, work_tree
+    from .commands import rounds_this_run, rounds_used, work_tree
     own_core_check()
     with open_store(args, write=False) as s:
         t = s.find(args.id)
@@ -179,7 +204,14 @@ def cmd_verify(args):
             raise Fail(f"{s.name(t)} has no base branch: name the commit to review from with --since.")
         lines = task_settings(s, t, live=True)
         key, low = s.key(t), s.ref(t).lower()
-    head = git(where, "rev-parse", ref)[1]
+        head = git(where, "rev-parse", ref)[1]
+        attack = adversary_next(s, t, where, head, ref)
+        last = (rounds_this_run(t) or [{}])[-1]
+        if not attack and last.get("result") in PASSED and last.get("head") == head:
+            raise Fail(f"A round passed on {head[:7]}" + (", the adversary's too" if last.get("by_role") == "adversary" else "")
+                       + ": the review is done. Say ready.")
+    if attack:
+        args.since, start = None, t.get("base") or start
     rng = f"{start}..{ref}" if args.since else f"{start}...{ref}"
     must = next((x["value"] for x in lines if x["label"] == "Must fix"), "major")
     goal = ((t.get("prompt") or "").strip() or t["title"]) + (f"\nExit test: {t['exit']}" if t.get("exit") else "")
@@ -200,8 +232,16 @@ def cmd_verify(args):
             and x["value"].get("command")]
     if not revs:
         raise Fail(f"{s.name(t)} has no reviewer that can run here: its Settings block's Reviewer line says why.")
-    jobs = [(f"{low}-review" + (f"-{i + 1}" if i else ""), r, review) for i, r in enumerate(revs)]
-    jobs.append((f"{low}-review-verify", revs[0], check))
+    if attack:
+        try:
+            adv = archetypes._write("adversary", archetypes.compose("adversary")["text"])
+        except OSError as e:
+            raise Fail(f"Can't write the adversary's instructions ({e}): start verify outside a read-only sandbox.")
+        jobs = [(f"{low}-review-adversary", revs[0], f"You attack a change. Read {adv} first.\n\n{common}\n\nGive your "
+                 "findings as your last message, each with its level and proof, must-fix apart from follow-up.")]
+    else:
+        jobs = [(f"{low}-review" + (f"-{i + 1}" if i else ""), r, review) for i, r in enumerate(revs)]
+        jobs.append((f"{low}-review-verify", revs[0], check))
     started = []
     for name, r, prompt in jobs:
         res = run(["hc", "run", "--bg", "--name", name, "--label", f"ouroboros.task={key}", "--label", "ouroboros.role=reviewer",
@@ -216,9 +256,10 @@ def cmd_verify(args):
         "or when it returns at turn 0 while `hc read <name>` shows it working; on a startup screen, ask the person to "
         "answer it in its terminal), read it with `hc read <name> --lines 400`, then `hc kill <name>`. One that errors or "
         f"never reports makes this no round. Fix what any finds at or above Must fix ({must}) and commit; record the round "
-        f"once with `ouroboros-task reviewed --commit {head[:12]} --report \"<findings, a line>\"`. Run yourself any gate the "
-        "verifier couldn't run here. Findings below Must fix, or ones you judge wrong, go in your summary with why, "
-        "unfixed. A round with nothing at or above Must fix ends the review: say ready. Otherwise, while rounds are left "
+        f"once with `ouroboros-task reviewed --commit {head[:12]} --pass|--fail --report \"<findings, a line>\"` (--pass: "
+        "nothing at or above Must fix; ready takes only a passed commit). Run yourself any gate the verifier couldn't run "
+        "here. Findings below Must fix, or ones you judge wrong, go in your summary with why, unfixed. After a pass, run "
+        "verify again: it starts the adversary when this change gets one, else says ready. Otherwise, while rounds are left "
         f"({left} of {rounds} with this one), check your fixes with `ouroboros-task verify --since {head[:12]}`; once they "
         "are used, say ready, writing in its details that the last fix wasn't reviewed again. A clean merge of the base onto "
         "a reviewed commit needs no new round.")

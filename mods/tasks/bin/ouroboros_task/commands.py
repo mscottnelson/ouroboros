@@ -981,7 +981,7 @@ def cmd_ready(args):
         sys.exit(1)  # its push or pull request failed: not ready the way it meant (#795)
 
 
-REVIEWED = ("report", "pass", "changes")  # a recorded review round (report: the agent's own reviewed)
+REVIEWED = ("report", "pass", "fail", "changes")  # a recorded review round (report: reviewed before it took pass or fail)
 
 
 def rounds_used(t):
@@ -1004,17 +1004,26 @@ def review_refusal(s, t, wt):
         return None  # in the folder itself, and it changed nothing (#744: a run that only reads)
     if rounds_used(t) >= rounds:
         return None  # #1557: all rounds used: ready takes it, the last fix unreviewed (its agent says so on the card)
-    revs = rounds_this_run(t)
+    from .reviewers import adversary_on, PASSED
+    revs = [r for r in rounds_this_run(t) if r.get("result") in PASSED]  # L3: only a passing round counts
     head = t.get("head") if wt else None
-    if (any(r.get("head") == head for r in revs) if wt else bool(revs)):
-        return None
-    if wt and head and carried_over(s, t, wt, {r.get("head") for r in revs if r.get("head")}, head):
-        return None
     ref, ht, folder = s.ref(t), own_path(), shlex.quote(s.loc["folder"])
+
+    def passed(rs):
+        heads = {r.get("head") for r in rs if r.get("head")}
+        return (head in heads or (head and carried_over(s, t, wt, heads, head))) if wt else bool(rs)
+    if passed(revs):
+        attacks = [r for r in revs if r.get("by_role") == "adversary"]
+        if passed(attacks) or not adversary_on(s, t, wt or s.loc["folder"]):
+            return None
+        return (f"Review is on and a round passed, but this change gets the adversary (review.adversary) and it hasn't "
+                f"passed: run `{ht} verify {ref} --folder {folder}` to start it, record its round with `{ht} reviewed "
+                f"{ref} --folder {folder} --pass|--fail`, then run ready again. {rounds - rounds_used(t)} of {rounds} "
+                "rounds left.")
     what = f"your final commit {head[:7]}" if head else "this task's work"
     seen = sorted({r["head"][:7] for r in revs if r.get("head")}) if wt else []
     if seen:
-        what += f" (rounds are recorded on {', '.join(seen)})"
+        what += f" (rounds passed on {', '.join(seen)})"
     # #1116: a round after an earlier one reviews what changed since the newest reviewed commit still on this branch,
     # never the whole task again (its reviewer found fresh nits in code it had passed)
     last = next((r["head"] for r in reversed(revs) if wt and r.get("head")
@@ -1022,7 +1031,7 @@ def review_refusal(s, t, wt):
     delta = (f" Since round on {last[:7]}, have only what changed reviewed (git diff {last[:7]}..HEAD, and any merge's "
              "conflict resolutions), with that round's findings.") if last else ""
     return (f"Review is on and {what} isn't reviewed. Have it reviewed as your brief says, fix what must be fixed, record the "
-            f"round with `{ht} reviewed {ref} --folder {folder} --report \"<findings, a line>\"` (on the commit you'd say "
+            f"round with `{ht} reviewed {ref} --folder {folder} --pass|--fail --report \"<findings, a line>\"` (on the commit you'd say "
             f"ready at), then run ready again.{delta} {rounds - rounds_used(t)} of {rounds} rounds left.")
 
 
@@ -1144,9 +1153,9 @@ def base_merges_only(s, t, wt, reviewed, head):
 
 
 def cmd_reviewed(args):
-    """A task's agent records one review round of its current commit (its own review: a helper agent
-    it started as its hc child, as its brief says). Uses one of its Review rounds; `ready` then accepts that
-    commit. Out of rounds it is refused: ready then takes the fix unreviewed (#1557); only the person adds a round."""
+    """A task's agent records one review round of its current commit, --pass or --fail (its own review: helper agents
+    it started as its hc children, as its brief says). Uses one of its Review rounds; `ready` then accepts that
+    commit if it passed. Out of rounds it is refused: ready then takes the fix unreviewed (#1557); only the person adds a round."""
     own_core_check()
     with open_store(args) as s:
         t = s.find(args.id)
@@ -1177,7 +1186,8 @@ def cmd_reviewed(args):
             head = git(where, "rev-parse", "HEAD")[1]
         elif where:
             head = git(where, "rev-parse", ref)[1] or None
-        heads = {r.get("head") for r in rounds_this_run(t) if r.get("head")}
+        from .reviewers import adversary_next, PASSED
+        heads = {r.get("head") for r in rounds_this_run(t) if r.get("head") and r.get("result") in PASSED}
         if wt and head and head not in heads and os.path.isdir(wt) and carried_over(s, t, wt, heads, head):
             # #1178: a clean merge of the base (or the same changes on a newer base) after a reviewed commit: the review
             # holds, and no round is spent on it (agents out of rounds waited for review-more on every merge of main)
@@ -1189,14 +1199,22 @@ def cmd_reviewed(args):
             raise Fail(f"All {rounds} review rounds of {s.name(t)} are used: that is the number the person asked for, so no "
                        "more review. Fix what the last round found at or above Must fix, commit, and say ready, writing on "
                        "the card (its details) that the last fix wasn't reviewed again.")
+        result = getattr(args, "result", None)
+        if result not in ("pass", "fail"):
+            raise Fail("Say how the round went: --pass (nothing at or above Must fix) or --fail (something to fix). Only "
+                       "a passing round lets ready take its commit.")
         text = " ".join(str(args.report or "").split())[:2000]
-        t.setdefault("reviews", []).append({"round": used + 1, "result": "report", "text": text, "at": now(), "head": head,
-                                            "by": os.environ.get("HC_TERMINAL_ID")})
+        rec = {"round": used + 1, "result": result, "text": text, "at": now(), "head": head,
+               "by": os.environ.get("HC_TERMINAL_ID")}
+        if adversary_next(s, t, where, head):
+            rec["by_role"] = "adversary"  # L3: the round after a pass on this commit, as verify started it
+        t.setdefault("reviews", []).append(rec)
         t.pop("review_out", None)
         s.dirty = True
         v = view(s, t)
     on_what = f" for commit {head[:7]} ({work_words(s, where, ref)})" if head else ""
-    say(args, {**v, "round": used + 1, "rounds": rounds}, f"{s.name(t)}: review round {used + 1} of {rounds} recorded{on_what}.")
+    say(args, {**v, "round": used + 1, "rounds": rounds},
+        f"{s.name(t)}: review round {used + 1} of {rounds} recorded as {result}{on_what}.")
 
 
 def cmd_review_more(args):
@@ -1226,7 +1244,7 @@ def cmd_review_more(args):
             from .news import hold, NO_AGENT, send_or_hold
             note = (f"Your Guide added one review round to {s.name(t)}: {rounds + 1} in all. Have your final commit reviewed "
                     "(what changed since the last reviewed commit: does it fix that round's findings?), "
-                    f"record it with `{ht} reviewed {s.ref(t)} --folder {folder} --report \"<findings, a line>\"`, then run ready again.")
+                    f"record it with `{ht} reviewed {s.ref(t)} --folder {folder} --pass|--fail --report \"<findings, a line>\"`, then run ready again.")
             r = send_or_hold(live[-1]["address"], note)
             if r == NO_AGENT:
                 # SHEP-324: its agent exited just now: kept for the agent that restarts the task
