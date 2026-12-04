@@ -13632,7 +13632,7 @@ class ContextRules(unittest.TestCase):
 
 
 class AgentBudget(unittest.TestCase):
-    """A Guide's soft agent budget (Michael, 2026-12-03): its space's running task agents weighed by model cost, one
+    """A Guide's soft agent budget: its space's running task agents weighed by model cost, one
     unit being 20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra. Over it, a start still works and says so."""
 
     def setUp(self):

@@ -2,6 +2,12 @@
 
 How to run, build and lay out the code: [docs/develop.md](docs/develop.md).
 
+## Nothing personal in what's shared
+
+Committed files, commit messages and pull request, issue or ticket text name no one's own setup: no home paths,
+hostnames, login names, personal repos or tool config. Use repo-relative paths and made-up examples (`~/dev/shop`,
+`vm-demo`). `test/test_repo.py` (NoLeaks) checks tracked files, plus your own words in the git dir's `leak-denylist`.
+
 ## Nothing that risks a ban
 
 Every task, whatever its size, checks before ready that its change can't get anyone's agent or provider account
