@@ -354,6 +354,10 @@ class Gardener(unittest.TestCase):
             mem("m1", "The deploy runs on Fridays"), mem("m2", "The deploy runs on Fridays"),
             mem("m3", "Keep the logo blue", pinned=True), mem("m4", "Keep the logo blue", pinned=True)]})
 
+    def survey(self):
+        from ouroboros_task import graph
+        return dreams.survey(self.now, graph.client())
+
     def rule(self, name, front, body, mtime):
         p = os.path.join(self.rules, name + ".md")
         with open(p, "w") as f:
@@ -368,7 +372,7 @@ class Gardener(unittest.TestCase):
     # ---- the exit test ----
 
     def test_a_dream_retires_the_rule_that_never_fires_and_shortens_the_seed_over_budget(self):
-        s = dreams.survey(self.now)
+        s = self.survey()
         self.assertEqual([r["path"] for r in s["never_fired"]], [os.path.realpath(self.quiet)])
         self.assertEqual([r["path"] for r in s["over_budget"]], [os.path.realpath(self.long)])
         short = "---\ncommands: [make]\n---\nRun make check first.\n"
@@ -392,8 +396,6 @@ class Gardener(unittest.TestCase):
         self.assertEqual([c["check"] for c in refused], ["pinned"])
         self.assertTrue(refused[0]["counterexample"].strip())
         self.assertEqual([c["check"] for c in dreams.check([{"memory": "nope", "scope": "stream:s1"}])], ["memory"])
-        from ouroboros_task import graph
-        self.assertEqual(len(graph.answer(graph.client(), {"op": "nodes", "kind": "memory"})["nodes"]), 4)   # none applied
 
     # ----
 
@@ -402,6 +404,32 @@ class Gardener(unittest.TestCase):
         self.assertEqual(e["state"], "refused")
         self.assertIn("budget", [c["check"] for c in e["counterexamples"]])
         self.assertTrue(os.path.exists(self.quiet))
+
+    def test_a_shortening_still_over_budget_but_shorter_is_taken(self):
+        shorter = self.read(self.long)[:-50] + "\n"
+        self.assertGreater(len(shorter), dreams.BUDGETS["rule"])
+        e = dreams.garden(self.now, shorter={self.long: shorter})
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertEqual(self.read(self.long), shorter)
+
+    def test_a_rule_the_log_cant_name_is_never_judged(self):
+        self.rule("no stash", "commands: [git]\n", "Never stash.", (self.now - 30 * dreams.DAY) / 1000)
+        self.assertEqual([r["id"] for r in self.survey()["never_fired"]], ["quiet"])
+
+    def test_memory_drops_alone_are_proposed_never_applied(self):
+        for p in (self.quiet, self.long):
+            os.remove(p)
+        e = dreams.garden(self.now)
+        self.assertEqual((e["state"], [c["memory"] for c in e["proposals"]]), ("proposed", ["m2"]))
+        with self.assertRaises(base.Fail):
+            dreams.undo(e["id"])
+
+    def test_budgets_match_the_doc(self):
+        with open(os.path.join(ROOT, "docs", "ouroboros.md")) as f:
+            doc = f.read()
+        for kind, row in (("rule", "A context rule's file"), ("archetype", "An archetype's file")):
+            line = next(x for x in doc.splitlines() if x.startswith("| " + row))
+            self.assertEqual(dreams.BUDGETS[kind], 4 * int(line.rstrip(" |").rsplit("|", 1)[1].replace(",", "")))
 
     def test_without_its_shorter_words_a_seed_over_budget_is_only_reported(self):
         e = dreams.garden(self.now)
@@ -412,11 +440,11 @@ class Gardener(unittest.TestCase):
 
     def test_no_log_no_verdict(self):
         os.remove(os.path.join(self.log, "2027-01.jsonl"))
-        self.assertEqual(dreams.survey(self.now)["never_fired"], [])
+        self.assertEqual(self.survey()["never_fired"], [])
 
     def test_a_new_rule_is_not_judged_yet(self):
         os.utime(self.quiet, (self.now / 1000, self.now / 1000))
-        self.assertEqual(dreams.survey(self.now)["never_fired"], [])
+        self.assertEqual(self.survey()["never_fired"], [])
 
 
 if __name__ == "__main__":
