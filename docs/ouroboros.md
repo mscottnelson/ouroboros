@@ -120,8 +120,9 @@ intake -> orient -> plan -> build -> verify -> ship -> report
   or a pass that adds no new evidence: stop, report `partial`. A check that changes result with no change is flaky: run
   it once more, then report it as flaky; a flaky pass is no pass.
 - **Exit state:** the report's `Status:` line (Harnesses, below), which Stop reads into the context log. `done` moves
-  nothing: Ready still comes only from `ready`. New: `partial` and `blocked` set Needs you, `why` from the reason;
-  `needs-input` sends the question to the Guide.
+  nothing: Ready still comes only from `ready`. A worker's `partial` and `blocked` set Needs you, `why` from the
+  reason, until its next report or the person's reply; `needs-input` sends the question above the line to its
+  Guide's space.
 
 **The one question batch.** After Orient, a Guide asks the person once, in one question card: every question whose
 answer changes the plan, every permission the plan will need through its end (merge, push, anything outward-facing),
@@ -495,7 +496,7 @@ a `when:` tag on the tag with attributes, and a worker's status nudge after 5 qu
 groups named streams, display only. 4.1: streams nest, by a stream's `parent` in the sidebar's shared data. K1: the knowledge graph's contract and default store, with the loop's
 nodes (`ouroboros-task graph`). K2: providers from the settings file's `graph`, `graph check`, and the scheduler's
 `graph sync`. 5.1: tokens in and out on each done task's ledger row, read from its agents' Claude Code, Codex and pi
-session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`.
+session logs. L1: `--exit` on tasks, in the brief and the Review card; `ready` without one asks for `--details`. L4: a worker's Status line moves its task at Stop.
 
 ### The knowledge graph
 
