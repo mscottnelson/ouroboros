@@ -142,9 +142,9 @@ def settings(levels):
     return out
 
 
-def compose(name):
+def compose(name, found=None):
     """{name, kind, chain, status, origin, settings, text, version}: the archetype as an agent starts from it."""
-    levels = chain(name)
+    levels = chain(name, found)
     for lv in levels:
         if lv["body"] is None:
             lv["body"] = templates.instructions(BASES[lv["name"]][0])
@@ -215,11 +215,13 @@ def check_for_task(name):
 def for_task(s, task):
     """The archetype a task's agent starts as (its own, else worker), recorded on the task with its version. One that
     can't be used any more (deleted, renamed, made a Guide's since it was picked) never stops a start: the agent
-    starts as worker, `fallback` says why, and the task keeps its pick without a version, so putting it back works."""
+    starts as worker, `fallback` says why, and the task keeps its pick without a version, so putting it back works.
+    A share of tasks start on the Reassessor's variant of it (dreams.variant), scored apart by its own version."""
+    from .dreams import variant
     name = task.get("archetype") or "worker"
     try:
         check_for_task(name)
-        a = compose(name)
+        a = variant(name, s.ref(task)) or compose(name)
     except Fail as e:
         if name == "worker":
             raise
