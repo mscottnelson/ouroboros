@@ -65,7 +65,7 @@ Off is 0). It never blocks: when `ouroboros-task add`, `start` or `resume` takes
 works, says how far over and which running tasks weigh most (`budget` in `--json`), and the Guide's news gets one
 `over-budget` line. A worker's own helpers (its reviewer) aren't counted.
 
-The weights have no row: `agents.weights` in the file, Everywhere's or a space's own, over Ouroboros's
+Budget weights (`agents.weights`), Everywhere's or a space's own, go over Ouroboros's
 (`{"haiku": 0.05, "sonnet": 0.143, "opus": 0.333, "sol": 0.333, "fable": 1, "astra": 1}`). A key can name an effort
 too, `"fable:max": 2`, which wins over the family's for that effort.
 
@@ -125,31 +125,12 @@ the exception. The next request picks up the change. Check the list again if you
 This weakens the web app's check when macOS hides who opened a connection. A listed account could pretend to be
 you and get into Ouroboros from that Mac. List only service accounts you trust with that access.
 
-## Settings from 3.1 with no row
+## One key, one row
 
-These have no row in the window. They still apply from the settings file. To change one, ask in a chat and its agent
-edits the file, or edit it yourself.
-
-| In the file | What it does |
-|---|---|
-| `backup.agent` | The other agent takes over a task once when its own can't go on; `"off"` turns that off |
-| `agents.reactions` | Agents react to some of your messages with an emoji |
-| `agents.suggestions` | Suggested replies: an agent ends its message with one to three replies you can send with a tap, or one per option (up to five) when it asks a question with options; each at most 30 characters, what a phone's bubble holds (one far longer isn't shown) |
-| `agents.feedback`, `agents.feedback_repo` | Agents offer once to file a problem with Ouroboros, and where |
-| `tasks.review_rounds`, `tasks.must_fix` | How many review rounds, and what a review must get fixed |
-| `tasks.archive_after` | Days before a Done task is archived |
-| `tasks.worktrees` | Off: tasks work in the folder itself |
-| `tasks.worktree_root` | The folder new task worktrees go in |
-| `tasks.base` | A repo's base branch |
-| `tasks.branch` | The pattern for new task branches (`{slug}`, the title; empty: `task/{slug}`, `-2` when taken; `{n}` and `{key}` still work) |
-| `tasks.claude_flags`, `tasks.codex_flags` | Extra flags for a task's agent |
-| `tasks.setup` | A shell command run in each new worktree before its agent starts |
-| `tasks.start_notes`, `tasks.finish_notes` | Steps a task's agent does first and last |
-| `tasks.accept_command` | A shell command run in the repo once a task is Done |
-| `automations.enabled` | Off: schedules don't run |
-| `machine.start_memory`, `machine.start_load`, `machine.start_disk` | A machine's limits before new tasks start there |
-| `machine.low_priority`, `machine.worker_memory` | How task agents run on a machine |
-| `machine.home` | A machine's own Guide, in its home folder: on for the serving machine, off for others unless set |
+Every setting in the file has a row in Settings, and every row a key: `FILE_KEYS` in `core/settings.js` lists them,
+and `service/settings-keys.test.ts` fails on a key one side lacks or a change one side doesn't see. The web app draws
+the rows it has no control of its own for (`WEB_OWN`) as the service gives them, under Agents, Tasks, Machines and
+About. `web.ignore_accounts` shows there read-only: it changes only in the file.
 
 Ignored from 3.2 on, wherever a file still has them: `autopilot`, `tasks.max_running` (Tasks at once), the add-ons'
 `off` list and Notify.
