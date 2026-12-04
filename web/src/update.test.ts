@@ -55,6 +55,7 @@ test("main landing is said once per commit, soon after: what it brought, or why 
   const u = { state: 'ok' as const, from: 'a1', to: 'b2', n: 3, subject: 'Drafts kept', at: 1000 }
   expect(landWords(u, null, 2000)).toEqual({ text: 'Updated: 3 changes from main', tone: 'ok' })
   expect(landWords({ ...u, n: 1 }, null, 2000)?.text).toBe('Updated: 1 change from main')
+  expect(landWords({ ...u, n: 0 }, null, 2000)?.text).toBe('Updated from main')
   // said here already, or long ago, or still on its way: nothing
   expect(landWords(u, 'b2', 2000)).toBeNull()
   expect(landWords(u, null, 1000 + LAND_SAY_FOR + 1)).toBeNull()

@@ -1000,7 +1000,7 @@ const server = Bun.serve<{ who: string }>({
     const url = new URL(req.url);
     const path = url.pathname.startsWith("/ouroboros/") ? url.pathname.slice(10) : url.pathname;
     // the CLI asks this (bin/ouroboros): jobs says this service runs the background work
-    if (path === "/api/health") return json({ ok: true, app: "ouroboros", ...(localCaller(req, PORT) ? { id: SERVICE_ID, calls: callsOn() } : {}), version: VERSION, core: hub.up, jobs: jobs.on && hub.up, serving: host.serving(), host: host.hubName() ?? null, reachable: host.reachable(),
+    if (path === "/api/health") return json({ ok: true, app: "ouroboros", ...(localCaller(req, PORT) ? { id: SERVICE_ID, calls: callsOn(), quiet: quietAt(Date.now()) } : {}), version: VERSION, core: hub.up, jobs: jobs.on && hub.up, serving: host.serving(), host: host.hubName() ?? null, reachable: host.reachable(),
       // the other machines this service ticks (Serve from: the host the ones with no service of their own)
       ticks: jobs.on ? host.tickOn() : [] });
     // OUROBOROS_WEB=off: nothing for the tailnet (this machine's own callers still get the API)
@@ -1354,17 +1354,12 @@ writeFileSync(SERVICE_FILE, JSON.stringify({ port: server.port, id: SERVICE_ID, 
 
 // SHEP-173: an update while a call is on (bin/ouroboros) leaves this file instead of restarting the service, which
 // would cut the call: the service starts again on the new code by itself once no call is on (launchd's KeepAlive,
-// systemd's Restart=always bring it back). A gentle update (main lands live) leaves it too, and the service waits as
-// well for a quiet moment: no message, upload or action on its way, none for a little while (quiet.ts). Agents run in
-// herdr-core and go on; pages reconnect and send their outbox again by themselves.
+// systemd's Restart=always bring it back).
 const RESTART_WHEN_FREE = join(DATA, "restart-when-free");
 try { rmSync(RESTART_WHEN_FREE); } catch {}
 setInterval(() => {
-  if (callsOn() || !quietAt(Date.now()) || !existsSync(RESTART_WHEN_FREE)) return;
-  console.log("Starting again on the update that waited for a call to end or a quiet moment.");
-  // main landing: each page says "updating · back in a moment" while the service is away
-  const land = live.land?.();
-  if (land && (land.state === "installing" || land.state === "ok")) live.sayLand({ ...land, state: "restarting" });
+  if (callsOn() || !existsSync(RESTART_WHEN_FREE)) return;
+  console.log("Starting again on the update that waited for a call to end.");
   try { rmSync(RESTART_WHEN_FREE); } catch {}
   server.stop(true); try { rmSync(SERVICE_FILE); } catch {} release(); process.exit(0);
 }, 5000);

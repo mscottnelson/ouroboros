@@ -76,12 +76,6 @@ export class Live {
     return u ? JSON.stringify({ type: "update", update: u }) : "";
   }
 
-  /** say to every page now (the service is about to start again on main's newest: "restarting") */
-  sayLand(u: UpdateStatus) {
-    const text = JSON.stringify({ type: "update", update: u });
-    for (const ws of this.pages) if (ws.readyState === 1) ws.send(text);
-  }
-
   /** a new web app put in place while the service runs, or main landing: every page hears of it */
   private newBuild() {
     const land = this.landText();

@@ -24,8 +24,9 @@ exit 0
 
 
 class Decide(unittest.TestCase):
-    """When the pass acts: off, nothing new, mid-merge and a commit that just moved all wait; a failed one isn't tried
-    again; the first look only notes where main is."""
+    """When the pass acts: only when main moved past what main lands knows is installed; off, mid-merge and a commit
+    that just moved wait; a failed one isn't tried again; an install of something else (a branch, a changed tree)
+    makes it stand down until main is installed again."""
 
     def d(self, st, **kw):
         args = dict(on=True, installed="a1", main="b2", busy=False)
@@ -33,30 +34,36 @@ class Decide(unittest.TestCase):
         return main_lands.decide(dict(st), **args)
 
     def test_off_or_nothing_new_does_nothing(self):
-        self.assertEqual(self.d({}, on=False)[0], "none")
-        self.assertEqual(self.d({}, main="a1")[0], "none")
-        self.assertEqual(self.d({}, main=None)[0], "none")
+        self.assertEqual(self.d({"landed": "a1"}, on=False)[0], "none")
+        self.assertEqual(self.d({"landed": "a1"}, main="a1")[0], "none")
+        self.assertEqual(self.d({"landed": "a1"}, main=None)[0], "none")
+
+    def test_the_first_look_only_notes_main(self):
+        act, st = self.d({})
+        self.assertEqual((act, st["landed"]), ("none", "b2"))
 
     def test_a_commit_lands_once_it_has_stayed_a_whole_pass(self):
-        act, st = self.d({})
+        act, st = self.d({"landed": "a1"})
         self.assertEqual((act, st["seen"]), ("wait", "b2"))
         self.assertEqual(self.d(st)[0], "go")
         # it moved again meanwhile: wait for that one to settle
         self.assertEqual(self.d(st, main="c3")[0], "wait")
 
     def test_mid_merge_waits(self):
-        self.assertEqual(self.d({"seen": "b2"}, busy=True)[0], "wait")
+        self.assertEqual(self.d({"landed": "a1", "seen": "b2"}, busy=True)[0], "wait")
 
     def test_a_commit_that_failed_is_not_tried_again_but_the_next_one_is(self):
-        self.assertEqual(self.d({"seen": "b2", "failed": "b2"})[0], "none")
-        self.assertEqual(self.d({"seen": "c3", "failed": "b2"}, main="c3")[0], "go")
+        self.assertEqual(self.d({"landed": "a1", "seen": "b2", "failed": "b2"})[0], "none")
+        self.assertEqual(self.d({"landed": "a1", "seen": "c3", "failed": "b2"}, main="c3")[0], "go")
 
-    def test_an_install_with_no_commit_recorded_only_notes_main_the_first_time(self):
-        act, st = self.d({}, installed=None)
-        self.assertEqual((act, st.get("base")), ("none", "b2"))
-        self.assertEqual(self.d(st, installed=None)[0], "none")
-        _, st2 = self.d(st, installed=None, main="c3")
-        self.assertEqual(self.d(st2, installed=None, main="c3")[0], "go")
+    def test_a_branch_or_a_changed_tree_installed_by_hand_is_left_alone(self):
+        # main landed a1; then the person installed their branch (or a tree with changes, which records no commit)
+        self.assertEqual(self.d({"landed": "a1", "seen": "b2"}, installed="feature1")[0], "none")
+        self.assertEqual(self.d({"landed": "a1", "seen": "b2"}, installed=None)[0], "none")
+        # they install main again: it lands from there on
+        act, st = self.d({"landed": "a1"}, installed="b2", main="b2")
+        self.assertEqual((act, st["landed"]), ("none", "b2"))
+        self.assertEqual(self.d(dict(st, seen="c3"), installed="b2", main="c3")[0], "go")
 
 
 class Checks(unittest.TestCase):
@@ -108,8 +115,21 @@ class Land(unittest.TestCase):
         self.addCleanup(os.environ.pop, "FAKE_LOG", None)
         self.addCleanup(os.environ.pop, "FAKE_BAD", None)
 
-    def land(self, checks=lambda work, changed, base=None: None):
-        return main_lands.land(self.repo, self.one, self.three, installer=[self.inst], status=self.status, run_checks=checks)
+    def land(self, checks=lambda work, changed, base=None: None, quiet=lambda: True):
+        return main_lands.land(self.repo, self.one, self.three, installer=[self.inst], status=self.status, run_checks=checks, quiet=quiet)
+
+    def test_it_installs_only_at_a_quiet_moment_and_never_without_one(self):
+        asked = []
+        self.assertIsNone(self.land(quiet=lambda: asked.append(1) or False), "no quiet moment: not now, and not a failure")
+        self.assertEqual(asked, [1])
+        self.assertFalse(os.path.exists(self.log), "nothing was installed")
+        self.assertEqual(json.load(open(self.status))["state"], "checking")
+
+    def test_the_health_check_says_when_it_is_quiet(self):
+        answers = iter([{"calls": True, "quiet": True}, {"calls": False, "quiet": False}, {"calls": False, "quiet": True}])
+        self.assertTrue(main_lands.wait_quiet(get=lambda: next(answers), every=0, timeout=5))
+        self.assertTrue(main_lands.wait_quiet(get=lambda: None, every=0, timeout=5), "no service answering: nothing to cut")
+        self.assertFalse(main_lands.wait_quiet(get=lambda: {"calls": True}, every=0, timeout=0.01))
 
     def test_checks_pass_then_a_gentle_install_of_that_commit(self):
         seen = {}

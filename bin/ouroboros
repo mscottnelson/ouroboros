@@ -679,16 +679,17 @@ def without(argv, *flags):
     return out
 
 
-# Ouroboros's own files a running service doesn't hold: the web app (it sees a new index.html by itself and each page
-# updates, web/src/update.ts), ouroboros-task (its scheduler re-execs itself on new code), the helpers, hooks and
-# instructions (read anew on each run). A change to anything else of its own (the service, core) needs it started again.
-NO_RESTART = tuple(f"{SHARE}/{p}" for p in ("web/dist/", "mods/", "hooks/", "bin/", "templates/", "archetypes/", "install.sh"))
+# What a gentle update (main lands live) can swap under a running service: the built web app (the service sees a new
+# index.html by itself and each page updates, web/src/update.ts), the agents' hooks and instructions (read anew on each
+# run). Anything else of its own (the service, core, ouroboros-task, the helpers it runs) is swapped with the service
+# stopped, as every install does (stop_service, SHEP-295): ouroboros-task's runner waits for a quiet moment first.
+NO_RESTART = tuple(f"{SHARE}/{p}" for p in ("web/dist/", "hooks/", "templates/"))
 
 
 def restart_for(rels):
-    """What a gentle update must restart for these changed files: "none", or "when-free" (the service, at a quiet
-    moment: service/main.ts restart-when-free)."""
-    return "when-free" if any(r.startswith(f"{SHARE}/") and not r.startswith(NO_RESTART) for r in rels) else "none"
+    """What a gentle update does about the service for these changed files: "none", or "stop" (stopped while the
+    files change, started again after)."""
+    return "stop" if any(r.startswith(f"{SHARE}/") and not r.startswith(NO_RESTART) for r in rels) else "none"
 
 
 # ---- the web app's build ------------------------------------------------------------------------
@@ -1115,13 +1116,8 @@ def install_service(r, rec, home):
         rec.setdefault("files", {})[rel] = fsha(rel, data)
     if not home or r.dry:
         return
-    # a gentle update (main lands live): the web app and the tools need nothing; the service starts again by itself
-    # at a quiet moment (service/main.ts restart-when-free); a new unit still restarts it now
-    if getattr(r, "gentle", False) and same_unit and has_unit(r.root):
-        if getattr(r, "restart", "none") == "none":
-            return
-        atomic_write(service_file(r.root, "restart-when-free"), b"1\n")
-        r.notes.append("the Ouroboros service starts again on this update at a quiet moment")
+    # a gentle update that changed only what a running service doesn't hold (restart_for): nothing to start again
+    if getattr(r, "gentle", False) and getattr(r, "restart", "stop") == "none" and same_unit and has_unit(r.root):
         return
     # SHEP-173: a voice call on now would be cut by the restart: the service starts again on the new code by itself
     # once no call is on (service/main.ts restart-when-free)
@@ -2167,7 +2163,7 @@ def cmd_install(a, update=False):
     # copy hands an update over to the source's own bin/ouroboros first, hand_over), and starts again after
     r.gentle = bool(getattr(a, "gentle", False))
     r.restart = restart_for([x[1] for x in actions if x[2] != "same"] + gone)
-    stopped = False if r.gentle else stop_service(r, home)
+    stopped = False if r.gentle and r.restart == "none" else stop_service(r, home)
     try:
         return finish_install(a, r, rec, old, src, home, root, actions, old_files, gone, button, notes, switching)
     finally:
@@ -2275,7 +2271,8 @@ def finish_install(a, r, rec, old, src, home, root, actions, old_files, gone, bu
         for x in whole_bad:
             say(f"  ✗ {x}")
         say("  NOT DONE: the install isn't whole. Fix the ✗ lines above, then run `ouroboros doctor`" + ("" if home else f" --root {root}") + ".")
-        return 0
+        # main lands live (--gentle) puts the last commit back on this, so it is no success there
+        return 3 if getattr(a, "gentle", False) else 0
     say("  done. Next: `ouroboros doctor`" + ("" if home else f" --root {root}")
         + (", then open Ouroboros in a browser (`ouroboros web status` says its link)." if home else "."))
     if rec.get("keys"):
@@ -2940,7 +2937,7 @@ def main(argv):
                                                           "for updates, `ouroboros web https-port` changes it): when something else here holds 443")
             c.add_argument("--no-build", action="store_true", help="install the web app as it is in the checkout: no build, even when it's missing or old")
             c.add_argument("--commit", help="install this commit of the source checkout as committed (its working tree is never read)")
-            c.add_argument("--gentle", action="store_true", help="never stop the service: it starts again by itself at a quiet moment when its own code changed")
+            c.add_argument("--gentle", action="store_true", help="leave the service running when only the web app, hooks or instructions change (main lands live)")
             # 3.1's options, still accepted (an older `ouroboros update` hands them on): every install is the web one now
             c.add_argument("--web", action="store_true", help=argparse.SUPPRESS)
             c.add_argument("--guard", action="store_true", help=argparse.SUPPRESS)

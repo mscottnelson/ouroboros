@@ -121,7 +121,7 @@ export const LAND_SAY_FOR = 30 * 60_000
 
 export function landWords(u: UpdateStatus | null, said: string | null, now: number): { text: string; tone: 'ok' | 'error' } | null {
   if (!u || u.to === said || now - u.at > LAND_SAY_FOR) return null
-  if (u.state === 'ok') return { text: `Updated: ${u.n || 1} ${u.n === 1 ? 'change' : 'changes'} from main`, tone: 'ok' }
+  if (u.state === 'ok') return { text: u.n > 0 ? `Updated: ${u.n} ${u.n === 1 ? 'change' : 'changes'} from main` : 'Updated from main', tone: 'ok' }
   if (u.state === 'failed') return { text: `Main's newest didn't go in: ${u.error ?? 'the install failed'}`, tone: 'error' }
   return null
 }

@@ -16,7 +16,8 @@ import { watchViewport } from './viewport.ts'
 /** Your phone can't reach Ouroboros: a thin line. What you typed stays in the box and sends when it is back. */
 function Offline() {
   const offline = useUI((u) => u.offline)
-  const restarting = useStore((s) => s.update?.state === 'restarting')
+  // main landing (main lands live) stops the service a moment while its files change
+  const restarting = useStore((s) => s.update?.state === 'restarting' || s.update?.state === 'installing')
   if (!offline) return null
   return (
     <div role="status" className="tline">

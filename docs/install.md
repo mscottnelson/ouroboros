@@ -68,9 +68,12 @@ ouroboros where       every folder Ouroboros keeps data in
 - Main lands by itself on an install made from a git checkout: once the checkout's `main` has stayed on a new
   commit for a minute, the serving machine runs the checks for what it changed in a copy of that commit (a suite
   already failing at the installed commit holds it back only for a test that newly fails), then
-  `ouroboros update --commit <it> --gentle`. A web app change swaps in with no restart (each page updates once nothing
-  would be lost); a change to the service restarts it at a quiet moment; a failed install puts the last commit back.
-  Never mid-merge, and a commit that failed isn't tried again. Settings › Machines › Install main as it lands turns it
+  `ouroboros update --commit <it> --gentle`. A web app change swaps in with the service running (each page updates once
+  nothing would be lost); any other change waits for a quiet moment (no call, nothing on its way), then the service
+  stops while its files change, as every install does; agents keep running. A failed install, or one that isn't whole,
+  puts the last commit back. It acts only when main moves past what it installed: never mid-merge, never again on a
+  commit that failed, and not over a branch or changed tree installed by hand. Anything that moves main lands,
+  a task's own merge included. Settings › Machines › Install main as it lands turns it
   off. How it went: `~/.local/share/ouroboros/tasks/.main-lands/`.
 - `--web`, `--guard` and `--keys` from 3.1 are still accepted and do nothing.
 

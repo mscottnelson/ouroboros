@@ -59,15 +59,16 @@ def git(repo, *args):
 
 
 def decide(st, *, on, installed, main, busy):
-    """What the pass does now: "none", "wait" (looked, not yet) or "go" (install main), and the state to keep."""
+    """What the pass does now: "none", "wait" (looked, not yet) or "go" (install main), and the state to keep. It acts
+    only when main moved past the commit main lands knows is installed (st.landed): an install of anything else (a
+    branch, a tree with changes, which records no commit) is the person's, and it stands down until main is installed
+    again."""
     if not on or not main:
         return "none", st
-    if not installed:
-        # an install that recorded no commit: note main the first time, then install the next one
-        if not st.get("base"):
-            return "none", dict(st, base=main, seen=main)
-        installed = st["base"]
-    if main == installed or main == st.get("failed"):
+    if not st.get("landed") or installed == main:
+        # the first look, or main is what is installed: from here on main moving is news
+        return "none", dict(st, landed=main) if st.get("landed") != main else st
+    if installed != st["landed"] or main == st.get("failed"):
         return "none", st
     if busy or st.get("seen") != main:
         return "wait", dict(st, seen=main)
@@ -87,6 +88,13 @@ def mid_merge(repo):
     return False
 
 
+def bun():
+    """Bun, as the installer finds it (bin/ouroboros bun_path): on PATH, else where bun.sh puts it (a scheduler's PATH
+    is bare)."""
+    return shutil.which("bun") or next((p for p in (os.path.expanduser("~/.bun/bin/bun"), "/opt/homebrew/bin/bun", "/usr/local/bin/bun")
+                                        if os.access(p, os.X_OK)), "bun")
+
+
 def checks_for(changed):
     """(name, argv, cwd under the commit's copy, tests) for the areas changed, per AGENTS.md: always the shared copies'
     check and a shell parse of each script; the type check and the tests of web/, service/ and core/; ouroboros-task's
@@ -98,19 +106,22 @@ def checks_for(changed):
             out.append((f"bash -n {f}", ["bash", "-n", f], ".", False))
     tops = {f.split("/", 1)[0] for f in changed}
     js = [t for t in ("service", "core", "web") if t in tops]
+    b = bun()
     if js or {"package.json", "bun.lock", "tsconfig.json"} & set(changed):
-        out += [("bun install", ["bun", "install", "--frozen-lockfile"], ".", False), ("plugins", ["bun", "web/build-plugins.ts"], ".", False),
-                ("tsc", ["bunx", "tsc", "--noEmit", "-p", "."], ".", False)]
+        out += [("bun install", [b, "install", "--frozen-lockfile"], ".", False), ("plugins", [b, "web/build-plugins.ts"], ".", False),
+                ("tsc", [b, "x", "tsc", "--noEmit", "-p", "."], ".", False)]
         if "web" in js:
-            out.append(("bun test web", ["bun", "test", "web"], ".", True))
+            out += [("web build", [b, "run", "build"], ".", False), ("bun test web", [b, "test", "web"], ".", True)]
         if "service" in js or "core" in js:
-            out.append(("bun test service core", ["bun", "test", "service", "core"], ".", True))
+            out.append(("bun test service core", [b, "test", "service", "core"], ".", True))
     if any(f.startswith("mods/tasks/") for f in changed):
         out.append(("ouroboros-task tests", [sys.executable, "-m", "unittest", "test_ouroboros_task"], "test", True))
     if any(f in ("bin/ouroboros", "install.sh") for f in changed):
         out.append(("installer tests", [sys.executable, "-m", "unittest", "test_install"], "test", True))
     return out
 
+
+EVERY_AREA = ["web/x", "service/x", "core/x", "mods/tasks/x", "bin/ouroboros", "package.json"]
 
 FAIL_LINE = re.compile(r"^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$|^(?:FAIL|ERROR): (.+)$", re.M)
 
@@ -155,12 +166,42 @@ def run_checks(work, changed, base=None):
             raise CheckFailed(f"{name}: newly failing: {', '.join(new[:5])}" + (f" and {len(new) - 5} more" if len(new) > 5 else ""))
 
 
+QUIET_WAIT_S = 30 * 60
+
+
+def _health():
+    """The local service's own health answer (port from its service.json), or None when none answers."""
+    import urllib.request
+    from .base import WHERE
+    try:
+        with open(os.path.join(WHERE.path("service"), "service.json")) as f:
+            port = int(json.load(f).get("port") or 0)
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
+            return json.loads(r.read().decode())
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def wait_quiet(get=_health, every=5, timeout=QUIET_WAIT_S):
+    """A quiet moment to stop the service: no call on, nothing on its way (service/quiet.ts). True when one came (or
+    no service answers), False when none did in time."""
+    end = time.monotonic() + timeout
+    while True:
+        h = get()
+        if not h or (not h.get("calls") and h.get("quiet", True)):
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(every)
+
+
 def _tail(p):
     return " / ".join((p.stderr.strip() or p.stdout.strip()).splitlines()[-3:])
 
 
-def land(repo, frm, to, *, installer, status=STATUS, run_checks=run_checks):
-    """Check, then install `to` gently; on a failed install, `frm` again. True when `to` is installed."""
+def land(repo, frm, to, *, installer, status=STATUS, run_checks=run_checks, quiet=wait_quiet):
+    """Check, then at a quiet moment install `to` gently; on a failed install, `frm` again. True when `to` is
+    installed, False when it failed, None when no quiet moment came (tried again on a later pass)."""
     n = int(git(repo, "rev-list", "--count", f"{frm}..{to}") or 0) if frm else 0
     said = {"from": frm, "to": to, "n": n, "subject": git(repo, "log", "-1", "--format=%s", to) or "", "at": int(time.time() * 1000)}
     _write(status, dict(said, state="checking"))
@@ -181,7 +222,9 @@ def land(repo, frm, to, *, installer, status=STATUS, run_checks=run_checks):
         return base_dir[0]
     try:
         take(to, work)
-        changed = (git(repo, "diff", "--name-only", f"{frm}..{to}") or "").splitlines() if frm else []
+        known = git(repo, "diff", "--name-only", f"{frm}..{to}") if frm else None
+        # what changed isn't known (no installed commit, or it is gone): every area's checks
+        changed = known.splitlines() if known is not None else EVERY_AREA
         try:
             run_checks(work, changed, base if frm else None)
         except CheckFailed as e:
@@ -190,6 +233,8 @@ def land(repo, frm, to, *, installer, status=STATUS, run_checks=run_checks):
     finally:
         for d in [work, *base_dir]:
             shutil.rmtree(d, ignore_errors=True)
+    if not quiet():
+        return None
     _write(status, dict(said, state="installing"))
 
     def install(sha):
@@ -251,7 +296,7 @@ def main_pass(report):
         _write(STATE, st2)
     if act != "go":
         return
-    frm = rec.get("commit") or st2.get("base")
+    frm = rec.get("commit")
     os.makedirs(DIR, exist_ok=True)
     log = open(os.path.join(DIR, "runner.log"), "ab")
     p = subprocess.Popen([sys.executable, ENTRY, "_main-lands", src, frm or "", main], stdout=log, stderr=log, stdin=subprocess.DEVNULL,
@@ -268,7 +313,7 @@ def cmd_run(a):
     try:
         installer = [sys.executable, os.path.join(SHARE, "bin", "ouroboros")]
         ok = land(a.checkout, a.frm or None, a.to, installer=installer)
-        if not ok:
+        if ok is False:
             st = _read(STATE, {})
             _write(STATE, dict(st, failed=a.to))
         return 0 if ok else 1

@@ -1957,7 +1957,8 @@ class MainLands(unittest.TestCase):
         cli = installer()
         S = cli.SHARE
         self.assertEqual(cli.restart_for([f"{S}/web/dist/index.html", f"{S}/web/dist/assets/a.js"]), "none")
-        self.assertEqual(cli.restart_for([f"{S}/mods/tasks/bin/ouroboros-task", f"{S}/hooks/x.sh"]), "none")
-        self.assertEqual(cli.restart_for([f"{S}/web/dist/index.html", f"{S}/service/main.ts"]), "when-free")
-        self.assertEqual(cli.restart_for([f"{S}/core/settings.js"]), "when-free")
+        self.assertEqual(cli.restart_for([f"{S}/hooks/x.sh", ".config/herdr-core/templates/worker.md"]), "none")
+        # what the service or the helpers it runs read: swapped with it stopped (SHEP-295)
+        for rel in (f"{S}/service/main.ts", f"{S}/core/settings.js", f"{S}/mods/tasks/bin/ouroboros_task/tick.py", f"{S}/bin/ouroboros-secret"):
+            self.assertEqual(cli.restart_for([f"{S}/web/dist/index.html", rel]), "stop", rel)
         self.assertEqual(cli.restart_for([]), "none")
