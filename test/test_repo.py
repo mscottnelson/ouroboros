@@ -913,16 +913,28 @@ def _doc_table(heading):
 
 
 def _sources_digest():
-    """What renders the brief fixture's closing line and Settings block: when it changes, the fixture is re-rendered."""
+    """What renders the brief fixture's closing line and Settings block, with every top-level name of those modules it
+    reaches (OWN, PROOF_WORDS, own_path...): when any changes, the fixture is re-rendered."""
     import ast
     import hashlib
+    defs = {}
+    for rel in SeedBudgets.RENDER_MODULES:
+        src = _read("mods", "tasks", "bin", "ouroboros_task", rel)
+        for n in ast.parse(src).body:
+            names = ([n.name] if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else
+                     [t.id for t in getattr(n, "targets", [getattr(n, "target", None)]) if isinstance(t, ast.Name)])
+            for name in names:
+                defs.setdefault(name, (n, ast.get_source_segment(src, n)))
+    todo, seen = list(SeedBudgets.RENDERERS), set()
+    while todo:
+        name = todo.pop()
+        if name in seen or name not in defs:
+            continue
+        seen.add(name)
+        todo += [x.id for x in ast.walk(defs[name][0]) if isinstance(x, ast.Name)]
     h = hashlib.sha256()
-    for rel, fns in SeedBudgets.RENDERERS:
-        with open(J("mods", "tasks", "bin", "ouroboros_task", rel), encoding="utf-8") as f:
-            src = f.read()
-        found = {n.name: ast.get_source_segment(src, n) for n in ast.parse(src).body if isinstance(n, ast.FunctionDef)}
-        for fn in fns:
-            h.update(found[fn].encode())
+    for name in sorted(seen):
+        h.update(defs[name][1].encode())
     return h.hexdigest()[:16]
 
 
@@ -933,8 +945,8 @@ class SeedBudgets(unittest.TestCase):
     test/fixtures/brief-tail.txt, the closing line and Settings block a live brief rendered."""
     CEILINGS, BRIEF = J("test", "seed-ceilings.json"), J("test", "fixtures", "brief-tail.txt")
     SLACK = 0.05
-    RENDERERS = (("launch.py", ("closing_line",)), ("browsers.py", ("browser_line",)),
-                 ("settings.py", ("settings_block", "task_settings")))
+    RENDERERS = ("closing_line", "browser_line", "settings_block")
+    RENDER_MODULES = ("launch.py", "browsers.py", "settings.py", "agents.py")
     WORKER = {"kind": "worker", "task": "SHOP-2", "title": "Fix login on the phone", "space_name": "shop", "guide": "t3",
               "archetype": "worker", "version": "89dc8178"}
 
@@ -948,6 +960,13 @@ class SeedBudgets(unittest.TestCase):
     def problems(sizes, budgets, ceilings, base=None):
         """sizes {seed: chars or {name: chars}}; ceilings likewise; base: the ceilings on the base branch, or None."""
         out = []
+        for seed, ceil in ceilings.items():
+            if isinstance(ceil, dict) != isinstance(sizes.get(seed), dict):
+                out.append(f"{seed}: its ceiling and its size are not the same shape (one number, or one per file)")
+            elif isinstance(ceil, dict):
+                out += [f"{seed}: {n}: a ceiling for a file that is gone" for n in ceil if n not in sizes[seed]]
+        if out:
+            return out
         for seed, size in sizes.items():
             if seed not in budgets:
                 out.append(f"{seed}: no budget in the doc")
@@ -965,8 +984,8 @@ class SeedBudgets(unittest.TestCase):
                     out.append(f"{label}: {n} characters, over its ceiling {ceil}")
                 elif n < ceil * (1 - SeedBudgets.SLACK):
                     out.append(f"{label}: {n} characters, well under its ceiling {ceil}: lower it to {n}")
-                if ceil is not None and was is not None and ceil > was:
-                    out.append(f"{label}: ceiling raised from {was} to {ceil}: ceilings only go down")
+                if ceil is not None and base is not None and (was is None or ceil > was):
+                    out.append(f"{label}: ceiling raised from {was or 'its budget'} to {ceil}: ceilings only go down")
         return out
 
     def sizes(self):
@@ -1008,14 +1027,19 @@ class SeedBudgets(unittest.TestCase):
         self.assertEqual(self.problems({"seed": 1000, "family": {"lead": 2000, "helper": 700}}, budgets, ceilings), [])
         self.assertEqual(self.problems({"seed": 1001, "family": {"lead": 2000}}, budgets, ceilings),
                          ["seed: 1001 characters, over its ceiling 1000"])
-        self.assertEqual(self.problems({"seed": 960, "family": {"new": 801}}, budgets, ceilings),
+        self.assertEqual(self.problems({"seed": 960, "family": {"lead": 2000, "new": 801}}, budgets, ceilings),
                          ["family: new: 801 characters, over its budget 800 with no ceiling"])
-        self.assertEqual(self.problems({"seed": 500, "family": {}}, budgets, ceilings),
+        self.assertEqual(self.problems({"seed": 500, "family": {"lead": 2000}}, budgets, ceilings),
                          ["seed: 500 characters, well under its ceiling 1000: lower it to 500"])
-        self.assertEqual(self.problems({"seed": 1000, "family": {}}, budgets, ceilings, base={"seed": 990}),
+        self.assertEqual(self.problems({"seed": 1000, "family": {"lead": 2000}}, budgets, ceilings, base={"seed": 990, "family": {"lead": 2000}}),
                          ["seed: ceiling raised from 990 to 1000: ceilings only go down"])
         self.assertEqual(self.problems({"seed": 300, "family": {}}, budgets, {"seed": 400}),
                          ["seed: ceiling 400 is within its budget 400: remove it"])
+        self.assertEqual(self.problems({"seed": 1000, "family": {"lead": 2000, "helper": 5000}}, budgets,
+                                       {"seed": 1000, "family": {"lead": 2000, "helper": 5000}}, base=ceilings),
+                         ["family: helper: ceiling raised from its budget to 5000: ceilings only go down"])
+        self.assertEqual(self.problems({"seed": 1000, "family": {}}, budgets, ceilings),
+                         ["family: lead: a ceiling for a file that is gone"])
 
     def test_every_seed_within_its_ceiling(self):
         with open(self.CEILINGS) as f:
