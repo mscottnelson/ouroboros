@@ -71,3 +71,14 @@ test("the service's setting action takes guide.archetype for a space too", async
 });
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+test("a space that kept yggdrasil (Okeanos's old name) reads as okeanos; nothing stored is rewritten", async () => {
+  await readGuideArchetypes(BIN);
+  const kept = JSON.stringify({ spaces: { sp1: { folder: "/x", guide: { archetype: "yggdrasil" } } } });
+  writeFileSync(file, kept);
+  const d = { agent: "claude" } as any;
+  const c = configOf({ defaults: { Chats: d, Tasks: d, Reviews: d }, spaces: ["sp1", "home"], root: "home", secrets: [], plans: [] });
+  expect(c.guides).toEqual({ sp1: { name: "okeanos", own: true }, home: { name: "okeanos", own: false } });
+  expect(c.guideArchetypes!.map((a) => a.name)).not.toContain("yggdrasil");
+  expect(readFileSync(file, "utf8")).toBe(kept);
+});

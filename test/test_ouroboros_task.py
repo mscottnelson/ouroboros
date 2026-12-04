@@ -12521,6 +12521,22 @@ class Archetypes(unittest.TestCase):
         self.guide_spaces({"spaces": {"home": {"guide": {"archetype": "dreamer"}}}})
         self.assertEqual(self.arch.guide_name("home"), "dreamer")
 
+    def test_okeanos_was_yggdrasil_and_answers_to_the_old_name(self):
+        """Okeanos was Yggdrasil: the root Guide starts as okeanos, and a stored `yggdrasil` (a space's guide.archetype,
+        a person's `extends`) composes as okeanos, unless the person keeps an archetype by that name of their own."""
+        self.guide_spaces({"spaces": {"sp1": {"guide": {"archetype": "yggdrasil"}}}})
+        g = self.arch.guide_name
+        self.assertEqual((g("home"), g("sp1")), ("okeanos", "okeanos"))
+        oke = self.arch.compose("okeanos")
+        self.assertEqual(oke["chain"], ["guide", "lead", "okeanos"])
+        old = self.arch.compose("yggdrasil")
+        self.assertEqual((old["name"], old["chain"], old["text"]), ("okeanos", oke["chain"], oke["text"]))
+        self.assertEqual(self.arch.guide("sp1")["name"], "okeanos")
+        self.write("mine", "extends: yggdrasil", "MINE")
+        self.assertEqual(self.arch.compose("mine")["chain"], ["guide", "lead", "okeanos", "mine"])
+        self.write("yggdrasil", "extends: guide", "MY OWN")
+        self.assertEqual(self.arch.compose("yggdrasil")["chain"], ["guide", "yggdrasil"])
+
     def test_core_spaces_follows_the_host_record_not_the_service(self):
         """core_spaces: this machine's own list, 3.2's ("ouroboros" -> "spaces"), never the window's old document beside
         it. Serving is the host record the service believes (none, with a node record, or naming this machine), as machines.py's probe reads it: a service down
