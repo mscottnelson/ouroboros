@@ -5,8 +5,10 @@ in ~/.claude or ~/.codex. It reads the hook's JSON on stdin and answers with hoo
 shape both harnesses take for these events. SessionStart gives bearings, read from the agent's terminal labels and its
 task list, a worker's or helper's report contract (PINNED), and after compaction its archetype's identity paragraph.
 PreToolUse gives the context rules a file or command calls up (rules.py); PostToolUse flags an edit to an
-agent-workflow file and nudges a worker QUIET seconds without a status; Stop reads the report's Status line (partial
-and blocked set its task's Needs you, needs-input goes to its Guide) and sweeps the turn for agent-workflow changes, adding
+agent-workflow file and nudges a worker QUIET seconds without a status; after a failed tool (Claude Code's
+PostToolUseFailure; Codex gives no exit code, so after any command) the rules whose `errors:` its output holds give their
+remedy; Stop reads the report's Status line (partial and blocked set its task's Needs you, needs-input goes to its Guide)
+and sweeps the turn for agent-workflow changes, adding
 nothing (so it never blocks), and UserPromptSubmit gives what Stop found. Never a token count, budget or score: the
 acting agent never sees a meter. At most CAP characters an answer. Each injection is a personal-analytics event and a
 line in the context log, ids and numbers only.
@@ -26,7 +28,8 @@ import time
 from . import base
 from .base import ENTRY
 
-EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop")
+EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop")
+CODEX_LACKS = {"PostToolUseFailure"}   # its PostToolUse runs after a failed command too
 # The tools each tool event is for (both harnesses read a matcher as a regex on the tool's name)
 # (PostToolUse: every tool, for the status nudge)
 MATCHERS = {"claude": {"PreToolUse": "Read|Edit|Write|MultiEdit|NotebookEdit|Bash"}, "codex": {"PreToolUse": "Bash|apply_patch"}}
@@ -57,6 +60,8 @@ def hook_groups(harness, entry=None):
     """{event: [matcher group]}, as both harnesses' hooks config holds them."""
     groups = {}
     for e in EVENTS:
+        if harness == "codex" and e in CODEX_LACKS:
+            continue
         m = MATCHERS.get(harness, {}).get(e)
         groups[e] = [{**({"matcher": m} if m else {}), "hooks": [{"type": "command", "command": hook_command(e, harness, entry),
                                                                    "timeout": TIMEOUT}]}]
@@ -375,13 +380,11 @@ def bearings(w):
 
 # A worker's and a helper's at every start: what its last message ends with, and when to stop trying (agentic-dev-
 # configs' B4). Stop checks the line; under 2,000 characters with the bearings.
-PINNED = ("Report contract: end your final message with one line of its own, before any <hc suggest/> lines: "
-          "`Status: done|partial|blocked|needs-input after <n> passes: <reason>`. done: the exit test passed, with its "
-          "evidence; partial: you stopped short (a stall, below), saying what passed and what remains; blocked: it needs "
-          "a change outside your scope or say; needs-input: a question for your Guide, above the line (sent there; "
-          "no question card). A final message without the line counts as partial.\n"
-          "Stall rule: when the same check fails the same way after two different fixes, or still fails after 3 fix "
-          "rounds, stop and report partial with what you tried. Never repeat a fix hoping for another result.")
+PINNED = ("Report contract: end your final message with a line `Status: done|partial|blocked|needs-input after <n> "
+          "passes: <reason>` (before any <hc suggest/>): done, exit test passed (evidence); partial, stopped short "
+          "(say what remains); blocked, needs what is outside your scope; needs-input, a question for your Guide above "
+          "it, no card. No line: partial.\n"
+          "Stall rule: same failure after two different fixes, or 3 fix rounds: stop, report partial.")
 MISSING = ("Your last message ended without its Status line, so it counts as partial. End each report with one line of "
            "its own: `Status: done|partial|blocked|needs-input after <n> passes: <reason>`.")
 WORKERS = ("worker", "helper")
@@ -415,10 +418,21 @@ def _flag(st, w, hits):
     return new
 
 
+def _plans(w):
+    """L6: a Guide's open plans, named only; a graph that doesn't answer in time leaves the line out."""
+    if w.get("kind") != "guide":
+        return ""
+    from . import plan
+    try:
+        return plan.bearings(w.get("space"))
+    except Exception:  # the graph never holds up a start
+        return ""
+
+
 def session_start(data, harness="claude"):
     """-> (who, pieces): bearings; a worker's or helper's report contract; a helper's word on the agent-workflow files
-    its task's work changed; after compaction the archetype's identity paragraph. Only the archetype's present words
-    are kept, so when they changed since launch the bearings name the version given."""
+    its task's work changed; after compaction the archetype's identity paragraph; a Guide's open plans. Only the
+    archetype's present words are kept, so when they changed since launch the bearings name the version given."""
     from . import archetypes, rules
     w = who(os.environ.get("HC_TERMINAL_ID"))
     ident = ""
@@ -446,7 +460,8 @@ def session_start(data, harness="claude"):
               ("workflow", f"Agent-workflow files changed during this task's work: {', '.join(changed)}. Review those "
                            "changes as such: they are flagged, and never ride along with other work. One outside the "
                            "repo may be another program's doing." if changed else ""),
-              ("identity", "Who you are, again: " + ident if ident else "")]
+              ("identity", "Who you are, again: " + ident if ident else ""),
+              ("plans", _plans(w))]
     return w, [(r, t, None) for r, t in pieces if t]
 
 
@@ -490,12 +505,40 @@ def post_tool(data, harness):
         if data.get("tool_name") in rules.EDITS:
             st["top"] = st.get("top") or rules.top(data.get("cwd"))
             new = _flag(st, w, rules.workflow(paths, data.get("cwd"), st["top"]))
+    r = data.get("tool_response")
+    if harness == "codex" and command and not (isinstance(r, dict) and _ran(data)):   # no exit code: any output
+        nudge += _remedies(data, harness, _output(r))[1]
     if not new:
         return w, nudge
     rules.log("workflow", hook="PostToolUse", n=len(new), session=data.get("session_id"), task=w.get("task"),
               kind=w.get("kind"), agent=harness)
     return w, [("workflow", f"{', '.join(new)}: an agent-workflow file. The edit is flagged for review (never undone): "
                             "keep it in a commit of its own and name it in your report.", None)] + nudge
+
+
+def _output(r):
+    """A tool response's words: Codex's is a string (codex 0.173.0); a dict's keys are a guess."""
+    if isinstance(r, dict):
+        return "\n".join(str(r[k]) for k in ("output", "aggregated_output", "stdout", "stderr", "error") if r.get(k))
+    return r if isinstance(r, str) else ""
+
+
+def _remedies(data, harness, output):
+    """The remedies a failed tool's output calls up, each once a session (rules.py's errors:)."""
+    from . import rules
+    _, command = rules.touched(data.get("tool_name"), data.get("tool_input"))
+    with rules.session(data.get("session_id")) as st:
+        w = _who(st)
+        st["top"] = st.get("top") or rules.top(data.get("cwd"))
+        fired = set(st.get(_fired(data)) or [])
+    found = rules.remedies(rules.sources(w, st["top"], harness), command, output)
+    return w, [(r["id"], rules.words(r, o), r["layer"]) for r, o in found if r["id"] not in fired]
+
+
+def post_failure(data, harness):
+    """Claude Code's word that a tool failed (`error`: its output): the known remedies for it, unless the person
+    interrupted it."""
+    return ({}, []) if data.get("is_interrupt") else _remedies(data, harness, data.get("error"))
 
 
 def stop(data, harness):
@@ -560,7 +603,7 @@ def prompt(data, harness):
 
 
 HANDLERS = {"SessionStart": session_start, "UserPromptSubmit": prompt, "PreToolUse": pre_tool, "PostToolUse": post_tool,
-            "Stop": stop}
+            "PostToolUseFailure": post_failure, "Stop": stop}
 
 
 def fit(pieces, cap=CAP):
@@ -590,6 +633,13 @@ def log(event, rule, text, data, w, harness, layer=None):
     rules.log("injected", layer=layer, **ids)
 
 
+def seed(hook, text, name=None, version=None, **ids):
+    """A seed's size in the context log (5.2 Seed sizes; a rule's is its "injected" row): ids and numbers, never the
+    words."""
+    from . import rules
+    rules.log("seed", hook=hook, n=len(text), archetype=f"{name}@{version}" if name and version else None, **ids)
+
+
 def answer(event, data, harness):
     """The hook's stdout for this event, "" for nothing to add."""
     if event not in HANDLERS:
@@ -600,12 +650,15 @@ def answer(event, data, harness):
         return ""
     for rule, text, layer in kept:
         log(event, rule, text, data, w, harness, layer)
-    if event in ("PreToolUse", "UserPromptSubmit"):
+    if any(layer for _, _, layer in kept):   # a rule's words, not a note's
         from . import rules
         with rules.session(data.get("session_id")) as st:
             k = _fired(data)
             st[k] = sorted(set(st.get(k) or []) | {r for r, _, layer in kept if layer})
     words = "\n\n".join([p[1] for p in kept] + ([more] if more else []))
+    if event == "SessionStart":
+        seed(event, words, w.get("archetype"), w.get("version"), session=data.get("session_id"), task=w.get("task"),
+             space=w.get("space"), kind=w.get("kind"), agent=harness)
     return json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": words}})
 
 

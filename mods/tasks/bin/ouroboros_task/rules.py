@@ -1,8 +1,9 @@
 """Context rules and a session's context state (docs/ouroboros.md "Context, just in time"), for ouro's hooks.
 
 A rule is a short file: frontmatter `id` (else its file's name), `paths:` (globs from the agent's repo root; one
-without a `/` matches a name anywhere), `commands:` (a command's first words) and `when:` (a message's words, or a tag
-like `<ouroboros-github>`), then the words to give. Rules come
+without a `/` matches a name anywhere), `commands:` (a command's first words), `when:` (a message's words, or a tag
+like `<ouroboros-github>`) and `errors:` (words in a failed tool's output: the rule is a remedy, given only after such
+a failure, its `commands:` if any narrowing which), then the words to give. Rules come
 from fixed layers in one order, LAYERS: when two layers give one id, the first one's words go in and the text names
 the other (never one picked silently); under the cap the last layers are left out first. A rule fires once a session
 (again after compaction). Agent-workflow files an agent changes are flagged for its task's review, never reverted.
@@ -38,7 +39,7 @@ LOST = "agent-workflow folders outside the repo (the record of them at the sessi
 SEEN_CAP = 3000     # files and folders one own() folder may hold before the sweep says it can't check it
 KNOWN = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")   # a repo's own, which another name can be a hard link to
 STATUS = re.compile(r"Status: (done|partial|blocked|needs-input) after (\d+) pass(?:es)?: \S")
-LOG_FIELDS = {"hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n", "state", "passes"}
+LOG_FIELDS = {"hook", "rule", "layer", "session", "task", "space", "kind", "agent", "n", "state", "passes", "archetype"}
 WORD = re.compile(r"^[A-Za-z0-9_.:@/\[\]-]{1,80}$")
 SESSION_DAYS = 30
 # git reads that write nothing under .git and run no fsmonitor (core/worktree.js's READ): a hook runs every turn
@@ -85,7 +86,7 @@ def rule(text, layer, path=None, name=None):
     if not body or not rid:
         return None
     return {"id": rid, "layer": layer, "paths": _list(meta.get("paths")), "commands": _list(meta.get("commands")),
-            "when": _list(meta.get("when")), "body": body, "path": path}
+            "when": _list(meta.get("when")), "errors": _list(meta.get("errors")), "body": body, "path": path}
 
 
 def _folder(d, layer, need=None):
@@ -138,7 +139,7 @@ def sources(w, top, harness):
     out["user"] = _folder(root(), "user")
     if harness != "claude" and top:   # Claude Code reads a repo's path-scoped .claude/rules itself
         # a repo's rules steer by path only, as Claude Code's do: a cloned repo never answers a command or a message
-        out["repo"] = [{**r, "commands": [], "when": []} for r in _folder(os.path.join(top, ".claude", "rules"), "repo", need="paths")]
+        out["repo"] = [{**r, "commands": [], "when": [], "errors": []} for r in _folder(os.path.join(top, ".claude", "rules"), "repo", need="paths")]
     space = w.get("space") or ""
     if re.fullmatch(r"[\w.-]+", space):
         out["space"] = _folder(os.path.join(root(), "spaces", space), "space")
@@ -245,8 +246,16 @@ def matching(found, paths, command, cwd, root_):
     segs = list(segments(command)) if command else []
     named = [w for s in segs for w in s[1:] if not w.startswith("-") and ("/" in w or "." in w)]
     rels = [r for r in _rel(list(paths) + named, cwd, root_) if not os.path.isabs(r)]
-    return resolve(found, lambda r: any(_path_ok(p, rel) for p in r["paths"] for rel in rels) or
-                   any(calls(s, c) for c in r["commands"] for s in segs))
+    return resolve(found, lambda r: not r["errors"] and (any(_path_ok(p, rel) for p in r["paths"] for rel in rels) or
+                   any(calls(s, c) for c in r["commands"] for s in segs)))
+
+
+def remedies(found, command, output):
+    """[(rule, others)] whose errors: words stand in a failed tool's output, any case (and whose commands:, if any,
+    begin one of the command's simple commands), in layer order."""
+    text, segs = str(output or "").lower(), list(segments(command)) if command else []
+    return resolve(found, lambda r: any(e.lower() in text for e in r["errors"]) and
+                   (not r["commands"] or any(calls(s, c) for c in r["commands"] for s in segs)))
 
 
 def calls(seg, command):
@@ -261,7 +270,7 @@ def calls(seg, command):
 def asked(found, message):
     """[(rule, others)] whose when: words stand in the message as whole words, any case, in layer order."""
     text = str(message or "").lower()
-    return resolve(found, lambda r: any(re.search(_when(w), text) for w in r["when"]))
+    return resolve(found, lambda r: not r["errors"] and any(re.search(_when(w), text) for w in r["when"]))
 
 
 def _when(w):

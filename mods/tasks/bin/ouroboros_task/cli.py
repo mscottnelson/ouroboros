@@ -14,7 +14,7 @@ from .base import bundle, ENTRY, Fail, guard, run, STORE, sync_held, VERSION
 from .agents import LINE_MAX, ROW_MAX, SUMMARY_MAX
 from .launch import cmd_allow, name_tabs
 from .commands import (
-    cmd_accept, cmd_add, cmd_alert, cmd_archive, cmd_config, cmd_edit, cmd_fix, cmd_list, cmd_merge, cmd_ready, cmd_reply,
+    cmd_accept, cmd_add, cmd_alert, cmd_side, cmd_archive, cmd_config, cmd_edit, cmd_fix, cmd_list, cmd_merge, cmd_ready, cmd_reply,
     cmd_resume, cmd_review, cmd_review_more, cmd_reviewed, cmd_rm, cmd_show, cmd_start, cmd_state, cmd_status,
     cmd_setup_failed, cmd_stop, cmd_switch, cmd_unarchive, cmd_where,
 )
@@ -27,6 +27,7 @@ from .assistant_settings import cmd_session_note
 from .feedback import cmd_feedback
 from .sandbox import cmd_sandbox
 from .archetypes import cmd_archetypes
+from .reviewers import cmd_verify
 from .adopt import cmd_adopt, cmd_sessions, DAYS as ADOPT_DAYS
 
 # SHEP-370: a title a phone's task row shows uncut (only asked, never refused)
@@ -281,6 +282,10 @@ def main():
     c = cmd("list", cmd_list, "list tasks", id=False)
     c.add_argument("--all", action="store_true", help="every folder's tasks on this machine")
     c.add_argument("--archived", action="store_true", help="the archived tasks instead (Done ones archive themselves after a week), latest first")
+    c = cmd("side", cmd_side, "an unrelated problem found mid-task: a todo in the same space, linked to this task and listed "
+            "on its card; the Guide decides when it starts")
+    c.add_argument("title")
+    c.add_argument("--why", required=True, help="what is wrong, and where")
     c = cmd("add", cmd_add, "add a task; prints its id", id=False)
     c.add_argument("title", help=TITLE_HELP)
     c.add_argument("--prompt")
@@ -339,6 +344,9 @@ def main():
     c.add_argument("--report", help="the round's findings in a line (levels, what was fixed)")
     c.add_argument("--commit", help="the commit the round reviewed, when fixes were committed since (default: the newest commit of "
                                          "the task's branch, wherever it is checked out)")
+    c = cmd("verify", cmd_verify, "a task's agent starts one review round (Review: on): a reviewer per Reviewer line and a "
+                                  "verifier that runs the repo's gates, as its helpers; then says how to wait, read and record it")
+    c.add_argument("--since", help="a later round: the last reviewed commit, so only what changed since is reviewed")
     cmd("review-more", cmd_review_more, "the Guide gives a task one more review round, once all are used (never its own agent)")
     c = cmd("status", cmd_status, "a task's agent says what it's doing now, at the start, each natural step and at least every 5 minutes: status 4 \"Fixing the two failing tests\" --done 40 --left 5m")
     c.add_argument("text", help=f"what it is doing, at most {ROW_MAX} characters to show uncut on a phone, a few plain words "
@@ -667,6 +675,31 @@ def main():
     c.add_argument("--limit", type=int, default=5)
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=S("cmd_memory"))
+    pl = sub.add_parser("plan", help="L6: a Guide's plan record in the knowledge graph: its tasks, the batch's answers, your "
+                        "own decisions and what is parked; show reads its tasks' states from the task lists").add_subparsers(dest="what")
+
+    def plan_cmd(name, help, *pos):
+        c = pl.add_parser(name, help=help)
+        for a in pos:
+            c.add_argument(a)
+        c.add_argument("--json", action="store_true")
+        c.set_defaults(fn=lambda a: __import__("ouroboros_task.plan", fromlist=["cmd_plan"]).cmd_plan(a), what=name)
+        return c
+
+    c = plan_cmd("new", "a plan over tasks; prints its id", "text")
+    c.add_argument("--space", required=True)
+    c.add_argument("--tasks", help="its tasks' keys: SHOP-1,SHOP-2")
+    plan_cmd("add", "add tasks to a plan", "id", "tasks")
+    c = plan_cmd("decide", "log a decision: --by me (the batch's answer) or self (yours, with --why)", "id", "text")
+    c.add_argument("--by", required=True, choices=["me", "self"])
+    c.add_argument("--why")
+    c = plan_cmd("park", "a question only the person can answer, and the tasks it holds", "id", "text")
+    c.add_argument("--tasks")
+    c.add_argument("--options", help="comma-separated")
+    c.add_argument("--recommend")
+    plan_cmd("show", "the plan, its tasks' states as the task lists have them now, its decisions and what is parked", "id")
+    plan_cmd("close", "the plan is finished", "id")
+    plan_cmd("list", "a space's open plans").add_argument("--space", required=True)
     c = sub.add_parser("_track")
     c.add_argument("id")
     c.add_argument("address")
