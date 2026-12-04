@@ -8014,6 +8014,25 @@ class ReadyMergeGit(unittest.TestCase):
             self.assertEqual([r["head"] for r in t["reviews"]], [a, b, b])
             self.assertEqual(t["review_rounds_added"], 1)
 
+    def test_a_clean_merge_of_main_before_the_adversary(self):
+        """L3 review: a pass, then a clean merge of main: the adversary is still due on the merge, not carried over
+        (reviewed recorded nothing and ready refused for ever)."""
+        import ouroboros_task.reviewers as reviewers
+        loc, ref = self.ready_on_disk(rounds=3)
+        wt = self.task["worktree"]
+        a = self.commit(wt, "work", "auth.py")
+        self.commands.cmd_reviewed(self.reviewed_args(ref, a))
+        self.commit(self.main, "another task", "b.txt")
+        self.git(wt, "merge", "-q", "--no-edit", "main")
+        m = self.git(wt, "rev-parse", "HEAD")
+        import ouroboros_task.store as store
+        with store.Store(loc, write=False) as s:
+            self.assertTrue(reviewers.adversary_next(s, s.find(ref), wt, m))
+        self.commands.cmd_reviewed(self.reviewed_args(ref, m))
+        self.commands.cmd_ready(self.ready_args(ref))
+        with store.Store(loc, write=False) as s:
+            self.assertEqual([r.get("by_role") for r in s.find(ref)["reviews"]], [None, "adversary"])
+
     def test_review_more_says_when_the_round_did_not_stick(self):
         """#1494: review-more said nothing while the round wasn't there after; now it reads the list back."""
         import ouroboros_task.store as store

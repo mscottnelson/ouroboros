@@ -157,23 +157,25 @@ PASSED = ("pass", "report")  # report: a round recorded before reviewed took pas
 RISKY = re.compile(r"auth|secret|credential|token|password|keychain|sandbox|permission|guard|hook", re.I)
 
 
-def adversary_on(s, t, where, ref="HEAD"):
+def adversary_on(s, t, where, head):
     """review.adversary: the task's --set, else Settings' tasks.adversary (on, off, auto), auto judged by the paths
-    the change touches against its base."""
+    the change up to head touches against its base."""
     want = (t.get("set") or {}).get("adversary") or str(settings_for(s, t.get("space"))["tasks"].get("adversary") or "auto")
     if want in ("on", "off"):
         return want == "on"
-    ok, out, _ = git(where, "diff", "--name-only", f"{t.get('base')}...{ref}") if where and t.get("base") else (False, "", "")
+    ok, out, _ = git(where, "diff", "--name-only", f"{t.get('base')}...{head}") if where and head and t.get("base") else (False, "", "")
     return bool(ok and RISKY.search(out))
 
 
-def adversary_next(s, t, where, head, ref="HEAD"):
-    """The next round on head is the adversary's: the last one passed on head, wasn't the adversary's, and
-    review.adversary is on."""
-    from .commands import rounds_this_run
+def adversary_next(s, t, where, head):
+    """The next round on head is the adversary's: the last one passed on head (or on a commit head only merges the
+    base onto), wasn't the adversary's, and review.adversary is on."""
+    from .commands import carried_over, rounds_this_run
     last = (rounds_this_run(t) or [{}])[-1]
-    return (last.get("result") in PASSED and last.get("head") == head and last.get("by_role") != "adversary"
-            and adversary_on(s, t, where, ref))
+    if last.get("result") not in PASSED or last.get("by_role") == "adversary" or not adversary_on(s, t, where, head):
+        return False
+    return last.get("head") == head or bool(where and head and last.get("head")
+                                            and carried_over(s, t, where, {last["head"]}, head))
 
 
 def cmd_verify(args):
@@ -205,7 +207,7 @@ def cmd_verify(args):
         lines = task_settings(s, t, live=True)
         key, low = s.key(t), s.ref(t).lower()
         head = git(where, "rev-parse", ref)[1]
-        attack = adversary_next(s, t, where, head, ref)
+        attack = adversary_next(s, t, where, head)
         last = (rounds_this_run(t) or [{}])[-1]
         if not attack and last.get("result") in PASSED and last.get("head") == head:
             raise Fail(f"A round passed on {head[:7]}" + (", the adversary's too" if last.get("by_role") == "adversary" else "")

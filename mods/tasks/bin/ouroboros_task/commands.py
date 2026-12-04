@@ -1014,7 +1014,7 @@ def review_refusal(s, t, wt):
         return (head in heads or (head and carried_over(s, t, wt, heads, head))) if wt else bool(rs)
     if passed(revs):
         attacks = [r for r in revs if r.get("by_role") == "adversary"]
-        if passed(attacks) or not adversary_on(s, t, wt or s.loc["folder"]):
+        if passed(attacks) or not adversary_on(s, t, wt or s.loc["folder"], head or "HEAD"):
             return None
         return (f"Review is on and a round passed, but this change gets the adversary (review.adversary) and it hasn't "
                 f"passed: run `{ht} verify {ref} --folder {folder}` to start it, record its round with `{ht} reviewed "
@@ -1188,7 +1188,8 @@ def cmd_reviewed(args):
             head = git(where, "rev-parse", ref)[1] or None
         from .reviewers import adversary_next, PASSED
         heads = {r.get("head") for r in rounds_this_run(t) if r.get("head") and r.get("result") in PASSED}
-        if wt and head and head not in heads and os.path.isdir(wt) and carried_over(s, t, wt, heads, head):
+        attack = adversary_next(s, t, where, head)
+        if not attack and wt and head and head not in heads and os.path.isdir(wt) and carried_over(s, t, wt, heads, head):
             # #1178: a clean merge of the base (or the same changes on a newer base) after a reviewed commit: the review
             # holds, and no round is spent on it (agents out of rounds waited for review-more on every merge of main)
             say(args, {**view(s, t), "round": used, "rounds": rounds, "carried": True},
@@ -1206,7 +1207,7 @@ def cmd_reviewed(args):
         text = " ".join(str(args.report or "").split())[:2000]
         rec = {"round": used + 1, "result": result, "text": text, "at": now(), "head": head,
                "by": os.environ.get("HC_TERMINAL_ID")}
-        if adversary_next(s, t, where, head):
+        if attack:
             rec["by_role"] = "adversary"  # L3: the round after a pass on this commit, as verify started it
         t.setdefault("reviews", []).append(rec)
         t.pop("review_out", None)

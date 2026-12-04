@@ -701,7 +701,7 @@ def closing_line(s, task, parent=None, argv=None):
     if on:
         text += (f" Review is on: after each review round, record it on the commit it reviewed with `{ht} reviewed {s.ref(task)} "
                  f"--folder {shlex.quote(s.loc['folder'])} --pass|--fail --report \"<its findings in a line>\"` (add `--commit <sha>` if you committed fixes since; at most {rounds} rounds, "
-                 f"the number the person asked for: never more); ready refuses a final commit no round was recorded on while "
+                 f"the number the person asked for: never more); ready refuses a final commit no round passed on while "
                  f"rounds are left. Once all {rounds} are used, fix the last round's must-fix findings and say ready without "
                  f"another round, writing in --details that the last fix wasn't reviewed again.")
     text += (f" At the start, at each natural step and at least every 5 minutes while you work, say how it's going: `{ht} status {s.ref(task)} --folder {shlex.quote(s.loc['folder'])} "
