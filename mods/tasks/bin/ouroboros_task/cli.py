@@ -660,6 +660,21 @@ def main():
     c.add_argument("--since", type=int)
     c.add_argument("--settled", choices=["yes", "no"])
     c.set_defaults(fn=lambda a: __import__("ouroboros_task.graph", fromlist=["cmd_graph"]).cmd_graph(a), json=True)
+    S = lambda fn: lambda a: getattr(__import__("ouroboros_task.streams", fromlist=[fn]), fn)(a)
+    c = sub.add_parser("stream", help="start a stream's lead Guide here (its id or name), unless one is live: prints its address")
+    c.add_argument("stream")
+    c.add_argument("--message", help="its first message")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=S("cmd_stream"))
+    c = sub.add_parser("memory", help="a stream's memory: add an entry, or find the entries matching some words "
+                       "(default: your own stream's)")
+    c.add_argument("op", choices=["add", "find"])
+    c.add_argument("text")
+    c.add_argument("--stream", help="a stream's id or name")
+    c.add_argument("--pin", action="store_true", help="keep it first, and out of pruning")
+    c.add_argument("--limit", type=int, default=5)
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=S("cmd_memory"))
     pl = sub.add_parser("plan", help="L6: a Guide's plan record in the knowledge graph: its tasks, the batch's answers, your "
                         "own decisions and what is parked; show reads its tasks' states from the task lists").add_subparsers(dest="what")
 
