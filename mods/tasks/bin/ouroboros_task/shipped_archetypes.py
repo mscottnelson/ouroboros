@@ -84,6 +84,13 @@ ARCHETYPES = {
 }
 
 RULES = {
+    'git-lock': (
+        '---\n'
+        'id: git-lock\n'
+        'errors: ["index.lock\': File exists"]\n'
+        '---\n'
+        'Another git command holds the lock, or one died holding it: retry first; remove the lock file the error names only once no git process runs.\n'
+    ),
     'lockfiles': (
         '---\n'
         'id: lockfiles\n'
