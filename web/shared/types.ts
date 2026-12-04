@@ -343,6 +343,8 @@ export interface Task {
   /** what its agent said when it was ready (ouroboros-task ready --summary, --details) */
   summary?: string
   details?: string
+  /** its exit test (ouroboros-task add --exit): what shows it is done */
+  exit?: string
   /** when a Done task finished (ms): the Done group shows newest first */
   doneAt?: number
   /** its latest news (ms): started, ready or done, as Jump orders tasks */
