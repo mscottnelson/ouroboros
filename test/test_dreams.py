@@ -30,9 +30,9 @@ class Dreams(unittest.TestCase):
         p = mock.patch.dict(os.environ, env)
         p.start()
         self.addCleanup(p.stop)
-        s = mock.patch.object(dreams, "_mode", return_value="apply")
-        self.mode = s.start()
-        self.addCleanup(s.stop)
+        self.moder = mock.patch.object(dreams, "_mode", return_value="apply")
+        self.mode = self.moder.start()
+        self.addCleanup(self.moder.stop)
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.put("base-w", "worker", "Base line one.\n- Base line two.")
         self.put("child-w", "base-w", "Child line.")
@@ -152,6 +152,71 @@ class Dreams(unittest.TestCase):
             rows = [json.loads(x) for x in f]
         self.assertEqual(rows[0]["dreamer"], "router")
 
+
+    def test_one_path_twice_is_refused(self):
+        p = os.path.join(self.rules, "x.md")
+        self.refused([{"path": p, "text": "---\nid: x\n---\nA.\n"}, {"path": p, "text": "---\nid: x\n---\nB.\n"}],
+                     "once")
+
+    def test_a_relative_path_or_a_folder_is_refused(self):
+        self.refused([{"path": "rel.md", "text": "---\nid: rel\n---\nA.\n"}], "policy")
+        os.makedirs(os.path.join(self.rules, "d.md"))
+        self.refused([{"path": os.path.join(self.rules, "d.md"), "text": "---\nid: d\n---\nA.\n"}], "policy")
+
+    def test_a_new_archetype_is_checked(self):
+        self.refused([{"path": self.a("neww"), "text": WORKER.format(n="neww", p="nope", body="Hi.")}], "composes")
+        self.refused([{"path": self.a("neww"), "text": WORKER.format(n="other", p="worker", body="Hi.")}], "composes")
+        self.assertEqual(dreams.check([{"path": self.a("neww"), "text": WORKER.format(n="neww", p="worker", body="Hi.")}]), [])
+
+    def test_widening_mcp_is_refused(self):
+        wide = "---\nname: child-w\nextends: base-w\nmcp: all\n---\nChild line.\n"
+        self.refused([{"path": self.a("child-w"), "text": wide}], "capability")
+        self.refused([{"path": self.a("fresh"), "text": wide.replace("child-w", "fresh")}], "capability")
+        narrow = wide.replace("mcp: all", "mcp: none")
+        self.assertEqual(dreams.check([{"path": self.a("child-w"), "text": narrow}]), [])
+
+    def test_the_journal_holds_the_dream_before_its_files_move(self):
+        a, b = (os.path.realpath(os.path.join(self.rules, n)) for n in ("a.md", "b.md"))
+        changes = [{"path": a, "text": "---\nid: a\n---\nA.\n"}, {"path": b, "text": "---\nid: b\n---\nB.\n"}]
+        real = dreams._write
+
+        def cut(at, err):
+            def w(p, text):
+                if p == at:
+                    raise err
+                real(p, text)
+            return w
+        # a write that fails rolls back and says so
+        with mock.patch.object(dreams, "_write", cut(b, OSError("disk full"))), self.assertRaises(OSError):
+            dreams.dream("gardener", changes)
+        self.assertFalse(os.path.exists(a))
+        self.assertEqual(dreams.journal()[-1]["state"], "failed")
+        # a dream cut off mid-way is in the journal, and undoes
+        with mock.patch.object(dreams, "_write", cut(b, KeyboardInterrupt())), self.assertRaises(KeyboardInterrupt):
+            dreams.dream("gardener", changes)
+        e = dreams.journal()[-1]
+        self.assertEqual(e["state"], "applying")
+        self.assertTrue(os.path.exists(a))
+        dreams.undo(e["id"])
+        self.assertFalse(os.path.exists(a) or os.path.exists(b))
+
+    def test_a_torn_last_line_leaves_the_journal_readable(self):
+        e = dreams.dream("router", [{"path": os.path.join(self.rules, "a.md"), "text": "---\nid: a\n---\nA.\n"}])
+        with open(dreams.journal_path(), "a") as f:
+            f.write('{"id": "dream-torn", "chan')
+        self.assertEqual([x["id"] for x in dreams.journal()], [e["id"]])
+        dreams.undo(e["id"])
+
+    def test_the_apply_setting_is_read_from_settings(self):
+        from ouroboros_task import settings
+        self.moder.stop()
+        f = os.path.join(self.tmp, "settings.json")
+        with mock.patch.object(settings, "SETTINGS", f):
+            self.assertEqual(dreams._mode(), "apply")
+            with open(f, "w") as fh:
+                json.dump({"everywhere": {"dreamers": {"apply": "propose"}}}, fh)
+            self.assertEqual(dreams._mode(), "propose")
+        self.moder.start()
 
 if __name__ == "__main__":
     unittest.main()

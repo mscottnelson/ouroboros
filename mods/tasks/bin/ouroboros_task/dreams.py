@@ -60,15 +60,16 @@ def _kind(p):
 
 
 def _composed(name, found):
-    """(kind, bodies by level, level names) as an agent would start from it with `found` as the files."""
+    """(settings, bodies by level, level names) as an agent would start from it with `found` as the files."""
     levels = archetypes.chain(name, found)
     bodies = [lv["body"] if lv["body"] is not None else templates.instructions(archetypes.BASES[lv["name"]][0])
               for lv in levels]
-    return archetypes.settings(levels)["kind"], bodies, [lv["name"] for lv in levels]
+    return archetypes.settings(levels), bodies, [lv["name"] for lv in levels]
 
 
 def _contract(kind, bodies):
-    from .ouro import WORKERS   # the kinds ouro.py pins the report contract for at every start
+    # A task's terminal is a worker or helper, which ouro.py pins the contract for; a guide archetype can't be a task's
+    from .ouro import WORKERS
     return kind in WORKERS or any(CONTRACT.search(b or "") for b in bodies)
 
 
@@ -87,18 +88,24 @@ def _archetypes(changes):
         else:
             new.pop(name, None)
     out = []
-    for name in sorted(old):
+    for name in sorted(set(old) | changed):
         try:
-            kind, bodies, chain = _composed(name, old)
+            conf, bodies, chain = _composed(name, old)
         except Fail:
-            continue   # already broken: not this dream's doing
+            if name not in changed:
+                continue   # already broken and untouched: not this dream's doing
+            conf, bodies, chain = {"kind": "guide"}, [], [name]   # new, or mended: nothing to keep
         if name not in new:
-            continue   # retired outright; a child it leaves broken is caught below
+            continue   # retired outright; a child it leaves broken is caught here
         try:
-            kind2, bodies2, chain2 = _composed(name, new)
+            conf2, bodies2, chain2 = _composed(name, new)
         except Fail as e:
-            out.append(("composes", f"{name} no longer composes: {e}"))
+            out.append(("composes", f"{name} doesn't compose: {e}"))
             continue
+        kind, kind2 = conf["kind"], conf2["kind"]
+        if conf2.get("mcp", "guides") not in (conf.get("mcp", "guides"), "none", []):
+            out.append(("capability", f"{name}'s mcp would be {conf2.get('mcp')!r} (was {conf.get('mcp', 'guides')!r}): "
+                                      "a dream never widens what tools an agent gets"))
         if _contract(kind, bodies) and not _contract(kind2, bodies2):
             out.append(("report-contract", f"{name}: a {kind2} started as it gets no report contract (it was a {kind} "
                                            "whose start pins it, and its words don't carry the Status line)"))
@@ -114,16 +121,20 @@ def _archetypes(changes):
 def check(changes):
     """[{check, path, counterexample}] for a dream's changes; [] when all pass."""
     from .ouro import CAP
-    out, arch = [], []
+    out, arch, seen = [], [], set()
     for c in changes:
         p, text = _real(c["path"]), c.get("text")
         hit = next((what for d, what in mechanism() if _under(p, d)), None)
-        kind = None if hit else _kind(p)
+        kind = None if hit or not os.path.isabs(c["path"]) or os.path.isdir(p) else _kind(p)
+        if p in seen:
+            out.append({"check": "once", "path": p, "counterexample": f"{p} is changed twice in one dream, so undo "
+                        "couldn't tell which text to expect"})
+        seen.add(p)
         if hit:
             out.append({"check": "mechanism", "path": p, "counterexample": f"{p} is {hit}: no dream changes it"})
         elif not kind:
-            out.append({"check": "policy", "path": p, "counterexample": f"{p} is not policy: only an .md in the person's "
-                        "archetypes or rules folder"})
+            out.append({"check": "policy", "path": p, "counterexample": f"{p} is not policy: only an .md file, by its "
+                        "absolute path, in the person's archetypes or rules folder"})
         elif kind == "archetype":
             arch.append((p, text))
         elif text is not None:
@@ -171,12 +182,24 @@ def _record(entry):
 
 
 def journal():
-    """Every entry, oldest first: dreams (applied, proposed or refused) and undos."""
+    """Every entry, oldest first: dreams (applied, proposed, refused, or applying when cut off) and undos. A dream's
+    later state line updates its entry; a torn line is skipped."""
+    out, by = [], {}
     try:
         with open(journal_path(), encoding="utf-8") as f:
-            return [json.loads(x) for x in f if x.strip()]
+            for x in f:
+                try:
+                    e = json.loads(x)
+                except ValueError:
+                    continue
+                if e.get("id") in by and set(e) == {"id", "state"}:
+                    by[e["id"]]["state"] = e["state"]
+                elif isinstance(e, dict):
+                    by[e.get("id")] = e
+                    out.append(e)
     except FileNotFoundError:
-        return []
+        pass
+    return out
 
 
 def _mode():
@@ -189,7 +212,12 @@ def dream(dreamer, changes, saw="", evidence=""):
     """Check, then apply all or none, and journal it. -> the entry; its counterexamples go back to the dreamer."""
     bad = check(changes)
     state = "refused" if bad else "proposed" if changes and _mode() == "propose" else "applied"
-    done = [{"path": _real(c["path"]), "before": _read(_real(c["path"])), "after": c.get("text")} for c in changes]
+    done = [{"path": _real(c["path"]), "before": None if bad else _read(_real(c["path"])), "after": c.get("text")}
+            for c in changes]
+    t = base.now()
+    entry = {"id": f"dream-{t}-{secrets.token_hex(2)}", "t": t, "dreamer": dreamer, "saw": saw, "evidence": evidence,
+             "state": "applying" if state == "applied" else state, "changes": done, "counterexamples": bad}
+    _record(entry)   # before any file moves, so a crash mid-way still leaves what undo needs
     if state == "applied":
         written = []
         try:
@@ -199,25 +227,27 @@ def dream(dreamer, changes, saw="", evidence=""):
         except OSError:
             for c in reversed(written):
                 _write(c["path"], c["before"])
+            _record({"id": entry["id"], "state": "failed"})
             raise
-    t = base.now()
-    return _record({"id": f"dream-{t}-{secrets.token_hex(2)}", "t": t, "dreamer": dreamer, "saw": saw,
-                    "evidence": evidence, "state": state, "changes": done, "counterexamples": bad})
+        _record({"id": entry["id"], "state": "applied"})
+    return {**entry, "state": state}
 
 
 def undo(dream_id):
     """Put back what an applied dream changed, refused if any of its files changed since. -> the undo's entry."""
     entries = journal()
     e = next((x for x in entries if x.get("id") == dream_id), None)
-    if not e or e.get("state") != "applied":
+    if not e or e.get("state") not in ("applied", "applying"):
         raise Fail(f"No applied dream {dream_id} in the journal.")
     if any(x.get("undo") == dream_id for x in entries):
         raise Fail(f"{dream_id} is already undone.")
-    moved = [c["path"] for c in e["changes"] if _read(c["path"]) != c["after"]]
+    # a file already at its before (a dream cut off mid-way) needs nothing
+    moved = [c["path"] for c in e["changes"] if _read(c["path"]) not in (c["after"], c["before"])]
     if moved:
         raise Fail(f"Changed since {dream_id}: {', '.join(moved)}. Nothing was undone.")
     for c in reversed(e["changes"]):
-        _write(c["path"], c["before"])
+        if _read(c["path"]) != c["before"]:
+            _write(c["path"], c["before"])
     t = base.now()
     return _record({"id": f"undo-{t}-{secrets.token_hex(2)}", "t": t, "undo": dream_id, "state": "undone",
                     "changes": [{"path": c["path"], "before": c["after"], "after": c["before"]} for c in e["changes"]]})
