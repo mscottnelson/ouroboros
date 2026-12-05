@@ -1019,15 +1019,16 @@ class SeedBudgets(unittest.TestCase):
 
     def sizes(self):
         sys.path.insert(0, J("mods", "tasks", "bin"))
-        from ouroboros_task import launch, ouro, reactions
+        from ouroboros_task import launch, ouro, reactions, scope
         tail = _read(self.BRIEF)
         sb = tail[tail.index("Settings: "):]
         files = lambda d: {f[:-3]: len(_read(d, f)) for f in sorted(os.listdir(J(d))) if f.endswith(".md")}
         return {
             "A worker's SessionStart, all hooks": len("\n".join([ouro.bearings(self.WORKER), ouro.PINNED,
                                                                   reactions.note(True, True, True, hooked=True)])),
+            # its scope's line at its longest (scope.py cuts it there)
             "A Guide's SessionStart, without its Settings block": len(ouro.bearings({"kind": "guide", "space_name": "shop"}) + "\n"
-                                                                      + reactions.GUIDE),
+                                                                      + reactions.GUIDE) + 2 + max(scope.GUIDE_CAP, scope.OKEANOS_CAP),
             "A worker's brief without its task": len(_read("templates", "worker.md")) + len(tail),
             "A Guide's start": len(_read("templates", "assistant.md")),
             "`reviewer.md`": len(_read("templates", "reviewer.md")),

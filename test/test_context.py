@@ -180,14 +180,14 @@ TERMS = [{"address": "t3", "status": "working"}, {"address": "t8", "status": "wo
 class InTheGraph(unittest.TestCase):
     def test_derive_puts_context_on_agent_guide_and_subagent_nodes(self):
         ctx = {a: {"used": 1000 * i, "window": 200_000, "compactions": 0} for i, a in enumerate(["t3", "t8", "t9"], 1)}
-        nodes = {n["id"]: n for n in graph.derive(LISTS, GUIDES, TERMS, "vm-demo", ctx)["nodes"]}
+        nodes = {n["id"]: n for n in graph.derive(LISTS, GUIDES, TERMS, "vm-demo", context=ctx)["nodes"]}
         self.assertEqual(nodes["guide:t3"]["context"]["used"], 1000)
         self.assertEqual(nodes["agent:vm-demo/t8"]["context"]["used"], 2000)
         self.assertEqual(nodes["agent:vm-demo/t9"]["context"]["used"], 3000)
         self.assertNotIn("context", nodes["task:SHOP-1"])
 
     def test_no_context_leaves_nodes_as_they_were(self):
-        self.assertEqual(graph.derive(LISTS, GUIDES, TERMS, "vm-demo"), graph.derive(LISTS, GUIDES, TERMS, "vm-demo", {}))
+        self.assertEqual(graph.derive(LISTS, GUIDES, TERMS, "vm-demo"), graph.derive(LISTS, GUIDES, TERMS, "vm-demo", context={}))
 
 
 if __name__ == "__main__":

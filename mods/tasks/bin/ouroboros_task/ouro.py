@@ -439,10 +439,17 @@ def _plans(w):
         return ""
 
 
+def _scope(w):
+    """A Guide's tasks from the graph's subtree of its node; Okeanos's, a summary across streams (scope.py)."""
+    from . import scope
+    return scope.line(w, os.environ.get("HC_TERMINAL_ID"))
+
+
 def session_start(data, harness="claude"):
     """-> (who, pieces): bearings; a worker's or helper's report contract; a helper's word on the agent-workflow files
-    its task's work changed; after compaction the archetype's identity paragraph; a Guide's open plans. Only the
-    archetype's present words are kept, so when they changed since launch the bearings name the version given."""
+    its task's work changed; after compaction the archetype's identity paragraph; a Guide's open plans and its scope's
+    tasks. Only the archetype's present words are kept, so when they changed since launch the bearings name the version
+    given."""
     from . import archetypes, rules
     w = who(os.environ.get("HC_TERMINAL_ID"))
     ident = ""
@@ -472,7 +479,8 @@ def session_start(data, harness="claude"):
                            "changes as such: they are flagged, and never ride along with other work. One outside the "
                            "repo may be another program's doing." if changed else ""),
               ("identity", "Who you are, again: " + ident if ident else ""),
-              ("plans", _plans(w))]
+              ("plans", _plans(w)),
+              ("scope", _scope(w))]
     return w, [(r, t, None) for r, t in pieces if t]
 
 
