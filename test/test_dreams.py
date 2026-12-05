@@ -372,7 +372,7 @@ class StartFolder(unittest.TestCase):
             self.assertEqual(settings.start_folder(), os.path.join(home, "dev"))
             os.mkdir(os.path.join(home, "Code"))
             self.assertEqual(settings.start_folder(), os.path.join(home, "Code"))
-            with on("~/work"):
+            with on(" ~/work "):
                 self.assertEqual(settings.start_folder(), os.path.join(home, "Code"))   # not a folder there
                 os.mkdir(os.path.join(home, "work"))
                 self.assertEqual(settings.start_folder(), os.path.join(home, "work"))

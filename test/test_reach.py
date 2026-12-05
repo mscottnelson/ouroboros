@@ -109,6 +109,7 @@ class Reach(unittest.TestCase):
                          [("home", "Okeanos"), ("work", "Named project")])
         root, project, dreamer = graph["assistants"]
         self.assertEqual((dreamer.get("space"), dreamer["stream"], dreamer["dreamer"]), (None, "dreamers", "dreamer-gardener"))
+        self.assertEqual(dreamer["space_name"], "dreamer-gardener")   # never its folder's name, which a space may have
         self.assertNotIn("stream", project)
         self.assertEqual((root["space_name"], root["role"]), ("Okeanos", "everything"))
         self.assertEqual(project["space_name"], "Named project")

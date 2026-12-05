@@ -1088,8 +1088,9 @@ def start_folder():
     """Where a Guide Ouroboros starts on its own begins, as New space's (core/newspace.js FIRST_DIR): Settings ›
     Machines' start folder, else ~/Code, else ~/dev, the first that is a folder here; else ~."""
     for d in (machine_option("start_folder"), *START_FOLDERS):
-        d = os.path.join(HOME, d[2:]) if isinstance(d, str) and (d == "~" or d.startswith("~/")) else d
-        if isinstance(d, str) and d and os.path.isdir(d):
+        d = d.strip() if isinstance(d, str) else ""
+        d = HOME + d[1:] if d.startswith("~") else d
+        if d and os.path.isdir(d):
             return d
     return HOME
 
