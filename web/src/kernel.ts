@@ -265,6 +265,9 @@ export interface UI {
   doneShown: number
   /** the Tasks panel's filter (SHEP-331): nothing picked shows every task everywhere; kept on this device */
   tf: TaskFilter
+  /** a scope widened or narrowed from the one the selection names (shared/scope.ts: okeanos, stream:, space:, task:);
+   *  a new selection drops it */
+  scope: string | null
   /** a voice call is on */
   call: boolean
   callMuted: boolean
@@ -366,6 +369,7 @@ let state: State = {
     shut: {},
     doneShown: 20,
     tf: NO_FILTER,
+    scope: params.get('scope'),
     call: false,
     callMuted: false,
     files: boxFiles(drafts),
@@ -394,13 +398,15 @@ export const getState = () => state
 
 /** what makes a step in the browser's history: Back closes a task, a pane, the settings */
 const ART_ROUTE = ['at', 'pane', 'task', 'art', 'max'] as const
-const STEPS: (keyof UI)[] = ['at', 'pane', 'task', 'art', 'max', 'artWide', 'scrFull', 'settings', 'drawer', 'search']
+const STEPS: (keyof UI)[] = ['at', 'pane', 'task', 'art', 'max', 'artWide', 'scrFull', 'settings', 'drawer', 'search', 'scope']
 
 export function setUI(patch: Partial<UI> | ((ui: UI) => Partial<UI>)) {
   const ui = state.ui
   const change = typeof patch === 'function' ? patch(ui) : patch
   const leftArtifact = ui.artBack && !('artBack' in change) && ART_ROUTE.some((k) => k in change && change[k] !== ui[k])
-  const p = leftArtifact ? { ...change, artBack: null } : change
+  // scope follows selection: another space or task drops a scope picked for the last one ('' is no space yet)
+  const moved = !('scope' in change) && ui.scope && (('at' in change && ui.at && change.at !== ui.at) || ('task' in change && change.task !== ui.task))
+  const p = { ...change, ...(leftArtifact ? { artBack: null } : {}), ...(moved ? { scope: null } : {}) }
   const keys = Object.keys(p) as (keyof UI)[]
   if (keys.every((k) => Object.is(p[k], state.ui[k]))) return
   state = { ...state, ui: { ...state.ui, ...p } }
@@ -548,16 +554,17 @@ if (typeof window !== 'undefined')
 
 /* ---------- the address bar and Back ---------- */
 
-type Step = Pick<UI, 'at' | 'pane' | 'task' | 'art' | 'max' | 'artWide' | 'scrFull' | 'settings' | 'drawer' | 'search'>
-const stepOf = (ui: UI): Step => ({ at: ui.at, pane: ui.pane, task: ui.task, art: ui.art, max: ui.max, artWide: ui.artWide, scrFull: ui.scrFull, settings: ui.settings, drawer: ui.drawer, search: ui.search })
+type Step = Pick<UI, 'at' | 'pane' | 'task' | 'art' | 'max' | 'artWide' | 'scrFull' | 'settings' | 'drawer' | 'search' | 'scope'>
+const stepOf = (ui: UI): Step => ({ at: ui.at, pane: ui.pane, task: ui.task, art: ui.art, max: ui.max, artWide: ui.artWide, scrFull: ui.scrFull, settings: ui.settings, drawer: ui.drawer, search: ui.search, scope: ui.scope })
 
-function urlOf(s: Step) {
+export function urlOf(s: Step) {
   const q = new URLSearchParams()
   if (s.at) q.set('place', s.at)
   if (s.max) q.set('max', s.max)
   if (s.task) q.set('task', s.task)
   else if (s.art) q.set('artifact', s.art)
   else if (s.pane) q.set('pane', s.pane)
+  if (s.scope) q.set('scope', s.scope)
   const t = q.toString()
   return location.pathname + (t ? `?${t}` : '')
 }
@@ -584,7 +591,7 @@ if (typeof window !== 'undefined') {
   addEventListener('popstate', (e) => {
     const st = (e as PopStateEvent).state as { shep?: number; step?: Step } | null
     const q = new URLSearchParams(location.search)
-    const step: Partial<Step> = st?.shep === 2 && st.step ? st.step : { at: q.get('place') ?? state.ui.at, task: taskOfUrl(q), art: q.get('artifact'), pane: paneOfUrl(q), max: MQ?.matches ? null : q.get('max'), artWide: false, scrFull: false, settings: null, drawer: false, search: false }
+    const step: Partial<Step> = st?.shep === 2 && st.step ? st.step : { at: q.get('place') ?? state.ui.at, task: taskOfUrl(q), art: q.get('artifact'), pane: paneOfUrl(q), max: MQ?.matches ? null : q.get('max'), artWide: false, scrFull: false, settings: null, drawer: false, search: false, scope: q.get('scope') }
     state = { ...state, ui: { ...state.ui, ...step, artBack: null, jump: q.get('focus'), chatLink: null } }
     written = JSON.stringify(stepOf(state.ui))
     stayOnShown()
@@ -608,6 +615,7 @@ export function openLink(href: string, step = false) {
   const pane = q.get('pane')
   const max = q.get('max')
   const focus = q.get('focus')
+  const scope = q.get('scope')
   const chatLink = !art && (task || max || !pane) ? { place: place ?? state.ui.at, task: task ?? max, focus } : null
   const targetTask = state.snap && chatLink?.task ? taskOf(state.snap, chatLink.task) : undefined
   const targetPlace = state.snap && chatLink && !chatLink.task ? placeOf(state.snap, chatLink.place) : undefined
@@ -630,6 +638,7 @@ export function openLink(href: string, step = false) {
       scrFull: false,
       jump: focus,
       chatLink,
+      scope,
       ...(chat && state.ui.aterm[chat] ? { aterm: { ...state.ui.aterm, [chat]: false } } : {}),
     })
   } finally {

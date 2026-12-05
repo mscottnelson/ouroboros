@@ -25,16 +25,18 @@ import { replyToTask, SlideHint, useSlide } from '@plugins/chat/slide.tsx'
 import { StatusIcon } from './icon.tsx'
 import { listSessions, openAdopt } from '@plugins/adopt/modal.tsx'
 import { offerNow } from '@plugins/adopt/groups.ts'
-import { chipsOf, choices, clean, filterCount, filterOn, filterTasks, hereOn, NO_FILTER, toggle, type GroupKey, type TaskFilter } from '@shared/task-filter.ts'
+import { chipsOf, choices, clean, filterCount, filterOn, filterTasks, NO_FILTER, toggle, type GroupKey, type TaskFilter } from '@shared/task-filter.ts'
+import { OKEANOS, trail } from '@shared/scope.ts'
+import { scopeIdsNow, setScope, useScope, widenToAway } from '@client/scoped.ts'
 
 export { StatusIcon }
 
 /* ---------- where a task works (SHEP-325) ---------- */
 
-/** a repo's or folder's tasks: the Tasks panel with its filter on that repo (SHEP-331: one filter; its other picks
- *  stay, but not a space, which would hide the rest of the repo) */
+/** a repo's or folder's tasks: the Tasks panel with its filter on that repo, everywhere (SHEP-331: one filter; its
+ *  other picks stay, but not a space or a narrower scope, which would hide the rest of the repo) */
 export function showRepo(key: string) {
-  setUI((ui) => ({ pane: 'tasks', task: null, tab: 'Now', tf: { ...clean(ui.tf), repo: [key], space: [], here: false }, drawer: false, search: false, settings: null }))
+  setUI((ui) => ({ pane: 'tasks', task: null, tab: 'Now', tf: { ...clean(ui.tf), repo: [key], space: [] }, scope: OKEANOS, drawer: false, search: false, settings: null }))
 }
 
 /** a task's tag: where it works ("ouroboros", "ouroboros · mac-mini"); a tap shows that repo's tasks. A row has its
@@ -537,8 +539,10 @@ function TaskPane({ t }: { t: Task }) {
           <Body thread={thread} />
         ) : (
           <>
+            <Crumbs />
             <TaskTop task={t} />
             {registry.agentMarks.map((M, i) => <M key={i} task={t.id} line />)}
+            <SideTasks snap={snap} t={t} />
             <GitStrip t={t} />
             <AskedIn snap={snap} t={t} />
             {Messages && <Messages thread={thread} />}
@@ -546,6 +550,44 @@ function TaskPane({ t }: { t: Task }) {
         )}
       </div>
     </PaneFrame>
+  )
+}
+
+/* ---------- the scope (shared/scope.ts) ---------- */
+
+/** where the pane's scope sits, Okeanos › stream › Guide › task: a step up widens it; "+3 elsewhere" counts what needs
+ *  you outside it, and a tap widens to the smallest scope that holds them */
+export function Crumbs() {
+  const snap = useSnap()
+  const s = useScope()
+  if (!snap || !s) return null
+  const cs = trail(snap, s.id)
+  const n = s.away.length
+  return (
+    <nav className="crumbs" aria-label="Scope">
+      {cs.map((c, i) => i === cs.length - 1 ? (
+        <span key={c.id} className="cr" aria-current="location">{c.label}</span>
+      ) : (
+        <span key={c.id} className="crw">
+          <button type="button" className="cr lk" aria-label={`Widen to ${c.label}`} onClick={() => setScope(c.id)}>{c.label}</button>
+          <I n="right" c="s16" />
+        </span>
+      ))}
+      {n > 0 && <button type="button" className="away" aria-label={`${n} ${n === 1 ? 'needs' : 'need'} you elsewhere: show ${n === 1 ? 'it' : 'them'}`} onClick={() => widenToAway(snap, s)}>+{n} elsewhere</button>}
+    </nav>
+  )
+}
+
+/** a task's scope holds its side tasks: a row each under it */
+function SideTasks({ snap, t }: { snap: Snapshot; t: Task }) {
+  const s = useScope()
+  const sides = s?.ids && s.id === `task:${t.id}` ? snap.tasks.filter((x) => x.id !== t.id && s.ids!.has(x.id)) : []
+  if (!sides.length) return null
+  return (
+    <div className="sides">
+      <div className="wsub">Side tasks · {sides.length}</div>
+      {sides.map((x) => <TaskRow key={x.id} snap={snap} t={x} tag={false} />)}
+    </div>
   )
 }
 
@@ -608,14 +650,14 @@ function RepoHead({ snap, r }: { snap: Snapshot; r: Repo }) {
   )
 }
 
-function Now({ snap, place }: { snap: Snapshot; place: string }) {
+function Now({ snap, ids }: { snap: Snapshot; ids: Set<string> | null }) {
   const ui = useUI()
   const f = ui.tf
   // one repo picked: its head on top (its space, or Make it a space), and the rows leave out its tag
   const repo = f.repo.length === 1 ? reposOf(snap).find((r) => r.key === f.repo[0]) : undefined
   const top = repo && <RepoHead snap={snap} r={repo} />
   const alerts = taskAlerts(snap)
-  const filtered = filterTasks(snap, f, place)
+  const filtered = filterTasks(snap, f, ids)
   const byId = new Map(filtered.filter((t) => !t.archived).map((t) => [t.id, t]))
   const queued = snap.needs.flatMap((n) => {
     const task = n.task ? byId.get(n.task) : undefined
@@ -625,7 +667,11 @@ function Now({ snap, place }: { snap: Snapshot; place: string }) {
   const parts = (ts: Task[]) => { const p = waitGroups(ts, snap); return queued.length && p[0]?.name !== 'Asks you' ? [{ name: 'Asks you' as const, tasks: [] }, ...p] : p }
   const groups = nowGroups(filtered, alerts).filter((g) => g.tasks.length || (g.name === 'Needs you' && queued.length))
   if (!groups.length)
-    return snap.tasks.length ? (
+    return ids && !filterOn(f) ? (
+      <Empty title="No tasks here">
+        <Btn onClick={() => setScope(OKEANOS)}>Show everywhere</Btn>
+      </Empty>
+    ) : snap.tasks.length ? (
       <>
         {top}
         <Empty title="No tasks match">
@@ -683,7 +729,7 @@ const Tick = ({ on }: { on: boolean }) => <span className={cx('cbx', on && 'on')
 function FilterMenu() {
   const snap = useSnap()
   const f = useUI((u) => u.tf)
-  const at = useUI((u) => u.at)
+  const ids = useScope()?.ids ?? null
   const [qs, setQs] = useState<Record<string, string>>({})
   const body = useRef<HTMLDivElement>(null)
   const [fade, setFade] = useState({ up: false, down: false })
@@ -701,13 +747,12 @@ function FilterMenu() {
     return () => ro?.disconnect()
   })
   if (!snap) return null
-  const inSpace = !!at && !isEverything(snap, at)
   const machines = new Set(snap.machines.map((m) => m.machine)).size > 1
   const check = (key: string, label: ReactNode, on: boolean, run: () => void, n?: number) => (
     <Row key={key} lead={<Tick on={on} />} label={label} value={n ? String(n) : undefined} role="menuitemcheckbox" aria-checked={on} onClick={run} />
   )
   const group = (key: GroupKey, name: string) => {
-    const all = choices(snap, key, f)
+    const all = choices(snap, key, f, ids)
     if (all.length < 2 && !f[key].length) return null
     const many = (key === 'space' || key === 'repo') && all.length > 8
     const q = qs[key] ?? ''
@@ -725,13 +770,12 @@ function FilterMenu() {
       </MenuGroup>
     )
   }
-  const on = filterOn(snap, f, at)
-  const picked = chipsOf(snap, f, at).length
+  const on = filterOn(f)
+  const picked = chipsOf(snap, f).length
   return (
     <div className="tfm">
       <div ref={body} className="tfb" onScroll={look} data-up={fade.up || undefined} data-down={fade.down || undefined}>
         <MenuGroup>
-          {inSpace && check('here', `${spaceLabel(snap, at)} only`, f.here, () => setTF((x) => ({ ...x, here: !x.here })))}
           {check('hideDone', 'Hide done', f.hideDone, () => setTF((x) => ({ ...x, hideDone: !x.hideDone, state: x.hideDone ? x.state : x.state.filter((s) => s !== 'done' && s !== 'archived') })))}
         </MenuGroup>
         {group('state', 'State')}
@@ -752,8 +796,7 @@ function FilterMenu() {
 function FilterButton() {
   const snap = useSnap()
   const f = useUI((u) => u.tf)
-  const at = useUI((u) => u.at)
-  const on = !!snap && filterOn(snap, f, at)
+  const on = !!snap && filterOn(f)
   return (
     <IB icon="filter" label={on ? 'Filter tasks (on)' : 'Filter tasks'} aria-haspopup="menu" data-marks="" onClick={(e) => openMenu(e.currentTarget, () => <FilterMenu />, { label: 'Filter tasks', within: e.currentTarget.closest('.hd')?.parentElement })}>
       {on && <span className="fdot" />}
@@ -764,8 +807,7 @@ function FilterButton() {
 /** the choices that are on, each taken off by its ✕ */
 function Chips({ snap }: { snap: Snapshot }) {
   const f = useUI((u) => u.tf)
-  const at = useUI((u) => u.at)
-  const chips = chipsOf(snap, f, at)
+  const chips = chipsOf(snap, f)
   if (!chips.length) return null
   return (
     <div className="fchips tfc" role="list" aria-label="Filters on">
@@ -783,6 +825,7 @@ function Chips({ snap }: { snap: Snapshot }) {
 function TasksPane() {
   const snap = useSnap()
   const ui = useUI()
+  const scope = useScope()
   if (!snap) return null
   const t = ui.task ? snap.tasks.find((x) => x.id === ui.task) : undefined
   if (t) return <TaskPane t={t} />
@@ -807,8 +850,9 @@ function TasksPane() {
           ))}
         </div>
       )}
+      {now && <Crumbs />}
       {now && <Chips snap={snap} />}
-      {now ? <Now snap={snap} place={ui.at} /> : <Scheduled place={ui.at} />}
+      {now ? <Now snap={snap} ids={scope?.ids ?? null} /> : <Scheduled place={ui.at} />}
     </PaneFrame>
   )
 }
@@ -816,11 +860,11 @@ function TasksPane() {
 function TasksButton() {
   const snap = useSnap()
   const on = useUI((u) => u.pane === 'tasks')
-  const at = useUI((u) => u.at)
   const tf = useUI((u) => u.tf)
+  const ids = useScope()?.ids ?? null
   return (
     <IB icon="tasks" label="Tasks" pressed={on} onClick={() => togglePane('tasks')}>
-      {snap && <Cnt n={filterCount(snap, tf, at)} />}
+      {snap && <Cnt n={filterCount(snap, tf, ids)} />}
     </IB>
   )
 }
@@ -843,7 +887,7 @@ export default definePlugin({
   setup(reg) {
     reg.overlays.push(FirstRunAdopt)
     reg.header.push({ order: 50, View: TasksButton })
-    reg.bar.push({ order: 10, pane: 'tasks', label: 'Tasks', icon: 'tasks', count: (snap, place) => filterCount(snap, getState().ui.tf, place) })
+    reg.bar.push({ order: 10, pane: 'tasks', label: 'Tasks', icon: 'tasks', count: (snap) => filterCount(snap, getState().ui.tf, scopeIdsNow(snap)) })
     reg.panes.push({ id: 'tasks', View: TasksPane })
     reg.views.taskHead = TaskHead
     reg.views.taskTop = TaskTop

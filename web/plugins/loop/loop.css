@@ -69,3 +69,5 @@
 .nd rect.ctxbar.ctxbar.warm{fill:var(--amber)}
 .nd rect.ctxbar.ctxbar.hot{fill:var(--red)}
 .status.ctxline{margin-top:-6px;font-size:13px;color:var(--muted)}
+/* scope follows selection: what is outside the scope stays drawn, quietly */
+.nd.dim, .lk.dim { opacity: .3 }

@@ -16,7 +16,7 @@ const kept = new Map<string, string>([['ouroboros.ui', JSON.stringify({ tf: { st
 
 test('the filter comes back on the next visit, cleaned, and a change is kept', async () => {
   const { getState, setUI } = await import(`./kernel.ts?kept=${Date.now()}`)
-  expect(getState().ui.tf).toEqual({ state: ['done'], machine: [], space: [], repo: [], here: true, hideDone: false })
-  setUI({ tf: { state: [], machine: ['vm'], space: ['shop'], repo: ['vm:/srv/shop'], here: false, hideDone: true } })
-  expect(JSON.parse(kept.get('ouroboros.ui')!).tf).toEqual({ state: [], machine: ['vm'], space: ['shop'], repo: ['vm:/srv/shop'], here: false, hideDone: true })
+  expect(getState().ui.tf).toEqual({ state: ['done'], machine: [], space: [], repo: [], hideDone: false })
+  setUI({ tf: { state: [], machine: ['vm'], space: ['shop'], repo: ['vm:/srv/shop'], hideDone: true } })
+  expect(JSON.parse(kept.get('ouroboros.ui')!).tf).toEqual({ state: [], machine: ['vm'], space: ['shop'], repo: ['vm:/srv/shop'], hideDone: true })
 })

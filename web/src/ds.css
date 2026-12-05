@@ -292,6 +292,14 @@ button.b{cursor:pointer}
 /* panes */
 .pane .scroll{padding:0 8px 16px}.pane .tabs{padding-inline:8px}
 .grp{display:flex;align-items:center;gap:4px;width:100%;height:var(--row);padding:0 8px;border-radius:8px;color:var(--muted);font-size:var(--sec);line-height:var(--secl)}
+/* the Tasks pane's scope: Okeanos › stream › Guide › task, a step up widens; "+3 elsewhere" widens to what needs you */
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;padding:0 8px 8px;font-size:13px;line-height:20px;color:var(--muted)}
+.crumbs .crw{display:inline-flex;align-items:center;gap:2px;min-width:0}
+.crumbs .cr{max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;padding:0;background:none;border:0}
+.crumbs .lk{color:var(--muted);text-decoration-color:transparent}.crumbs .lk:hover{color:var(--fg);text-decoration-color:currentColor}
+.crumbs [aria-current]{color:var(--fg);font-weight:600}
+.crumbs .away{margin-left:auto;font:inherit;font-weight:600;padding:0 8px;border:0;border-radius:10px;background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red);cursor:pointer}
+.sides{padding-bottom:8px}
 .wsub{padding:6px 8px 2px;color:var(--muted);font-size:12px;line-height:16px}
 .grp .i{transition:transform .15s}.grp[aria-expanded="false"] .i{transform:rotate(-90deg)}
 .status{display:flex;gap:6px;padding:0 8px 8px;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden}

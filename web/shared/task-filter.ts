@@ -1,8 +1,9 @@
-// The Tasks panel's filter (SHEP-331): every task everywhere by default; narrowed by groups of choices (Machine,
-// Space, State, Repo), each a multi-select where nothing picked means all. Two quick
-// choices beside them: "This space only" (follows the space you are in) and "Hide done". Kept on this device.
+// The Tasks panel's filter (SHEP-331): every task in the scope (shared/scope.ts) by default; narrowed by groups of
+// choices (Machine, Space, State, Repo), each a multi-select where nothing picked means all, and "Hide done". Its
+// choices are the scope's. Kept on this device.
 import type { Snapshot, Task } from './types.ts'
-import { isEverything, machineLabel, reposOf, spaceLabel, taskInSpace, tstate, workKey } from './view.ts'
+import { isEverything, machineLabel, reposOf, spaceLabel, tstate, workKey } from './view.ts'
+import { inScope } from './scope.ts'
 
 /** the states the filter offers, in the order the person reads them */
 export const STATES = ['needs', 'working', 'ready', 'next', 'scheduled', 'stopped', 'done', 'archived'] as const
@@ -26,17 +27,15 @@ export interface TaskFilter {
   space: string[]
   /** SHEP-325's repos and folders, by their key (machine and folder) */
   repo: string[]
-  /** only the space you are in (nothing in Everything) */
-  here: boolean
   /** Done and Archived left out */
   hideDone: boolean
 }
-export const NO_FILTER: TaskFilter = { state: [], machine: [], space: [], repo: [], here: false, hideDone: false }
+export const NO_FILTER: TaskFilter = { state: [], machine: [], space: [], repo: [], hideDone: false }
 
 /** a filter kept from an older visit, or hand-edited: whatever is not a list or a flag counts as nothing picked */
 export function clean(f: Partial<TaskFilter> | null | undefined): TaskFilter {
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-  return { state: list(f?.state), machine: list(f?.machine), space: list(f?.space), repo: list(f?.repo), here: f?.here === true, hideDone: f?.hideDone === true }
+  return { state: list(f?.state), machine: list(f?.machine), space: list(f?.space), repo: list(f?.repo), hideDone: f?.hideDone === true }
 }
 
 /** a task's state as the filter names it: Stopped apart from Needs you, Scheduled apart from Up next */
@@ -64,27 +63,23 @@ export const GROUPS: Group[] = [
 
 const doneLike = (t: Task) => ['done', 'archived'].includes(tstate(t))
 
-/** "This space only" applies: it is on and you are in a space, not Everything */
-export const hereOn = (snap: Snapshot, f: TaskFilter, at: string) => f.here && !!at && !isEverything(snap, at)
-
-/** the tasks the panel lists */
-export function filterTasks(snap: Snapshot, f: TaskFilter, at: string): Task[] {
-  const here = hereOn(snap, f, at)
-  return snap.tasks.filter(
-    (t) => (!here || taskInSpace(t, at)) && !(f.hideDone && doneLike(t)) && GROUPS.every((g) => !f[g.key].length || f[g.key].includes(g.of(snap, t))),
-  )
+/** the tasks the panel lists: the scope's (ids; null: every task), as the filter narrows them */
+export function filterTasks(snap: Snapshot, f: TaskFilter, ids: Set<string> | null): Task[] {
+  return inScope(snap.tasks, ids).filter((t) => !(f.hideDone && doneLike(t)) && GROUPS.every((g) => !f[g.key].length || f[g.key].includes(g.of(snap, t))))
 }
 
 /** the Tasks button's number: what needs you among the tasks the list shows */
-export const filterCount = (snap: Snapshot, f: TaskFilter, at: string) => filterTasks(snap, f, at).filter((t) => ['ask', 'ready'].includes(tstate(t))).length
+export const filterCount = (snap: Snapshot, f: TaskFilter, ids: Set<string> | null) => filterTasks(snap, f, ids).filter((t) => ['ask', 'ready'].includes(tstate(t))).length
 
-/** a filter is on: anything picked, or a quick choice that applies here */
-export const filterOn = (snap: Snapshot, f: TaskFilter, at: string) => hereOn(snap, f, at) || f.hideDone || GROUPS.some((g) => f[g.key].length > 0)
+/** a filter is on: anything picked, or Hide done */
+export const filterOn = (f: TaskFilter) => f.hideDone || GROUPS.some((g) => f[g.key].length > 0)
 
-/** the choices of a group, from the tasks there are (a choice picked before stays, so it can be taken off). Never a
- *  blank one: a task whose space was removed has no space (the service gives it ''), and it made a row with no name. */
-export function choices(snap: Snapshot, key: GroupKey, f: TaskFilter): Choice[] {
-  return allChoices(snap, key, f).filter((c) => c.id.trim() && c.label.trim())
+/** the choices of a group, from the scope's tasks (a choice picked before stays, so it can be taken off): every space
+ *  only under Okeanos. Never a blank one: a task whose space was removed has no space (the service gives it ''), and
+ *  it made a row with no name. */
+export function choices(snap: Snapshot, key: GroupKey, f: TaskFilter, ids: Set<string> | null = null): Choice[] {
+  const scoped = ids ? { ...snap, tasks: inScope(snap.tasks, ids) } : snap
+  return allChoices(scoped, key, f, !ids).filter((c) => c.id.trim() && c.label.trim())
 }
 export interface Choice {
   id: string
@@ -92,20 +87,20 @@ export interface Choice {
   n: number
   machine?: string
 }
-function allChoices(snap: Snapshot, key: GroupKey, f: TaskFilter): Choice[] {
+function allChoices(snap: Snapshot, key: GroupKey, f: TaskFilter, all: boolean): Choice[] {
   const g = GROUPS.find((x) => x.key === key)!
   const n = (id: string) => snap.tasks.filter((t) => g.of(snap, t) === id).length
   if (key === 'state') return STATES.map((s) => ({ id: s, label: STATE_WORDS[s], n: n(s) })).filter((c) => c.n || f.state.includes(c.id))
   if (key === 'machine') {
-    const ids = [...new Set([...snap.machines.map((m) => m.machine), ...snap.tasks.map((t) => taskMachine(snap, t)), ...f.machine])]
+    const ids = [...new Set([...(all ? snap.machines.map((m) => m.machine) : []), ...snap.tasks.map((t) => taskMachine(snap, t)), ...f.machine])]
     return ids.map((id) => ({ id, label: machineLabel(snap, id), n: n(id) })).filter((c) => c.n || f.machine.includes(c.id))
   }
   if (key === 'repo') {
-    const repos = reposOf(snap).map((r) => ({ id: r.key, label: r.name, n: snap.tasks.filter((t) => workKey(t) === r.key).length, machine: machineLabel(snap, r.machine) }))
+    const repos = reposOf(snap).filter((r) => all || snap.tasks.some((t) => workKey(t) === r.key)).map((r) => ({ id: r.key, label: r.name, n: snap.tasks.filter((t) => workKey(t) === r.key).length, machine: machineLabel(snap, r.machine) }))
     return [...repos, ...f.repo.filter((id) => !repos.some((r) => r.id === id)).map((id) => ({ id, label: id.replace(/^.*?:/, '').replace(/^.*\//, '') || id, n: 0, machine: '' }))]
   }
   // spaces: Everything first, then as the list orders them, each with its machine (two spaces may share a name)
-  const ids = [...new Set([...snap.places.map((p) => p.id), ...snap.tasks.map((t) => t.place), ...f.space])]
+  const ids = [...new Set([...(all ? snap.places.map((p) => p.id) : []), ...snap.tasks.map((t) => t.place), ...f.space])]
   return ids
     .map((id) => ({ id, label: spaceLabel(snap, id) || id, n: n(id), machine: machineLabel(snap, snap.places.find((p) => p.id === id)?.machine ?? '') }))
     .filter((c) => c.n || f.space.includes(c.id))
@@ -131,9 +126,8 @@ export interface Chip {
 /** a state's chip carries its status mark */
 const STATE_ICON: Record<FState, Chip['icon']> = { needs: 'ask', working: 'working', ready: 'ready', next: 'next', scheduled: 'clock', stopped: 'ask', done: 'check', archived: 'archive' }
 
-export function chipsOf(snap: Snapshot, f: TaskFilter, at: string): Chip[] {
+export function chipsOf(snap: Snapshot, f: TaskFilter): Chip[] {
   const out: Chip[] = []
-  if (hereOn(snap, f, at)) out.push({ key: 'here', label: `${spaceLabel(snap, at)} only`, icon: 'hash', off: (x) => ({ ...x, here: false }) })
   if (f.hideDone) out.push({ key: 'hideDone', label: 'Done hidden', icon: 'check', off: (x) => ({ ...x, hideDone: false }) })
   for (const id of f.state) out.push({ key: `state:${id}`, label: STATE_WORDS[id as FState] ?? id, icon: STATE_ICON[id as FState] ?? 'check', off: (x) => toggle(x, 'state', id) })
   for (const id of f.machine) out.push({ key: `machine:${id}`, label: machineLabel(snap, id), icon: 'server', off: (x) => toggle(x, 'machine', id) })
