@@ -197,7 +197,7 @@ test("Agents and Tasks say the window's words: the model button, Other CLI, Must
   s.start();
   s.choices = C.choicesFrom({ claude: { model: "opus[1m]", effort: "high", per: {} }, codex: { models: [{ id: "gpt-5", label: "GPT-5", efforts: ["low", "high"] }] } });
   const agents = s.sections(null).find((x) => x.name === "Agents" && x.level === "all")!;
-  expect(agents.rows.map((r) => r.label)).toEqual(["Guide", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested replies", "Feedback offers", "Agent budget", "Budget weights", "Codex permission", "Feedback repo"]);
+  expect(agents.rows.map((r) => r.label)).toEqual(["Guide", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested replies", "Feedback offers", "Agent budget", "Budget weights", "Codex permission", "Feedback repo", "Dreamers"]);
   expect(agents.rows[0].value).toBe("Opus 5.5 · 1M · High");
   expect(agents.rows[2]).toMatchObject({ value: "Other CLI (Codex)", agent: { unset: true, other: false } });
   const tasks = s.sections(null).find((x) => x.name === "Tasks" && x.level === "all")!;
@@ -359,6 +359,22 @@ test("New spaces start in: a folder for every machine or one's own, empty for ~/
   s.set("machine.start_folder@vm", null);
   expect(s.startFolder("vm")).toBe(null);
   expect(JSON.parse(readFileSync(file, "utf8")).everywhere.machine?.start_folder).toBeUndefined();
+});
+
+test("Dreamers: the Gardener until set, Everywhere's only, by concern; None turns every dream off", () => {
+  const s = new Settings();
+  s.start();
+  const row = () => s.sections(null, [], [], "box").flatMap((x) => x.rows).find((r) => r.key === "dreamers.on")!;
+  expect(row()).toMatchObject({ label: "Dreamers", value: "Gardener", text: true });
+  s.set("dreamers.on", "router, Gardener", "all");
+  expect(JSON.parse(readFileSync(file, "utf8")).everywhere.dreamers.on).toEqual(["router", "gardener"]);
+  expect(row().value).toBe("Router, Gardener");
+  expect(() => s.set("dreamers.on", "Gardener, Sleeper", "all")).toThrow("by concern");
+  s.set("dreamers.on", "None", "all");
+  expect(JSON.parse(readFileSync(file, "utf8")).everywhere.dreamers.on).toEqual([]);
+  expect(row().value).toBe("None");
+  s.set("dreamers.on", null, "all");
+  expect(JSON.parse(readFileSync(file, "utf8")).everywhere.dreamers).toBeUndefined();
 });
 
 // A Guide's soft agent budget (ouroboros-task's budget.py): 1 unit unless set, Everywhere's or a space's own; Off is 0;

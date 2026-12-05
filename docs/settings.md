@@ -15,6 +15,66 @@ Settings is one window. Open it from the foot of the list. On a phone it is a li
 | Plugins | A switch for Terminal, Screens, Voice, Schedules and Reactions ([Plugins](plugins.md)) |
 | Personal analytics | How you use Ouroboros, kept only on your machines: on or off, your numbers, see, export or delete it ([analytics.md](analytics.md)) |
 
+## What each setting does
+
+Each row's ⓘ says what it changes and its default: hover or focus it on a desktop, tap it on a phone. The words live in
+`HELP` in `core/settings.js`, keyed by each row's key; `bun bin/settings-help` writes them here.
+
+<!-- settings-help -->
+| Setting | What it does |
+|---|---|
+| `role.coordinator` | What a space's Guide runs on: agent, model, effort, speed and permissions. It plans the work and starts a task for each part. |
+| `role.worker` | What tasks run on. Each task's agent does that one task; a task can pick its own. |
+| `role.reviewer` | What checks a task's work when Review is on. Default: the other CLI than the task's. |
+| `web:reviewBoth` | With Review on, Claude Code and Codex each check every task, instead of one of them. Default: off. |
+| `guide.archetype` | Who this space's Guide starts as: its standing instructions. Applies at the Guide's next start. |
+| `backup.agent` | The other CLI takes over a task once when its agent can't go on. Default: on. |
+| `agents.reactions` | Agents react to some of your messages with an emoji, as a person would. Default: on. |
+| `agents.suggestions` | Your agents suggest up to three replies you'd likely send next, or one per option when they ask, as bubbles above the box: tap one to send it. Default: on. |
+| `agents.feedback` | When Ouroboros itself misbehaves, agents offer once to file it as a GitHub issue, only with your yes. Default: on. |
+| `agents.feedback_repo` | Where feedback issues go, as owner/name. Empty: Ouroboros's own repo. |
+| `agents.budget` | How many tasks a space's Guide runs at once, weighed by model: one unit is 20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra. Past it a task still starts, and its Guide is told to queue the next instead. Default: 1 unit; Off has no budget. |
+| `agents.weights` | Units per model family, over Ouroboros's; a family:effort key wins for that effort. Empty: Ouroboros's. |
+| `agents.codex_perm` | What Codex starts in when you haven't picked a mode for that task, Guide or chat. Full access runs without asking or a sandbox. Read only changes nothing; Auto works in the folder and asks for more; Approve lets Codex's own review answer instead of you. Default: Auto. |
+| `tasks.merge` | When a task's work merges. When I mark it as done: only when you mark it as done. When all checks pass: once it's ready and all its checks pass. Right away: as soon as it's ready. Default: When I mark it as done. |
+| `tasks.review_rounds` | Before a task is Ready for review, a second agent checks its work and the task's agent fixes what it finds. Default: off. |
+| `tasks.must_fix` | What the agent fixes before it says ready. It lists the rest. Default: Major and up. |
+| `tasks.adversary` | After a round passes, one more reviewer attacks the change. Auto: a change to auth, secrets, sandboxing or hooks. A task's --set review.adversary wins. Default: Auto. |
+| `tasks.proof` | Each task shows real proof of its work on one page, linked from where you mark it as done. Default: on. |
+| `tasks.archive_after` | Done tasks move to Archived, with their chat and summary. Default: 1 week; Off keeps them in Done. |
+| `tasks.worktrees` | In a git repo, each task gets its own worktree and branch. Off: tasks work in the folder itself. Default: on. |
+| `tasks.worktree_root` | Where new tasks' worktrees go. Empty: Ouroboros's own folder. |
+| `tasks.github` | A ready task pushes its branch and opens a pull request. Off: nothing goes to GitHub, and marking it as done merges it here. Default: on. |
+| `tasks.lean_start` | Claude task agents start without your skills and MCP servers, with their tools named. An archetype can say its own. Starts lighter, for tasks that don't need them. Default: off. |
+| `tasks.base` | New tasks branch from it and merge into it. Empty: the branch the folder has checked out. |
+| `tasks.branch` | New tasks' branches. {slug} is the task's title; a name already taken gets -2. Default: task/{slug}. |
+| `tasks.claude_flags` | Extra flags for Claude Code when it runs a task, as you'd type them. A task can set its own. Empty: the level above's; "none": no extra flags. |
+| `tasks.codex_flags` | Extra flags for Codex when it runs a task, as you'd type them. A task can set its own. Empty: the level above's; "none": no extra flags. |
+| `tasks.setup` | A shell command run in each new worktree first. If it fails, the agent doesn't start and the task says why. Empty: nothing. |
+| `tasks.start_notes` | Steps its agent does before the work. Empty: nothing. |
+| `tasks.finish_notes` | Steps its agent does before it says the task is ready. Empty: nothing. |
+| `tasks.accept_command` | A command Ouroboros runs in the repo once it's done, to clean up what it made. $OUROBOROS_TASK_ID, $OUROBOROS_TASK_BRANCH and $OUROBOROS_TASK_WORKTREE say which task. Empty: nothing. |
+| `automations.enabled` | Tasks an agent set to start on a schedule or an event. Off: none start. Default: on. |
+| `machine.start_memory` | New tasks there wait while more memory is in use. Default: 80%. |
+| `machine.start_load` | New tasks there wait while it's busier. The 1-minute load, as a share of all its cores. Default: 100%. |
+| `machine.start_disk` | New tasks there wait while the disk is fuller. Its home or /tmp, whichever is fuller. Default: 90%. |
+| `machine.low_priority` | Task agents start below the Guide and your apps, and are ended first when memory runs out. Default: on. |
+| `machine.worker_memory` | A worker over it is slowed down, not ended. Applies to tasks started after a change. Default: off. |
+| `machine.start_folder` | New spaces, and Okeanos's and Home's terminals. Empty: ~/Code when it's there, else ~/dev, else ~. |
+| `machine.update_from_main` | When main moves in the checkout Ouroboros was installed from, this machine installs it once its checks pass, without stopping anything. On by default for an install from a checkout. |
+| `machine.home` | Each machine's Home Guide watches its disk, load and processes. Default: on for this computer, off for the others. |
+| `web.ignore_accounts` | macOS accounts the web app lets through on this Mac. Changed only in the settings file (web.ignore_accounts). |
+| `web:plugins` | Every feature is a plugin. Turn off what you don't use: it leaves the app until you turn it back on. |
+| `web:shortcuts` | Single letters work as shortcuts while you aren't typing in a box. Off: only shortcuts with a modifier key. Default: on. |
+| `web:analytics` | Ouroboros records how you use it, kept only on your machines: see, export or delete it here. Default: on. |
+| `device.theme` | The app's colours. System follows your device's light or dark mode. Default: System. |
+| `device.width` | How wide a chat's messages and its message box run on a wide screen. Default: Narrow. |
+| `device.motion` | Reduced keeps the app's animations to a minimum. System follows your device's setting. Default: System. |
+| `device.sides` | Which side the chat sits on when a pane is open beside it, for this layout on this device. |
+| `device.awake` | Keeps this device's screen from sleeping while the app is open. Default: off. |
+| `device.alerts` | What this browser alerts you about: Needs me, Everything or Off. Needs me is an agent waiting on you or a task ready; the second adds tasks done. Default: Needs me. |
+<!-- end settings-help -->
+
 ## Permissions
 
 Permissions in the picker lists the agent's own modes. Claude Code: Default, Auto, Accept edits, Plan, Bypass. Codex:

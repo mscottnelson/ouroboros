@@ -118,7 +118,8 @@ it, and say so in your summary.
 - `bun test` from service/ alone skips bunfig's preload (2 false failures): run `bun test service core web` from the repo root.
 - No ImageMagick on the dev VM: crop proof screenshots with python3 PIL. Stop a background server with
   `kill $(lsof -t -i:<port> -sTCP:LISTEN)`, never `pkill -f` on its path (it matches the calling shell).
-- The app has no hover tooltips (`test/test_repo.py` checks); headless screenshots never show native `title=` ones.
+- The app's one tooltip is a setting's ⓘ (`Tip` in `web/src/settings.tsx`: hover, focus or tap); no `title=` and no other
+  `role="tooltip"` (`test/test_repo.py` checks). Headless screenshots never show native `title=` ones.
 - Before/after web screenshots: `git worktree add <scratch> <the other commit>`, build there too, and run one demo per
   build on different ports.
 - Real Codex in a throwaway hc session: `env -i HOME PATH TERM HC_SESSION=x CODEX_HOME=<scratch with auth.json symlinked> hc run --bg ...`;

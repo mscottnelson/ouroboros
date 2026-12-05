@@ -162,7 +162,7 @@ export function AnalyticsSettings() {
     <>
       <p className="hint">Ouroboros keeps a record of how you use it: events and timings, never what you write. Your agents can read it to suggest how to work better.</p>
       <p className="promise">{PROMISE}</p>
-      <SRow label="Record how I use Ouroboros">
+      <SRow label="Record how I use Ouroboros" help="web:analytics">
         <Tgl label="Personal analytics" on={on ?? true} disabled={on === null} onChange={(v) => void flip(v)} />
       </SRow>
       <h3>Your numbers</h3>

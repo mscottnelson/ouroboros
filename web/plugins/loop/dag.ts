@@ -57,7 +57,7 @@ export function dagOf(g: Graph): DagNode {
   for (const gn of guides) {
     const d = guideNode(gn)
     if (!d) continue
-    const stream = out(gn.id, 'in-space').flatMap((s) => out(s.id, 'in-stream'))[0]
+    const stream = [...out(gn.id, 'in-stream'), ...out(gn.id, 'in-space').flatMap((s) => out(s.id, 'in-stream'))][0]
     if (!stream) { loose.push(d); continue }
     const s = streams.get(stream.id) ?? { id: stream.id, kind: 'stream' as const, label: stream.name || stream.id.replace(/^stream:/, ''), role: 'Stream', level: 'idle' as Level, machine: stream.machine, kids: [], g: stream }
     s.kids.push(d)
@@ -82,25 +82,34 @@ export function targetOf(n: DagNode): Target | null {
   return null
 }
 
-/* ---------- layout: a column per kind (every Guide in one, every task in the next), a row per leaf, a parent centred
-   on its children ---------- */
+/* ---------- layout: a row per level, top to bottom (Okeanos, streams, Guides, tasks, subagents), a slot per leaf, a
+   parent centred over its children; a stream is a band over its subtree, with a gap before the next partition. Width
+   grows with the count, height only with subagent nesting. ---------- */
 
-const COLUMN: Partial<Record<DagNode['kind'], number>> = { okeanos: 0, stream: 1, guide: 2, task: 3 }
+const ROW_OF: Partial<Record<DagNode['kind'], number>> = { okeanos: 0, stream: 1, guide: 2, task: 3 }
 
-export const COL = 214, ROW = 40, BOX_W = 186, BOX_H = 30
+/** slot: a leaf's width; row: one level's height; w, h: a node; gap: between partitions */
+export interface Metrics { slot: number; row: number; w: number; h: number; gap: number }
+export const FULL: Metrics = { slot: 150, row: 56, w: 140, h: 34, gap: 24 }
+export const DENSE: Metrics = { slot: 10, row: 13, w: 7, h: 7, gap: 8 }
 export interface Box { n: DagNode; x: number; y: number }
 export interface Link { from: Box; to: Box; after?: boolean }
-export interface Layout { boxes: Box[]; links: Link[]; w: number; h: number }
+export interface Band { n: DagNode; x: number; y: number; w: number; h: number }
+export interface Layout { m: Metrics; boxes: Box[]; links: Link[]; bands: Band[]; w: number; h: number }
 
-export function layout(root: DagNode): Layout {
-  const boxes: Box[] = []
-  const links: Link[] = []
-  let row = 0
+export function layout(root: DagNode, m: Metrics = FULL): Layout {
+  const boxes: Box[] = [], links: Link[] = [], bands: Band[] = []
+  const pad = m.gap / 4 // a band's margin round its subtree
+  let x = pad
   const place = (n: DagNode, parent: number): Box => {
-    const col = COLUMN[n.kind] ?? parent + 1
-    const kids = n.kids.map((k) => place(k, col))
-    const y = kids.length ? (kids[0].y + kids[kids.length - 1].y) / 2 : row++ * ROW
-    const b = { n, x: col * COL, y }
+    const row = ROW_OF[n.kind] ?? parent + 1
+    const from = x
+    const kids = n.kids.map((k, i) => {
+      if (n.kind === 'okeanos' && i && (k.kind === 'stream' || n.kids[i - 1].kind === 'stream')) x += m.gap
+      return place(k, row)
+    })
+    const b = { n, x: kids.length ? (kids[0].x + kids[kids.length - 1].x) / 2 : (x += m.slot) - m.slot, y: row * m.row }
+    if (n.kind === 'stream') bands.push({ n, x: from - pad, y: b.y - pad, w: x - (m.slot - m.w) - from + 2 * pad, h: 0 })
     boxes.push(b)
     for (const k of kids) links.push({ from: b, to: k })
     return b
@@ -108,6 +117,7 @@ export function layout(root: DagNode): Layout {
   place(root, -1)
   const by = new Map(boxes.map((b) => [b.n.id, b]))
   for (const b of boxes) for (const id of b.n.after ?? []) { const to = by.get(id); if (to) links.push({ from: b, to, after: true }) }
-  const w = Math.max(...boxes.map((b) => b.x)) + BOX_W
-  return { boxes, links, w, h: Math.max(row, 1) * ROW - (ROW - BOX_H) }
+  const h = Math.max(...boxes.map((b) => b.y)) + m.h
+  for (const b of bands) b.h = h + pad - b.y
+  return { m, boxes, links, bands, w: x - (m.slot - m.w) + pad, h }
 }

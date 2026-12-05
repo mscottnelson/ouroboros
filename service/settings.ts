@@ -17,7 +17,7 @@ import * as HC from "../core/host.js";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
 import { GUIDE_ARCHETYPE, guideArchetypes, guideOf, putGuide } from "./guide-archetype.ts";
 
-const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, BUDGET, budgetWord, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, WORKTREE_ROOT, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
+const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, BUDGET, budgetWord, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, DREAMERS_ON, dreamerWords, dreamersFrom, upgradeReactions, BASE, BRANCH, WORKTREE_ROOT, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
   WEB, CODEX_PERMS, CODEX_PERM, codexPermOf, LEFTOVERS, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, fromWord, LOADING_AGENTS, RESET, machineLabel } = C as any;
 const { HOLD } = M as any;
 const TEMPLATES = join(HOME, ".config", "herdr-core", "templates");
@@ -318,6 +318,8 @@ export class Settings {
       const repo = this.pick(null, "agents", "feedback_repo");
       rows.push({ label: FEEDBACK.repoTitle, key: "agents.feedback_repo", value: String(repo.value ?? ""), text: true, hint: FEEDBACK.repoAbout,
         placeholder: FEEDBACK.repo } as SettingRow);
+      rows.push({ label: DREAMERS_ON.title, key: "dreamers.on", value: dreamerWords(this.pick(null, "dreamers", "on").value), text: true,
+        hint: DREAMERS_ON.about, placeholder: DREAMERS_ON.none } as SettingRow);
     }
     return { name: title("agents"), level: scope ?? "all", rows };
   }
@@ -618,6 +620,12 @@ export class Settings {
       const repo = feedbackRepo(word ?? "");
       if (repo === null) throw new Error(FEEDBACK.bad);
       put("agents", "feedback_repo", repo || null);
+    } else if (key === "dreamers.on") {
+      // Everywhere's only; null goes back to the default (the Gardener)
+      if (space) throw new Error("Dreamers are set for every space at once.");
+      const on = word === null ? null : dreamersFrom(word);
+      if (on === null && word !== null) throw new Error(DREAMERS_ON.bad);
+      put("dreamers", "on", on);
     } else if (key === "guide.archetype") {
       if (!space) throw new Error("A Guide archetype is set per space.");
       putGuide(target(), word, !!scope?.root);

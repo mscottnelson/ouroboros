@@ -1,17 +1,19 @@
 // The settings window: sections on the left, rows with switches and choices on the right; on a phone a list of
 // sections that each push in. 880×640 with a 200 px nav on a desktop. Opened for one space from its menu, it shows
 // only Agents, Tasks and Secrets, and every row there carries small print under its value: "Same as
-// Everything", or "Set here" with a Reset button beside it. A row is a label and a control: no hint lines under one.
-import { useState, type ReactNode } from 'react'
+// Everything", or "Set here" with a Reset button beside it. A row is a label and a control: no hint lines under one;
+// what it does is its ⓘ (Tip, core/settings.js HELP).
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { choose, TELL, turnOn, useDeviceAlerts, WHY, type Tell } from '@plugins/alerts/device.ts'
 import type { Config, LevelConfig, RepoConfig, Snapshot } from '@shared/types.ts'
 import { everything, isEverything, machineLabel, machineWarn, placeOf, spaceLabel, unreachable } from '@shared/view.ts'
-import { webOwn } from '@core/settings.js'
+import { HELP, webOwn } from '@core/settings.js'
 import type { SettingRow } from '@shared/types.ts'
 import { copyText } from './copy.ts'
 import type { IconName } from './icons.ts'
 import { newerServed, notice, openSettings, registry, setUI, tryAct, updateNow, useStore, useUI } from './kernel.ts'
-import { confirm, openDialog, openForm } from './overlay.tsx'
+import { confirm, escapeFirst, openDialog, openForm } from './overlay.tsx'
 import { openPicker, PickerHead, pickFor, PickSummary, useCatalog, type Role } from './picker.tsx'
 import { MOTIONS, setPref, THEMES, usePrefs, WIDTHS } from './prefs.ts'
 import { canKeepAwake, setAwake, useAwake } from './awake.ts'
@@ -23,11 +25,61 @@ import { Btn, cx, I, IB, Meter, Row, Seg, Tgl } from './ui.tsx'
 export const ALL: [string, IconName][] = [['General', 'gear'], ['Agents', 'agent'], ['Tasks', 'tasks'], ['Secrets', 'key'], ['Machines', 'server'], ['Usage', 'gauge'], ['Plugins', 'plug'], ['About', 'info']]
 const SPACE: [string, IconName][] = [['Space', 'hash'], ['Agents', 'agent'], ['Tasks', 'tasks'], ['Secrets', 'key']]
 
-/** a settings row: a label and a control */
-export function SRow({ label, wrap, children }: { label: ReactNode; wrap?: boolean; children?: ReactNode }) {
+/** a setting's ⓘ: what it does, in a bubble while it's hovered or focused, or after a tap until a tap elsewhere or
+ *  Escape. The one tooltip the app has (test/test_repo.py): a phone can tap it and a keyboard reach it. */
+export function Tip({ text, name }: { text: string; name: string }) {
+  const [hover, setHover] = useState(false)
+  const [focus, setFocus] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const tip = useRef<HTMLSpanElement>(null)
+  const id = useId()
+  const open = hover || focus || pinned
+  const shut = () => (setHover(false), setFocus(false), setPinned(false))
+  useLayoutEffect(() => {
+    if (!open || !btn.current || !tip.current) return setAt(null)
+    const b = btn.current.getBoundingClientRect(), t = tip.current.getBoundingClientRect()
+    const below = b.bottom + 6 + t.height <= innerHeight - 8
+    setAt({ left: Math.max(8, Math.min(b.left + b.width / 2 - t.width / 2, innerWidth - t.width - 8)), top: below ? b.bottom + 6 : b.top - 6 - t.height })
+  }, [open])
+  useEffect(() => {
+    if (!open) return
+    const esc = () => (shut(), true)
+    // the bubble closes on its own tap (onClick), so that tap lands on it and no setting under it changes
+    const away = (e: PointerEvent) => !btn.current?.contains(e.target as Node) && !tip.current?.contains(e.target as Node) && shut()
+    escapeFirst.add(esc)
+    addEventListener('pointerdown', away, true)
+    addEventListener('scroll', shut, true)
+    addEventListener('resize', shut)
+    return () => {
+      escapeFirst.delete(esc)
+      removeEventListener('pointerdown', away, true)
+      removeEventListener('scroll', shut, true)
+      removeEventListener('resize', shut)
+    }
+  }, [open])
+  return (
+    <>
+      <button ref={btn} type="button" className="tipb" aria-label={`What ${name} does`} aria-describedby={id} aria-expanded={pinned}
+        onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(true)} onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(false)}
+        onFocus={() => setFocus(true)} onBlur={() => (setFocus(false), setPinned(false))} onClick={() => (pinned ? shut() : setPinned(true))}>
+        <I n="info" c="s16" />
+      </button>
+      {/* read with the button whether or not it shows; the bubble goes on the page's body, since a dialog's transform
+          would move a fixed bubble */}
+      <span id={id} className="vh">{text}</span>
+      {open && createPortal(<span ref={tip} role="tooltip" aria-hidden="true" className="tip" onClick={shut} style={at ? { left: at.left, top: Math.max(8, at.top) } : { visibility: 'hidden' }}>{text}</span>, document.body)}
+    </>
+  )
+}
+
+/** a settings row: a label and a control; `help`: its key in HELP (a machine's own, key@machine, as every machine's) */
+export function SRow({ label, wrap, help, name, children }: { label: ReactNode; wrap?: boolean; help?: string; name?: string; children?: ReactNode }) {
+  const text = help ? (HELP as Record<string, string>)[help.replace(/@[\w.-]+$/, '')] : undefined
   return (
     <div className={cx('srow', wrap && 'wrap')}>
-      <span className="n">{label}</span>
+      <span className={cx('n', text && 'tipn')}>{label}{text && <Tip text={text} name={name ?? (typeof label === 'string' ? label : 'this setting')} />}</span>
       {children}
     </div>
   )
@@ -65,14 +117,15 @@ function ServiceRow({ row, place }: { row: SettingRow; place: string }) {
   const [text, setText] = useState<string | null>(null)
   const put = (v: string | null) => void setRow(row.key, v, place)
   const own = place !== 'all' && row.inherits
+  const tip = { help: row.key, name: row.label }
   const label = <>{row.label}{place !== 'all' && <small>{own ? <>Set here · <span className="lk" role="button" tabIndex={0} onClick={() => put(null)} onKeyDown={(e) => e.key === 'Enter' && put(null)}>Reset</span></> : 'Same as Okeanos'}</small>}</>
   if (row.fixed) return <SRow label={<>{row.label}<small>{row.hint}</small></>} wrap><span className="val">{row.value}</span></SRow>
-  if (row.options?.join() === 'on,off') return <SRow label={label}><Tgl label={row.label} on={row.value === 'on'} onChange={(v) => put(v ? 'on' : 'off')} /></SRow>
-  if (row.options) return <SRow label={label} wrap><Seg label={row.label} values={row.options} value={row.value} onChange={(v) => v !== row.value && put(v)} /></SRow>
+  if (row.options?.join() === 'on,off') return <SRow label={label} {...tip}><Tgl label={row.label} on={row.value === 'on'} onChange={(v) => put(v ? 'on' : 'off')} /></SRow>
+  if (row.options) return <SRow label={label} wrap {...tip}><Seg label={row.label} values={row.options} value={row.value} onChange={(v) => v !== row.value && put(v)} /></SRow>
   if (row.steps) {
     const at = row.steps.indexOf(row.value)
     return (
-      <SRow label={label}>
+      <SRow label={label} {...tip}>
         <span className="stp">
           <IB icon="minus" label={`Lower ${row.label}`} disabled={at <= 0} onClick={() => put(row.steps![Math.max(0, at - 1)]!)} />
           <span className="num">{row.value}</span>
@@ -88,7 +141,7 @@ function ServiceRow({ row, place }: { row: SettingRow; place: string }) {
   const box = { name: row.key, 'aria-label': row.label, value: text ?? row.value, placeholder: row.placeholder, autoComplete: 'off', spellCheck: false,
     className: cx('inp', row.mono && 'mono'), onBlur: keep }
   return (
-    <SRow label={label} wrap>
+    <SRow label={label} wrap {...tip}>
       {row.multiline
         ? <textarea {...box} rows={3} style={{ width: '100%' }} onChange={(e) => setText(e.target.value)} />
         : <input {...box} autoCapitalize="off" style={{ width: 'min(16rem, 100%)' }} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />}
@@ -111,7 +164,7 @@ const SIDES: [Side, string][] = [['left', 'Chat on the left'], ['right', 'Chat o
 export function SidesRow({ layout, side }: { layout: Layout; side: Side }) {
   if (layout === 'phone') return null
   return (
-    <SRow label="Sides" wrap>
+    <SRow label="Sides" wrap help="device.sides">
       <Seg label="Sides" values={SIDES.map((x) => x[1])} value={SIDES.find((x) => x[0] === side)![1]} onChange={(v) => setChatSide(layout, SIDES.find((x) => x[1] === v)![0])} />
     </SRow>
   )
@@ -224,11 +277,11 @@ function General() {
   return (
     <>
       <h3>Appearance</h3>
-      <SRow label="Theme"><Seg label="Theme" values={THEMES} value={p.theme} onChange={(v) => setPref('theme', v)} /></SRow>
-      <SRow label="Chat width" wrap><Seg label="Chat width" values={WIDTHS} value={p.width} onChange={(v) => setPref('width', v)} /></SRow>
-      <SRow label="Motion"><Seg label="Motion" values={MOTIONS} value={p.motion} onChange={(v) => setPref('motion', v)} /></SRow>
+      <SRow label="Theme" help="device.theme"><Seg label="Theme" values={THEMES} value={p.theme} onChange={(v) => setPref('theme', v)} /></SRow>
+      <SRow label="Chat width" wrap help="device.width"><Seg label="Chat width" values={WIDTHS} value={p.width} onChange={(v) => setPref('width', v)} /></SRow>
+      <SRow label="Motion" help="device.motion"><Seg label="Motion" values={MOTIONS} value={p.motion} onChange={(v) => setPref('motion', v)} /></SRow>
       <SidesRow {...sides} />
-      {canKeepAwake() && <SRow label="Keep the screen on"><Tgl label="Keep the screen on" on={awake} onChange={setAwake} /></SRow>}
+      {canKeepAwake() && <SRow label="Keep the screen on" help="device.awake"><Tgl label="Keep the screen on" on={awake} onChange={setAwake} /></SRow>}
       <h3>Notifications</h3>
       {now && now.state !== 'on' && (
         <div className="banner" style={{ margin: '0 0 4px' }}>
@@ -237,7 +290,7 @@ function General() {
           {now.state === 'off' && <Btn small onClick={() => void run(() => turnOn(now.tell === 'Off' ? 'Needs me' : now.tell))}>Turn on</Btn>}
         </div>
       )}
-      <SRow label="Alerts on this device" wrap>
+      <SRow label="Alerts on this device" wrap help="device.alerts">
         <Seg<Tell> label="Alerts on this device" values={TELL} value={now?.tell ?? 'Needs me'} onChange={(v) => now && void run(() => choose(v, now))} />
       </SRow>
     </>
@@ -256,7 +309,8 @@ function Agents({ snap, place, only }: { snap: Snapshot; place: string; only?: R
     const pick = pickFor(snap, place, role)
     // the small print under the name, as Review, Merge and Proof have it (beside the value it ran into the value)
     return (
-      <SRow key={role} label={<>{name(role)}<Own place={place} own={own(`agents.${role}`)} k={`agents.${role}`} /></>} wrap>
+      <SRow key={role} label={<>{name(role)}<Own place={place} own={own(`agents.${role}`)} k={`agents.${role}`} /></>} wrap name={name(role)}
+        help={role === 'Chats' ? "role.coordinator" : role === 'Tasks' ? "role.worker" : "role.reviewer"}>
         <span className="val"><PickSummary pick={pick} cat={cat} full /></span>
         <Btn small onClick={() => openPicker({ title, machine, pick, onChange: () => undefined, onClose: (now) => JSON.stringify(now) !== JSON.stringify(pick) && void set(place, `agents.${role}`, now) })}>Change</Btn>
       </SRow>
@@ -282,7 +336,8 @@ export function GuideArchetype({ c, place }: { c: Config; place: string }) {
   const reset = () => void set(place, 'guide.archetype', null)
   return (
     <SRow label={<>Guide archetype<small>{about ? `${about[0]!.toUpperCase()}${about.slice(1)}. ` : ''}Applies at the Guide's next start.</small>
-      <small>{now.own ? <>Set here · <span className="lk" role="button" tabIndex={0} onClick={reset} onKeyDown={(e) => e.key === 'Enter' && reset()}>Reset</span></> : 'Default'}</small></>} wrap>
+      <small>{now.own ? <>Set here · <span className="lk" role="button" tabIndex={0} onClick={reset} onKeyDown={(e) => e.key === 'Enter' && reset()}>Reset</span></> : 'Default'}</small></>} wrap
+      name="Guide archetype" help="guide.archetype">
       <Seg label="Guide archetype" values={list.map((a) => a.name)} value={now.name} onChange={(v) => v !== now.name && void set(place, 'guide.archetype', v)} />
     </SRow>
   )
@@ -293,7 +348,7 @@ const CODEX_PERMS: [string, string][] = [['auto', 'Auto'], ['read-only', 'Read o
 function CodexPerm({ value }: { value: string }) {
   const words = CODEX_PERMS.map(([, w]) => w)
   return (
-    <SRow label={<>Codex permission<small>When no mode is picked for it. Full access runs without asking or a sandbox.</small></>} wrap>
+    <SRow label={<>Codex permission<small>When no mode is picked for it. Full access runs without asking or a sandbox.</small></>} wrap name="Codex permission" help="agents.codex_perm">
       <Seg label="Codex permission" values={words} value={CODEX_PERMS.find(([id]) => id === value)?.[1] ?? 'Auto'}
         onChange={(w) => void set('all', 'codexPerm', CODEX_PERMS.find(([, x]) => x === w)?.[0] ?? null)} />
     </SRow>
@@ -323,12 +378,12 @@ function TaskRows({ snap, place }: { snap: Snapshot; place: string }) {
   const { lv, own } = levelOf(snap.config!, place)
   return (
     <>
-      <SRow label={<>Review by a second agent<Own place={place} own={own('review')} k="review" /></>}><Tgl label="Review by a second agent" on={lv.review} onChange={(v) => void set(place, 'review', v)} /></SRow>
-      {lv.review && <SRow label={<>Review by both Claude Code and Codex<Own place={place} own={own('reviewBoth')} k="reviewBoth" /></>}><Tgl label="Review by both Claude Code and Codex" on={lv.reviewBoth} onChange={(v) => void set(place, 'reviewBoth', v)} /></SRow>}
-      <SRow label={<>Merge<Own place={place} own={own('merge')} k="merge" /></>} wrap>
+      <SRow label={<>Review by a second agent<Own place={place} own={own('review')} k="review" /></>} name="Review by a second agent" help="tasks.review_rounds"><Tgl label="Review by a second agent" on={lv.review} onChange={(v) => void set(place, 'review', v)} /></SRow>
+      {lv.review && <SRow label={<>Review by both Claude Code and Codex<Own place={place} own={own('reviewBoth')} k="reviewBoth" /></>} name="Review by both" help="web:reviewBoth"><Tgl label="Review by both Claude Code and Codex" on={lv.reviewBoth} onChange={(v) => void set(place, 'reviewBoth', v)} /></SRow>}
+      <SRow label={<>Merge<Own place={place} own={own('merge')} k="merge" /></>} wrap name="Merge" help="tasks.merge">
         <Seg label="Merge" values={MERGE.map((m) => m[1])} value={MERGE.find((m) => m[0] === lv.merge)?.[1] ?? MERGE[0]![1]} onChange={(v) => void set(place, 'merge', MERGE.find((m) => m[1] === v)![0])} />
       </SRow>
-      <SRow label={<>Proof<Own place={place} own={own('proof')} k="proof" /></>}><Tgl label="Proof" on={lv.proof} onChange={(v) => void set(place, 'proof', v)} /></SRow>
+      <SRow label={<>Proof<Own place={place} own={own('proof')} k="proof" /></>} name="Proof" help="tasks.proof"><Tgl label="Proof" on={lv.proof} onChange={(v) => void set(place, 'proof', v)} /></SRow>
     </>
   )
 }
@@ -488,7 +543,7 @@ function limitsDialog(id: string) {
             const steps = row.steps ?? []
             const at = steps.indexOf(row.value)
             return (
-              <SRow key={row.key} label={<>{name}<small>{own ? <>Set here · <span className="lk" role="button" tabIndex={0} onClick={() => void setLimit(row.key, null)} onKeyDown={(e) => e.key === 'Enter' && void setLimit(row.key, null)}>Reset</span></> : 'Default'}</small></>}>
+              <SRow key={row.key} label={<>{name}<small>{own ? <>Set here · <span className="lk" role="button" tabIndex={0} onClick={() => void setLimit(row.key, null)} onKeyDown={(e) => e.key === 'Enter' && void setLimit(row.key, null)}>Reset</span></> : 'Default'}</small></>} name={name} help={row.key}>
                 <span className="stp">
                   {!off && (
                     <>
@@ -522,7 +577,7 @@ function StartFolder({ snap }: { snap: Snapshot }) {
     setText(null)
   }
   return (
-    <SRow label={<>{row.label}<small>Okeanos's and Home's terminals too</small></>} wrap>
+    <SRow label={<>{row.label}<small>Okeanos's and Home's terminals too</small></>} wrap name={row.label} help="machine.start_folder">
       <input className="inp" style={{ width: 'min(16rem, 100%)' }} name="start-folder" aria-label={row.label} value={text ?? row.value} placeholder={row.placeholder} autoComplete="off" autoCapitalize="off" spellCheck={false}
         onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
     </SRow>
@@ -642,7 +697,7 @@ function Usage({ snap }: { snap: Snapshot }) {
 function Plugins({ snap }: { snap: Snapshot }) {
   return (
     <>
-      <p className="hint">Every feature is a plugin. Turn off what you don't use.</p>
+      <p className="hint">{HELP['web:plugins']}</p>
       {(snap.config?.plugins ?? []).map((p) => (
         <SRow key={p.id} label={p.name}>{p.always ? <span className="val">Always on</span> : <Tgl label={p.name} on={p.on} onChange={(v) => void set('all', `plugin.${p.id}`, v)} />}</SRow>
       ))}
