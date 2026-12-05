@@ -738,6 +738,10 @@ def stop(data, harness):
     from . import rules
     with rules.session(data.get("session_id")) as st:
         w = _who(st)
+        if w.get("kind") == "guide":   # a reply's own words call up a rule (replies:), given at the next prompt
+            st["top"] = st.get("top") or rules.top(data.get("cwd"))
+            found = rules.replied(rules.sources(w, st["top"], harness), data.get("last_assistant_message"))
+            st["replied"] = sorted(set(st.get("replied") or []) | {r["id"] for r, _ in found})
         if w.get("kind") not in WORKERS:
             return w, []
         state, passes = rules.status(data.get("last_assistant_message"))
@@ -787,15 +791,17 @@ def _exit(w, state, said):
 
 
 def prompt(data, harness):
-    """What Stop found, once; then the rules whose when: words the message holds, and the memory it matches, each once
+    """What Stop found, once; then the rules the last reply called up (replies:) and whose when: words the message holds, and the memory it matches, each once
     a session."""
     from . import rules
     with rules.session(data.get("session_id")) as st:
         notes, st["notes"] = st.get("notes") or [], []
+        replied, st["replied"] = set(st.get("replied") or []), []
         w = _who(st)
         st["top"] = st.get("top") or rules.top(data.get("cwd"))
         fired = set(st.get(_fired(data)) or [])
-    found = rules.asked(rules.sources(w, st["top"], harness), data.get("prompt"))
+    found = rules.sources(w, st["top"], harness)
+    found = rules.resolve(found, lambda r: r["id"] in replied or rules.asks(r, data.get("prompt")))
     return w, [("note", n, None) for n in notes] + [(r["id"], rules.words(r, o), r["layer"]) for r, o in found
                                                     if r["id"] not in fired] + memory(w, st["top"], data.get("prompt"), fired)
 

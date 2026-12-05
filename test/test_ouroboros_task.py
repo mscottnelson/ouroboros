@@ -14155,6 +14155,31 @@ class ContextRules(unittest.TestCase):
         self.assertEqual(prompt("release it"), "")   # once a session
         self.assertEqual([r["hook"] for r in self.log("injected") if r["rule"] == "release"], ["UserPromptSubmit"])
 
+    def test_a_guides_bare_reference_brings_the_links_rule_at_its_next_prompt(self):
+        """OURO-91: a Guide's (and Okeanos's) reply naming a PR, ticket, commit or file without its URI gets the
+        references rule once, at the next prompt; one whose references are all links, or in code, never does."""
+        self.terminals["t5"] = {"address": "t5", "labels": {"ouroboros.role": "coordinator", "ouroboros.coordinator.space": "sp1"}}
+        bare = self.rules.bare_reference
+        for said in ("Merged #123.", "TAX-1563 is open", "fixed in a1b2c3d", "see docs/ouroboros.md", "in ./web/src/kernel.ts"):
+            self.assertTrue(bare(said), said)
+        for said in ("[#123](https://github.com/o/r/pull/123) merged", "https://linear.app/x/issue/TAX-1563 open",
+                     "[a1b2c3d](https://github.com/o/r/commit/a1b2c3d)", "[Fix login](task:SHOP-2) and [#shop](space:sp1)",
+                     "<file:///home/u/dev/shop/a.md>", "run `git show a1b2c3d` in `web/src`", "```\nTAX-1 docs/x.md\n```",
+                     "and/or it is 3.5 seconds", "Status: done after 2 passes: tests pass", "deadbeef cafe"):
+            self.assertFalse(bare(said), said)
+
+        def turn(said, sid="g-1"):
+            with self.mock.patch.dict(os.environ, {"HC_TERMINAL_ID": "t5"}):
+                self.hook("Stop", {"session_id": sid, "cwd": self.folder, "stop_hook_active": False, "last_assistant_message": said})
+                return self.context("UserPromptSubmit", {"session_id": sid, "cwd": self.folder, "prompt": "ok"})
+        self.assertEqual(turn("[#12](https://github.com/o/r/pull/12) is merged."), "")
+        self.assertIn('Rule "references"', turn("PR #12 is merged."))
+        self.assertEqual(turn("PR #13 too."), "")   # once a session
+        # a worker's reply is not a Guide's
+        self.hook("Stop", {"session_id": "s-9", "cwd": self.folder, "stop_hook_active": False,
+                           "last_assistant_message": "PR #12. Status: done after 1 pass: ok"})
+        self.assertNotIn("references", self.context("UserPromptSubmit", {"session_id": "s-9", "cwd": self.folder, "prompt": "ok"}))
+
     # ---- the report contract ----------------------------------------------------------------------------------
     def test_workers_and_helpers_start_with_the_report_contract_and_the_stall_rule(self):
         text = self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder})

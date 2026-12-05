@@ -364,6 +364,13 @@ RULES = {
         '---\n'
         'In a worktree, rebase onto your base\'s newest (`git fetch`, `git rebase <remote>/<base>`, or `git rebase <base>` without a remote); ready refuses a branch that conflicts with it. Your own branch may be force-pushed with lease, never the base. Stop the servers, previews and watchers you started; one the person keeps using: `ouroboros-task keep --pid <pid> --why "…"`, said in your details. Never mark the task done, nor merge unless the Merge line says so.\n'
     ),
+    'references': (
+        '---\n'
+        'id: references\n'
+        'replies: [bare-reference]\n'
+        '---\n'
+        "Give every reference as a link the chat opens: a pull request, issue, CI run or commit as its GitHub URL, a ticket as its tracker's URL, an artifact as its link, a task as `[its title](task:SHOP-2)`, a space as `[#shop](space:sp1)`, a file as `[a.md](file:///abs/path/a.md)` (opens in Files inside the space's folder). A bare #12, SHOP-2, sha or path is no link.\n"
+    ),
     'schedule-runs': (
         '---\n'
         'id: schedule-runs\n'

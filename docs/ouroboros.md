@@ -262,8 +262,9 @@ a guard's "not the live session") is the cheapest hook of all: the rule arrives 
 | PreCompact | What the summary keeps: the task, the pinned report contract word for word, the recent failures (each its command and `failed` or its exit code, never what the tool printed) |
 
 - **Context rules** are small files: frontmatter `id`, `paths:` (globs from the repo root), `commands:` (a command's
-  first words), `when:` (words in a message) or `errors:` (words in a failed tool's output: a known remedy, its
-  `commands:` narrowing which), then a few lines. **Precedence:** `user`, `sidecar`, `repo`, `stream`,
+  first words), `when:` (words in a message), `errors:` (words in a failed tool's output: a known remedy, its
+  `commands:` narrowing which) or `replies:` (a check a Guide's own reply meets at Stop, such as `bare-reference`:
+  given at its next prompt), then a few lines. **Precedence:** `user`, `sidecar`, `repo`, `stream`,
   `space`, `archetype`, then `shipped`. When two layers give a rule of one id, the first one's words go in and the
   text names the other: never one picked silently. Under the cap the last are left out first, and how many is said.
   The person's are in `~/.config/ouroboros/rules/` (a space's in `rules/spaces/<id>/`), a sidecar's in its `rules/`, a
