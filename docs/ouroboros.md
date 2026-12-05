@@ -435,9 +435,10 @@ checked before they load. Ouroboros takes the same split:
   entries, cadence thresholds, the execution policies below, and the Gardener's scripts: `gardener/*.py` beside the
   archetypes folder, which measure and rewrite (size every seed and card against its ceiling, find duplicated or
   never-read text). The checker lets one land, and a dream run it, only if it names no mechanism path, imports only
-  read-only modules and writes or runs nothing: it reads what it is handed on stdin and prints `{measure, changes}`,
-  and its changes go through the checker like any other. It runs under an audit hook that refuses any write, process,
-  socket or read of mechanism: a vet, not an OS sandbox.
+  a short list of standard modules, and writes, runs or rebinds nothing: it takes its inputs on stdin and prints
+  `{measure, changes}`. Each script's changes are checked alone, so a refused one holds back nothing else. It runs
+  under an audit hook that refuses writes, processes, sockets and reads outside the folders it is handed: a vet, not
+  an OS sandbox.
 - **Checked before it loads.** A deterministic checker runs each policy change against built-in invariants and the
   person's own rules, and a failure goes back to the dreamer as a concrete counterexample. Built-ins: an archetype
   keeps the report contract and every line its parents give it; every task kind keeps a fallback route; a context rule
