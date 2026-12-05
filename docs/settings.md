@@ -34,6 +34,7 @@ Each row's ⓘ says what it changes and its default: hover or focus it on a desk
 | `agents.feedback` | When Ouroboros itself misbehaves, agents offer once to file it as a GitHub issue, only with your yes. Default: on. |
 | `agents.feedback_repo` | Where feedback issues go, as owner/name. Empty: Ouroboros's own repo. |
 | `agents.budget` | How many tasks a space's Guide runs at once, weighed by model: one unit is 20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra. Past it a task still starts, and its Guide is told to queue the next instead. Default: 1 unit; Off has no budget. |
+| `dreamers.on` | Which dreamers start when they're due, by concern. The others never start. None: no dreams. Default: Gardener. |
 | `agents.weights` | Units per model family, over Ouroboros's; a family:effort key wins for that effort. Empty: Ouroboros's. |
 | `agents.codex_perm` | What Codex starts in when you haven't picked a mode for that task, Guide or chat. Full access runs without asking or a sandbox. Read only changes nothing; Auto works in the folder and asks for more; Approve lets Codex's own review answer instead of you. Default: Auto. |
 | `tasks.merge` | When a task's work merges. When I mark it as done: only when you mark it as done. When all checks pass: once it's ready and all its checks pass. Right away: as soon as it's ready. Default: When I mark it as done. |

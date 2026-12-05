@@ -427,6 +427,7 @@ export const HELP = {
   "agents.feedback": dflt(FEEDBACK.about, "on"),
   "agents.feedback_repo": FEEDBACK.repoAbout,
   "agents.budget": dflt(BUDGET.about, "1 unit; Off has no budget"),
+  "dreamers.on": dflt(DREAMERS_ON.about, "Gardener"),
   "agents.weights": BUDGET.weightsAbout,
   "agents.codex_perm": dflt(`${CODEX_PERM.about} Read only changes nothing; Auto works in the folder and asks for more; Approve lets Codex's own review answer instead of you.`, "Auto"),
   "tasks.merge": dflt("When a task's work merges. When I mark it as done: only when you mark it as done. When all checks pass: once it's ready and all its checks pass. Right away: as soon as it's ready", "When I mark it as done"),
