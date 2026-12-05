@@ -7150,10 +7150,12 @@ class TaskFlow(unittest.TestCase):
         for name in ("worker.md", "reviewer.md", "assistant.md"):
             with open(os.path.join(ROOT, "templates", name)) as f:
                 texts[name] = f.read()
+        # the rounds' words left the worker's brief for `ouroboros-task verify`'s (reviewers.py)
+        with open(os.path.join(BIN, "ouroboros_task", "reviewers.py")) as f:
+            verify = f.read()
+        for rule in ("wasn't reviewed again", "only the person adds one", "A clean merge of the base onto"):
+            self.assertIn(rule, verify)
         for words in (templates.WORKER_MD, texts["worker.md"]):
-            self.assertIn(templates.ROUNDS_MUST_RULE, words)
-            self.assertIn(templates.ROUNDS_GATE_RULE, words)
-            self.assertIn(templates.ROUNDS_DELTA_RULE, words)
             self.assertNotIn("only your Guide can add a round", words)
             self.assertNotIn("needs a round of its own", words)
         for words in (templates.REVIEWER_MD, texts["reviewer.md"]):
@@ -11930,7 +11932,7 @@ class NeverTypedIntoAShell(unittest.TestCase):
 
         self.assistant(record=False)
         with mock.patch.object(templates, "TEMPLATES", tpl), mock.patch.object(self.revive, "run", run), \
-                mock.patch.object(archetypes, "guide", lambda space: {"name": "lead", "text": f"GUIDE BODY\n\nLEAD for {space}"}):
+                mock.patch.object(archetypes, "guide", lambda space, name=None: {"name": "lead", "text": f"GUIDE BODY\n\nLEAD for {space}"}):
             self.assertEqual(self.revive.restart_assistant(self.terms["t3"], "hello"), "t9")
         r = [c for c in self.calls if c[:2] == ["hc", "run"]][0]
         self.assertTrue(r[-2].startswith("ouroboros-guide-"), r)
@@ -11944,9 +11946,9 @@ class NeverTypedIntoAShell(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(tpl)), ["assistant.md"], "the one-off is gone")
         # a broken archetype, or none: the assistant template's own words, still with its context hooks (one-off, command
         # wrapped), never the template as it is; one with no command of its own: the template as it is
-        def broken(space):
+        def broken(space, name=None):
             raise archetypes.Fail("no")
-        for guide in (broken, lambda space: None):
+        for guide in (broken, lambda space, name=None: None):
             for agent in ("claude", "codex"):
                 with open(os.path.join(tpl, "assistant.md"), "w") as f:
                     f.write(f"---\nname: assistant\ncommand: {agent} --model opus\n---\nGUIDE BODY\n")
@@ -11995,7 +11997,7 @@ class NeverTypedIntoAShell(unittest.TestCase):
             self.calls.clear()
             self.assistant(address=tag, record=False)
             with mock.patch.object(templates, "TEMPLATES", tpl), mock.patch.object(self.revive, "run", run), \
-                    mock.patch.object(archetypes, "guide", lambda space: None), mock.patch.object(self.revive, "RESTART_GAP_MS", 0), \
+                    mock.patch.object(archetypes, "guide", lambda space, name=None: None), mock.patch.object(self.revive, "RESTART_GAP_MS", 0), \
                     mock.patch.object(settings, "read_settings", lambda: pick if isinstance(pick, dict) and "everywhere" in pick
                                       else {"everywhere": {"coordinator": pick}} if pick else {}), \
                     mock.patch.object(settings, "cli_path", lambda x: f"/bin/{x}" if x in installed else None):
@@ -12807,7 +12809,9 @@ class Archetypes(unittest.TestCase):
     def test_its_agent_model_and_effort_are_defaults_the_task_overrides(self):
         from ouroboros_task import settings
         self.write("deep", "extends: worker\nagent: claude\nmodel: opus\neffort: max", "THINK HARD")
-        with self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
+        # the archetype's CLI can run here, whatever this machine has (test_an_archetypes_cli_that_cant_run_here_falls_back_to_settings_and_says_so: when not)
+        with self.mock.patch.object(settings, "cli_usable", lambda k: True), \
+                self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
             pick = lambda **t: settings.worker_pick(s, {"id": 1, **t}, "sp1")
             self.assertEqual((pick(archetype="deep")["model"], pick(archetype="deep")["effort"]), ("opus", "max"))
             self.assertEqual(pick(archetype="deep", model="sonnet")["model"], "sonnet")
@@ -12824,7 +12828,8 @@ class Archetypes(unittest.TestCase):
             json.dump({"everywhere": {"worker": {"agent": "codex", "model": "gpt-5.5", "effort": "high"}}}, f)
         self.write("loose", "extends: worker\nmodel: opus\neffort: max", "NO CLI NAMED")
         self.write("on-claude", "extends: worker\nagent: claude\nmodel: opus", "ON CLAUDE")
-        with self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
+        with self.mock.patch.object(settings, "cli_usable", lambda k: True), \
+                self.store_mod.Store(self.store_mod.locate(self.folder), write=False) as s:
             pick = lambda **t: settings.worker_pick(s, {"id": 1, **t}, "sp1")
             self.assertEqual({k: pick(archetype="loose").get(k) for k in ("agent", "model", "effort")},
                              {"agent": "codex", "model": "gpt-5.5", "effort": "high"})
@@ -14181,13 +14186,15 @@ class ContextRules(unittest.TestCase):
 
     # ---- exit states move tasks (L4) ---------------------------------------------------------------------------
     def test_a_blocked_stop_sets_needs_you_and_needs_input_reaches_the_guide(self):
-        from ouroboros_task import agents, store
+        from ouroboros_task import agents, commands, store
         with open(os.path.join(self.store, "app.json")) as f:   # the list as a real task's label names it
             d = {**json.load(f), "folder": os.path.realpath(self.folder)}
         os.remove(os.path.join(self.store, "app.json"))
-        p = self.mock.patch.object(store, "STORE", self.store)   # bound at its first import, maybe another test's
-        p.start()
-        self.addCleanup(p.stop)
+        # bound at their first import, maybe another test's: exit_state reads commands' own
+        for mod in (store, commands):
+            p = self.mock.patch.object(mod, "STORE", self.store)
+            p.start()
+            self.addCleanup(p.stop)
         slug, path, _ = store.resolve_store(d["folder"])
         with open(path, "w") as f:
             json.dump(d, f)

@@ -910,8 +910,8 @@ def shed(now, proposals=None, evs=None):
                  evidence="; ".join([x["why"] for x in gone] + ([_whys(proposals)] if proposals else [])))
 
 
-NEWS = ("ready", "needs-you", "failed", "stalled", "working-again", "told", "over-budget", "accept-failed", "done")
-TOLD = ("needs-you", "failed", "ready")   # what needs the person: never quieted
+NEWS = ("ready", "needs-you", "failed", "stalled", "working-again", "told", "over-budget", "accept-failed", "done", "start-blocked")
+TOLD = ("needs-you", "failed", "ready", "start-blocked")   # what needs the person: never quieted
 VOLUME = ("task.ready", "task.needs_you", "task.stopped")
 
 

@@ -125,8 +125,14 @@ class Launch(unittest.TestCase):
         from ouroboros_task import templates
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             worker = f.read()
-        for words in (templates.WORKER_MD, worker):
-            self.assertIn(templates.LIVE_RULE, words)
+        # out of the worker's brief, into the context rule its commands bring (archetypes/rules/live-session.md)
+        with open(os.path.join(ROOT, "archetypes", "rules", "live-session.md")) as f:
+            rule = f.read()
+        self.assertIn('commands: ["hc server", "hc update", "kill", "pkill", "systemctl"]', rule)
+        self.assertIn("Never stop, restart, update or reconfigure the live herdr-core or Ouroboros", rule)
+        self.assertIn("throwaway session on every command", rule)
+        self.assertIn(templates.LIVE_RULE, templates.WORKER_MD)   # the last old brief, for upgrades
+        self.assertNotIn(templates.LIVE_RULE, worker)
         self.assertIn(templates.WORKER_MD_BEFORE_LIVE, templates.OLD_WORKERS)   # an unedited old one gets today's
         for name in ("templates/assistant.md", "AGENTS.md"):
             with open(os.path.join(ROOT, name)) as f:
