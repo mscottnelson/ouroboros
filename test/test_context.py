@@ -131,6 +131,15 @@ class Incremental(unittest.TestCase):
                 fh.write(src.read())
         self.assertEqual(len(context.read(self.log, cache=cache)["compacted"]), 2)
 
+    def test_a_file_rewritten_with_the_same_inode_is_read_again(self):
+        # what Linux does when a new file takes a removed one's inode: same inode, longer, other bytes
+        cache = {}
+        shutil.copy(os.path.join(FIX, "codex.jsonl"), self.log)
+        context.read(self.log, cache=cache)
+        with open(self.log, "w") as fh, open(os.path.join(FIX, "claude.jsonl")) as src:
+            fh.write(src.read())
+        self.assertEqual(len(context.read(self.log, cache=cache)["compacted"]), 2)
+
     def test_a_shorter_file_is_read_again(self):
         cache = {}
         shutil.copy(os.path.join(FIX, "claude.jsonl"), self.log)

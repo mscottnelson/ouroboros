@@ -77,6 +77,9 @@ def _line(s, d):
             s["window"] = i["model_context_window"]
 
 
+HEAD = 256
+
+
 def read(log, model=None, cache=None):
     """{used, window, compacted: [{at, how}]} for the session log at `log`, or None when it can't be read. `cache`
     (a dict kept between calls) holds where each log was read up to, so a growing log is read only from there; a log
@@ -89,9 +92,14 @@ def read(log, model=None, cache=None):
     ok = isinstance(c, dict) and isinstance(c.get("off"), int) and isinstance(c.get("s"), dict) and isinstance(c["s"].get("compacted"), list)
     if not ok or c["off"] > st.st_size or c.get("ino") != st.st_ino:
         c = {"off": 0, "ino": st.st_ino, "s": {"compacted": []}}
-    s = c["s"]
     try:
         with open(log, "rb") as f:
+            # a new file at the same path can get the old one's inode (Linux): its first bytes tell them apart
+            head = f.read(HEAD).hex()
+            if c["off"] and not head.startswith(c.get("head") or "\0"):
+                c = {"off": 0, "ino": st.st_ino, "s": {"compacted": []}}
+            c["head"] = head
+            s = c["s"]
             f.seek(c["off"])
             rest = b""
             while True:
