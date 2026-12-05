@@ -107,8 +107,8 @@ function Drawing({ lay, mini, onPick }: { lay: Layout; mini?: boolean; onPick?: 
             <>
               <circle className="dot" cx={11} cy={h / 2} r={4} />
               <text className="t1" x={21} y={14} clipPath="url(#lmclip)">{clip(b.n.label, 18)}</text>
-              {/* its context in the machine's place (the machine stays in its label) */}
-              <text className="t2" x={21} y={27} clipPath="url(#lmclip)">{clip([b.n.role, LEVEL_WORD[b.n.level], b.n.ctx ? ctxShort(b.n.ctx) : b.n.machine].filter(Boolean).join(' · '), 22)}</text>
+              {/* its context first, in its role's and machine's place (both stay in its label) */}
+              <text className="t2" x={21} y={27} clipPath="url(#lmclip)">{clip((b.n.ctx ? [ctxShort(b.n.ctx), LEVEL_WORD[b.n.level]] : [b.n.role, LEVEL_WORD[b.n.level], b.n.machine]).filter(Boolean).join(' · '), 22)}</text>
             </>
           )}
         </g>
