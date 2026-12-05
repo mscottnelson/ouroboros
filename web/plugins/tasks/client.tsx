@@ -569,7 +569,7 @@ export function Crumbs() {
         <span key={c.id} className="cr" aria-current="location">{c.label}</span>
       ) : (
         <span key={c.id} className="crw">
-          <button type="button" className="cr lk" aria-label={`Widen to ${c.label}`} onClick={() => setScope(c.id)}>{c.label}</button>
+          <button type="button" className="cr up" aria-label={`Widen to ${c.label}`} onClick={() => setScope(c.id)}>{c.label}</button>
           <I n="right" c="s16" />
         </span>
       ))}

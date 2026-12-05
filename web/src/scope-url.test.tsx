@@ -3,7 +3,7 @@ import type { Snapshot } from '@shared/types.ts'
 
 // The URL carries the scope (docs/ouroboros.md, Scope follows selection): a reload, a phone or a shared link opens the
 // same view; a new selection drops a scope picked for the last one.
-;(globalThis as { location?: unknown }).location = new URL('http://app.test/?place=shop&scope=stream%3As%3Astore')
+;(globalThis as { location?: unknown }).location = new URL('http://app.test/')
 const { getState, go, openLink, openTask, setUI, urlOf } = await import('./kernel.ts')
 const { scopeOf, setScope } = await import('./scoped.ts')
 const { streamNeeds } = await import('./list.tsx')
@@ -21,7 +21,9 @@ Object.assign(getState(), { snap })
 afterAll(() => { setUI({ scope: null, task: null }); delete (globalThis as { location?: unknown }).location })
 
 test('a link with a scope opens in it, and the scope goes back into the URL', () => {
-  expect(getState().ui.scope).toBe('stream:s:store')
+  setUI({ scope: null, at: 'home', task: null })
+  openLink('http://app.test/?place=shop&scope=stream%3As%3Astore')
+  expect(getState().ui).toMatchObject({ at: 'shop', scope: 'stream:s:store' })
   expect(scopeOf(snap, getState().ui)).toBe('stream:s:store')
   const url = urlOf({ ...getState().ui })
   expect(url).toContain('scope=stream%3As%3Astore')
