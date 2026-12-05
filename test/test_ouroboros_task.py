@@ -9421,9 +9421,10 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
         self.news.news_pass({})
         self.assertEqual([to for to, _ in self.sent], ["asst-sp1"])
 
-    def test_a_start_up_block_goes_to_its_guide_and_okeanos_once(self):
+    def test_a_start_up_block_goes_to_its_guide_only_once(self):
         """A task's agent stopped at its CLI's start screen: start-blocked news, with the dialog and the answer that
-        would clear it, to its space's Guide and to Okeanos (its Guide may be the one stuck), told once; no needs-you."""
+        would clear it, to its space's Guide only (escalation climbs one level, and only past a Guide that can't take
+        it), told once; no needs-you."""
         self.task.update(state="running", merged=False)
         block = ("t7", "Waiting at Codex's hooks review", {"dialog": "hooks review", "keys": "t", "cli": "codex"})
         asked = [None]
@@ -9435,13 +9436,35 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
             asked[0] = block
             self.news.news_pass({})
             self.news.news_pass({})
-        self.assertEqual(sorted(to for to, _ in self.sent), ["asst-home", "asst-sp1"])
+        self.assertEqual(sorted(to for to, _ in self.sent), ["asst-sp1"])
         line = self.sent[0][1]
         self.assertIn('event="start-blocked"', line)
         self.assertIn("is waiting at Codex's hooks review (t7)", line)
         self.assertIn("`hc keys t7 t` would clear it", line)
         self.assertIn("trusts every hook listed, the folder's own too", line)
         self.assertEqual(self.task["trust_ask"], "t7")
+
+    def test_needs_you_without_its_guide_climbs_one_level(self):
+        """No live Guide in its space: after ESCALATE_AFTER_MS, what needs deciding goes one level up (scope.up: its
+        stream's lead, else Okeanos), once; what doesn't (done) waits for that Guide."""
+        self.task.update(state="running", merged=False)
+        current = {"status": "working", "needs": None, "why": None}
+        ups = []
+        with self.mock.patch.object(self.news, "coordinator_in", lambda space: None if space == "sp1" else f"asst-{space}"), \
+                self.mock.patch.object(self.news, "up", lambda space, every: ups.append((space, every)) or "lead-web"), \
+                self.mock.patch.object(self.news, "live_agents", return_value=[]), \
+                self.mock.patch.object(self.news, "news_state", side_effect=lambda *a: (
+                    current.copy(), "needs-you" if current["needs"] else None, None)):
+            self.news.news_pass({})
+            current.update(status="needs", needs="reply", why="Which branch?")
+            self.news.news_pass({})
+            self.assertEqual(self.sent, [], "it waits for its own Guide first")
+            with self.mock.patch.object(self.news, "ESCALATE_AFTER_MS", -1):
+                self.news.news_pass({})
+                self.news.news_pass({})
+        self.assertEqual([to for to, _ in self.sent], ["lead-web"])
+        self.assertIn('event="needs-you"', self.sent[0][1])
+        self.assertEqual(ups[-1], ("sp1", "home"))
 
     def test_a_guide_stuck_at_its_start_is_told_to_okeanos_once(self):
         """A space's Guide on Claude Code's folder trust (as one sat this week, herdr-core saying working): Okeanos
@@ -9456,6 +9479,7 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
             return ("g1", "Waiting at Claude Code's folder trust", {"dialog": "folder trust", "keys": "enter", "cli": "claude"})
         with self.mock.patch.object(self.news, "coordinators", lambda: ["g0", "g1", "g2"]), \
                 self.mock.patch.object(self.news, "hc_json", lambda *a: guides.get(a[-1], {})), \
+                self.mock.patch.object(self.news, "up", lambda space, every: f"asst-{every}"), \
                 self.mock.patch.object(self.news, "startup_asked", side_effect=asked):
             for _ in range(3):
                 self.news.news_pass({})
