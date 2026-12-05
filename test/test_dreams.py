@@ -341,6 +341,10 @@ class StartDream(unittest.TestCase):
             with mock.patch.object(dreams, "read_settings", return_value=file):
                 self.assertEqual(dreams.on(), want)
 
+    def test_the_default_is_the_settings_page_s(self):
+        with open(os.path.join(ROOT, "core", "settings.js")) as f:
+            self.assertIn(f'dreamers: {{ on: {json.dumps([d.removeprefix("dreamer-") for d in dreams.ON])} }}', f.read())
+
     def test_it_starts_in_the_start_folder_as_a_guide_of_the_dreamers_stream(self):
         ok = mock.Mock(returncode=0, stdout="{}", stderr="")
         with mock.patch.object(base, "hc_json", return_value={"terminals": []}), \

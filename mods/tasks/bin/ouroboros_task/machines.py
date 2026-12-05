@@ -1043,7 +1043,8 @@ if hc:
         s = names.get(sp) or {}
         role = "everything" if every and sp == every else "home" if tilde and sp == tilde else None
         me["assistants"].append({"address": a, "space": sp, "space_name": s.get("name") or ("~" if role else os.path.basename(k.get("cwd") or "") or None),
-                                 "folder": s.get("folder") or k.get("cwd"), "template": k.get("template"), "name": k.get("name"), **({"role": role} if role else {})})
+                                 "folder": s.get("folder") or k.get("cwd"), "template": k.get("template"), "name": k.get("name"), **({"role": role} if role else {}),
+                                 **{f: lb[f"ouroboros.{f}"] for f in ("stream", "dreamer") if lb.get(f"ouroboros.{f}")}})
 # Next hops: through each herdr-core link that works, to a machine nobody on the way looks at.
 if o["depth"] > 0 and core:
     look = [l for l in me["links"] if l.get("ok") and l.get("id") and l["how"] == "herdr-core" and l["id"] not in o["seen"]]
