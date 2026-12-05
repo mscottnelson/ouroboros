@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { dagOf, flat, layout, targetOf, type Graph } from './dag.ts'
+import { DENSE, dagOf, flat, FULL, layout, targetOf, type Graph } from './dag.ts'
 
 // the knowledge graph's loop scope as `graph --scope loop` answers it: two machines, a stream, Okeanos's own space
 export const FIXTURE: Graph = {
@@ -90,14 +90,61 @@ test('a click goes to a Guide\'s chat, a task, or a subagent\'s task', () => {
   expect(targetOf(by['stream:store'])).toBeNull()
 })
 
-test('the layout: a column per kind, a row per leaf, after edges between tasks', () => {
-  const l = layout(dagOf(FIXTURE))
+const ROWS = { okeanos: 0, stream: 1, guide: 2, task: 3, subagent: 4 } as const
+
+test('the layout: a row per level, top to bottom; siblings side by side; after edges between tasks', () => {
+  for (const m of [FULL, DENSE]) {
+    const l = layout(dagOf(FIXTURE), m)
+    const at = Object.fromEntries(l.boxes.map((b) => [b.n.id, b]))
+    // a nested subagent sits one row below the subagent that started it
+    for (const b of l.boxes) expect(b.y).toBe((b.n.id === 'agent:mini/t21' ? 5 : ROWS[b.n.kind]) * m.row)
+    expect(new Set(l.boxes.map((b) => `${b.x},${b.y}`)).size).toBe(l.boxes.length)
+    expect(at['task:SHOP-1'].x).toBeLessThan(at['task:SHOP-2'].x)
+    expect(l.links.filter((k) => k.after).map((k) => [k.from.n.id, k.to.n.id])).toEqual([['task:SHOP-2', 'task:SHOP-1']])
+    expect(l.h).toBe(5 * m.row + m.h)
+  }
+})
+
+test('a stream is a band over its whole subtree, and the next partition starts past it', () => {
+  const l = layout(dagOf(FIXTURE), FULL)
   const at = Object.fromEntries(l.boxes.map((b) => [b.n.id, b]))
-  expect(at.okeanos.x).toBeLessThan(at['stream:store'].x)
-  expect(at['task:SHOP-1'].x).toBe(at['task:GARDEN-1'].x)
-  expect(new Set(l.boxes.map((b) => `${b.x},${b.y}`)).size).toBe(l.boxes.length)
-  expect(l.links.filter((k) => k.after).map((k) => [k.from.n.id, k.to.n.id])).toEqual([['task:SHOP-2', 'task:SHOP-1']])
-  expect(l.w).toBeGreaterThan(0)
+  expect(l.bands.map((b) => b.n.id)).toEqual(['stream:store'])
+  const [band] = l.bands
+  for (const id of ['stream:store', 'guide:t3', 'task:SHOP-1', 'task:SHOP-3', 'agent:mini/t21']) {
+    expect(at[id].x).toBeGreaterThanOrEqual(band.x)
+    expect(at[id].x + FULL.w).toBeLessThanOrEqual(band.x + band.w)
+    expect(at[id].y + FULL.h).toBeLessThanOrEqual(band.y + band.h)
+  }
+  expect(at['guide:vm/t4'].x).toBeGreaterThanOrEqual(band.x + band.w)
+  expect(band.y).toBeLessThan(at['stream:store'].y)
+  expect(band.y).toBeGreaterThan(at.okeanos.y + FULL.h)
+})
+
+// one Guide with n workers, each with a subagent
+const wide = (n: number): Graph => {
+  const g: Graph = { at: 1, nodes: [{ id: 'okeanos', kind: 'okeanos', scope: 'loop', state: 'working' }, { id: 'guide:g', kind: 'guide', scope: 'loop', state: 'idle' }, { id: 'space:s', kind: 'space', scope: 'loop' }, { id: 'stream:x', kind: 'stream', scope: 'loop' }], edges: [{ from: 'guide:g', type: 'in-space', to: 'space:s' }, { from: 'space:s', type: 'in-stream', to: 'stream:x' }] }
+  for (let i = 0; i < n; i++) {
+    g.nodes.push({ id: `task:T-${i}`, kind: 'task', scope: 'loop', state: 'running' }, { id: `agent:m/a${i}`, kind: 'agent', scope: 'loop', state: 'working' }, { id: `agent:m/s${i}`, kind: 'subagent', scope: 'loop', state: 'working' })
+    g.edges.push({ from: 'guide:g', type: 'oversees', to: `task:T-${i}` }, { from: `task:T-${i}`, type: 'oversees', to: `agent:m/a${i}` }, { from: `agent:m/a${i}`, type: 'oversees', to: `agent:m/s${i}` })
+  }
+  return g
+}
+
+test('height is five rows whether one worker or forty; forty only widen it', () => {
+  for (const m of [FULL, DENSE]) {
+    const one = layout(dagOf(wide(1)), m), forty = layout(dagOf(wide(40)), m)
+    expect(one.h).toBe(4 * m.row + m.h)
+    expect(forty.h).toBe(one.h)
+    expect(forty.w).toBeGreaterThan(one.w)
+    expect(forty.boxes.length).toBe(3 + 80)
+  }
+})
+
+test('every node keeps a box, and those with a click target keep it', () => {
+  const root = dagOf(FIXTURE)
+  const l = layout(root, FULL)
+  expect(l.boxes.map((b) => b.n.id).sort()).toEqual(flat(root).map((n) => n.id).sort())
+  expect(l.boxes.filter((b) => targetOf(b.n)).map((b) => b.n.id).sort()).toEqual(['agent:mini/t20', 'agent:mini/t21', 'guide:t3', 'guide:vm/t4', 'okeanos', 'task:GARDEN-1', 'task:SHOP-1', 'task:SHOP-2', 'task:SHOP-3'])
 })
 
 test('a task the graph keeps only as gone (removed from its list) is left out, not piled under Okeanos', () => {
