@@ -212,6 +212,18 @@ change through the checker.
 What the person sees and what an agent is told come from one query: the graph's `subtree` of the selected node.
 Okeanos's is everything, a stream's lead its stream's Guides' tasks, a Guide its own, a task itself and what it runs.
 
+**The person's side** (the web app, `web/shared/scope.ts`):
+
+- The Tasks pane holds the selected node's subtree: Okeanos every task, a stream its spaces', a Guide its own, a task
+  itself and its side tasks. A breadcrumb over it (Okeanos › stream › Guide › task) widens a step; the minimap dims
+  what is outside, and a node there narrows to it.
+- Needs-you counts count only what is in scope. Nothing urgent hides: "+3 elsewhere" counts what needs the person
+  outside it, and a tap widens to the smallest scope that holds them, the same climb escalation makes.
+- Search, the filter's choices and @mentions start in the scope, with a one-tap Everywhere. The flat all-spaces list
+  shows only under Okeanos; a stream's count in the sidebar is the sum of its spaces'. A one-space view is the Guide's
+  case.
+- The URL carries the scope (`?scope=stream:<id>`), so a reload, a phone or a shared link opens the same view.
+
 **The agents' side** (`scope.py`):
 
 - **SessionStart.** A Guide's start adds one line of its own tasks' counts and the titles that need the person (at
