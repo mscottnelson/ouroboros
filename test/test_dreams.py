@@ -1004,16 +1004,37 @@ class Policies(unittest.TestCase):
 
     def test_the_reassessor_tunes_them_and_an_odd_one_is_refused(self):
         p = dreams.policies_path()
-        good = json.dumps({"archetypes": {"worker": {"hold": True, "failures": 5}}, "all": {"output": 8000}})
-        self.assertIsNone(dreams.check([{"path": p, "text": json.dumps({"all": {"output": 0}})}]) or None)
+        good = json.dumps({"archetypes": {"worker": {"hold": True, "failures": 5}}})
+        self.assertIsNone(dreams.check([{"path": p, "text": json.dumps({"all": {"failures": 0}})}]) or None)
         e = dreams.dream("dreamer-reassessor", [{"path": p, "text": good}])
         self.assertEqual(e["state"], "applied", e.get("counterexamples"))
-        self.assertEqual(dreams.policy({"archetype": "worker"}), {"failures": 5, "output": 8000, "hold": True})
+        self.assertEqual(dreams.policy({"archetype": "worker"}), {"failures": 5, "output": 0, "hold": True})
         self.assertEqual(dreams.policy({"archetype": "other"})["hold"], False)
         for bad in ({"all": {"output": 10}}, {"all": {"failures": 9}}, {"all": {"hold": "yes"}}, {"all": {"keep": []}}, {"mine": {}}):
             out = dreams.check([{"path": p, "text": json.dumps(bad)}])
             self.assertEqual([c["check"] for c in out], ["policies"], bad)
         self.assertIn("row", [c["check"] for c in dreams.check([{"path": p, "text": good}], dreamer="dreamer-gardener")])
+
+    def test_the_output_cut_is_the_persons_a_dream_only_proposes_it(self):
+        """The cut replaces what the person's own PostToolUse hooks (a redaction) left: no dream turns it on, raises,
+        lowers or drops it; the Reassessor proposes it instead."""
+        p = dreams.policies_path()
+        for text in ({"all": {"output": 8000}}, {"kinds": {"worker": {"output": 2000}}}, {"archetypes": {"w": {"output": 100000}}}):
+            e = dreams.dream("dreamer-reassessor", [{"path": p, "text": json.dumps(text)}])
+            self.assertEqual(e["state"], "refused", text)
+            self.assertEqual([c["check"] for c in e["counterexamples"]], ["output"], text)
+            self.assertIn("the person's", e["counterexamples"][0]["counterexample"])
+        self.assertEqual(dreams.policy({"archetype": "w"})["output"], 0)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:   # the person turned it on themselves
+            json.dump({"all": {"output": 8000}}, f)
+        keeps = json.dumps({"all": {"output": 8000, "failures": 2}})
+        self.assertEqual(dreams.check([{"path": p, "text": keeps}], dreamer="dreamer-reassessor"), [])
+        for text in ({"all": {"failures": 2}}, {"all": {"output": 4000}}, {"all": {"output": 8000}, "kinds": {"x": {"output": 2000}}}):
+            self.assertEqual([c["check"] for c in dreams.check([{"path": p, "text": json.dumps(text)}])], ["output"], text)
+        asked = {"propose": "policy", "why": "workers' test logs flood their context: cut outputs over 8000 characters"}
+        e = dreams.dream("dreamer-reassessor", [asked])
+        self.assertEqual((e["state"], e["proposals"]), ("proposed", [asked]), e.get("counterexamples"))
 
     def test_a_broken_file_gives_way_to_the_shipped_policy(self):
         os.makedirs(os.path.dirname(dreams.policies_path()), exist_ok=True)

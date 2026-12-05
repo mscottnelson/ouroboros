@@ -162,7 +162,7 @@ def _memory(c, g):
 # docs/ouroboros.md "Dreamers": what each dreamer may apply, and what it only proposes ("propose <kind>")
 ROWS = {
     "dreamer-cartographer": {"membership", "propose nest", "propose merge", "propose split", "propose stream"},
-    "dreamer-reassessor": {"variant", "retire variant", "archetype", "role", "policies", "retire policies"},
+    "dreamer-reassessor": {"variant", "retire variant", "archetype", "role", "policies", "retire policies", "propose policy"},
     "dreamer-router": {"routing", "retire routing"},
     "dreamer-gardener": {"rule", "retire rule", "archetype", "memory", "script", "retire script", "propose task"},
     "dreamer-ouroboros": {"retire archetype", "retire rule", "retire variant", "propose task", "propose setting",
@@ -272,7 +272,9 @@ def check(changes, g=None, dreamer=None):
                 out.append({"check": "told", "path": p, "counterexample": f"{p}: {e}"})
         elif kind == "policies":
             try:
-                text is None or parse_policies(text)
+                if text is not None and _outputs(parse_policies(text)) != _outputs(_policies()):
+                    out.append({"check": "output", "path": p, "counterexample": f"{p}: output is the person's to set (its "
+                                "cut replaces what their own PostToolUse hooks left): propose it, {propose: policy, why}"})
             except ValueError as e:
                 out.append({"check": "policies", "path": p, "counterexample": f"{p}: {e}"})
         elif kind == "routing":
@@ -961,7 +963,8 @@ def arrange(now, quiet, proposals=None, evs=None):
 
 # The shipped policy. What PreCompact keeps of the task and the pinned report contract is mechanism, never a field.
 POLICY = {"failures": 3,     # recent failures the compaction summary keeps
-          "output": 0,       # characters of an oversized tool output that enter context, the rest saved; 0: never cut
+          "output": 0,       # characters of an oversized tool output that enter context, the rest saved; 0: never cut.
+                             # The person's alone: check() refuses a dream that changes it
           "hold": False}     # hold a worker's first attempt to finish once
 # output: 0, or the range; failures: what fits a hook's CAP beside the pinned contract
 BOUNDS = {"failures": range(0, 7), "output": (0, 2000, 100000)}
@@ -1004,14 +1007,25 @@ def parse_policies(text):
     return d
 
 
+def _policies():
+    """policies.json as parse_policies reads it; {} when there is none or it doesn't parse."""
+    try:
+        with open(policies_path(), encoding="utf-8") as f:
+            return parse_policies(f.read())
+    except (OSError, ValueError):
+        return {}
+
+
+def _outputs(d):
+    """Every output a policies map sets, by where: what no dream may change."""
+    return {(s, k): v["output"] for s in SCOPES for k, v in d.get(s, {}).items() if "output" in v} | \
+        ({("all", ""): d["all"]["output"]} if "output" in d.get("all", {}) else {})
+
+
 def policy(w):
     """The execution policy for an agent (ouro.who's): its archetype's, then its task kind's, then all, over POLICY. A
     file that doesn't parse gives way to the shipped policy."""
-    try:
-        with open(policies_path(), encoding="utf-8") as f:
-            d = parse_policies(f.read())
-    except (OSError, ValueError):
-        return dict(POLICY)
+    d = _policies()
     return {**POLICY, **d.get("all", {}), **d.get("kinds", {}).get(w.get("task_kind") or w.get("archetype"), {}),
             **d.get("archetypes", {}).get(w.get("archetype"), {})}
 
