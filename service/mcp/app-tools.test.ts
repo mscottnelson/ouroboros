@@ -32,6 +32,8 @@ function setup(tools: any[]) {
   return { gw, out, got, later: (ms: number) => (now += ms) };
 }
 const tick = () => new Promise((r) => setTimeout(r, 20));
+// the agent's answer to call id, once it came (a slow runner takes longer than one tick)
+const answer = async (out: any[], id: number) => { for (let i = 0; i < 100 && out.at(-1)?.id !== id; i++) await tick(); return out.at(-1); };
 
 test("a server with its own search and execute (Code Mode, as Singular's search, execute, show) keeps its tool list as it is; one without gets one entry tool", async () => {
   const a = setup(SEARCHY);
@@ -102,8 +104,7 @@ test("a page waiting gets the job at once; no view open, or one closed a while a
   // the page stopped asking: its tools go
   later(60_000);
   gw.fromAgent({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: ENTRY, arguments: { code: "(await view.search()).length" } } });
-  await tick();
-  expect(out.at(-1).result.content[0].text).toBe("0");
+  expect((await answer(out, 5)).result.content[0].text).toBe("0");
   // the view said it has none any more
   await gw.fromView("ouroboros/app-tools", { call: "c1", tools: [] });
   expect(gw.open.size).toBe(0);
