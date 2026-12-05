@@ -66,7 +66,7 @@ function Drawing({ lay, mini, onPick }: { lay: Layout; mini?: boolean; onPick?: 
       {lay.links.map((k, i) => {
         if (k.after) {
           if (mini) return null
-          const a = k.from.x + w / 2, b = k.to.x + w / 2, y = k.from.y, lift = Math.min(28, 10 + Math.abs(a - b) / 8)
+          const a = k.from.x + w / 2, b = k.to.x + w / 2, y = k.from.y, lift = Math.min(lay.m.row - h - 4, 10 + Math.abs(a - b) / 8) // under the row above
           return <path key={i} className="lk after" d={`M${a} ${y} C${a} ${y - lift} ${b} ${y - lift} ${b} ${y}`} />
         }
         const x1 = k.from.x + w / 2, y1 = k.from.y + h, x2 = k.to.x + w / 2, y2 = k.to.y, my = (y1 + y2) / 2

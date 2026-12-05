@@ -49,7 +49,7 @@ Settings › Plugins has the switches. They are kept as `everywhere.plugins_off`
 - At the foot of the list, a small picture of the whole loop, like an editor's minimap: one dot per Guide, task and
   subagent, coloured by state, working ones pulsing. A click, or G L, opens the map. Both are layered, a row per
   level: Okeanos, the Guide of Guides, on top; its streams, each a band over its part of the tree; each space's Guide;
-  the tasks each Guide started (wherever they run); their live subagents. More work makes it wider, never taller.
+  the tasks each Guide started (wherever they run); their live subagents. More tasks make it wider, not taller.
   Each node says its state (working, needs you, ready, queued, idle, stopped) and machine. Drag to pan, wheel or the
   buttons to zoom.
 - A click on a node goes there: Okeanos's or a Guide's chat, a task's card and chat, a subagent's own chat in Fleet
