@@ -1632,6 +1632,8 @@ export interface Config {
   /** Settings › Shortcuts: the shortcuts the person changed (a command's id to its keys; empty: none), and whether
    *  single-letter keys work; the same on every device */
   shortcuts?: { keys: Record<string, string[]>; letters: boolean }
+  /** OURO-91: how the chat links short references (web.links in the settings file: plugins/chat/autolinks.ts) */
+  links?: { owner?: string; repos?: Record<string, string>; autolinks?: { key_prefix: string; url_template: string; is_alphanumeric?: boolean }[] }
   /** SHEP-565: Settings › Agents › Codex permission (Everywhere's only): what a Codex with no mode picked starts in
    *  ("auto": Ouroboros's default) */
   codexPerm?: string

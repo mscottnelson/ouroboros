@@ -65,6 +65,7 @@ Each row's ⓘ says what it changes and its default: hover or focus it on a desk
 | `machine.update_from_main` | When main moves in the checkout Ouroboros was installed from, this machine installs it once its checks pass, without stopping anything. On by default for an install from a checkout. |
 | `machine.home` | Each machine's Home Guide watches its disk, load and processes. Default: on for this computer, off for the others. |
 | `web.ignore_accounts` | macOS accounts the web app lets through on this Mac. Changed only in the settings file (web.ignore_accounts). |
+| `web.links` | How the chat links short references, in GitHub's autolink forms: shop#12 and shop@a1b2c3d by a default owner or a repo's full name, TICK-12 by a key prefix and its URL. Changed only in the settings file (web.links). |
 | `web:plugins` | Every feature is a plugin. Turn off what you don't use: it leaves the app until you turn it back on. |
 | `web:shortcuts` | Single letters work as shortcuts while you aren't typing in a box. Off: only shortcuts with a modifier key. Default: on. |
 | `web:analytics` | Ouroboros records how you use it, kept only on your machines: see, export or delete it here. Default: on. |
@@ -186,12 +187,29 @@ the exception. The next request picks up the change. Check the list again if you
 This weakens the web app's check when macOS hides who opened a connection. A listed account could pretend to be
 you and get into Ouroboros from that Mac. List only service accounts you trust with that access.
 
+## Reference links
+
+Guides write references short, in GitHub's autolink forms: `shop#12`, `acme/shop#12`, `shop@a1b2c3d`, `TICK-12`. The
+chat turns each into a link by `everywhere.web.links`: `owner` for a bare repo name, `repos` for a short name's full
+one, and `autolinks` in GitHub's own shape (a key prefix and a URL template with `<num>`). Nothing is built in; one
+it can't resolve stays as written.
+
+```json
+"web": {
+  "links": {
+    "owner": "acme",
+    "repos": { "site": "northwind/website" },
+    "autolinks": [{ "key_prefix": "TICK-", "url_template": "https://tracker.example.com/browse/TICK-<num>" }]
+  }
+}
+```
+
 ## One key, one row
 
 Every setting in the file has a row in Settings (a repo's own, through a space on it), and every row a key: `FILE_KEYS` in `core/settings.js` lists them,
 and `service/settings-keys.test.ts` fails on a key one side lacks or a change one side doesn't see. The web app draws
 the rows it has no control of its own for (`WEB_OWN`) as the service gives them, under Agents, Tasks, Machines and
-About. `web.ignore_accounts` shows there read-only: it changes only in the file.
+About. `web.ignore_accounts` and `web.links` show there read-only: they change only in the file.
 
 Ignored from 3.2 on, wherever a file still has them: `autopilot`, `tasks.max_running` (Tasks at once), the add-ons'
 `off` list and Notify.

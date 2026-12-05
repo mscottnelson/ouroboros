@@ -363,5 +363,12 @@ export default definePlugin({
     reg.header.push({ order: 44, View: FilesButton })
     reg.bar.push({ order: 30, pane: 'files', label: 'Files', icon: 'folder' })
     reg.panes.push({ id: 'files', View: FilesPane })
+    // a file: link in a chat (chat/markdown.tsx OPEN_FILE)
+    addEventListener('ouroboros:open-file', (e) => {
+      const { space, path } = (e as CustomEvent<{ space: string; path: string }>).detail
+      viewing.set(space, path)
+      emit()
+      setUI({ at: space, pane: 'files', task: null, art: null, artWide: false })
+    })
   },
 })

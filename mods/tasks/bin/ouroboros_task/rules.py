@@ -2,8 +2,9 @@
 
 A rule is a short file: frontmatter `id` (else its file's name), `paths:` (globs from the agent's repo root; one
 without a `/` matches a name anywhere), `commands:` (a command's first words), `when:` (a message's words, or a tag
-like `<ouroboros-github>`) and `errors:` (words in a failed tool's output: the rule is a remedy, given only after such
-a failure, its `commands:` if any narrowing which), then the words to give. Rules come
+like `<ouroboros-github>`), `errors:` (words in a failed tool's output: the rule is a remedy, given only after such
+a failure, its `commands:` if any narrowing which) and `replies:` (a REPLIES check a Guide's own reply meets at Stop:
+given at its next prompt), then the words to give. Rules come
 from fixed layers in one order, LAYERS: when two layers give one id, the first one's words go in and the text names
 the other (never one picked silently); under the cap the last layers are left out first. A rule fires once a session
 (again after compaction). Agent-workflow files an agent changes are flagged for its task's review, never reverted.
@@ -86,7 +87,8 @@ def rule(text, layer, path=None, name=None):
     if not body or not rid:
         return None
     return {"id": rid, "layer": layer, "paths": _list(meta.get("paths")), "commands": _list(meta.get("commands")),
-            "when": _list(meta.get("when")), "errors": _list(meta.get("errors")), "body": body, "path": path}
+            "when": _list(meta.get("when")), "errors": _list(meta.get("errors")), "replies": _list(meta.get("replies")),
+            "body": body, "path": path}
 
 
 def _folder(d, layer, need=None):
@@ -140,7 +142,7 @@ def sources(w, top, harness):
     out["sidecar"] = sidecars.rules(top)
     if harness != "claude" and top:   # Claude Code reads a repo's path-scoped .claude/rules itself
         # a repo's rules steer by path only, as Claude Code's do: a cloned repo never answers a command or a message
-        out["repo"] = [{**r, "commands": [], "when": [], "errors": []} for r in _folder(os.path.join(top, ".claude", "rules"), "repo", need="paths")]
+        out["repo"] = [{**r, "commands": [], "when": [], "errors": [], "replies": []} for r in _folder(os.path.join(top, ".claude", "rules"), "repo", need="paths")]
     space = w.get("space") or ""
     if re.fullmatch(r"[\w.-]+", space):
         out["space"] = _folder(os.path.join(root(), "spaces", space), "space")
@@ -314,8 +316,35 @@ def _where(paths, command, cwd):
 
 def asked(found, message):
     """[(rule, others)] whose when: words stand in the message as whole words, any case, in layer order."""
+    return resolve(found, lambda r: asks(r, message))
+
+
+def asks(r, message):
     text = str(message or "").lower()
-    return resolve(found, lambda r: not r["errors"] and any(re.search(_when(w), text) for w in r["when"]))
+    return not r["errors"] and any(re.search(_when(w), text) for w in r["when"])
+
+
+# A reference a reply gives in no GitHub autolink form (OURO-91: references are short, never URLs): a GitHub URL, a
+# bare #12 with no repo before it, a short sha with no repo@ (alone in backticks too). Fenced code is set aside.
+_FENCE = re.compile(r"```.*?(?:```|$)", re.S)
+_GH_URL = re.compile(r"https?://github\.com/[\w.-]+/[\w.-]+/(?:pull|issues|commit)/\w")
+_SHA = r"(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}"
+_ASIDE = re.compile(r"`(" + _SHA + r")`|`[^`\n]*`|\[[^\]\n]{0,300}\]\([^)\s]{0,2000}\)|(?<![\w.+-])(?:https?|task|space|file):[^\s)]+")
+_BARE = re.compile(r"(?<![\w/.#@-])#\d{2,}\b|(?<![\w/.@-])\b" + _SHA + r"\b")
+
+
+def bare_reference(text):
+    """Whether a reply gives a reference in no GitHub autolink form."""
+    t = _FENCE.sub(" ", str(text or ""))
+    return bool(_GH_URL.search(t) or _BARE.search(_ASIDE.sub(lambda m: f" {m.group(1) or ''} ", t)))
+
+
+REPLIES = {"bare-reference": bare_reference}
+
+
+def replied(found, message):
+    """[(rule, others)] whose replies: checks the agent's own reply meets, in layer order."""
+    return resolve(found, lambda r: any(REPLIES.get(x, lambda _: False)(message) for x in r["replies"]))
 
 
 def _when(w):

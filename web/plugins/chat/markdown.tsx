@@ -1,15 +1,16 @@
 // An agent's reply, drawn from markdown: a link to this app opens in it, any other in a new tab (kernel.ts catches
 // the tap: SHEP-339; the app stays where it is), a code block has a copy
-// button (the design system's code block), a tap on a bit of `code` copies it, and task names and #spaces are links
-// that open them.
+// button (the design system's code block), a tap on a bit of `code` copies it, and task names, #spaces and every
+// task:, space: and file: URI are links that open them (OURO-91; a file in the Files pane).
 import DOMPurify from 'dompurify'
 import { marked, type MarkedExtension } from 'marked'
 import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import { copyText } from '@client/copy.ts'
 import { IC } from '@client/icons.ts'
-import { go, notice, openTask, useSnap } from '@client/kernel.ts'
+import { go, notice, openTask, registry, useSnap } from '@client/kernel.ts'
 import type { Message, Snapshot } from '@shared/types.ts'
 import { spacesOf, taskRef } from '@shared/view.ts'
+import { autolinks } from './autolinks.ts'
 import { taskFor, withMentions } from './mentions.tsx'
 
 marked.setOptions({ gfm: true, breaks: false })
@@ -29,13 +30,13 @@ if (DOMPurify.isSupported) DOMPurify.addHook('afterSanitizeAttributes', (node) =
 
 /** the reply as safe HTML: a copy button on each code block, and a bit of inline code copies when tapped. The marks
     go onto the sanitized elements themselves, never into the HTML as text, so nothing in the reply can turn into them.
-    A link's or picture's title goes: nothing pops up on hover. `link`: called for each #space and task link. */
-export function toHtml(text: string, link?: (a: HTMLAnchorElement, kind: 'space' | 'task', target: string) => void) {
+    A link's or picture's title goes: nothing pops up on hover. `link`: called for each space, task and file link. */
+export function toHtml(text: string, link?: (a: HTMLAnchorElement, kind: Kind, target: string) => void) {
   const root = DOMPurify.sanitize(marked.parse(text, { async: false }) as string, { RETURN_DOM: true, FORBID_ATTR: ['title'] }) as HTMLElement
   if (link)
-    for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href^="#space="], a[href^="#task="]')) {
-      const task = a.getAttribute('href')!.startsWith('#task=')
-      link(a, task ? 'task' : 'space', decodeURIComponent(a.getAttribute('href')!.slice(task ? 6 : 7)))
+    for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href^="#space="], a[href^="#task="], a[href^="#file="]')) {
+      const [, kind, target] = a.getAttribute('href')!.match(/^#(\w+)=(.*)$/)!
+      try { link(a, kind as Kind, decodeURIComponent(target)) } catch { a.removeAttribute('href') }   // a hand-written bad escape
     }
   for (const pre of root.querySelectorAll('pre')) {
     // the design system's code block: the code, and a copy button at its right
@@ -91,10 +92,30 @@ function onCopy(e: MouseEvent) {
 }
 
 
+// a markdown link, kept whole while references are linked around it
+const LINK = /(\[[^\]\n]{0,300}\]\([^)\s]{0,2000}\))/
 const escMd = (t: string) => t.replace(/[\\\[\]]/g, (c) => `\\${c}`)
+type Kind = 'space' | 'task' | 'file'
+/** the event a file: link sends the Files plugin: { space, path } (its path inside the space's folder) */
+export const OPEN_FILE = 'ouroboros:open-file'
 
-/** Task names and #spaces as links: a picked `[#shop](space:…)` or `[@Fix login](task:SHOP-2…)`, a task's key the agent wrote
- *  (shown as the task's title, never its id) and a #space the list has. Code is left alone. */
+/** a file: URI's path ("file:///a/b" or "file:/a/b"), else null */
+const pathOf = (target: string) => {
+  const m = target.match(/^\/\/(?:localhost)?(\/[^?#]*)$|^(\/[^/][^?#]*)$/)
+  if (!m) return null
+  try { return decodeURIComponent(m[1] ?? m[2]) } catch { return m[1] ?? m[2] }
+}
+
+/** a file's path inside a space's folder, as the Files pane opens it; null outside it (or for Everything's home) */
+export function fileIn(snap: Snapshot, place: string, path: string): string | null {
+  const folder = snap.places.find((p) => p.id === place)?.folder?.replace(/\/+$/, '')
+  if (!folder?.startsWith('/') || !path.startsWith(folder + '/') || /(^|\/)\.\.?(\/|$)/.test(path)) return null
+  return path.slice(folder.length + 1) || null
+}
+
+/** Task names, #spaces and files as links: a task:, space: or file: URI in any words, an autolink or bare (a picked
+ *  `[#shop](space:…)` or `[@Fix login](task:SHOP-2…)` too), a task's key the agent wrote (shown as the task's title,
+ *  never its id) and a #space the list has. Code is left alone. */
 export function linked(text: string, snap: Snapshot | null, mentions: Message['mentions'] = [], place?: string): string {
   if (!snap) return text
   const spaces = new Map(spacesOf(snap).map((p) => [p.name.toLowerCase(), p.id]))
@@ -103,25 +124,53 @@ export function linked(text: string, snap: Snapshot | null, mentions: Message['m
     .split(/(```[\s\S]*?```|`[^`\n]*`)/)
     .map((part, i) => {
       if (i % 2) return part
+      // a link in any words first; then the rest only outside links (made or already there), so none nests
       return part
-        .replace(/\[#([^\]\n]+)\]\(space:([^)\s]+)\)/g, (_, name: string, target: string) => `[#${escMd(name)}](#space=${encodeURIComponent(target)})`)
-        .replace(/\[@([^\]\n]+)\]\(task:([^)\s]+)\)/g, (_, words: string, target: string) => {
-          // SHEP-322: the task its target names (its key there); its words are its title (an older one's, its key)
-          const task = taskFor(snap, target, place)
-          return `[${escMd(task?.name ?? (/^[A-Z][A-Z0-9]*-\d+$/.test(words) ? 'a task' : words))}](#task=${encodeURIComponent(task?.id ?? target)})`
-        })
-        .replace(/(^|[^\w\[/=#-])([A-Z][A-Z0-9]*-\d+)\b(?!\]\()/g, (all, pre: string, ref: string) => {
-          const task = taskFor(snap, ref, place, false)
-          const recorded = !task && !snap.tasks.some((t) => taskRef(t) === ref) ? mentions?.filter((m) => m.ref === ref) : []
-          const t = task ? { id: task.id, title: task.name } : recorded?.length === 1 ? { id: recorded[0].task, title: recorded[0].title } : null
-          return t ? `${pre}[${escMd(t.title)}](#task=${encodeURIComponent(t.id)})` : all
-        })
-        .replace(/(^|[\s(])#([\w.-]+)\b(?!\]\()/g, (all, pre: string, name: string) => {
-          const id = spaces.get(name.toLowerCase())
-          return id ? `${pre}[#${name}](#space=${encodeURIComponent(id)})` : all
-        })
+        .replace(/\[([^\]\n]{1,300})\]\((task|space|file):([^)\s]+)\)/g, (all, words: string, kind: Kind, target: string) => uri(all, kind, target, words))
+        .split(LINK)
+        .map((bit, j) => (j % 2 ? bit : words(bit)))
+        .join('')
     })
     .join('')
+
+  function words(bit: string) {
+    const refs = bit
+      // an autolink <task:…> or a bare URI; a sentence's end and an 's stay the sentence's
+      .replace(/(^|[\s(])<?(task|space|file):([^\s<>()`'"]+)>?/g, (all, pre: string, kind: Kind, target: string) => {
+        let n = target.length
+        while (n && '.,;:!?]'.includes(target[n - 1])) n--   // a loop: a /[…]+$/ backtracks on a long run
+        if (!n) return all
+        const end = target.slice(n)
+        const out = uri(all, kind, target.slice(0, n))
+        return out === all ? all : pre + out + end
+      })
+      .replace(/(^|[^\w\[/=#-])([A-Z][A-Z0-9]*-\d+)\b(?!\]\()/g, (all, pre: string, ref: string) => {
+        const task = taskFor(snap, ref, place, false)
+        const recorded = !task && !snap!.tasks.some((t) => taskRef(t) === ref) ? mentions?.filter((m) => m.ref === ref) : []
+        const t = task ? { id: task.id, title: task.name } : recorded?.length === 1 ? { id: recorded[0].task, title: recorded[0].title } : null
+        return t ? `${pre}[${escMd(t.title)}](#task=${encodeURIComponent(t.id)})` : all
+      })
+    // GitHub's short references and the person's key prefixes (web.links), then #space words, outside the links made
+    return refs.split(LINK).map((b, k) => (k % 2 ? b : autolinks(b, snap!.config?.links).split(LINK).map((c, m) => (m % 2 ? c : c.replace(/(^|[\s(])#([\w.-]+)\b(?!\]\()/g, (all, pre: string, name: string) => {
+      const id = spaces.get(name.toLowerCase())
+      return id ? `${pre}[#${name}](#space=${encodeURIComponent(id)})` : all
+    }))).join(''))).join('')
+  }
+
+  // the link a URI is, in its words; a task's words are its title (SHEP-322: an older picked one's, its key)
+  function uri(all: string, kind: Kind, target: string, words?: string) {
+    if (kind === 'file') {
+      const path = pathOf(target)
+      return path ? `[${escMd(words ?? path)}](#file=${encodeURIComponent(path)})` : all
+    }
+    if (kind === 'space') {
+      const name = words ?? `#${snap!.places.find((p) => p.id === target)?.name ?? target}`
+      return `[${escMd(name)}](#space=${encodeURIComponent(target)})`
+    }
+    const task = taskFor(snap!, target, place)
+    const said = words?.replace(/^@/, '')
+    return `[${escMd(task?.name ?? (said === undefined ? target : /^[A-Z][A-Z0-9]*-\d+$/.test(said) ? 'a task' : said))}](#task=${encodeURIComponent(task?.id ?? target)})`
+  }
 }
 
 /** an agent's words, formatted; `mentions`: the tasks the server found named in them */
@@ -136,18 +185,25 @@ export function Markdown({ text, mentions, plain, place }: { text: string; menti
         a.className = 'lk'
         a.setAttribute('role', 'link')
         a.setAttribute('tabindex', '0')
-        a.setAttribute(kind === 'task' ? 'data-task' : 'data-place', target)
+        a.setAttribute(kind === 'task' ? 'data-task' : kind === 'file' ? 'data-file' : 'data-place', target)
       }),
     [text, snap?.tasks, snap?.places, snap?.machines, mentions, plain, place],
   )
   const open = (e: MouseEvent) => {
-    const el = (e.target as Element).closest('[data-task], [data-place]')
+    const el = (e.target as Element).closest('[data-task], [data-place], [data-file]')
     if (!el || !e.currentTarget.contains(el)) return onCopy(e)
     e.stopPropagation()
     const task = el.getAttribute('data-task')
     if (task) return snap?.tasks.some((t) => t.id === task) ? openTask(task) : notice('That task is not in your lists here.')
-    const place = el.getAttribute('data-place')!
-    return snap?.places.some((p) => p.id === place) ? go(place) : notice('That space is not in your list here.')
+    const file = el.getAttribute('data-file')
+    if (file !== null) {
+      // the Files plugin (files/client.tsx) opens it; off, or outside this space's folder, it can't show here
+      const rel = snap && place ? fileIn(snap, place, file) : null
+      if (rel && registry.panes.some((p) => p.id === 'files')) return void dispatchEvent(new CustomEvent(OPEN_FILE, { detail: { space: place, path: rel } }))
+      return notice(rel ? 'Turn on Files in Settings › Plugins to open it here.' : "Only a file in this space's folder opens here.")
+    }
+    const to = el.getAttribute('data-place')!
+    return snap?.places.some((p) => p.id === to) ? go(to) : notice('That space is not in your list here.')
   }
   return <div className="md" onClick={open} dangerouslySetInnerHTML={{ __html: html }} />
 }
