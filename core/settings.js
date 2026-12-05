@@ -89,7 +89,7 @@ export const SUGGESTIONS = { title: "Suggested replies", about: "Your agents sug
 // cost; over it, a start still happens and says so. Kept as agents.budget (units; 0 is off) and agents.weights.
 export const BUDGET = {
   title: "Agent budget",
-  about: "How much its Guide runs at once, weighed by model: one unit is 20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra. Past it a start still happens, with a warning to queue instead.",
+  about: "How many tasks a space's Guide runs at once, weighed by model: one unit is 20 Haiku, 7 Sonnet, 3 Opus or Sol, or 1 Fable or Astra. Past it a task still starts, and its Guide is told to queue the next instead.",
   families: ["haiku", "sonnet", "opus", "sol", "fable", "astra"],
   weightsTitle: "Budget weights",
   weightsAbout: "Units per model family, over Ouroboros's; a family:effort key wins for that effort. Empty: Ouroboros's.",
@@ -391,6 +391,61 @@ export const FILE_KEYS = {
   home: "machine.home", "web.ignore_accounts": "web.ignore_accounts",
   plugins_off: "web:plugins", plugins_on: "web:plugins", shortcuts: "web:shortcuts", shortcut_letters_off: "web:shortcuts", analytics_off: "web:analytics",
 };
+// Each row's tooltip, by its FILE_KEYS row key (and the web app's device rows): what it changes, its default, when it
+// matters. The web app shows it beside the row's name; `bun bin/settings-help` writes it into docs/settings.md.
+const dflt = (about, d) => `${about.replace(/\.?$/, ".")} Default: ${d}.`;
+const LIMIT = Object.fromEntries(MACHINES.limits.map((l) => [l.field, l.about]));
+export const HELP = {
+  "role.coordinator": "What a space's Guide runs on: agent, model, effort, speed and permissions. It plans the work and starts a task for each part.",
+  "role.worker": "What tasks run on. Each task's agent does that one task; a task can pick its own.",
+  "role.reviewer": "What checks a task's work when Review is on. Default: the other CLI than the task's.",
+  "web:reviewBoth": dflt("With Review on, Claude Code and Codex each check every task, instead of one of them", "off"),
+  "guide.archetype": "Who this space's Guide starts as: its standing instructions. Applies at the Guide's next start.",
+  "backup.agent": dflt(BACKUP.about, "on"),
+  "agents.reactions": dflt(REACTIONS.about, "on"),
+  "agents.suggestions": dflt(SUGGESTIONS.about, "on"),
+  "agents.feedback": dflt(FEEDBACK.about, "on"),
+  "agents.feedback_repo": FEEDBACK.repoAbout,
+  "agents.budget": dflt(BUDGET.about, "1 unit; Off has no budget"),
+  "agents.weights": BUDGET.weightsAbout,
+  "agents.codex_perm": dflt(`${CODEX_PERM.about} Read only changes nothing; Auto works in the folder and asks for more; Approve lets Codex's own review answer instead of you.`, "Auto"),
+  "tasks.merge": dflt("When a task's work merges. When I mark it as done: only when you mark it as done. When all checks pass: once it's ready and all its checks pass. Right away: as soon as it's ready", "When I mark it as done"),
+  "tasks.review_rounds": dflt("Before a task is Ready for review, a second agent checks its work and the task's agent fixes what it finds", "off"),
+  "tasks.must_fix": dflt(ABOUT["tasks.must_fix"], "Major and up"),
+  "tasks.proof": dflt("Each task shows real proof of its work on one page, linked from where you mark it as done", "on"),
+  "tasks.archive_after": dflt(ABOUT["tasks.archive_after"], "1 week; Off keeps them in Done"),
+  "tasks.worktrees": dflt(`${ABOUT["tasks.worktrees"]} Off: tasks work in the folder itself.`, "on"),
+  "tasks.worktree_root": `${WORKTREE_ROOT.about} Empty: ${WORKTREE_ROOT.empty}.`,
+  "tasks.github": dflt("A ready task pushes its branch and opens a pull request. Off: nothing goes to GitHub, and marking it as done merges it here", "on"),
+  "tasks.lean_start": dflt(`${ABOUT["tasks.lean_start"]} Starts lighter, for tasks that don't need them.`, "off"),
+  "tasks.base": BASE.about,
+  "tasks.branch": dflt(BRANCH.about, BRANCH.pattern),
+  "tasks.claude_flags": FLAGS.about("Claude Code"),
+  "tasks.codex_flags": FLAGS.about("Codex"),
+  ...Object.fromEntries(NOTES.map((n) => [`tasks.${n.field}`, `${n.about} Empty: nothing.`])),
+  "automations.enabled": dflt(`${ABOUT["automations.enabled"]} Off: none start.`, "on"),
+  "machine.start_memory": dflt(LIMIT.start_memory, "80%"),
+  "machine.start_load": dflt(`New tasks there wait while it's busier. ${LIMIT.start_load}`, "100%"),
+  "machine.start_disk": dflt(`New tasks there wait while the disk is fuller. ${LIMIT.start_disk}`, "90%"),
+  "machine.low_priority": dflt(MACHINES.low.about, "on"),
+  "machine.worker_memory": dflt(MACHINES.cap.about, "off"),
+  "machine.start_folder": MACHINES.start.about,
+  "machine.update_from_main": MACHINES.main.about,
+  "machine.home": dflt("Each machine's Home Guide watches its disk, load and processes", "on for this computer, off for the others"),
+  "web.ignore_accounts": WEB.ignore.about,
+  "web:plugins": "Every feature is a plugin. Turn off what you don't use: it leaves the app until you turn it back on.",
+  "web:shortcuts": dflt("Single letters work as shortcuts while you aren't typing in a box. Off: only shortcuts with a modifier key", "on"),
+  "web:analytics": dflt("Ouroboros records how you use it, kept only on your machines: see, export or delete it here", "on"),
+  // this device's own, kept in the browser
+  "device.theme": dflt("The app's colours. System follows your device's light or dark mode", "System"),
+  "device.width": dflt("How wide a chat's messages and its message box run on a wide screen", "Narrow"),
+  "device.motion": dflt("Reduced keeps the app's animations to a minimum. System follows your device's setting", "System"),
+  "device.sides": "Which side the chat sits on when a pane is open beside it, for this layout on this device.",
+  "device.awake": dflt("Keeps this device's screen from sleeping while the app is open", "off"),
+  "device.alerts": dflt("What this browser alerts you about: Needs me, Everything or Off. Needs me is an agent waiting on you or a task ready; the second adds tasks done", "Needs me"),
+};
+// HELP as docs/settings.md's table (between its settings-help markers)
+export const helpTable = () => `| Setting | What it does |\n|---|---|\n${Object.entries(HELP).map(([k, v]) => `| \`${k}\` | ${v.replace(/\|/g, "\\|")} |`).join("\n")}\n`;
 // The service's rows the web app draws with controls of its own (web/src/settings.tsx); it draws every other row as
 // the service gives it (ServiceRows), so nothing in FILE_KEYS goes unshown.
 export const WEB_OWN = ["role.coordinator", "role.worker", "role.reviewer", "agents.codex_perm", "guide.archetype", "tasks.merge", "tasks.proof",
