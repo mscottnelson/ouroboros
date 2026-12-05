@@ -49,11 +49,13 @@ export interface FolderSpec {
   pattern: RegExp;    // the names that are theirs: nothing else in either folder is touched
   noun: string;       // for the messages: "archetypes", "role instructions"
 }
+// path stamped with the time, never one already there: two in one millisecond each keep their own
+const fresh = (base: string) => { let p = `${base}${Date.now()}`; for (let n = 2; existsSync(p); n++) p = `${base}${Date.now()}-${n}`; return p; };
 // a file going away here: into .deleted/ beside it (a name no archetype has), so it can be put back
 function setAside(dir: string, f: string) {
   if (underTest() && resolve(dir).startsWith(`${resolve(HOME)}/`)) throw new Error("A test may not write the real home folder.");
   mkdirSync(join(dir, ".deleted"), { recursive: true });
-  try { renameSync(join(dir, f), join(dir, ".deleted", `${f}.${Date.now()}`)); } catch (e: any) { if (e?.code !== "ENOENT") throw e; }
+  try { renameSync(join(dir, f), fresh(join(dir, ".deleted", `${f}.`))); } catch (e: any) { if (e?.code !== "ENOENT") throw e; }
 }
 // a settings file as it reads here, without what only a pushed copy has
 const own = (f: any) => { const { pushed_from: _p, here: _h, ...rest } = f ?? {}; return rest; };
@@ -150,7 +152,7 @@ export class Sync {
         const h = theirs.get(f);
         const theirsT = h === undefined ? null : was !== undefined && h === sha(was) ? was : mineT !== null && h === sha(mineT) ? mineT : await this.read(on, rel, sh);
         const next = pickFile(was, mineT, theirsT, f in known);
-        if (mineT !== null && next !== mineT && mineT !== was && next !== null) writeAtomic(join(dir, `.${f}.conflict-${Date.now()}`), mineT);
+        if (mineT !== null && next !== mineT && mineT !== was && next !== null) writeAtomic(fresh(join(dir, `.${f}.conflict-`)), mineT);
         if (next === null && spec.required && (mineT ?? theirsT) !== null) {
           // a delete of a file every install needs is the other side's to undo, not to follow
           const back = (mineT ?? theirsT)!;

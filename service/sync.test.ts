@@ -93,6 +93,13 @@ test("every archetype of the person's goes both ways, the serving machine's winn
 
 test("a copy that loses is kept beside it, and a delete here can be undone", async () => {
   Sync.forget();
+  // two losses in one millisecond (a fast runner): each still kept
+  const now = Date.now;
+  Date.now = () => 1;
+  try { await losing(); } finally { Date.now = now; }
+});
+
+async function losing() {
   const r = rig({ [`${A}both.md`]: "host's", [`${A}gone.md`]: "G" });
   r.put("both.md", "mine");
   await r.sync.round();
@@ -114,7 +121,7 @@ test("a copy that loses is kept beside it, and a delete here can be undone", asy
   expect(del.length).toBe(1);
   expect(del[0]).toMatch(/^gone\.md\.\d+$/);
   expect(readFileSync(join(r.dirs.archetypes, ".deleted", del[0]), "utf8")).toBe("G");
-});
+}
 
 test("a new serving machine is a first contact: what it lacks is kept and copied there, never deleted here", async () => {
   Sync.forget();
