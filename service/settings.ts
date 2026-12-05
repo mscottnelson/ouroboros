@@ -324,9 +324,9 @@ export class Settings {
 
   private tasks(s: Scope | null): SettingSection {
     const scope = s?.id ?? null;
-    // Must fix shows only while there is a review
+    // Must fix and Adversary show only while there is a review
     const rounds = Number(this.pick(scope, "tasks", "review_rounds").value) || 0;
-    const rows: SettingRow[] = TASK_ROWS.filter(([, field]: any) => field !== "must_fix" || rounds > 0).map(([section, field, label, choices]: any) => {
+    const rows: SettingRow[] = TASK_ROWS.filter(([, field]: any) => !["must_fix", "adversary"].includes(field) || rounds > 0).map(([section, field, label, choices]: any) => {
       const p = this.pick(scope, section, field);
       const words = (v: any) => wordFor(choices, v);
       const key = `${section}.${field}`;

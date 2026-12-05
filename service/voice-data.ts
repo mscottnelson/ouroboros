@@ -25,6 +25,7 @@ export const SOURCES: Record<string, { about: string; arg?: "task" | "task-or-sp
   models: { about: "every agent's models, efforts, speeds and permission modes, as the picker lists them", serves: ["action:role-info"] },
   hosts: { about: "machines on the person's network that can be added", serves: ["action:machine-hosts"] },
   folders: { about: "a machine's folders (path: the folder; id: the machine)", arg: "machine", rest: true, serves: [] },
+  loop: { about: "the loop map: the loop as a tree from the knowledge graph, when its plugin is on", serves: ["api:graph"] },
   me: { about: "Ouroboros's version, the app's link, plugins off", serves: ["api:me"] },
 };
 
@@ -47,6 +48,7 @@ export const NOT_DATA: Record<string, string> = {
   "api:screen": "an agent's browser, live (its Screen): a picture, not data; what it shows and who drives is in the snapshot's screens",
   "api:desktop": "a machine's desktop, live (its Screen): a picture, not data",
   "api:voice": "the call itself",
+  "api:adopt": "Adopt sessions: the person's own CLI sessions to pick from in its dialog, and adopting them (a change)",
   "api:push": "this device's own notification subscription",
   "action:earlier": "a chat's older messages: look chat reads further back itself",
   "action:catalog": "the picker's lists (a machine's agents and their models): look data's models has the same menus",

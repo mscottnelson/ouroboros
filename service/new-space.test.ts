@@ -2,6 +2,7 @@ import { expect, test, beforeAll, afterAll } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { scratch } from "../core/newspace.js";
 
 // New space (3.2: the spaces are the service's own list, the shared document's "spaces"; no Herdr window is asked).
 // A throwaway home for "vmb" on this disk, and a fake hc that records how the space's Assistant is started: never a
@@ -15,7 +16,9 @@ writeFileSync(join(BIN, "hc"), `#!/bin/sh\necho "$*" >> "${CALLS}"\necho "sessio
 if [ -e "${FAIL}" ]; then echo '{"error":{"kind":"machine_unknown","message":"unknown machine \\"vmb\\""}}'; exit 4; fi
 echo '{"address":"t9"}'\n`, { mode: 0o755 });
 // "vmb"'s home, on this disk: machine.exec runs there
-const VMB = join(APP, "vmb");
+// never under /tmp (Linux's tmpdir): a space's folder there is a scratch one, and New space skips it
+const HOMES = mkdtempSync(join([tmpdir(), "/dev/shm"].find((d) => !scratch(d) && existsSync(d)) ?? tmpdir(), "shep-newspace-"));
+const VMB = join(HOMES, "vmb");
 mkdirSync(join(VMB, "crescendo"), { recursive: true });
 
 let SP: typeof import("./spaces.ts");
@@ -24,7 +27,7 @@ beforeAll(async () => {
   process.env.OUROBOROS_HC = join(BIN, "hc");
   SP = await import("./spaces.ts");
 });
-afterAll(() => { if (was === undefined) delete process.env.OUROBOROS_HC; else process.env.OUROBOROS_HC = was; });
+afterAll(() => { for (const d of [APP, HOMES]) rmSync(d, { recursive: true, force: true }); if (was === undefined) delete process.env.OUROBOROS_HC; else process.env.OUROBOROS_HC = was; });
 
 // herdr-core with a linked "vmb": machine.exec runs the command here, with vmb's HOME
 const hub: any = {

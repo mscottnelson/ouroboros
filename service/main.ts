@@ -748,6 +748,7 @@ const voiceIO: VoiceIO = {
         const home = (await exec(hub, ["sh", "-c", 'printf %s "$HOME"'], machine).catch(() => ({ stdout: "" }))).stdout;
         return folders(hub, machine, path || "~", home);
       }
+      case "loop": if (!pluginOn("loop")) throw new Error("The loop map is off."); return loopGraph();
       case "me": return { machine: me?.host ?? null, link: ownLink(), version: VERSION, off: offPlugins() };
       // personal analytics, as `ouroboros-task analytics` sums them up (service/analytics.ts)
       case "insights": return action({ type: "analytics", do: "show", days: path === "day" ? 1 : path === "week" ? 7 : 30 });

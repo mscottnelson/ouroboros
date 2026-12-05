@@ -206,6 +206,7 @@ export const ABOUT = {
   "tasks.merge": "Who merges a task once it's Ready: you, by accepting it, or Ouroboros.",
   "tasks.review_rounds": "A task's agent has its work reviewed and fixes what's found.",
   "tasks.must_fix": "What the agent fixes before it says ready. It lists the rest.",
+  "tasks.adversary": "After a round passes, one more reviewer attacks the change. Auto: a change to auth, secrets, sandboxing or hooks.",
   "tasks.proof": "Each task shows real proof of its work in one artifact, linked from Accept.",
   "tasks.archive_after": "Done tasks move to Archived, with their chat and summary.",
   "tasks.worktrees": "In a git repo, each task gets its own worktree and branch.",
@@ -330,7 +331,7 @@ export const MACHINES = {
 };
 // What the old machine scope could hold, as the person knows it.
 export const OLD_NAMES = { coordinator: "Guide", worker: "Workers", reviewer: "Reviewer", backup: "Backup agent",
-  automations: "Run automations", merge: "Merge", review_rounds: "Review", must_fix: "Must fix", proof: "Proof",
+  automations: "Run automations", merge: "Merge", review_rounds: "Review", must_fix: "Must fix", adversary: "Adversary", proof: "Proof",
   archive_after: "Archive Done after", worktrees: "Worktrees", github: "Publish to GitHub",
   setup: "Before the agent starts", start_notes: "When a task starts", finish_notes: "When a task finishes", accept_command: "When a task is accepted", base: "Base branch", branch: "Branch names", agents: "Reactions" };
 // Home Assistant's line: on or off, and what ouroboros-task's home round last found there (~/.local/share/ouroboros/tasks/.home.json).
@@ -356,11 +357,12 @@ export const webState = (loaded, w) => (!loaded ? "Reading…"
 // ---- the rows' choices -----------------------------------------------------------------------------------------
 export const MERGE = [["ask", "On Accept"], ["checks", "After all checks pass"], ["auto", "Right away"]];
 export const MUST_FIX = [["blocker", "Blockers"], ["major", "Major and up"], ["minor", "Everything"]];
+export const ADVERSARY = [["auto", "Auto"], ["on", "On"], ["off", "Off"]];
 export const ROUNDS = [[0, "Off"], [1, "1 round"], [2, "2 rounds"], [3, "3 rounds"]];
 export const ARCHIVE = [[0, "Off"], [1, "1 day"], [3, "3 days"], [7, "1 week"], [30, "1 month"]];
 export const ONOFF = [[true, "On"], [false, "Off"]];
 
-export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", worktrees: true, github: true, archive_after: 7, proof: true, lean_start: false }, automations: { enabled: true },
+export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", adversary: "auto", worktrees: true, github: true, archive_after: 7, proof: true, lean_start: false }, automations: { enabled: true },
   agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "", codex_perm: "", budget: 1 } };
 
 // [section, field, label, choices | { min, max }]
@@ -368,6 +370,7 @@ export const TASK_ROWS = [
   ["tasks", "merge", "Merge", MERGE],
   ["tasks", "review_rounds", "Review", ROUNDS],
   ["tasks", "must_fix", "Must fix", MUST_FIX],
+  ["tasks", "adversary", "Adversary", ADVERSARY],
   ["tasks", "proof", "Proof", ONOFF],
   ["tasks", "archive_after", "Archive Done after", ARCHIVE],
   ["tasks", "worktrees", "Worktrees", ONOFF],
@@ -384,7 +387,7 @@ export const FILE_KEYS = {
   coordinator: "role.coordinator", worker: "role.worker", reviewer: "role.reviewer", "reviewer.agents": "web:reviewBoth",
   "guide.archetype": "guide.archetype", "backup.agent": "backup.agent",
   ...Object.fromEntries(["reactions", "suggestions", "feedback", "feedback_repo", "budget", "weights", "codex_perm"].map((f) => [`agents.${f}`, `agents.${f}`])),
-  ...Object.fromEntries(["merge", "review_rounds", "must_fix", "proof", "archive_after", "worktrees", "worktree_root", "github", "lean_start", "base", "branch",
+  ...Object.fromEntries(["merge", "review_rounds", "must_fix", "adversary", "proof", "archive_after", "worktrees", "worktree_root", "github", "lean_start", "base", "branch",
     "claude_flags", "codex_flags", "setup", "start_notes", "finish_notes", "accept_command"].map((f) => [`tasks.${f}`, `tasks.${f}`])),
   "automations.enabled": "automations.enabled",
   ...Object.fromEntries(["start_memory", "start_load", "start_disk", "low_priority", "worker_memory", "start_folder", "update_from_main"].map((f) => [`machine.${f}`, `machine.${f}`])),
