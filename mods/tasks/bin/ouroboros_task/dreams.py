@@ -533,8 +533,8 @@ import json, os, sys
 allow += [os.path.realpath(x) for x in (sys.prefix, sys.base_prefix, os.path.dirname(os.__file__))]
 W = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 # Everything the hook uses is bound now, so nothing the script rebinds later reaches it.
-def hook(ev, args, _any=any, _int=int, _is=isinstance, _rp=os.path.realpath, _fp=os.fspath, _bytes=bytes, _deny=tuple(deny), _allow=tuple(allow),
-         _W=W, _No=PermissionError, _pre=frozenset(("subprocess", "socket", "ctypes", "shutil", "winreg", "gc")),
+def hook(ev, args, _any=any, _int=int, _is=isinstance, _rp=os.path.realpath, _type=type, _str=str, _bytes=bytes, _deny=tuple(deny), _allow=tuple(allow),
+         _W=W, _No=PermissionError, _NoMod=ImportError, _pre=frozenset(("subprocess", "socket", "ctypes", "shutil", "winreg", "gc")),
          _mods=frozenset(("_posixsubprocess", "subprocess", "_socket", "socket", "_ctypes", "ctypes", "_winapi", "msvcrt",
                           "multiprocessing", "_multiprocessing", "pty", "fcntl", "mmap", "shutil", "importlib")),
          _evs=frozenset({
@@ -546,15 +546,14 @@ def hook(ev, args, _any=any, _int=int, _is=isinstance, _rp=os.path.realpath, _fp
         p = args[0] if args else "."
         if ev == "open" and (_is(p, _int) or _any(c in (args[1] or "") for c in "wax+") or (args[2] or 0) & _W):
             raise _No("a Gardener script writes nothing")
-        if _is(p, _int):
-            raise _No("a Gardener script reads by path")
-        p = _fp(p)
+        if _type(p) not in (_str, _bytes):   # a path object could answer one path here and another to open
+            raise _No("a Gardener script opens by a plain string path")
         r = _rp(p.decode() if _is(p, _bytes) else p)
         inside = lambda ds: _any(r == d or r.startswith(d + "/") for d in ds)
         if inside(_deny) or not inside(_allow):
             raise _No(r + " is not handed to a Gardener script")
     elif ev == "import" and args[0].split(".")[0] in _mods:
-        raise _No("a Gardener script may not import " + args[0])
+        raise _NoMod("a Gardener script may not import " + args[0])
     elif ev.split(".")[0] in _pre or ev in _evs:
         raise _No("a Gardener script may not " + ev)
 sys.argv = [script]

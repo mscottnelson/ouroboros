@@ -454,7 +454,7 @@ class Gardener(unittest.TestCase):
 
     MEASURE = ("import json, os, sys\n"
                "i = json.load(sys.stdin)\n"
-               "sizes = {f: os.path.getsize(os.path.join(i['rules'], f)) for f in sorted(os.listdir(i['rules']))}\n"
+               "import pathlib\nsizes = {f: len(pathlib.Path(i['rules'], f).read_text()) for f in sorted(os.listdir(i['rules']))}\n"
                "print(json.dumps({'measure': sizes, 'changes': [{'path': os.path.join(i['rules'], 'long.md'),\n"
                "    'text': '---\\ncommands: [make]\\n---\\nRun make check first.\\n'}]}))\n")
 
