@@ -216,12 +216,13 @@ export function taskRows(t: Task, where: 'row' | 'thread'): MenuRow[] | null {
 
 /* ---------- a task not started yet ---------- */
 
-function TaskAgentSummary({ t, className }: { t: Task; className?: string }) {
+/** mark: its context gauge after it, short (a task's row) */
+function TaskAgentSummary({ t, className, mark }: { t: Task; className?: string; mark?: boolean }) {
   const agent = useStore((s) => s.chats[taskChat(t)]?.agent)
   const cat = useCatalog(t.on)
   const pick = reportedPick(agent ?? t.agent?.settings) ?? t.plannedAgent
   if (!pick) return null
-  return <span className={className}><PickSummary pick={pick} cat={cat} /></span>
+  return <span className={className}><PickSummary pick={pick} cat={cat} />{mark && registry.agentMarks.map((M, i) => <M key={i} task={t.id} short />)}</span>
 }
 
 function startDialog(t: Task) {
@@ -537,6 +538,7 @@ function TaskPane({ t }: { t: Task }) {
         ) : (
           <>
             <TaskTop task={t} />
+            {registry.agentMarks.map((M, i) => <div key={i} className="status ctxline"><M task={t.id} /></div>)}
             <GitStrip t={t} />
             <AskedIn snap={snap} t={t} />
             {Messages && <Messages thread={thread} />}
@@ -572,7 +574,7 @@ function TaskRow({ snap, t, tag, alert, close }: { snap: Snapshot; t: Task; tag:
               {alert.body && <span className="l2">{alert.body}</span>}
             </>
           ) : sub && <span className="l2">{sub}</span>}
-          <TaskAgentSummary t={t} className="l2" />
+          <TaskAgentSummary t={t} className="l2" mark />
           {tag && t.work && <RepoLine snap={snap} t={t} />}
         </span>
         <DraftMark chat={taskChat(t)} open={cur} />

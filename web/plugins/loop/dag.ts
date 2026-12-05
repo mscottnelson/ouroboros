@@ -2,7 +2,10 @@
 // the root; its streams; each space's Guide; the tasks a Guide oversees (its agent's parent, whatever space the task is
 // in); a task's live subagents. A task and its worker are one node. What has left (state gone) and finished tasks with
 // no live agent are left out.
-export type GNode = { id: string; kind: string; scope: string; state?: string; machine?: string; name?: string; title?: string; space?: string; address?: string }
+/** a live agent's context, as ouroboros-task's context.py puts it on its node: tokens used (to a 1% step) of its window,
+ *  how many times it was compacted, the last one's time (ms) and kind (none: its CLI's log doesn't say, Codex) */
+export type AgentContext = { used: number; window: number; compactions: number; compacted_at?: number; compacted_how?: 'auto' | 'manual' }
+export type GNode = { id: string; kind: string; scope: string; state?: string; machine?: string; name?: string; title?: string; space?: string; address?: string; context?: AgentContext }
 export type GEdge = { from: string; type: string; to: string }
 export type Graph = { at: number; nodes: GNode[]; edges: GEdge[] }
 
@@ -10,7 +13,7 @@ export type Level = 'need' | 'ready' | 'work' | 'queued' | 'idle' | 'stopped'
 export const LEVEL_WORD: Record<Level, string> = { need: 'Needs you', ready: 'Ready', work: 'Working', queued: 'Queued', idle: 'Idle', stopped: 'Stopped' }
 const RANK: Record<Level, number> = { need: 5, ready: 4, work: 3, queued: 2, idle: 1, stopped: 0 }
 
-export interface DagNode { id: string; kind: 'okeanos' | 'stream' | 'guide' | 'task' | 'subagent'; label: string; role: string; level: Level; machine?: string; kids: DagNode[]; g?: GNode; task?: string; after?: string[] }
+export interface DagNode { id: string; kind: 'okeanos' | 'stream' | 'guide' | 'task' | 'subagent'; label: string; role: string; level: Level; machine?: string; kids: DagNode[]; g?: GNode; task?: string; after?: string[]; ctx?: AgentContext }
 
 /** an agent's own state (hc's status, or the graph's live and gone) */
 const ofAgent = (s?: string): Level => (s === 'working' ? 'work' : s === 'blocked' || s === 'error' ? 'need' : !s || s === 'gone' ? 'stopped' : 'idle')
@@ -34,7 +37,7 @@ export function dagOf(g: Graph): DagNode {
   const subs = (parent: string, task: string, seen: Set<string>): DagNode[] =>
     out(parent, 'oversees').filter((n) => (n.kind === 'subagent' || n.kind === 'agent') && !gone(n) && !seen.has(n.id)).map((n) => {
       seen.add(n.id)
-      return { id: n.id, kind: 'subagent', label: n.name || n.address || 'Subagent', role: 'Subagent', level: ofAgent(n.state), machine: n.machine, kids: subs(n.id, task, seen), g: n, task }
+      return { id: n.id, kind: 'subagent', label: n.name || n.address || 'Subagent', role: 'Subagent', level: ofAgent(n.state), machine: n.machine, kids: subs(n.id, task, seen), g: n, task, ...ctxOf(n) }
     })
   const taskNode = (t: GNode): DagNode | null => {
     const agent = out(t.id, 'oversees').find((n) => n.kind === 'agent')
@@ -42,12 +45,12 @@ export function dagOf(g: Graph): DagNode {
     const key = t.id.replace(/^task:/, '')
     const kids = agent ? subs(agent.id, key, new Set([agent.id])) : []
     const after = out(t.id, 'after').map((n) => n.id)
-    return { id: t.id, kind: 'task', label: t.title || key, role: key, level: ofTask(t.state, agent), machine: t.machine, kids, g: t, task: key, ...(after.length ? { after } : {}) }
+    return { id: t.id, kind: 'task', label: t.title || key, role: key, level: ofTask(t.state, agent), machine: t.machine, kids, g: t, task: key, ...(after.length ? { after } : {}), ...ctxOf(agent) }
   }
   const guideNode = (n: GNode): DagNode | null => {
     const kids = out(n.id, 'oversees').filter((t) => t.kind === 'task').map(taskNode).filter((x): x is DagNode => !!x)
     if (gone(n) && !kids.length) return null
-    return { id: n.id, kind: 'guide', label: n.name || n.address || 'Guide', role: 'Guide', level: ofAgent(n.state), machine: n.machine, kids, g: n }
+    return { id: n.id, kind: 'guide', label: n.name || n.address || 'Guide', role: 'Guide', level: ofAgent(n.state), machine: n.machine, kids, g: n, ...ctxOf(n) }
   }
 
   const ok = N.get('okeanos')
@@ -68,7 +71,39 @@ export function dagOf(g: Graph): DagNode {
   // a task no Guide oversees (its Guide not known yet) still shows, under Okeanos
   const orphans = g.nodes.filter((n) => n.kind === 'task' && !into(n.id, 'oversees').some((p) => p.kind === 'guide' || p.kind === 'okeanos')).map(taskNode).filter((x): x is DagNode => !!x)
   const own = ok ? out(ok.id, 'oversees').filter((t) => t.kind === 'task').map(taskNode).filter((x): x is DagNode => !!x) : []
-  return { id: 'okeanos', kind: 'okeanos', label: 'Okeanos', role: 'Guide of Guides', level: ok ? ofAgent(ok.state) : 'stopped', machine: ok?.machine, kids: [...streams.values(), ...loose, ...own, ...orphans], g: ok }
+  return { id: 'okeanos', kind: 'okeanos', label: 'Okeanos', role: 'Guide of Guides', level: ok ? ofAgent(ok.state) : 'stopped', machine: ok?.machine, kids: [...streams.values(), ...loose, ...own, ...orphans], g: ok, ...ctxOf(ok) }
+}
+
+/** a node's context while its agent is there (a gone agent's is stale) */
+const ctxOf = (n?: GNode) => (n?.context && n.state !== 'gone' && n.context.window > 0 ? { ctx: n.context } : {})
+
+/** the context of a task's agent (by its key), or of a space's Guide (by its place id; Okeanos for `everything`) */
+export function contextOf(g: Graph | null, at: { task?: string; place?: string; everything?: boolean }): AgentContext | undefined {
+  if (!g) return undefined
+  if (at.task) {
+    const ids = new Set(g.edges.filter((e) => e.from === `task:${at.task}` && e.type === 'oversees').map((e) => e.to))
+    return ctxOf(g.nodes.find((n) => n.kind === 'agent' && ids.has(n.id))).ctx
+  }
+  const guide = g.nodes.find((n) => (n.kind === 'guide' || n.kind === 'okeanos') && at.place && n.space === at.place)
+    ?? (at.everything ? g.nodes.find((n) => n.kind === 'okeanos') : undefined)
+  return ctxOf(guide).ctx
+}
+
+/** how full, in whole percent */
+export const pctOf = (c: AgentContext) => Math.min(100, Math.round((c.used / c.window) * 100))
+const kTok = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`)
+/** "compacted 2× · auto 10:14" (a day back: "Fri 10:14"), or '' when it never was */
+export function compactedWords(c: AgentContext, now = Date.now()): string {
+  if (!c.compactions) return ''
+  const at = c.compacted_at ? new Date(c.compacted_at) : null
+  const time = at ? `${new Date(now).toDateString() === at.toDateString() ? '' : `${at.toLocaleDateString('en', { weekday: 'short' })} `}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}` : ''
+  return [`compacted ${c.compactions}×`, [c.compacted_how, time].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
+}
+/** what a screen reader hears: "Context 31% full, 62k of 200k tokens, compacted 2×, last automatically at 10:14" */
+export function contextLabel(c: AgentContext, now = Date.now()): string {
+  const how = c.compacted_how === 'auto' ? ' automatically' : c.compacted_how === 'manual' ? ' by hand' : ''
+  const last = compactedWords(c, now).split(' · ')[1]?.replace(/^(auto|manual) /, '')
+  return `Context ${pctOf(c)}% full, ${kTok(c.used)} of ${kTok(c.window)} tokens${c.compactions ? `, compacted ${c.compactions}×${last || how ? `, last${how}${last ? ` at ${last}` : ''}` : ''}` : ', never compacted'}`
 }
 
 export const flat = (n: DagNode): DagNode[] => [n, ...n.kids.flatMap(flat)]

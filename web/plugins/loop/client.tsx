@@ -2,13 +2,13 @@
 // whole in a map with pan, zoom and a legend. A click on a node goes there. The graph comes from GET /api/graph
 // (service/graph.ts), asked again every few seconds and sent again only when the graph's `changes` moved.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { definePlugin, getState, go, has, openTask, setUI } from '@client/kernel.ts'
+import { definePlugin, getState, go, has, openTask, setUI, useSnap } from '@client/kernel.ts'
 import { openDialog } from '@client/overlay.tsx'
 import { cx, IB } from '@client/ui.tsx'
-import { everything } from '@shared/view.ts'
+import { everything, isEverything } from '@shared/view.ts'
 import { openChat } from '../fleet/client.tsx'
 import { makeFeed } from './feed.ts'
-import { BOX_H, BOX_W, dagOf, flat, layout, LEVEL_WORD, targetOf, type DagNode, type Graph, type Layout, type Level } from './dag.ts'
+import { BOX_H, BOX_W, compactedWords, contextLabel, contextOf, dagOf, flat, layout, LEVEL_WORD, pctOf, targetOf, type AgentContext, type DagNode, type Graph, type Layout, type Level } from './dag.ts'
 import './loop.css'
 
 /* ---------- the feed: one poll for the page, while anything shows the map ---------- */
@@ -27,6 +27,29 @@ function useGraph() {
 function useLayout() {
   const { graph: g, error: err } = useGraph()
   return { ...useMemo(() => { const root = dagOf(g ?? { at: 0, nodes: [], edges: [] }); return { root, lay: layout(root) } }, [g]), ready: !!g, error: err }
+}
+
+/* ---------- an agent's context: a small gauge, and when it was compacted ---------- */
+
+/** a ring filled to how full its context is, its percent, then "compacted 2× · auto 10:14" (short: "2×") */
+export function ContextGauge({ c, short }: { c: AgentContext; short?: boolean }) {
+  const p = pctOf(c), r = 5, len = 2 * Math.PI * r
+  const words = short ? (c.compactions ? `${c.compactions}×` : '') : compactedWords(c)
+  return (
+    <span className={cx('ctxg', p >= 90 ? 'hot' : p >= 75 && 'warm')} role="img" aria-label={contextLabel(c)}>
+      <svg viewBox="0 0 14 14" aria-hidden="true"><circle className="bg" cx={7} cy={7} r={r} /><circle className="fg" cx={7} cy={7} r={r} strokeDasharray={`${(len * p) / 100} ${len}`} transform="rotate(-90 7 7)" /></svg>
+      <span aria-hidden="true">{p}%{words && ` · ${words}`}</span>
+    </span>
+  )
+}
+
+/** after an agent's model line: a task's agent's gauge, or a space's Guide's */
+function AgentMark({ task, place, short }: { task?: string; place?: string; short?: boolean }) {
+  const { graph } = useGraph()
+  const snap = useSnap()
+  const c = contextOf(graph, { task, place, everything: !!(place && snap && isEverything(snap, place)) })
+  // its own line (an open task's, no place): no separator before it
+  return c ? <>{(short || place) && <span aria-hidden="true"> · </span>}<ContextGauge c={c} short={short} /></> : null
 }
 
 /* ---------- going there ---------- */
@@ -71,13 +94,14 @@ function Drawing({ lay, mini, onPick }: { lay: Layout; mini?: boolean; onPick?: 
       })}
       {lay.boxes.map((b) => (
         <g key={b.n.id} className={cx('nd', `k-${b.n.kind}`, `l-${b.n.level}`)} transform={`translate(${b.x} ${b.y})`} data-node={b.n.id}
-          {...(onPick && targetOf(b.n) ? { role: 'button', tabIndex: 0, 'aria-label': `${b.n.label}, ${b.n.role}, ${LEVEL_WORD[b.n.level]}${b.n.machine ? ` on ${b.n.machine}` : ''}`, onClick: () => onPick(b.n), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(b.n) } } } : {})}>
+          {...(onPick && targetOf(b.n) ? { role: 'button', tabIndex: 0, 'aria-label': `${b.n.label}, ${b.n.role}, ${LEVEL_WORD[b.n.level]}${b.n.machine ? ` on ${b.n.machine}` : ''}${b.n.ctx ? `, ${contextLabel(b.n.ctx)}` : ''}`, onClick: () => onPick(b.n), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(b.n) } } } : {})}>
           <rect width={BOX_W} height={BOX_H} rx={mini ? 6 : 8} />
+          {b.n.ctx && <rect className={cx('ctxbar', pctOf(b.n.ctx) >= 90 ? 'hot' : pctOf(b.n.ctx) >= 75 && 'warm')} x={mini ? 0 : 6} y={BOX_H - (mini ? 6 : 1.5)} width={Math.max(2, ((BOX_W - (mini ? 0 : 12)) * pctOf(b.n.ctx)) / 100)} height={mini ? 6 : 3} rx={1.5} />}
           {!mini && (
             <>
               <circle className="dot" cx={12} cy={BOX_H / 2} r={4} />
               <text className="t1" x={22} y={13}>{clip(b.n.label, 26)}</text>
-              <text className="t2" x={22} y={25}>{clip([b.n.role, LEVEL_WORD[b.n.level], b.n.machine].filter(Boolean).join(' · '), 34)}</text>
+              <text className="t2" x={22} y={25}>{clip([b.n.role, LEVEL_WORD[b.n.level], b.n.ctx && `${pctOf(b.n.ctx)}%${b.n.ctx.compactions ? ` ${b.n.ctx.compactions}×` : ''}`, b.n.machine].filter(Boolean).join(' · '), b.n.ctx ? 31 : 34)}</text>
             </>
           )}
         </g>
@@ -185,6 +209,7 @@ export default definePlugin({
   name: 'loop',
   setup(reg) {
     reg.sideFoot.push(Minimap)
+    reg.agentMarks.push(AgentMark)
     reg.commands.push({ id: 'loop.open', title: 'Open the loop map', area: 'Go to', icon: 'branch', keys: ['G L'], words: 'dag graph tree minimap okeanos guides agents subagents streams loop', run: openMap })
   },
 })

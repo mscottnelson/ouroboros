@@ -119,6 +119,9 @@ export interface Registry {
   header: { order: number; phone?: boolean; View: FC<{ thread: Thread }> }[]
   /** buttons in an open task's header, after its title (none today: Terminal and Screen are in its ⋯ menu) */
   taskHeader: { order: number; View: FC<{ thread: Thread }> }[]
+  /** after an agent's model line (a space's chat header, a task's row and header; `short` where room is tight) and on an
+   *  open task's status line: its context gauge (loop) */
+  agentMarks: FC<{ task?: string; place?: string; short?: boolean }>[]
   /** what the right-hand pane can show */
   panes: Pane[]
   /** the phone's bottom pill, after Chat */
@@ -174,7 +177,7 @@ export interface Registry {
 
 export const registry: Registry = {
   views: {},
-  header: [], taskHeader: [], panes: [], bar: [], spaceMenu: [], taskMenu: [], messageParts: [], messageEdge: [], messageQuick: [],
+  header: [], taskHeader: [], agentMarks: [], panes: [], bar: [], spaceMenu: [], taskMenu: [], messageParts: [], messageEdge: [], messageQuick: [],
   messageMenu: [], chatCards: [], chatTail: [], chatBody: [], aboveBox: [], boxButtons: [], drawer: [], sideHead: [], sideFoot: [], overlays: [], topBars: [], settings: [],
   keys: [], commands: [], voiceWake: null, middle: [],
 }
