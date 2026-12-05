@@ -170,7 +170,8 @@ console.log(JSON.stringify(out));"""
 
     def test_no_hover_tooltips(self):
         """Nothing pops up on hover (SHEP-25): no `title=` tooltip in the web app. An icon-only control says its words
-        with `aria-label` instead."""
+        with `aria-label` instead. The one exception is a setting's ⓘ (settings.tsx Tip, OURO-80), which a phone can
+        tap and a keyboard reach: no other `role="tooltip"`."""
         found = []
         for top in ("web/src", "web/plugins"):
             for d, _, files in os.walk(J(top)):
@@ -181,6 +182,9 @@ console.log(JSON.stringify(out));"""
                     with open(p, encoding="utf-8") as fh:
                         src = fh.read()
                     rel = os.path.relpath(p, ROOT)
+                    for m in re.finditer(r"role=[\"']tooltip", src):
+                        if rel != os.path.join("web", "src", "settings.tsx") or src.count("role=\"tooltip\"") != 1:
+                            found.append(f"{rel}:{src.count(chr(10), 0, m.start()) + 1}: a tooltip other than settings.tsx's Tip")
                     for m in re.finditer(r"(?<![\w.-])title=", src):
                         # the tag it sits on: the last one still open (a <TaskDot /> in an earlier prop is closed)
                         tags = []

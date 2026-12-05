@@ -42,7 +42,7 @@ test("every key a reader takes from the file is in FILE_KEYS", () => {
   const pyDir = join(ROOT, "mods/tasks/bin/ouroboros_task");
   for (const f of readdirSync(pyDir).filter((n) => n.endsWith(".py"))) {
     const src = readFileSync(join(pyDir, f), "utf8");
-    const SEC = "(tasks|agents|automations|machine|backup|web)";
+    const SEC = "(tasks|agents|automations|machine|backup|web|dreamers)";
     for (const m of src.matchAll(new RegExp(`\\["${SEC}"\\]\\)?(?:\\.get\\("|\\[")([a-z0-9_]+)"`, "g"))) read.add(`${m[1]}.${m[2]}`);
     for (const m of src.matchAll(new RegExp(`get\\("${SEC}"\\)(?: or \\{\\}\\))?\\)?\\.get\\("([a-z0-9_]+)"`, "g"))) read.add(`${m[1]}.${m[2]}`);
   }
@@ -64,7 +64,7 @@ test("every key in FILE_KEYS has its row in Settings, and every row its key", ()
 // one other value for each kind of row
 const SAMPLE: Record<string, string> = {
   "agents.feedback_repo": "owner/name", "agents.weights": '{"opus":0.5}', "tasks.branch": "t/{slug}", "tasks.base": "dev",
-  "tasks.claude_flags": '["--x"]', "tasks.codex_flags": '["--y"]', "machine.start_folder": "~/w", "tasks.worktree_root": "~/wt",
+  "tasks.claude_flags": '["--x"]', "tasks.codex_flags": '["--y"]', "machine.start_folder": "~/w", "tasks.worktree_root": "~/wt", "dreamers.on": "Gardener, Router",
 };
 const PICK = JSON.stringify({ agent: "codex", model: "gpt-x", effort: "high" });
 
@@ -104,4 +104,28 @@ test("what the web app draws itself is a real row, and each of its own controls 
   const CONTROL: Record<string, string> = { reviewBoth: "'reviewBoth'", plugins: "`plugin.${", shortcuts: "'shortcuts.letters'", analytics: "do: 'set'" };
   const used = [...new Set((Object.values(FILE_KEYS) as string[]).filter((k) => k.startsWith("web:")).map((k) => k.slice(4)))];
   expect(used.filter((c) => !CONTROL[c] || !web.includes(CONTROL[c]))).toEqual([]);
+});
+
+// Each row's tooltip (core/settings.js HELP): one place, read by the web app and written into docs/settings.md.
+test("every key in FILE_KEYS has its tooltip, and docs/settings.md says the same words", () => {
+  const { HELP, helpTable } = require("../core/settings.js");
+  const wanted = [...new Set(Object.values(FILE_KEYS) as string[])];
+  expect(wanted.filter((k) => !(typeof HELP[k] === "string" && HELP[k].trim()))).toEqual([]);
+  const doc = readFileSync(join(ROOT, "docs/settings.md"), "utf8");
+  const block = doc.match(/<!-- settings-help -->\n([\s\S]*?)<!-- end settings-help -->/)?.[1];
+  expect(block, "docs/settings.md's tooltip table is stale: run bun bin/settings-help").toBe(helpTable());
+});
+
+test("each row the web app draws itself shows its tooltip", () => {
+  const { WEB_OWN } = require("../core/settings.js");
+  const web = ["web/src/settings.tsx", "web/plugins/shortcuts/client.tsx", "web/plugins/analytics/client.tsx"].map((f) => readFileSync(join(ROOT, f), "utf8")).join("\n");
+  const own = [...WEB_OWN.filter((k: string) => !k.endsWith("@")), ...new Set((Object.values(FILE_KEYS) as string[]).filter((k) => k.startsWith("web:")))];
+  expect(own.filter((k: string) => !web.includes(`"${k}"`) && !web.includes(`HELP['${k}']`))).toEqual([]);
+  // (help="key", or the key as a row's help); the service's rows (ServiceRow), and every machine's own limits (limitsDialog), by their key
+  expect([web.includes("help: row.key"), web.includes("help={row.key}")]).toEqual([true, true]);
+  // every key the web names is one HELP has (a typo would draw no ⓘ), and every device row's text is used
+  const { HELP } = require("../core/settings.js");
+  const named = [...web.matchAll(/help="([^"]+)"|"(role\.\w+)"/g)].map((m) => m[1] ?? m[2]);
+  expect(named.filter((k) => !HELP[k])).toEqual([]);
+  expect(Object.keys(HELP).filter((k) => k.startsWith("device.") && !named.includes(k))).toEqual([]);
 });

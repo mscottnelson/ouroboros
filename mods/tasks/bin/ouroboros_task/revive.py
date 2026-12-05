@@ -295,7 +295,7 @@ RESTARTS = os.path.join(STORE, ".restarts.json")   # {address: when its restart 
 RESTART_GAP_MS = 5 * 60000                          # a failed restart is tried again after this long, never in a loop
 # What says where an Assistant lives (its space, tab or chat), carried to the new one as restart.sh does.
 PLACE_LABELS = ("ouroboros.space", "ouroboros.tab", "ouroboros.coordinator.space", "ouroboros.coordinator.tab", "ouroboros.chat",
-                "ouroboros.chat.slot", "ouroboros.chat.origin", "ouroboros.stream")
+                "ouroboros.chat.slot", "ouroboros.chat.origin", "ouroboros.stream", "ouroboros.dreamer")
 
 
 def restart_assistant(k, message):
@@ -337,7 +337,7 @@ def restart_assistant(k, message):
         elif message:
             from . import archetypes, templates   # its space's Guide archetype, else the assistant template as it is
             one = archetypes.guide_template(labels.get("ouroboros.coordinator.space") or labels.get("ouroboros.space"),
-                                            name="lead" if labels.get("ouroboros.stream") else None)
+                                            name=labels.get("ouroboros.dreamer") or ("lead" if labels.get("ouroboros.stream") else None))
             try:
                 r = run([*base, one or "assistant", message])
             finally:

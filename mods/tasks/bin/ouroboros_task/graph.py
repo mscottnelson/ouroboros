@@ -548,14 +548,19 @@ def derive(lists, guides, terms, machine, streams=()):
         # a space id is its machine's own: one reached over a link carries the route, as the web app's place id does
         sp = g.get("space") and (f"{g['route']}/{g['space']}" if g.get("route") else g["space"])
         st = filed.get(bare(g.get("space") or "")) if i != "okeanos" else None
+        sid = st["id"] if st else g.get("stream")   # filed by its space in the sidebar, else its own label's
         node(i, "okeanos" if i == "okeanos" else "guide", state=state, machine=g.get("machine"), address=g["target"],
-             space=sp or None, name=g.get("space_name"), stream=st and st["id"], stream_name=st and (st.get("name") or st["id"]))
+             space=sp or None, name=g.get("dreamer") or g.get("space_name"), stream=sid,
+             stream_name=(st.get("name") or st["id"]) if st else sid)
         if sp:
             node(f"space:{sp}", "space", name=g.get("space_name"), machine=g.get("machine"))
             edge(i, "in-space", f"space:{sp}")
-            if st:
-                node(f"stream:{st['id']}", "stream", name=st.get("name"))
-                edge(f"space:{sp}", "in-stream", f"stream:{st['id']}")
+            if sid:
+                node(f"stream:{sid}", "stream", name=st and st.get("name"), machine=g.get("machine"))
+                edge(f"space:{sp}", "in-stream", f"stream:{sid}")
+        elif sid:   # a stream's own Guide (its lead, a dreamer): in no space
+            node(f"stream:{sid}", "stream", name=st and st.get("name"), machine=g.get("machine"))
+            edge(i, "in-stream", f"stream:{sid}")
         if local:
             gid[g["address"]] = i
             by_space.setdefault(g.get("space"), i)

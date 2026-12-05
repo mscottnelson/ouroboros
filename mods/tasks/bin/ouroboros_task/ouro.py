@@ -325,9 +325,9 @@ def who(terminal):
     labels = k.get("labels") or {}
     if labels.get("ouroboros.role") == "coordinator" or k.get("template") in ASSISTANT_TEMPLATES:
         space = bare(labels.get("ouroboros.coordinator.space") or labels.get("ouroboros.space"))
-        lead = labels.get("ouroboros.stream")
-        w = {"kind": "guide", "space": space, "archetype": "lead" if lead else archetypes.guide_name(space) or "guide",
-             "stream": lead, "lead": bool(lead)}
+        stream, dreamer = labels.get("ouroboros.stream"), labels.get("ouroboros.dreamer")   # a dreamer: one of its Guides
+        w = {"kind": "guide", "space": space, "stream": stream, "lead": bool(stream) and not dreamer,
+             "archetype": dreamer or ("lead" if stream else archetypes.guide_name(space) or "guide")}
     elif labels.get("ouroboros.task"):
         t = task_of(labels["ouroboros.task"])
         w = {"space": bare(labels.get("ouroboros.task.space") or t.get("space")), "task": t.get("ref"), "title": t.get("title"),
