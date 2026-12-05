@@ -3,7 +3,8 @@ when every one passes (held for the person under `dreamers.apply: propose`), and
 undo() reverses them. A change is {path, text}, text None to delete. Policy is a file in the person's archetypes or
 rules folder; everything else is out of reach, and mechanism (MECHANISM) is named as such in the counterexample.
 due() is the cadence the scheduler checks (scheduler.dream_pass), and start() starts a dream. garden() is the Gardener's
-dream: survey() finds the rules that never fire and the seeds over BUDGETS, and memory drops (graph `compress`, a change
+dream: survey() finds the rules that never fire and the seeds over BUDGETS, its scripts (script_dir()) measure and
+rewrite what agents and the person see, and memory drops (graph `compress`, a change
 {memory, scope}) are checked and journaled as proposals, never applied. reassess() is the Reassessor's: a low-scoring
 or idle archetype's rewrite runs as a variant beside it (variant(), a share of picks) until the scores separate, and a
 role file's is a proposal ({role, text}). route() is the Router's: the scorecards' ranking as routing.json's weights.
@@ -15,8 +16,11 @@ its row of "Dreamers": what it applies, and what it only proposes ({propose: <ki
 
 import json
 import os
+import ast
 import re
 import secrets
+import subprocess
+import sys
 
 from . import archetypes, base, rules, templates
 from .base import Fail
@@ -75,6 +79,8 @@ def _kind(p):
         return "channels"
     if p == _real(policies_path()):
         return "policies"
+    if os.path.dirname(p) == _real(script_dir()) and SCRIPT.fullmatch(os.path.basename(p)):
+        return "script"
     for kind, d in (("archetype", archetypes.own_dir()), ("rule", rules.root()), ("variant", variant_dir())):
         if os.path.dirname(p) == _real(d) and p.endswith(".md") and \
                 (kind == "rule" or archetypes.NAME.fullmatch(os.path.basename(p)[:-3])):
@@ -158,7 +164,7 @@ ROWS = {
     "dreamer-cartographer": {"membership", "propose nest", "propose merge", "propose split", "propose stream"},
     "dreamer-reassessor": {"variant", "retire variant", "archetype", "role", "policies", "retire policies"},
     "dreamer-router": {"routing", "retire routing"},
-    "dreamer-gardener": {"rule", "retire rule", "archetype", "memory"},
+    "dreamer-gardener": {"rule", "retire rule", "archetype", "memory", "script", "retire script", "propose task"},
     "dreamer-ouroboros": {"retire archetype", "retire rule", "retire variant", "propose task", "propose setting",
                           "propose hook"},
     "dreamer-architect": {"channels", "retire channels", "propose guide"},
@@ -257,6 +263,8 @@ def check(changes, g=None, dreamer=None):
                         "absolute path, in the person's archetypes or rules folder"})
         elif kind == "archetype":
             arch.append((p, text))
+        elif kind == "script" and text is not None:
+            out += [{"check": k, "path": p, "counterexample": f"{p}: {why}"} for k, why in _script(text)]
         elif kind == "channels":
             try:
                 text is None or parse_channels(text)
@@ -476,20 +484,170 @@ def garden(now, shorter=None):
 
 def _garden(now, shorter, g):
     s = survey(now, g)
+    ran, said = run_scripts(now)
     changes = [{"path": r["path"], "text": None} for r in s["never_fired"]]
     changes += [{"path": r["path"], "text": shorter[r["path"]]} for r in s["over_budget"] if r["path"] in shorter]
+    for n, o in ran:   # each script's changes checked alone, so one refused script never holds back the rest
+        taken = {_real(c["path"]) for c in changes if isinstance(c.get("path"), str)}
+        bad = check(o["changes"], g, "dreamer-gardener") or \
+            [{"counterexample": f"{c['path']} is changed elsewhere in this dream"} for c in o["changes"]
+             if "path" in c and _real(c["path"]) in taken]
+        if bad:
+            said.append(f"{n}'s changes refused: {bad[0]['counterexample']}")
+        else:
+            changes += o["changes"]
     kept, held = [], []
     for m in s["memory"]:
         bad = check([m], g)
         (held if bad else kept).append((m, bad))
     days = WINDOW // DAY
     evidence = "; ".join([f"{r['id']}: no injection in {days} days ({s['rows']} log rows)" for r in s["never_fired"]] +
-                         [f"{r['id']}: {r['n']} characters, budget {BUDGETS[_kind(r['path'])]}" for r in s["over_budget"]])
+                         [f"{r['id']}: {r['n']} characters, budget {BUDGETS[_kind(r['path'])]}" for r in s["over_budget"]] +
+                         [f"{n}: {json.dumps(o.get('measure'))[:400]}" for n, o in ran if "measure" in o])
     over = {r["path"] for r in s["over_budget"]}
     saw = "; ".join([f"{r['id']} over budget, no shorter words given" for r in s["over_budget"] if r["path"] not in shorter] +
                     [f"{p}: shorter words given but it is not over budget, left as is" for p in shorter if p not in over] +
-                    [f"compress proposed dropping {m['memory']}, refused: {bad[0]['counterexample']}" for m, bad in held])
+                    [f"compress proposed dropping {m['memory']}, refused: {bad[0]['counterexample']}" for m, bad in held] +
+                    said)
     return dream("dreamer-gardener", changes + [m for m, _ in kept], saw=saw, evidence=evidence, g=g)
+
+
+# ---- the Gardener's scripts: measurements and rewriters it writes as policy, vetted before they land or run --------
+
+SCRIPT = re.compile(r"[a-z0-9][a-z0-9_-]*\.py")
+READS = {"json", "os", "re", "sys", "glob", "pathlib", "collections", "math", "statistics", "hashlib", "difflib",
+         "itertools", "functools", "textwrap", "string", "fnmatch", "unicodedata", "heapq", "bisect", "datetime", "time"}
+WRITES = {"system", "remove", "unlink", "rename", "renames", "replace", "rmdir", "removedirs", "makedirs", "mkdir",
+          "write", "writelines", "write_text", "write_bytes", "popen", "truncate", "ftruncate", "chmod", "chown",
+          "symlink", "link", "symlink_to", "hardlink_to", "chflags", "lchflags", "setxattr", "removexattr", "lchmod",
+          "lchown", "f_globals", "f_locals", "f_back", "f_builtins", "gi_frame", "tb_frame", "cr_frame", "ag_frame", "touch", "kill", "killpg", "fork", "fdopen", "putenv",
+          "unsetenv", "chdir", "utime", "mkfifo", "mknod", "startfile"}
+RUNS = {"exec", "eval", "compile", "__import__", "getattr", "setattr", "delattr", "globals", "vars", "locals",
+        "breakpoint", "input"}
+SCRIPT_TIMEOUT = 60   # seconds a script may run in a dream
+# The vet's second half, at run time: an audit hook (argv[1]: mechanism folders) refuses before the script's first line
+# any write, delete, process, socket or native code, and any read under mechanism. A vet, not an OS sandbox.
+GUARD = r"""
+import json, os, sys
+(deny, allow), script = json.loads(sys.argv[1]), sys.argv[2]
+allow += [os.path.realpath(x) for x in (sys.prefix, sys.base_prefix, os.path.dirname(os.__file__))]
+W = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
+# Everything the hook uses is bound now, so nothing the script rebinds later reaches it.
+def hook(ev, args, _any=any, _int=int, _is=isinstance, _rp=os.path.realpath, _type=type, _str=str, _bytes=bytes, _deny=tuple(deny), _allow=tuple(allow),
+         _W=W, _No=PermissionError, _NoMod=ImportError, _pre=frozenset(("subprocess", "socket", "ctypes", "shutil", "winreg", "gc")),
+         _mods=frozenset(("_posixsubprocess", "subprocess", "_socket", "socket", "_ctypes", "ctypes", "_winapi", "msvcrt",
+                          "multiprocessing", "_multiprocessing", "pty", "fcntl", "mmap", "shutil", "importlib")),
+         _evs=frozenset({
+            "os.remove", "os.rename", "os.rmdir", "os.mkdir", "os.chmod", "os.chown", "os.symlink", "os.link",
+            "os.truncate", "os.utime", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork", "os.forkpty",
+            "os.kill", "os.killpg", "os.putenv", "os.unsetenv", "os.chdir", "os.startfile", "os.chflags", "os.setxattr",
+            "os.removexattr", "os.lchflags", "sys.addaudithook", "sys._getframe", "sys._current_frames", "object.__getattr__"})):
+    if ev in ("open", "os.listdir", "os.scandir", "glob.glob", "os.stat"):
+        p = args[0] if args else "."
+        if ev == "open" and (_is(p, _int) or _any(c in (args[1] or "") for c in "wax+") or (args[2] or 0) & _W):
+            raise _No("a Gardener script writes nothing")
+        if _type(p) not in (_str, _bytes):   # a path object could answer one path here and another to open
+            raise _No("a Gardener script opens by a plain string path")
+        r = _rp(p.decode() if _is(p, _bytes) else p)
+        inside = lambda ds: _any(r == d or r.startswith(d + "/") for d in ds)
+        if inside(_deny) or not inside(_allow):
+            raise _No(r + " is not handed to a Gardener script")
+    elif ev == "import" and args[0].split(".")[0] in _mods:
+        raise _NoMod("a Gardener script may not import " + args[0])
+    elif ev.split(".")[0] in _pre or ev in _evs:
+        raise _No("a Gardener script may not " + ev)
+sys.argv = [script]
+import runpy
+sys.addaudithook(hook)
+runpy.run_path(script, run_name="__main__")
+"""
+
+
+def script_dir():
+    """gardener/, beside the person's archetypes folder: the Gardener's scripts."""
+    return os.path.join(os.path.dirname(archetypes.own_dir().rstrip("/")), "gardener")
+
+
+def _script(text):
+    """[(check, why)] for a script's words: it names no mechanism path, writes and runs nothing (its rewrites are
+    printed as changes, which the dream checks), and imports only READS. GUARD enforces the same at run time, and
+    holds its reads to the folders it is handed."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError as e:
+        return [("script", f"it doesn't parse: {e.msg}, line {e.lineno}")]
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            v = n.value.strip()
+            p = _real(os.path.expanduser(v)) if v.startswith(("/", "~")) and "\n" not in v else None
+            hit = "Ouroboros's code" if "ouroboros_task" in v else \
+                next((what for d, what in mechanism() if p and _under(p, d)), None)
+            if hit:
+                out.append(("mechanism", f"it names {v!r}, {hit}: a script reads only what it is handed"))
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            mods = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""]
+            out += [("script", f"it imports {m}: only {', '.join(sorted(READS))}") for m in mods
+                    if m.split(".")[0] not in READS or (isinstance(n, ast.ImportFrom) and n.level)]
+            out += [("script", f"it imports {a.name}: a script writes and runs nothing") for a in n.names
+                    if isinstance(n, ast.ImportFrom) and (a.name in WRITES | RUNS | {"open", "modules", "*"} or
+                                                          a.name.startswith(("_", "exec", "spawn", "posix_spawn")))]
+        elif isinstance(n, ast.Attribute) and isinstance(n.ctx, (ast.Store, ast.Del)):
+            out.append(("script", f"it sets .{n.attr}: a script changes no module's or object's attributes"))
+        elif isinstance(n, ast.Attribute) and (n.attr.startswith("_") or n.attr in WRITES | {"open", "modules", "Formatter", "get_field"} or
+                                               n.attr.startswith(("exec", "spawn", "posix_spawn"))):
+            out.append(("script", f"it uses .{n.attr}: a script writes and runs nothing, it prints its changes"))
+        elif isinstance(n, ast.Name) and n.id in RUNS | {"__builtins__"}:
+            out.append(("script", f"it uses {n.id}: a script runs no code but its own"))
+        elif isinstance(n, ast.Call) and (getattr(n.func, "id", None) == "open" or getattr(n.func, "attr", None) == "open"):
+            mode = (n.args[1:2] or [k.value for k in n.keywords if k.arg == "mode"] or [ast.Constant("r")])[0]
+            if not (isinstance(mode, ast.Constant) and isinstance(mode.value, str) and set(mode.value) <= set("rbt")):
+                out.append(("script", "it opens a file other than to read it"))
+    return out
+
+
+def run_scripts(now):
+    """Run each script in script_dir() that passes _script(), its inputs as JSON on stdin; it prints one JSON object,
+    {measure, changes}. -> ([(name, output)], [what went wrong, for the journal])."""
+    try:
+        names = sorted(f for f in os.listdir(script_dir()) if SCRIPT.fullmatch(f))
+    except OSError:
+        return [], []
+    given = json.dumps({"now": now, "rules": rules.root(), "archetypes": archetypes.own_dir(), "context_log": _log(now - WINDOW),
+                        "budgets": BUDGETS})
+    ran, said = [], []
+    for f in names:
+        p = os.path.join(script_dir(), f)
+        try:
+            bad = _script(_read(p) or "")
+        except (OSError, ValueError) as e:
+            bad = [("script", f"it can't be read: {type(e).__name__}")]
+        if bad:
+            said.append(f"{f} not run: {bad[0][1]}")
+            continue
+        try:
+            dirs = json.dumps([[_real(d) for d, _ in mechanism()],
+                               [_real(d) for d in (rules.root(), archetypes.own_dir(), script_dir())]])
+            r = subprocess.run([sys.executable, "-I", "-B", "-c", GUARD, dirs, p], input=given, capture_output=True, text=True,
+                               timeout=SCRIPT_TIMEOUT, cwd=script_dir(), env={k: os.environ[k] for k in ("PATH", "HOME") if k in os.environ})
+        except (OSError, subprocess.TimeoutExpired) as e:
+            said.append(f"{f} failed: {type(e).__name__}")
+            continue
+        try:
+            o = json.loads(r.stdout) if r.returncode == 0 else None
+        except ValueError:
+            o = None
+        if not isinstance(o, dict):
+            said.append(f"{f} failed: exit {r.returncode}, " + (r.stderr.strip().splitlines() or ["no JSON object"])[-1][:200])
+            continue
+        cs = o.get("changes") or []
+        ok = isinstance(cs, list) and all(isinstance(c, dict) and (
+            set(c) <= {"path", "text"} and isinstance(c.get("path"), str) and isinstance(c.get("text", ""), (str, type(None)))
+            or isinstance(c.get("propose"), str) and "path" not in c) for c in cs)
+        if not ok:
+            said.append(f"{f}'s changes ignored: only {{path, text}} or {{propose, why}} in a list")
+        ran.append((f, {**o, "changes": cs if ok else []}))
+    return ran, said
 
 
 # ---- the Reassessor and the Router -----------------------------------------------------------------------------
