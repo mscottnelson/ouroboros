@@ -244,9 +244,10 @@ class Cadence(unittest.TestCase):
             self.addCleanup(m.stop)
         from ouroboros_task import scheduler
         self.scheduler = scheduler
-        h = mock.patch("ouroboros_task.home.main_here", return_value=True)
-        h.start()
-        self.addCleanup(h.stop)
+        for p in (mock.patch("ouroboros_task.home.main_here", return_value=True),
+                  mock.patch.object(dreams, "on", return_value=dreams.DREAMERS, create=True)):   # every dreamer on
+            p.start()
+            self.addCleanup(p.stop)
         self.t0 = 1_800_000_000_000
 
     def start(self, dreamer, why):
@@ -297,6 +298,15 @@ class Cadence(unittest.TestCase):
         with mock.patch("ouroboros_task.home.main_here", return_value=False):
             self.assertEqual(self.tick(self.t0 + 2 * HOUR), [])
 
+    def test_only_the_dreamers_that_are_on_start(self):
+        self.tick(self.t0)
+        self.done(self.t0 + HOUR, dreams.THRESHOLD // 2)
+        self.evs += [{"t": self.t0 + HOUR, "e": "task.added"}] * dreams.SIGNAL_SCALE   # the Cartographer is due
+        with mock.patch.object(dreams, "on", return_value=("dreamer-gardener",), create=True):
+            self.assertEqual(self.tick(self.t0 + 2 * HOUR), [])
+        with mock.patch.object(dreams, "on", return_value=("dreamer-gardener", "dreamer-cartographer"), create=True):
+            self.assertEqual(self.tick(self.t0 + 2 * HOUR), ["dreamer-cartographer"])
+
     def test_a_failed_start_is_tried_again_next_round(self):
         self.tick(self.t0)
         self.done(self.t0 + HOUR, 10 * dreams.THRESHOLD)
@@ -324,6 +334,52 @@ class StartDream(unittest.TestCase):
         argv = run.call_args[0][0]
         self.assertIn("ouroboros.dreamer=dreamer-router", argv)
         self.assertIn("Dream now (past its threshold)", argv[-1])
+
+    def test_only_the_gardener_is_on_until_settings_say(self):
+        for file, want in (({}, ("dreamer-gardener",)), ({"everywhere": {"dreamers": {"on": []}}}, ()),
+                           ({"everywhere": {"dreamers": {"on": ["router", "gardener", "x"]}}}, ("dreamer-router", "dreamer-gardener"))):
+            with mock.patch.object(dreams, "read_settings", return_value=file):
+                self.assertEqual(dreams.on(), want)
+
+    def test_the_default_is_the_settings_page_s(self):
+        with open(os.path.join(ROOT, "core", "settings.js")) as f:
+            self.assertIn(f'dreamers: {{ on: {json.dumps([d.removeprefix("dreamer-") for d in dreams.ON])} }}', f.read())
+
+    def test_it_starts_in_the_start_folder_as_a_guide_of_the_dreamers_stream(self):
+        ok = mock.Mock(returncode=0, stdout="{}", stderr="")
+        with mock.patch.object(base, "hc_json", return_value={"terminals": []}), \
+                mock.patch("ouroboros_task.archetypes.guide_template", return_value=None), \
+                mock.patch("ouroboros_task.settings.start_folder", return_value="/home/x/Code"), \
+                mock.patch.object(base, "run", return_value=ok) as run:
+            dreams.start("dreamer-gardener", "past its threshold")
+        argv = run.call_args[0][0]
+        self.assertEqual(argv[argv.index("--cwd") + 1], "/home/x/Code")
+        self.assertIn(f"ouroboros.stream={dreams.STREAM}", argv)
+
+
+class StartFolder(unittest.TestCase):
+    """A Guide Ouroboros starts on its own begins where New space does (core/newspace.js startCandidates), never in ~,
+    which Claude Code doesn't trust."""
+
+    def test_the_setting_else_code_else_dev_else_home(self):
+        from ouroboros_task import settings
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, True)
+        on = lambda v: mock.patch.object(settings, "machine_option", lambda name, default=None, machine=None: v)
+        with mock.patch.object(settings, "HOME", home), on(None):
+            self.assertEqual(settings.start_folder(), home)
+            os.mkdir(os.path.join(home, "dev"))
+            self.assertEqual(settings.start_folder(), os.path.join(home, "dev"))
+            os.mkdir(os.path.join(home, "Code"))
+            self.assertEqual(settings.start_folder(), os.path.join(home, "Code"))
+            with on(" ~/work "):
+                self.assertEqual(settings.start_folder(), os.path.join(home, "Code"))   # not a folder there
+                os.mkdir(os.path.join(home, "work"))
+                self.assertEqual(settings.start_folder(), os.path.join(home, "work"))
+        with open(os.path.join(ROOT, "core", "newspace.js")) as f:
+            js = f.read()
+        self.assertIn(f'export const START_DEFAULT = "{settings.START_FOLDERS[0]}";', js)
+        self.assertIn(", ".join(["START_DEFAULT", *(f'"{d}"' for d in settings.START_FOLDERS[1:])]) + "]", js)
 
 
 class Gardener(unittest.TestCase):
