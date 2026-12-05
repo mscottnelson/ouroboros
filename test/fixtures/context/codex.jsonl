@@ -1,0 +1,6 @@
+{"timestamp":"2026-12-04T09:00:00.000Z","type":"session_meta","payload":{"id":"s-1","cwd":"~/dev/shop","cli_version":"0.173.0","source":"cli"}}
+{"timestamp":"2026-12-04T09:00:01.000Z","type":"turn_context","payload":{"model":"gpt-6-astra","effort":"medium"}}
+{"timestamp":"2026-12-04T09:00:09.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":540000},"last_token_usage":{"input_tokens":179950,"cached_input_tokens":0,"output_tokens":50,"reasoning_output_tokens":0,"total_tokens":180000},"model_context_window":258400},"rate_limits":{"primary":{"used_percent":1.0}}}}
+{"timestamp":"2026-12-04T10:14:00.000Z","type":"compacted","payload":{"message":"summary of the work so far","replacement_history":[]}}
+{"timestamp":"2026-12-04T10:14:00.100Z","type":"event_msg","payload":{"type":"context_compacted"}}
+{"timestamp":"2026-12-04T10:15:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":93000},"last_token_usage":{"input_tokens":30950,"cached_input_tokens":0,"output_tokens":50,"reasoning_output_tokens":0,"total_tokens":31000},"model_context_window":258400},"rate_limits":{"primary":{"used_percent":1.0}}}}

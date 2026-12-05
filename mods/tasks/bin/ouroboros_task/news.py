@@ -18,6 +18,7 @@ from .agents import (
 )
 from .sessions import session_of
 from .launch import coordinator_in, coordinators, everything_of, home_spaces, tilde_of
+from .scope import up
 from .store import locate, read_list, Store, store_files
 from .output import line, minutes, view
 
@@ -33,6 +34,9 @@ from .output import line, minutes, view
 NEWS = os.path.join(STORE, ".news.json")
 NEWS_SETTLE_MS = 5000          # a line waits this long for others of the same moment
 NEWS_KEEP_MS = 6 * 3600000     # undelivered (no Guide to tell) this long: dropped
+ESCALATE_AFTER_MS = 120000     # what needs deciding waits this long for its space's Guide, then climbs a level (scope.up)
+# What climbs when its space's Guide can't take it; the rest waits for that Guide.
+ESCALATE = {"needs-you", "failed", "start-blocked", "accept-failed"}
 QUIET_MS = 20 * 60000          # Working with nothing happening this long: stalled
 
 
@@ -91,8 +95,9 @@ def news_line(s, t, v, event, words=None):
 
 
 def guide_blocks(told, spaces, every, outbox, current):
-    """A space's Guide stopped at its CLI's start screen: start-blocked news to Okeanos, once per block (told: {space:
-    address}). Okeanos's own can't be told: its chat's start-screen card is the person's."""
+    """A space's Guide stopped at its CLI's start screen: start-blocked news one level up (its stream's lead, else
+    Okeanos), once per block (told: {space: address}). Okeanos's own can't be told: its chat's start-screen card is
+    the person's."""
     names = {str(sp.get("id")): sp.get("name") for sp in spaces}
     for addr in coordinators() if every else []:
         k = hc_json("get", addr) or {}
@@ -113,7 +118,7 @@ def guide_blocks(told, spaces, every, outbox, current):
         name = re.sub(r"[`<>\s]+", " ", str(names[sid] or sid)).strip()
         attr = lambda x: str(x).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
         text = f"The Guide of {name} {start_words(startup)}".replace("<", "‹").replace(">", "›")
-        outbox.append({"key": key, "space": every, "folder": None, "event": "start-blocked", "status": "needs", "stall": None,
+        outbox.append({"key": key, "space": sid, "up": True, "folder": None, "event": "start-blocked", "status": "needs", "stall": None,
                        "text": f'<ouroboros-news guide="{attr(name)}" event="start-blocked">{text}</ouroboros-news>', "at": now()})
 
 
@@ -287,11 +292,9 @@ def news_pass(report, folder=None):
                     # A failed command's line stands apart: it neither replaces nor is replaced.
                     outbox[:] = [x for x in outbox if not (x["key"] == key and not APART & {ev, x["event"]}
                                                            and (x["event"] == ev or ev != "stalled"))]
-                    to = told_in(bare(t["space"]))
-                    # A start-up block goes to Okeanos too: its own Guide may be the one that can't be told.
-                    for sp in [to] + ([every] if ev == "start-blocked" and every and every != to else []):
-                        outbox.append({"key": key, "space": sp, "folder": os.path.basename(s.loc["folder"]), "event": ev, "status": v["status"],
-                                       "stall": stall[0] if ev == "stalled" else None, "text": text, "at": now()})
+                    # To its space's Guide only: what it can't take climbs a level when sent (scope.up).
+                    outbox.append({"key": key, "space": told_in(bare(t["space"])), "folder": os.path.basename(s.loc["folder"]), "event": ev,
+                                   "status": v["status"], "stall": stall[0] if ev == "stalled" else None, "text": text, "at": now()})
             ids = {str(t["id"]) for t in s.data["tasks"]}
             for k in [k for k in mine if k not in ids and k != "_init"]:
                 mine.pop(k)
@@ -307,11 +310,15 @@ def news_pass(report, folder=None):
             return True  # another folder's task: not looked at this time; a failed command's line is news either way
         return bool(c) and (c["stall"] == x["stall"] if x["event"] == "stalled" else c["status"] == x["status"])
     outbox[:] = [x for x in outbox if holds(x) and now() - x["at"] < NEWS_KEEP_MS]
+    stuck = {k[len("guide:"):] for k, c in current.items() if k.startswith("guide:")}  # Guides waiting at their own start
     for space in dict.fromkeys(x["space"] for x in outbox):
         batch = [x for x in outbox if x["space"] == space]
         if now() - min(x["at"] for x in batch) < NEWS_SETTLE_MS:
             continue
-        to = coordinator_in(space)
+        to = None if space in stuck else coordinator_in(space)
+        if not to:  # escalation, one level up the tree: its stream's lead, else Okeanos (docs/ouroboros.md)
+            batch = [x for x in batch if x["event"] in ESCALATE and (x.get("up") or now() - x["at"] >= ESCALATE_AFTER_MS)]
+            to = up(space, every) if batch else None
         k = hc_json("get", to) if to else None
         if to and news_send(to, "\n".join(x["text"] for x in batch)):
             outbox[:] = [x for x in outbox if x not in batch]

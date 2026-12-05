@@ -2,13 +2,13 @@
 // minimap, labelled in a map with pan, zoom and a legend. A click on a node goes there. The graph comes from GET /api/graph
 // (service/graph.ts), asked again every few seconds and sent again only when the graph's `changes` moved.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { definePlugin, getState, go, has, openTask, setUI } from '@client/kernel.ts'
+import { definePlugin, getState, go, has, openTask, setUI, useSnap } from '@client/kernel.ts'
 import { openDialog } from '@client/overlay.tsx'
 import { cx, IB } from '@client/ui.tsx'
-import { everything } from '@shared/view.ts'
+import { everything, isEverything } from '@shared/view.ts'
 import { openChat } from '../fleet/client.tsx'
 import { makeFeed } from './feed.ts'
-import { DENSE, dagOf, flat, FULL, layout, LEVEL_WORD, targetOf, type DagNode, type Layout, type Level } from './dag.ts'
+import { compactedWords, contextLabel, contextOf, DENSE, dagOf, flat, FULL, layout, LEVEL_WORD, pctOf, sizeWords, targetOf, type AgentContext, type DagNode, type Layout, type Level } from './dag.ts'
 import './loop.css'
 
 /* ---------- the feed: one poll for the page, while anything shows the map ---------- */
@@ -27,6 +27,31 @@ function useGraph() {
 function useLayout() {
   const { graph: g, error: err } = useGraph()
   return { ...useMemo(() => { const root = dagOf(g ?? { at: 0, nodes: [], edges: [] }); return { root, lay: layout(root, FULL), mini: layout(root, DENSE) } }, [g]), ready: !!g, error: err }
+}
+
+/* ---------- an agent's context: a small gauge, and when it was compacted ---------- */
+
+/** a ring filled to how full its context is and its percent (its tokens when the window isn't known), then
+ *  "compacted 2× · auto 10:14" (short: "2×") */
+export function ContextGauge({ c, short }: { c: AgentContext; short?: boolean }) {
+  const p = pctOf(c), r = 5, len = 2 * Math.PI * r
+  const words = [sizeWords(c), short ? (c.compactions ? `${c.compactions}×` : '') : compactedWords(c)].filter(Boolean).join(' · ')
+  return (
+    <span className={cx('ctxg', heat(p))} role="img" aria-label={contextLabel(c)}>
+      {p !== null && <svg viewBox="0 0 14 14" aria-hidden="true"><circle className="bg" cx={7} cy={7} r={r} /><circle className="fg" cx={7} cy={7} r={r} strokeDasharray={`${(len * p) / 100} ${len}`} transform="rotate(-90 7 7)" /></svg>}
+      <span aria-hidden="true">{words}</span>
+    </span>
+  )
+}
+const heat = (p: number | null) => (p === null ? undefined : p >= 90 ? 'hot' : p >= 75 ? 'warm' : undefined)
+
+/** after an agent's model line: a task's agent's gauge, or a space's Guide's; `line`: an open task's own line */
+function AgentMark({ task, place, short, line }: { task?: string; place?: string; short?: boolean; line?: boolean }) {
+  const { graph } = useGraph()
+  const snap = useSnap()
+  const c = contextOf(graph, { task, place, everything: !!(place && snap && isEverything(snap, place)) })
+  if (!c) return null
+  return line ? <div className="status ctxline"><ContextGauge c={c} /></div> : <><span aria-hidden="true"> · </span><ContextGauge c={c} short={short} /></>
 }
 
 /* ---------- going there ---------- */
@@ -74,13 +99,16 @@ function Drawing({ lay, mini, onPick }: { lay: Layout; mini?: boolean; onPick?: 
       })}
       {lay.boxes.map((b) => (
         <g key={b.n.id} className={cx('nd', `k-${b.n.kind}`, `l-${b.n.level}`)} transform={`translate(${b.x} ${b.y})`} data-node={b.n.id}
-          {...(onPick && targetOf(b.n) ? { role: 'button', tabIndex: 0, 'aria-label': `${b.n.label}, ${b.n.role}, ${LEVEL_WORD[b.n.level]}${b.n.machine ? ` on ${b.n.machine}` : ''}`, onClick: () => onPick(b.n), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(b.n) } } } : {})}>
+          {...(onPick && targetOf(b.n) ? { role: 'button', tabIndex: 0, 'aria-label': `${b.n.label}, ${b.n.role}, ${LEVEL_WORD[b.n.level]}${b.n.machine ? ` on ${b.n.machine}` : ''}${b.n.ctx ? `, ${contextLabel(b.n.ctx)}` : ''}`, onClick: () => onPick(b.n), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(b.n) } } } : {})}>
           <rect width={w} height={h} rx={mini ? h / 2 : 8} />
+          {/* its context: a bar along the box's foot, a line under the minimap's dot */}
+          {b.n.ctx && pctOf(b.n.ctx) !== null && <rect className={cx('ctxbar', heat(pctOf(b.n.ctx)))} x={mini ? 0 : 6} y={mini ? h + 1 : h - 1.5} width={Math.max(mini ? 1 : 2, ((w - (mini ? 0 : 12)) * pctOf(b.n.ctx)!) / 100)} height={mini ? 1.5 : 3} rx={mini ? 0.75 : 1.5} />}
           {!mini && (
             <>
               <circle className="dot" cx={11} cy={h / 2} r={4} />
               <text className="t1" x={21} y={14} clipPath="url(#lmclip)">{clip(b.n.label, 18)}</text>
-              <text className="t2" x={21} y={27} clipPath="url(#lmclip)">{clip([b.n.role, LEVEL_WORD[b.n.level], b.n.machine].filter(Boolean).join(' · '), 22)}</text>
+              {/* its context first, in its role's and machine's place (both stay in its label) */}
+              <text className="t2" x={21} y={27} clipPath="url(#lmclip)">{clip((b.n.ctx ? [ctxShort(b.n.ctx), LEVEL_WORD[b.n.level]] : [b.n.role, LEVEL_WORD[b.n.level], b.n.machine]).filter(Boolean).join(' · '), 22)}</text>
             </>
           )}
         </g>
@@ -88,6 +116,7 @@ function Drawing({ lay, mini, onPick }: { lay: Layout; mini?: boolean; onPick?: 
     </>
   )
 }
+const ctxShort = (c: AgentContext) => [sizeWords(c), c.compactions ? `${c.compactions}×` : ''].filter(Boolean).join(' ')
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
 /* ---------- the minimap, at the list's foot ---------- */
@@ -192,6 +221,7 @@ export default definePlugin({
   name: 'loop',
   setup(reg) {
     reg.sideFoot.push(Minimap)
+    reg.agentMarks.push(AgentMark)
     reg.commands.push({ id: 'loop.open', title: 'Open the loop map', area: 'Go to', icon: 'branch', keys: ['G L'], words: 'dag graph tree minimap okeanos guides agents subagents streams loop', run: openMap })
   },
 })

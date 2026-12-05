@@ -54,7 +54,7 @@ function ChatHeader({ snap, thread, place, scrolled }: { snap: Snapshot; thread:
           </button>
           <HeaderPath snap={snap} place={place} />
         </div>
-        <span className="t2"><PickSummary pick={pick} cat={cat} /></span>
+        <span className="t2"><PickSummary pick={pick} cat={cat} />{registry.agentMarks.map((M, i) => <M key={i} place={place.id} short={phone} />)}</span>
       </div>
       {registry.header.filter((h) => !phone || h.phone).map((h, i) => <h.View key={i} thread={thread} />)}
     </header>

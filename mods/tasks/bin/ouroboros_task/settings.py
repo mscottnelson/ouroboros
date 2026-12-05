@@ -1041,6 +1041,21 @@ def agent_key(argv):
     return os.path.basename(argv[0])
 
 
+# One agent key in both: Ouroboros's own label first, then the harness label an agent's own SessionStart tooling sets.
+AGENT_LABELS = ("ouroboros.agent", "agent.harness")
+
+
+def agent_labels(key):
+    """hc run's --label words naming `key` in both agent labels."""
+    return [w for name in AGENT_LABELS for w in ("--label", f"{name}={key}")]
+
+
+def agent_label_repairs(labels, harness=None):
+    """The k=v words that make both agent labels say one key: Ouroboros's when set, else `harness`."""
+    key = labels.get(AGENT_LABELS[0]) or harness
+    return [f"{name}={key}" for name in AGENT_LABELS if key and labels.get(name) != key]
+
+
 def bare(i):
     """Ids as labels use them: "vm/sp12" -> "sp12"."""
     return i.split("/")[-1] if i else i

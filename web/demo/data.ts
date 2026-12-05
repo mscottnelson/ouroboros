@@ -433,5 +433,18 @@ export const loopGraph = (() => {
   tk('vm:GARDEN-4', 'guide:vm/t2', 'running', 'blocked')
   tk('NOTES-4', 'guide:t5', 'ready', 'idle')
   tk('EV-14', 'okeanos', 'running', 'working')
+  // each live agent's context (ouroboros-task's context.py): how full, and its compactions
+  const ago = (m: number) => { const d = new Date(Date.now() - m * 60_000); d.setSeconds(0, 0); return d.getTime() }
+  const ctx: Record<string, Record<string, unknown>> = {
+    okeanos: { used: 410_000, window: 1_000_000, compactions: 2, compacted_at: ago(95), compacted_how: 'auto' },
+    'guide:t3': { used: 168_000, window: 200_000, compactions: 1, compacted_at: ago(240), compacted_how: 'manual' },
+    'guide:t4': { used: 38_000, compactions: 0 },  // a Claude Code session whose window its log doesn't say
+    'guide:t5': { used: 12_000, window: 200_000, compactions: 0 },
+    'agent:mac-mini/t20': { used: 62_000, window: 200_000, compactions: 2, compacted_at: ago(38), compacted_how: 'auto' },
+    'agent:mac-mini/t21': { used: 24_000, window: 200_000, compactions: 0 },
+    'agent:mac-mini/t22': { used: 186_000, window: 200_000, compactions: 3, compacted_at: ago(12), compacted_how: 'auto' },
+    'agent:mac-mini/t24': { used: 90_300, window: 258_400, compactions: 1, compacted_at: ago(52) },
+  }
+  for (const x of nodes) if (ctx[x.id as string]) x.context = ctx[x.id as string]
   return { at: 1, nodes, edges }
 })()

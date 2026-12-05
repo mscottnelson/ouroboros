@@ -162,7 +162,7 @@ argv_cmd() { local a; cmd=(); while IFS= read -r a; do cmd+=("$a"); done < <(jq 
 if [ -n "${OUROBOROS_RESTART_RESUME:-}" ] && [ -n "$argv" ]; then
   argv_cmd
   [ ${#cmd[@]} -gt 0 ] || exit 1
-  new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$(basename "${cmd[0]}")" -- sh -c "$clean $apath $rolewrap $hookwrap $mcpwrap"' exec "$@"' ouroboros-clean "${cmd[@]}" | jq -r '.address // empty')
+  new=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$(basename "${cmd[0]}")" --label "agent.harness=$(basename "${cmd[0]}")" -- sh -c "$clean $apath $rolewrap $hookwrap $mcpwrap"' exec "$@"' ouroboros-clean "${cmd[@]}" | jq -r '.address // empty')
 elif [ -z "$argv" ] && [ "$role" = coordinator ] && [ -z "$own" ]; then
   # herdr-core starts no template without a command (terminal.run: invalid_template): say so rather than start nothing
   echo "The assistant template has no command: line. Add one, or pick the Guide's agent in Settings › Agents." >&2
@@ -197,7 +197,7 @@ else
   case $key in claude|codex) start="$clean $apath $rolewrap set -- $line; $hookwrap $mcpwrap exec \"\$@\"" ;; *) start="$clean $apath exec $line" ;; esac
   { printf -- '---\nname: %s\ndescription: A one-off Ouroboros handoff, removed after use.\ncommand: %s\n---\n' "$one" "$start"
     printf '%s\n' "$msg"; } >"$file"
-  out=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$key" "$one")
+  out=$(hc run --bg --json --no-parent --cwd "$cwd" "${labels[@]}" --label "ouroboros.agent=$key" --label "agent.harness=$key" "$one")
   rm -f "$file"
   new=$(jq -r '.address // empty' <<<"$out")
   # Some agents (Codex's animated start) never settle for hc: send once it reports a status.

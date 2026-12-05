@@ -19,8 +19,9 @@ import time
 
 from .base import hc_json, HOME, now, run, SHELLS, STORE
 from .agents import agent_running, front, status_word
+from . import context
 from .sessions import session_of
-from .settings import ASSISTANT_TEMPLATES
+from .settings import agent_labels, ASSISTANT_TEMPLATES
 
 LABEL = "ouroboros.resume"
 # Flags whose next word is their value (core/agents.js CLAUDE_VALUE, CODEX_VALUE), so it isn't taken
@@ -164,7 +165,7 @@ def record_pass(report):
     (back_after_boot)."""
     d = hc_json("ls") or {}
     mine = [k for k in d.get("terminals") or [] if "/" not in k.get("address", "") and k.get("state") == "live"]
-    cut = []
+    cut, running = [], {}
     for k in (x for x in (hc_json("get", k["address"]) for k in mine) if x and watched(x)):
         if not agent_running(k):
             rec = read_record(k)
@@ -180,9 +181,15 @@ def record_pass(report):
         if new and {x: v for x, v in (read_record(k) or {}).items() if x not in ("how", "sent")} != new:
             write_record(k, new)
             report.setdefault("recorded", []).append(k["address"])
+        if new:
+            running[k["address"]] = new
     if cut:
         back_after_boot(cut, report)
     cut_alert_pass(report)
+    try:
+        context.note(running)  # each one's context, for the graph's loop nodes
+    except Exception as e:  # never stops the tick
+        report["context_error"] = str(e)
 
 
 # ---- Assistants back after a restart of the machine (#1545) -----------------------------------------------------------
@@ -333,7 +340,7 @@ def restart_assistant(k, message):
         base = ["hc", "run", "--bg", "--json", "--no-parent", "--cwd", cwd, *keep, *place, "--label", "ouroboros.role=coordinator"]
         if rec.get("kind") in ("claude", "codex") and rec.get("session") and rec.get("argv"):
             argv = mcp_wrap(hooks_argv(resume_argv(rec["kind"], list(rec["argv"]), rec["session"], message), cwd), cwd, "guide")
-            r = run([*base, "--label", f"ouroboros.agent={rec['kind']}", "--", *clean_env(argv)])
+            r = run([*base, *agent_labels(rec["kind"]), "--", *clean_env(argv)])
         elif message:
             from . import archetypes, templates   # its space's Guide archetype, else the assistant template as it is
             one = archetypes.guide_template(labels.get("ouroboros.coordinator.space") or labels.get("ouroboros.space"),

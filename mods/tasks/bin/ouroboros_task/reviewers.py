@@ -11,7 +11,7 @@ import shutil
 from .base import Fail, git, hc_json, now, own_core_check, run, STORE
 from .agents import error_words, parent_of, status_word
 from .output import say
-from .settings import CLAUDE_PROFILE, review_limits, reviewer_command, settings_for, task_settings, TEMPLATES
+from .settings import agent_labels, CLAUDE_PROFILE, review_limits, reviewer_command, settings_for, task_settings, TEMPLATES
 from .store import open_store
 
 STATE = os.path.join(STORE, ".reviewers.json")
@@ -247,7 +247,7 @@ def cmd_verify(args):
     started = []
     for name, r, prompt in jobs:
         res = run(["hc", "run", "--bg", "--name", name, "--label", f"ouroboros.task={key}", "--label", "ouroboros.role=reviewer",
-                   "--label", f"ouroboros.agent={r['agent']}", "--cwd", where, "--", *argv_of(r["command"]), prompt])
+                   *agent_labels(r['agent']), "--cwd", where, "--", *argv_of(r["command"]), prompt])
         if res.returncode != 0:
             raise Fail(f"{name} didn't start ({(res.stderr or res.stdout).strip()}); "
                        + (f"{', '.join(started)} did: end them with `hc kill <name>` before you try again." if started else "try again."))

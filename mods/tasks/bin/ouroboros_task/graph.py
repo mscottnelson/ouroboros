@@ -522,11 +522,13 @@ def check(g):
 
 # ---- the loop's own nodes -----------------------------------------------------------------------------------------
 
-def derive(lists, guides, terms, machine):
-    """The loop as nodes and edges: from task lists (store.read_list's), Guides (machines.directory's rows) and this
-    machine's terminals (hc ls). Ids: okeanos, stream:<id>, space:<id>, guide:<target>, task:<KEY>,
-    agent:<machine>/<address>."""
+def derive(lists, guides, terms, machine, streams=(), context=None):
+    """The loop as nodes and edges: from task lists (store.read_list's), Guides (machines.directory's rows), this
+    machine's terminals (hc ls) and the sidebar's streams (streams.streams()). Ids: okeanos, stream:<id>, space:<id>,
+    guide:<target>, task:<KEY>, agent:<machine>/<address>. A task's `needs` says what the news pass last saw: it waits on
+    the person. context: {address: context.shape()}, put on a live agent's own node."""
     term = {t["address"]: t for t in terms}
+    ctx = lambda ad: (context or {}).get(ad) if ad in term else None
     nodes, edges = {}, []
 
     def node(id, kind, **f):
@@ -536,6 +538,8 @@ def derive(lists, guides, terms, machine):
         if {"from": a, "type": t, "to": b} not in edges:
             edges.append({"from": a, "type": t, "to": b})
 
+    from .settings import bare
+    filed = {bare(x): st for st in streams for x in st.get("spaces") or []}  # space ids are random: the bare id is enough
     gid, by_space = {}, {}
     for g in guides:
         local = not g.get("route")
@@ -544,17 +548,20 @@ def derive(lists, guides, terms, machine):
         i = "okeanos" if g.get("role") == "everything" else f"guide:{g['target']}"
         # a space id is its machine's own: one reached over a link carries the route, as the web app's place id does
         sp = g.get("space") and (f"{g['route']}/{g['space']}" if g.get("route") else g["space"])
+        st = filed.get(bare(g.get("space") or "")) if i != "okeanos" else None
+        sid = st["id"] if st else g.get("stream")   # filed by its space in the sidebar, else its own label's
         node(i, "okeanos" if i == "okeanos" else "guide", state=state, machine=g.get("machine"), address=g["target"],
-             space=sp or None, name=g.get("dreamer") or g.get("space_name"))
+             space=sp or None, name=g.get("dreamer") or g.get("space_name"), stream=sid,
+             stream_name=(st.get("name") or st["id"]) if st else sid, context=ctx(g["address"]) if local else None)
         if sp:
             node(f"space:{sp}", "space", name=g.get("space_name"), machine=g.get("machine"))
             edge(i, "in-space", f"space:{sp}")
-            if g.get("stream"):
-                node(f"stream:{g['stream']}", "stream", machine=g.get("machine"))
-                edge(f"space:{sp}", "in-stream", f"stream:{g['stream']}")
-        elif g.get("stream"):   # a stream's own Guide (its lead, a dreamer): in no space
-            node(f"stream:{g['stream']}", "stream", machine=g.get("machine"))
-            edge(i, "in-stream", f"stream:{g['stream']}")
+            if sid:
+                node(f"stream:{sid}", "stream", name=st and st.get("name"), machine=g.get("machine"))
+                edge(f"space:{sp}", "in-stream", f"stream:{sid}")
+        elif sid:   # a stream's own Guide (its lead, a dreamer): in no space
+            node(f"stream:{sid}", "stream", name=st and st.get("name"), machine=g.get("machine"))
+            edge(i, "in-stream", f"stream:{sid}")
         if local:
             gid[g["address"]] = i
             by_space.setdefault(g.get("space"), i)
@@ -568,7 +575,8 @@ def derive(lists, guides, terms, machine):
         prefix = lst.get("prefix") or "T"
         for t in lst.get("tasks") or []:
             key = f"task:{prefix}-{t['id']}"
-            node(key, "task", title=t.get("title"), state=t.get("state"), machine=machine, space=t.get("space"))
+            waits = t.get("state") in ("running", "ready") and any(t.get(f) for f in ("waits", "trust_ask", "held_ask", "attention"))
+            node(key, "task", title=t.get("title"), state=t.get("state"), machine=machine, space=t.get("space"), needs=waits or None)
             a = (t.get("agents") or [])[-1:]
             g = gid.get(a[0].get("parent")) if a else None
             g = g or by_space.get(t.get("space"))
@@ -579,7 +587,7 @@ def derive(lists, guides, terms, machine):
                 aid = f"agent:{machine}/{ad}"
                 live = term.get(ad)
                 node(aid, "agent", state=(live or {}).get("status") or ("live" if live else "gone"), machine=machine,
-                     address=ad, harness=a[0].get("agent"))
+                     address=ad, harness=a[0].get("agent"), context=ctx(ad))
                 edge(key, "oversees", aid)
                 if live and t.get("state") not in ("done", "archived"):
                     agent[ad] = aid
@@ -592,7 +600,8 @@ def derive(lists, guides, terms, machine):
         for ad, t in term.items():
             if ad not in agent and ad not in gid and t.get("parent") in agent:
                 aid = f"agent:{machine}/{ad}"
-                node(aid, "subagent", state=t.get("status") or "live", machine=machine, address=ad, name=t.get("name"))
+                node(aid, "subagent", state=t.get("status") or "live", machine=machine, address=ad, name=t.get("name"),
+                     context=ctx(ad))
                 edge(agent[t["parent"]], "oversees", aid)
                 agent[ad], grew = aid, True
     return {"nodes": list(nodes.values()), "edges": edges}
@@ -640,7 +649,7 @@ def sync(g, derived):
 
 def live():
     """derive() over this machine as it is now."""
-    from . import base, machines, store
+    from . import base, context, machines, store
     lists = [d for d in (store.read_list(p) for p in store.store_files()) if store.is_task_list(d)]
     try:
         _, guides = machines.directory(max_age=machines.REACH_EVERY_MS * 2)  # the cached map: never a probe
@@ -648,7 +657,12 @@ def live():
         guides = []
     terms = [t for t in ((base.hc_json("ls") or {}).get("terminals") or []) if "/" not in t["address"]]
     here = next((g.get("machine") for g in guides if not g.get("route") and g.get("machine")), None)
-    return derive(lists, guides, terms, here or __import__("socket").gethostname().split(".")[0])
+    try:
+        from .streams import streams
+        filed = streams()
+    except Exception:  # an unreadable sidebar leaves the loop without streams
+        filed = []
+    return derive(lists, guides, terms, here or __import__("socket").gethostname().split(".")[0], filed, context.load())
 
 
 def cmd_graph(args):

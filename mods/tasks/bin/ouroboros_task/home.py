@@ -1,7 +1,7 @@
 """Home: each machine's home space (the space at its home folder, ~) has a Guide that also
 looks after the machine; on the machine that serves the web app it is Okeanos (3.2), the one the
 person asks about all their spaces and machines. Herdr tells it in tagged lines only what changed:
-every machine's task news that needs the person, one line each (the overview), and each machine's
+every machine's task news that needs the person, counted by stream in one line (the overview), and each machine's
 health news (HERD-40's sample: a meter crossing its alert limit or coming back, a process newly
 stuck, worktrees newly left over); it tells the person only what matters. The same numbers can be
 asked for at any time: `ouroboros-task home` (--json).
@@ -513,6 +513,12 @@ def home_pass(report, force=False, only=None, to=None):
             if m and main_on and mine(m):
                 outbox.append({"to": over_to, "line": tagged("ouroboros-overview", f"Machine {m}: {words}", machine=m, event="health"), "at": now()})
     over_addr = to or main_rep.get("assistant")
+    try:
+        from .settings import bare
+        from .streams import streams
+        filed = {bare(sp): st for st in streams() for sp in st.get("spaces") or []}
+    except Exception:  # an unreadable sidebar: each space counts as its own
+        filed = {}
     if main_on:
         for m in names:
             if not mine(m):
@@ -530,8 +536,12 @@ def home_pass(report, force=False, only=None, to=None):
                     text = text.split(" · For AGENTS.md:")[0]  # the space's own Guide decides that
                     if x.get("to") and event not in OVERVIEW_OWN_EVENTS:
                         continue  # #1126: its space's own Guide had it and acts on it
-                    outbox.append({"to": over_to, "line": tagged("ouroboros-overview", f"{place}: {text}", machine=m or "",
-                                                                               space=space, task=task, event=event), "at": now()})
+                    st = filed.get(bare(str(x.get("space") or "")))
+                    # What its own Guide had is counted into one summary line by stream (scope.overview); a line nobody
+                    # had stays whole.
+                    outbox.append({"to": over_to, "at": now(), "line": tagged("ouroboros-overview", f"{place}: {text}", machine=m or "",
+                                                                              space=space, task=task, event=event),
+                                   **({"stream": (st.get("name") or st["id"]) if st else place, "event": event} if x.get("to") else {})})
     # Each line waits for its home's Assistant (as seen this round): one that isn't live yet, or
     # whose machine didn't answer, gets it on a later round.
     homes = {f"home:{k}": to or machines[k].get("assistant") for k in reports if k in machines}
@@ -549,9 +559,13 @@ def home_pass(report, force=False, only=None, to=None):
             by.setdefault(homes[x["to"]], []).append(x)
     for dest, batch in by.items():
         idle_only = all(overview(x) for x in batch)
-        if deliver(dest, [x["line"] for x in batch], quiet, idle_only):
+        counted = [x for x in batch if x.get("stream")]
+        from .scope import overview as summed
+        lines = [x["line"] for x in batch if not x.get("stream")] + (
+            [tagged("ouroboros-overview", summed(counted), event="summary")] if counted else [])
+        if deliver(dest, lines, quiet, idle_only):
             outbox[:] = [x for x in outbox if x not in batch]
-            sent.append({"to": dest, "lines": [x["line"] for x in batch]})
+            sent.append({"to": dest, "lines": lines})
     # A machine that can't answer is said once per new reason (an older ouroboros-task there says so
     # every round until it's synced).
     for k in reports:

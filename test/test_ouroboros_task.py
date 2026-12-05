@@ -434,7 +434,8 @@ class HomeLead(unittest.TestCase):
         ov = self.overview(mini)
         self.assertEqual({to for to, _ in ov}, {"t1"})
         self.assertEqual(sorted(l.split(">", 1)[1].split("<")[0] for _, l in ov),
-                         ["Machine laptop: Disk crossed its alert limit (Disk 97%)", "laptop · ~/shop: SHOP-2 needs you", "~/shop: SHOP-1 needs you"])
+                         ["Machine laptop: Disk crossed its alert limit (Disk 97%)",
+                          "Task news its Guides have, by stream: laptop · ~/shop: 1 needs you; ~/shop: 1 needs you"])
         self.assertEqual(self.overview(laptop), [], "the laptop sent the overview too")
         # Health: each window tells its own home Assistant, never the other's.
         health = lambda sent: [to for to, l in sent if l.startswith("<ouroboros-health")]
@@ -506,10 +507,10 @@ class HomeLead(unittest.TestCase):
         (it could only sum up items it can't check); the laptop's own home Guide keeps them."""
         world = home_world(mini_links_laptop=False)
         mini, laptop = self.round(world, "mini"), self.round(world, "laptop")
-        self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(mini)], ["~/shop: SHOP-1 needs you"])
+        self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(mini)], ["Task news its Guides have, by stream: ~/shop: 1 needs you"])
         self.assertEqual(self.lead("laptop"), "mini")
         self.assertNotIn("mini/t1", {to for to, _ in laptop}, "the laptop sent its news to a home Guide that can't reach it")
-        self.assertEqual([(to, l.split(">", 1)[1].split("<")[0]) for to, l in self.overview(laptop)], [("t2", "~/shop: SHOP-2 needs you")])
+        self.assertEqual([(to, l.split(">", 1)[1].split("<")[0]) for to, l in self.overview(laptop)], [("t2", "Task news its Guides have, by stream: ~/shop: 1 needs you")])
 
     def test_stale_overview_lines_are_dropped(self):
         """#1188: overview lines queued for another machine's home Guide (an older version's way),
@@ -530,12 +531,13 @@ class HomeLead(unittest.TestCase):
     def test_a_lone_window_leads(self):
         world = {"mini": dict(home_world()["mini"], links=[], linked_by=0)}
         sent = self.round(world, "mini")
-        self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(sent)], ["~/shop: SHOP-1 needs you"])
+        self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(sent)], ["Task news its Guides have, by stream: ~/shop: 1 needs you"])
         self.assertEqual({to for to, _ in sent}, {"t1"})
 
     def test_only_what_needs_the_person_from_a_space_with_its_own_assistant(self):
         """GitHub #1126: a space's own live Guide got its news and acts on it; the overview keeps only what needs
-        the person (needs-you, failed), not every ready, done or working-again line."""
+        the person (needs-you, failed), not every ready, done or working-again line, and counts it by stream in one
+        line, never a line a task (scope follows selection)."""
         world = {"mini": dict(home_world()["mini"], links=[], linked_by=0)}
         line = lambda task, ev, words: f'<ouroboros-news task="{task}" event="{ev}">{words}</ouroboros-news>'
         world["mini"]["news"] = [{"to": "t9", "space": "sp-shop", "folder": "~/shop", "lines": [
@@ -544,7 +546,7 @@ class HomeLead(unittest.TestCase):
             line("SHOP-5", "needs-you", "SHOP-5 needs you"), line("SHOP-6", "failed", "SHOP-6 stopped")]}]
         sent = self.round(world, "mini")
         self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(sent)],
-                         ["~/shop: SHOP-5 needs you", "~/shop: SHOP-6 stopped"])
+                         ["Task news its Guides have, by stream: ~/shop: 1 failed, 1 needs you"])
 
     def test_two_way_ties_agree(self):
         """Both link to each other and as many machines link to each: the lower core id leads, seen from either."""
@@ -4522,7 +4524,7 @@ class VerifyStartsTheRound(unittest.TestCase):
         got = self.started()
         self.assertEqual([n for n, _, _ in got], ["shep-1-review", "shep-1-review-2", "shep-1-review-verify"])
         for (name, labels, argv), agent in zip(got, ("claude", "codex", "claude")):
-            self.assertEqual(labels, ["ouroboros.task=f#1", "ouroboros.role=reviewer", f"ouroboros.agent={agent}"], name)
+            self.assertEqual(labels, ["ouroboros.task=f#1", "ouroboros.role=reviewer", f"ouroboros.agent={agent}", f"agent.harness={agent}"], name)
         self.assertEqual(got[0][2][:-1], ["env", "claude", "--permission-mode", "dontAsk", "--tools=Read"])
         self.assertEqual(got[1][2][:-1], ["codex", "--no-daemon", "--sandbox", "read-only"])
         self.assertEqual(got[2][2][:-1], got[0][2][:-1])  # the verifier runs on the first Reviewer line's CLI
@@ -4552,7 +4554,7 @@ class VerifyStartsTheRound(unittest.TestCase):
         self.verify()
         got = self.started()
         self.assertEqual([n for n, _, _ in got], ["shep-1-review-adversary"])
-        self.assertEqual(got[0][1], ["ouroboros.task=f#1", "ouroboros.role=reviewer", "ouroboros.agent=claude"])
+        self.assertEqual(got[0][1], ["ouroboros.task=f#1", "ouroboros.role=reviewer", "ouroboros.agent=claude", "agent.harness=claude"])
         self.assertIn("adversary.md", got[0][2][-1])
         self.assertIn(f"git -C {self.wt} diff main...HEAD", got[0][2][-1])
         self.assertIn("2 of 3", " ".join(self.said.split()))
@@ -5003,6 +5005,19 @@ class NeverRevived(unittest.TestCase):
         report = {}
         self.r.record_pass(report)
         return report
+
+    def test_each_running_agents_context_is_noted_for_the_graph(self):
+        import ouroboros_task.context as context
+        f = os.path.join(self.dir, "context.json")
+        p = self.mock.patch.object(context, "_path", lambda: f)
+        p.start()
+        self.addCleanup(p.stop)
+        with open(self.log, "w") as fh:
+            fh.write(json.dumps({"type": "assistant", "timestamp": "2026-12-04T09:00:00Z", "message": {
+                "model": "claude-opus-5-5", "usage": {"input_tokens": 1, "cache_read_input_tokens": 49_999}}}) + "\n")
+        self.assistant()
+        self.tick()
+        self.assertEqual(context.load(f), {"t1": {"used": 50_000, "compactions": 0}})
 
     def test_a_running_agents_session_is_recorded(self):
         self.assistant()
@@ -9423,9 +9438,10 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
         self.news.news_pass({})
         self.assertEqual([to for to, _ in self.sent], ["asst-sp1"])
 
-    def test_a_start_up_block_goes_to_its_guide_and_okeanos_once(self):
+    def test_a_start_up_block_goes_to_its_guide_only_once(self):
         """A task's agent stopped at its CLI's start screen: start-blocked news, with the dialog and the answer that
-        would clear it, to its space's Guide and to Okeanos (its Guide may be the one stuck), told once; no needs-you."""
+        would clear it, to its space's Guide only (escalation climbs one level, and only past a Guide that can't take
+        it), told once; no needs-you."""
         self.task.update(state="running", merged=False)
         block = ("t7", "Waiting at Codex's hooks review", {"dialog": "hooks review", "keys": "t", "cli": "codex"})
         asked = [None]
@@ -9437,13 +9453,35 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
             asked[0] = block
             self.news.news_pass({})
             self.news.news_pass({})
-        self.assertEqual(sorted(to for to, _ in self.sent), ["asst-home", "asst-sp1"])
+        self.assertEqual(sorted(to for to, _ in self.sent), ["asst-sp1"])
         line = self.sent[0][1]
         self.assertIn('event="start-blocked"', line)
         self.assertIn("is waiting at Codex's hooks review (t7)", line)
         self.assertIn("`hc keys t7 t` would clear it", line)
         self.assertIn("trusts every hook listed, the folder's own too", line)
         self.assertEqual(self.task["trust_ask"], "t7")
+
+    def test_needs_you_without_its_guide_climbs_one_level(self):
+        """No live Guide in its space: after ESCALATE_AFTER_MS, what needs deciding goes one level up (scope.up: its
+        stream's lead, else Okeanos), once; what doesn't (done) waits for that Guide."""
+        self.task.update(state="running", merged=False)
+        current = {"status": "working", "needs": None, "why": None}
+        ups = []
+        with self.mock.patch.object(self.news, "coordinator_in", lambda space: None if space == "sp1" else f"asst-{space}"), \
+                self.mock.patch.object(self.news, "up", lambda space, every: ups.append((space, every)) or "lead-web"), \
+                self.mock.patch.object(self.news, "live_agents", return_value=[]), \
+                self.mock.patch.object(self.news, "news_state", side_effect=lambda *a: (
+                    current.copy(), "needs-you" if current["needs"] else None, None)):
+            self.news.news_pass({})
+            current.update(status="needs", needs="reply", why="Which branch?")
+            self.news.news_pass({})
+            self.assertEqual(self.sent, [], "it waits for its own Guide first")
+            with self.mock.patch.object(self.news, "ESCALATE_AFTER_MS", -1):
+                self.news.news_pass({})
+                self.news.news_pass({})
+        self.assertEqual([to for to, _ in self.sent], ["lead-web"])
+        self.assertIn('event="needs-you"', self.sent[0][1])
+        self.assertEqual(ups[-1], ("sp1", "home"))
 
     def test_a_guide_stuck_at_its_start_is_told_to_okeanos_once(self):
         """A space's Guide on Claude Code's folder trust (as one sat this week, herdr-core saying working): Okeanos
@@ -9458,6 +9496,7 @@ class TildeNewsGoesToEverything(AcceptCommandNews):
             return ("g1", "Waiting at Claude Code's folder trust", {"dialog": "folder trust", "keys": "enter", "cli": "claude"})
         with self.mock.patch.object(self.news, "coordinators", lambda: ["g0", "g1", "g2"]), \
                 self.mock.patch.object(self.news, "hc_json", lambda *a: guides.get(a[-1], {})), \
+                self.mock.patch.object(self.news, "up", lambda space, every: f"asst-{every}"), \
                 self.mock.patch.object(self.news, "startup_asked", side_effect=asked):
             for _ in range(3):
                 self.news.news_pass({})
@@ -11881,7 +11920,8 @@ class NeverTypedIntoAShell(unittest.TestCase):
         r = runs[0]
         self.assertEqual(r[r.index("--cwd") + 1], "/w/shop")
         self.assertIn("--keep", r, "no tab: kept in the background, as restart.sh")
-        for label in ("ouroboros.role=coordinator", "ouroboros.space=sp1", "ouroboros.coordinator.space=sp1", "ouroboros.agent=claude"):
+        for label in ("ouroboros.role=coordinator", "ouroboros.space=sp1", "ouroboros.coordinator.space=sp1", "ouroboros.agent=claude",
+                      "agent.harness=claude"):
             self.assertIn(label, r)
         self.assertEqual(r[-5:], ["--model", "opus", "--resume", "s-1", "<ouroboros-news>SHOP-7 is ready</ouroboros-news>"])
         self.assertEqual(r[r.index("claude") + 1], "--settings")   # its context hooks again (ouro.hooks_argv)
@@ -13212,6 +13252,7 @@ class ContextHooks(unittest.TestCase):
         for p in (mock.patch.object(base, "STORE", self.store), mock.patch.object(templates, "TEMPLATES", self.tpl),
                   mock.patch.object(settings, "SETTINGS", self.settings),
                   mock.patch.object(base, "hc_json", lambda *a: self.terminals.get(a[1]) if a[:1] == ("get",) else None),
+                  mock.patch.object(base, "run", lambda a, **k: subprocess.CompletedProcess(a, 0, "", "")),   # hc label
                   mock.patch.object(launch, "core_spaces", lambda: [{"id": "sp1", "name": "shop", "folder": self.folder}]),
                   mock.patch.dict(base.WHERE.roots, {"state": os.path.join(self.tmp, "state")}),
                   mock.patch.dict(os.environ, {"OUROBOROS_TASK_ARCHETYPES": os.path.join(self.tmp, "archetypes"),
@@ -13607,6 +13648,47 @@ class ContextHooks(unittest.TestCase):
         again = self.context("SessionStart", {"session_id": "s-1", "source": "compact", "cwd": self.folder})
         self.assertIn("You work on one task. Stay in scope.", again)
         self.assertNotIn("Commit as you go", again)
+
+    def test_session_start_names_one_agent_in_both_labels(self):
+        """A session's harness label (agent.harness) and Ouroboros's (ouroboros.agent) name the same agent: the one
+        Ouroboros set wins and the other is repaired; with neither, the harness this hook was started for. A terminal
+        none of Ouroboros's is left alone."""
+        said = []
+        ok = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        task = {"ouroboros.task": "app#2", "ouroboros.task.space": "sp1"}
+        cases = [({"ouroboros.agent": "codex", "agent.harness": "claude"}, "codex", ["agent.harness=codex"]),
+                 ({"agent.harness": "claude"}, "codex", ["ouroboros.agent=codex", "agent.harness=codex"]),
+                 ({"ouroboros.agent": "codex"}, "codex", ["agent.harness=codex"]),
+                 ({}, "claude", ["ouroboros.agent=claude", "agent.harness=claude"]),
+                 ({"ouroboros.agent": "claude", "agent.harness": "claude"}, "claude", None)]
+        with self.mock.patch.object(self.base, "run", lambda a, **k: (said.append(a), ok)[1]):
+            for labels, harness, want in cases:
+                said.clear()
+                self.terminals["t9"] = {"address": "t9", "parent": "t5", "labels": {**task, **labels}}
+                self.context("SessionStart", {"session_id": "s-1", "source": "startup", "cwd": self.folder}, harness)
+                self.assertEqual([a for a in said if a[:2] == ["hc", "label"]], [["hc", "label", "t9", *want]] if want else [], labels)
+            said.clear()
+            self.terminals["t9"] = {"address": "t9", "labels": {"agent.harness": "claude"}}
+            self.context("SessionStart", {"session_id": "s-2", "source": "startup"}, "codex")
+            self.assertEqual([a for a in said if a[:2] == ["hc", "label"]], [])
+
+    def test_a_launched_agent_carries_both_agent_labels(self):
+        """launch: ouroboros.agent and agent.harness say the same agent key from its start."""
+        t = {"id": 2, "title": "Fix login", "agents": [], "archetype": "worker", "archetype_version": "abcd1234"}
+
+        class S:
+            loc = {"folder": self.folder, "kind": "folder"}
+            key = ref = lambda self, t: "SHOP-2"
+        runs = []
+        ok = subprocess.CompletedProcess([], 0, stdout='{"address": "t9"}', stderr="")
+        with self.mock.patch.object(self.launch, "run", lambda a, **k: (runs.append(a), ok)[1]), \
+                self.mock.patch.object(self.launch, "track", lambda *a: None), \
+                self.mock.patch.object(self.launch, "agent_name", lambda *a: "shop-2"):
+            self.launch.launch(S(), t, ["codex"], "sp1", "go")
+        r = next(a for a in runs if a[:2] == ["hc", "run"])
+        labels = [r[i + 1] for i, x in enumerate(r[:r.index("--")]) if x == "--label"]
+        self.assertIn("ouroboros.agent=codex", labels)
+        self.assertIn("agent.harness=codex", labels)
 
     def test_a_guide_and_a_helper_get_theirs(self):
         with open(self.settings, "w") as f:

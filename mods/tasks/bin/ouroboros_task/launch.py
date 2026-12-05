@@ -17,7 +17,7 @@ import time
 from types import SimpleNamespace
 
 from .base import ASK_HOME, ENTRY, Fail, git, hc_json, HOME, now, run, SHARE, WORKTREES
-from .settings import agent_key, ASSISTANT_TEMPLATES, cli_usable, worker_argv, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for, TEMPLATES
+from .settings import agent_key, agent_labels, ASSISTANT_TEMPLATES, cli_usable, worker_argv, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for, TEMPLATES
 from .templates import instructions
 from . import archetypes, ouro, routing
 from .agents import detail, LINE_MAX, live_agents
@@ -1222,8 +1222,9 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
     """Starts one agent for the task with no tab or pane of its own (a space can hold thousands
     of tasks): an hc child of `parent`, which parent_for() makes the space's coordinator, reached
     through the Tasks panel. Labels: ouroboros.task (its task), ouroboros.task.space (its space; never
-    ouroboros.space, which Herdr gives a pane), ouroboros.agent, ouroboros.coordinator (its coordinator's tab,
-    which keeps it under a restarted coordinator) and ouroboros.role=reviewer for a reviewer, kept
+    ouroboros.space, which Herdr gives a pane), ouroboros.agent and agent.harness (both its agent key),
+    ouroboros.coordinator (its coordinator's tab, which keeps it under a restarted coordinator) and
+    ouroboros.role=reviewer for a reviewer, kept
     apart from the task's agents. Returns its record."""
     key = s.key(task)
     cmd = list(resume or argv)
@@ -1247,7 +1248,7 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
     if setup and not role:
         cmd = setup_argv(s, task, setup, cmd)
     labels = ["--label", f"ouroboros.task={key}", "--label", f"ouroboros.task.space={bare(space)}",
-              "--label", f"ouroboros.agent={agent_key(argv)}"]
+              *agent_labels(agent_key(argv))]
     ctab = coordinator_tab(parent)
     if ctab:
         labels += ["--label", f"ouroboros.coordinator={ctab}"]
