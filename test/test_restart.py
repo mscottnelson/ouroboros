@@ -192,11 +192,14 @@ class Bash32(unittest.TestCase):
         r, args = self.restart({"OUROBOROS_RESTART_RESUME": "1"})
         self.assertNotIn("command not found", r.stderr)
         self.assertEqual(args[args.index("ouroboros-clean") + 1:][:3], ["claude", "--model", "a b"])
+        self.assertIn("ouroboros.agent=claude", args)
+        self.assertIn("agent.harness=claude", args)
 
     def test_handoff(self):
         r, args = self.restart({})
         self.assertNotIn("command not found", r.stderr)
         self.assertIn("ouroboros.agent=claude", args)
+        self.assertIn("agent.harness=claude", args)
 
 
 BARE_HC = r"""#!/usr/bin/env bash

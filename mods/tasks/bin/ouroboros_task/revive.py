@@ -21,7 +21,7 @@ from .base import hc_json, HOME, now, run, SHELLS, STORE
 from .agents import agent_running, front, status_word
 from . import context
 from .sessions import session_of
-from .settings import ASSISTANT_TEMPLATES
+from .settings import agent_labels, ASSISTANT_TEMPLATES
 
 LABEL = "ouroboros.resume"
 # Flags whose next word is their value (core/agents.js CLAUDE_VALUE, CODEX_VALUE), so it isn't taken
@@ -340,7 +340,7 @@ def restart_assistant(k, message):
         base = ["hc", "run", "--bg", "--json", "--no-parent", "--cwd", cwd, *keep, *place, "--label", "ouroboros.role=coordinator"]
         if rec.get("kind") in ("claude", "codex") and rec.get("session") and rec.get("argv"):
             argv = mcp_wrap(hooks_argv(resume_argv(rec["kind"], list(rec["argv"]), rec["session"], message), cwd), cwd, "guide")
-            r = run([*base, "--label", f"ouroboros.agent={rec['kind']}", "--", *clean_env(argv)])
+            r = run([*base, *agent_labels(rec["kind"]), "--", *clean_env(argv)])
         elif message:
             from . import archetypes, templates   # its space's Guide archetype, else the assistant template as it is
             one = archetypes.guide_template(labels.get("ouroboros.coordinator.space") or labels.get("ouroboros.space"),

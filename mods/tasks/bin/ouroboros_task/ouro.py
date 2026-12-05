@@ -313,13 +313,13 @@ def task_of(key):
             "archetype": t.get("archetype"), "archetype_version": t.get("archetype_version")}
 
 
-def who(terminal):
-    """The agent in `terminal` from its labels: {kind (guide | worker | helper), space, space_name, task, title, guide,
-    archetype, version}, or {} for none of Ouroboros's (or outside Herdr)."""
+def who(terminal, k=None):
+    """The agent in `terminal` (k: its hc get, when read already) from its labels: {kind (guide | worker | helper), space,
+    space_name, task, title, guide, archetype, version}, or {} for none of Ouroboros's (or outside Herdr)."""
     from .base import hc_json
     from .settings import ASSISTANT_TEMPLATES, bare
     from . import archetypes
-    k = hc_json("get", terminal) if terminal else None
+    k = k if k is not None else hc_json("get", terminal) if terminal else None
     if not k:
         return {}
     labels = k.get("labels") or {}
@@ -451,7 +451,16 @@ def session_start(data, harness="claude"):
     tasks. Only the archetype's present words are kept, so when they changed since launch the bearings name the version
     given."""
     from . import archetypes, rules
-    w = who(os.environ.get("HC_TERMINAL_ID"))
+    from .settings import agent_label_repairs
+    tid = os.environ.get("HC_TERMINAL_ID")
+    k = base.hc_json("get", tid) if tid else None
+    w = who(tid, k or {})
+    fix = agent_label_repairs(k.get("labels") or {}, harness) if w else []
+    if fix:   # a session started any way at all (a template, a helper of its own) names its agent once, in both labels
+        try:
+            base.run(["hc", "label", tid, *fix])
+        except Exception:   # a label never holds up a start
+            pass
     ident = ""
     if data.get("source") == "compact" and w.get("archetype"):
         ident = archetypes.identity(w["archetype"])
