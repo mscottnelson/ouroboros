@@ -122,7 +122,7 @@ export class Sync {
 
   /** A folder's files, every one either side has, each file whole (core/host.js pickFile), against what they were
    *  last with this host (base[spec.key], kept per host: a new host is a first contact, so nothing is deleted for
-   *  lacking there). The host wins; a copy here that loses is kept beside it (.<name>.conflict-<ms>); a delete here
+   *  lacking there). The host wins; a copy here that loses is kept beside it (.<name>.conflict-<ms>[-<n>]); a delete here
    *  goes into .deleted/, except for a `required` spec, whose deleted file is put back from the other side. Only what
    *  the listing says changed is read; a failing file skips only itself.
    *  -> what went wrong, or null. */

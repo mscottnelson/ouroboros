@@ -17,7 +17,7 @@ if [ -e "${FAIL}" ]; then echo '{"error":{"kind":"machine_unknown","message":"un
 echo '{"address":"t9"}'\n`, { mode: 0o755 });
 // "vmb"'s home, on this disk: machine.exec runs there
 // never under /tmp (Linux's tmpdir): a space's folder there is a scratch one, and New space skips it
-const HOMES = mkdtempSync(join([tmpdir(), "/dev/shm"].find((d) => !scratch(d) && existsSync(d)) ?? tmpdir(), "shep-newspace-"));
+const HOMES = mkdtempSync(join([tmpdir(), "/dev/shm"].find((d) => !scratch(d) && existsSync(d)) ?? (() => { throw new Error("no temp folder outside /tmp: set TMPDIR"); })(), "shep-newspace-"));
 const VMB = join(HOMES, "vmb");
 mkdirSync(join(VMB, "crescendo"), { recursive: true });
 
