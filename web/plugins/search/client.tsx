@@ -16,7 +16,7 @@ import { SpaceIcon } from '@client/space-icon.tsx'
 import { open as openTask, showRepo, taskRows } from '@plugins/tasks/client.tsx'
 import { StatusIcon } from '@plugins/tasks/icon.tsx'
 import type { Snapshot } from '@shared/types.ts'
-import { OKEANOS, scopeSpaces, trail } from '@shared/scope.ts'
+import { OKEANOS, trail } from '@shared/scope.ts'
 import { useScope } from '@client/scoped.ts'
 import { agoShort, artifactsIn, everything, machineLabel, placeOf, reposOf, spaceLabel, spaceName, spacesOf, workName, workWords } from '@shared/view.ts'
 
@@ -56,9 +56,9 @@ function fromRows(rows: MenuRow[], of: string, prefix: string, cmds: Set<string>
   })
 }
 
-/** everything the palette can show now; spaces and tasks only the scope's (docs/ouroboros.md: Scope follows selection)
- *  unless `tasks`/`spaces` are null */
-function itemsOf(snap: Snapshot, inTasks: Set<string> | null = null, inSpaces: Set<string> | null = null): { things: Item[]; commands: Item[]; actions: Item[] } {
+/** everything the palette can show now; tasks only the scope's (docs/ouroboros.md: Scope follows selection) unless
+ *  `inTasks` is null. Every space stays: the palette is how you go to one. */
+function itemsOf(snap: Snapshot, inTasks: Set<string> | null = null): { things: Item[]; commands: Item[]; actions: Item[] } {
   const ui = getState().ui
   // General first, then going places, as the sheet orders them; the palette itself isn't one of its rows
   const area = (a: string) => ((i) => (i < 0 ? 99 : i))(AREAS.indexOf(a))
@@ -72,8 +72,8 @@ function itemsOf(snap: Snapshot, inTasks: Set<string> | null = null, inSpaces: S
   const actions = [...(t && tRows ? fromRows(tRows, t.name, `task-act:${t.id}`, ids) : []), ...(sRows && !t ? fromRows(sRows, spaceLabel(snap, ui.at), `space-act:${ui.at}`, ids) : [])]
   const ev = everything(snap)
   // spaces whose Assistant changed last first (3.1's Jump): the ones in use now on top
-  const byUse = spacesOf(snap).filter((p) => !inSpaces || inSpaces.has(p.id)).map((p, i) => ({ p, i })).sort((a, b) => (b.p.changedAt ?? 0) - (a.p.changedAt ?? 0) || a.i - b.i).map((x) => x.p)
-  const spaces: Item[] = [...(ev && !inSpaces ? [ev] : []), ...byUse].map((p) => ({
+  const byUse = spacesOf(snap).map((p, i) => ({ p, i })).sort((a, b) => (b.p.changedAt ?? 0) - (a.p.changedAt ?? 0) || a.i - b.i).map((x) => x.p)
+  const spaces: Item[] = [...(ev ? [ev] : []), ...byUse].map((p) => ({
     key: `space:${p.id}`, kind: 'Space', label: p.id === ev?.id ? 'Okeanos' : spaceName(snap, p), sub: p.id === ev?.id ? undefined : machineLabel(snap, p.machine) + (p.archived ? ' · archived' : ''), lead: <SpaceIcon snap={snap} id={p.id} />, ...(p.id === ev?.id ? { words: 'Everything' } : {}), run: () => go(p.id),
   }))
   // archived ones too, once something is typed; each with its key (SHOP-12), as the task's chat names it
@@ -151,8 +151,12 @@ function Palette({ close }: { close: () => void }) {
   const [at, setAt] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const narrow = !every && scope && scope.id !== OKEANOS ? scope : null
-  const all = useMemo(() => (snap ? itemsOf(snap, narrow?.ids ?? null, narrow ? scopeSpaces(snap, narrow.id) : null) : { things: [], commands: [], actions: [] }), [snap, narrow?.id, narrow?.ids])
-  const groups = useMemo(() => rank(q, all, recents()), [q, all])
+  const all = useMemo(() => (snap ? itemsOf(snap, narrow?.ids ?? null) : { things: [], commands: [], actions: [] }), [snap, narrow?.ids])
+  // nothing in the scope matches what is typed: everywhere's matches, rather than nothing
+  const groups = useMemo(() => {
+    const g = rank(q, all, recents())
+    return snap && narrow && q.trim() && !g.some((x) => x.items.length) ? rank(q, itemsOf(snap), recents()) : g
+  }, [q, all])
   const flat = groups.flatMap((g) => g.items)
   useEffect(() => setAt(0), [q])
   useLayoutEffect(() => {
@@ -199,7 +203,7 @@ function Palette({ close }: { close: () => void }) {
       </div>
       {narrow && snap && (
         <div className="palscope">
-          <span>In {trail(snap, narrow.id).at(-1)?.label}</span>
+          <span>Tasks in {trail(snap, narrow.id).at(-1)?.label}</span>
           <button type="button" className="mevery" onClick={() => setEvery(true)}>Everywhere</button>
         </div>
       )}

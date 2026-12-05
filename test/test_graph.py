@@ -256,10 +256,21 @@ class Loop(unittest.TestCase):
             self.assertEqual(sub("guide:t4"), ["guide:t4"])
             self.assertTrue(set(tasks + ["guide:t4", "stream:billing"]) <= set(sub("okeanos")))
 
+    def test_a_stream_oversees_the_guides_filed_in_it_and_okeanos_the_stream(self):
+        g = graph.derive(LISTS, GUIDES, TERMS, "vm-demo", [{"id": "billing", "name": "Billing", "spaces": ["sp1"]}])
+        self.assertIn({"from": "stream:billing", "type": "oversees", "to": "guide:t3"}, g["edges"])
+        self.assertIn({"from": "okeanos", "type": "oversees", "to": "stream:billing"}, g["edges"])
+        # Okeanos labelled with a stream oversees it, never the other way round (no cycle)
+        g = graph.derive([], [{**GUIDES[0], "stream": "billing"}], TERMS, "vm-demo")
+        self.assertNotIn({"from": "stream:billing", "type": "oversees", "to": "okeanos"}, g["edges"])
+
     def test_the_web_apps_subtree_mirror_answers_the_same(self):
         """web/shared/scope.ts's subtree() mirrors the contract's; both read test/fixtures/scope-graph.json."""
         with open(os.path.join(ROOT, "test", "fixtures", "scope-graph.json")) as f:
             fix = json.load(f)
+        d = fix["derive"]  # the fixture is derive's own output, never written by hand
+        self.assertEqual(graph.derive(d["lists"], d["guides"], d["terms"], "m", d["sections"]),
+                         {"nodes": fix["nodes"], "edges": fix["edges"]})
         with tempfile.TemporaryDirectory() as d:
             s = graph.Store(d)
             graph.answer(s, {"op": "put", "nodes": fix["nodes"], "edges": fix["edges"]})

@@ -692,12 +692,12 @@ export function inMachineOrder<T>(list: T[], keyOf: (x: T) => string, want: stri
   return list.map((x, i) => [x, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([x]) => x)
 }
 
-/** the streams a stream sits inside, nearest first */
 /** a stream's count is its subtree's sum: its spaces' and its nested streams' */
 export function streamNeeds(snap: Snapshot, groups: ListGroup[], g: ListGroup) {
   return groups.filter((x) => x.id === g.id || above(groups, x).includes(g.id)).reduce((n, x) => n + x.spaces.reduce((m, p) => m + needsCount(snap, p.id), 0), 0)
 }
 
+/** the streams a stream sits inside, nearest first */
 function above(groups: ListGroup[], g: ListGroup) {
   const out: string[] = []
   for (let up = g.parent; up && !out.includes(up); up = groups.find((x) => x.id === up)?.parent) out.push(up)

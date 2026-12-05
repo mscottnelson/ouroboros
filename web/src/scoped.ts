@@ -1,6 +1,6 @@
 // The scope on screen (shared/scope.ts): the one the selection names, unless widened or narrowed since (ui.scope).
 // The loop graph's one poll lives here: the Tasks pane scopes by it and the minimap draws it.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getState, has, setUI, useSnap, useUI } from './kernel.ts'
 import { makeFeed } from '@plugins/loop/feed.ts'
 import type { Graph } from '@plugins/loop/dag.ts'
@@ -26,12 +26,14 @@ export const scopeOf = (snap: Snapshot, ui: Pick<UI, 'at' | 'task' | 'scope'>) =
 /** the scope on screen, the tasks it holds (null: all) and what needs you outside it */
 export function useScope() {
   const snap = useSnap()
-  const ui = useUI((u) => u)
+  const at = useUI((u) => u.at), task = useUI((u) => u.task), picked = useUI((u) => u.scope)
   const { graph } = useGraph()
-  if (!snap) return null
-  const id = scopeOf(snap, ui)
-  const ids = scopeTasks(snap, graph as ScopeGraph | null, id)
-  return { id, ids, graph: graph as ScopeGraph | null, away: elsewhere(snap, ids) }
+  return useMemo(() => {
+    if (!snap) return null
+    const id = scopeOf(snap, { at, task, scope: picked })
+    const ids = scopeTasks(snap, graph as ScopeGraph | null, id)
+    return { id, ids, graph: graph as ScopeGraph | null, away: elsewhere(snap, ids) }
+  }, [snap, graph, at, task, picked])
 }
 
 /** show a scope in the Tasks pane: a wider one than an open task's closes the task, back to the list */

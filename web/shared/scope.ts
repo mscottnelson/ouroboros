@@ -26,6 +26,10 @@ export function subtree(g: ScopeGraph, id: string, edge = 'oversees'): Set<strin
 
 export const OKEANOS = 'okeanos'
 
+/** a scope's node in the graph and back: the snapshot names a section `s:<id>`, the graph its stream `stream:<id>` */
+export const toGraph = (scope: string) => scope.replace(/^stream:s:/, 'stream:')
+export const fromGraph = (id: string) => (id.startsWith('stream:') ? `stream:s:${id.slice(7)}` : id)
+
 /** the scope the selection names: an open task's, else the space shown (Everything is Okeanos) */
 export function selectionScope(snap: Snapshot, at: string, task: string | null): string {
   if (task && snap.tasks.some((t) => t.id === task)) return `task:${task}`
@@ -49,19 +53,19 @@ function streamSpaces(snap: Snapshot, id: string, seen = new Set<string>()): str
 export function scopeTasks(snap: Snapshot, g: ScopeGraph | null, scope: string): Set<string> | null {
   if (scope === OKEANOS) return null
   const out = new Set<string>()
-  const fromGraph = (id: string) => { if (g) for (const n of subtree(g, id)) if (n.startsWith('task:')) out.add(n.slice(5)) }
+  const add = (id: string) => { if (g) for (const n of subtree(g, id)) if (n.startsWith('task:')) out.add(n.slice(5)) }
   if (scope.startsWith('task:')) {
     out.add(scope.slice(5))
-    fromGraph(scope)
+    add(scope)
   } else if (scope.startsWith('space:')) {
     const sp = scope.slice(6)
     for (const t of snap.tasks) if (taskInSpace(t, sp)) out.add(t.id)
-    for (const n of g?.nodes ?? []) if (n.kind === 'guide' && n.space === sp) fromGraph(n.id)
+    for (const n of g?.nodes ?? []) if (n.kind === 'guide' && n.space === sp) add(n.id)
   } else if (scope.startsWith('stream:')) {
     const spaces = streamSpaces(snap, scope.slice(7))
     for (const t of snap.tasks) if (spaces.some((sp) => taskInSpace(t, sp))) out.add(t.id)
-    fromGraph(scope)
-    for (const n of g?.nodes ?? []) if (n.kind === 'guide' && n.space && spaces.includes(n.space)) fromGraph(n.id)
+    add(toGraph(scope))
+    for (const n of g?.nodes ?? []) if (n.kind === 'guide' && n.space && spaces.includes(n.space)) add(n.id)
   }
   return out
 }

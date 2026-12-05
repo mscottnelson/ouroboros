@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import fix from '../../test/fixtures/scope-graph.json'
 import type { Place, Snapshot, Task } from './types.ts'
-import { elsewhere, knownScope, OKEANOS, scopeTasks, selectionScope, subtree, trail, widenTo } from './scope.ts'
+import { elsewhere, fromGraph, knownScope, toGraph, OKEANOS, scopeTasks, selectionScope, subtree, trail, widenTo } from './scope.ts'
 
 test('subtree answers as the graph contract does (test_graph.py reads the same fixture)', () => {
   for (const [id, want] of Object.entries(fix.subtree)) expect([...subtree(fix, id)].sort()).toEqual(want)
@@ -34,6 +34,14 @@ test('with no graph the snapshot alone still scopes; a remote task (not in this 
   expect(ids(scopeTasks(snap, null, 'space:shop'))).toEqual(['SHOP-1', 'SHOP-2', 'SHOP-3'])
   expect(ids(scopeTasks(snap, null, 'task:SHOP-1'))).toEqual(['SHOP-1'])
   expect(ids(scopeTasks(snap, fix, 'space:vshop'))).toEqual(['vm:SHOP-9'])
+})
+
+test('a stream\'s graph subtree counts too: a task its Guides oversee in a space outside the stream', () => {
+  const g = { nodes: fix.nodes, edges: [...fix.edges, { from: 'guide:t4', type: 'oversees', to: 'task:NOTES-1' }] }
+  expect(scopeTasks(snap, g, 'stream:s:store')!.has('NOTES-1')).toBe(true)
+  expect(toGraph('stream:s:store')).toBe('stream:store')
+  expect(fromGraph('stream:store')).toBe('stream:s:store')
+  expect(toGraph('space:shop')).toBe('space:shop')
 })
 
 test('a task its Guide oversees from another space is in that Guide\'s scope', () => {
