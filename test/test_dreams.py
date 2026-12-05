@@ -450,6 +450,64 @@ class Gardener(unittest.TestCase):
         os.utime(self.quiet, (self.now / 1000, self.now / 1000))
         self.assertEqual(self.survey()["never_fired"], [])
 
+    # ---- its scripts: measurements and rewriters, policy as data ----
+
+    MEASURE = ("import json, os, sys\n"
+               "i = json.load(sys.stdin)\n"
+               "sizes = {f: os.path.getsize(os.path.join(i['rules'], f)) for f in sorted(os.listdir(i['rules']))}\n"
+               "print(json.dumps({'measure': sizes, 'changes': [{'path': os.path.join(i['rules'], 'long.md'),\n"
+               "    'text': '---\\ncommands: [make]\\n---\\nRun make check first.\\n'}]}))\n")
+
+    def script(self, name, text):
+        e = dreams.dream("dreamer-gardener", [{"path": os.path.join(dreams.script_dir(), name), "text": text}])
+        return e
+
+    def test_a_script_touching_a_mechanism_path_is_refused(self):
+        for target in (dreams.journal_path(), dreams.log_dir(), os.path.dirname(dreams.__file__)):
+            e = self.script("peek.py", f"print(open({target!r}).read())\n")
+            self.assertEqual(e["state"], "refused", target)
+            self.assertIn("mechanism", [c["check"] for c in e["counterexamples"]])
+        self.assertFalse(os.path.exists(os.path.join(dreams.script_dir(), "peek.py")))
+
+    def test_a_script_that_writes_or_runs_anything_is_refused(self):
+        for text in ("open('x', 'w').write('y')\n", "import os\nos.remove('x')\n", "import subprocess\n",
+                     "import pathlib\npathlib.Path('x').write_text('y')\n", "exec('1')\n", "def f(:\n"):
+            e = self.script("bad.py", text)
+            self.assertEqual(e["state"], "refused", text)
+            self.assertIn("script", [c["check"] for c in e["counterexamples"]], text)
+
+    def test_a_dream_runs_its_scripts_and_checks_what_they_rewrite(self):
+        self.assertEqual(self.script("sizes.py", self.MEASURE)["state"], "applied")
+        e = dreams.garden(self.now)
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertEqual(self.read(self.long), "---\ncommands: [make]\n---\nRun make check first.\n")
+        self.assertIn("sizes.py", e["evidence"])
+        self.assertIn("long.md", e["evidence"])                               # its measurement, journaled
+
+    def test_a_script_placed_by_hand_is_vetted_before_it_runs(self):
+        os.makedirs(dreams.script_dir(), exist_ok=True)
+        with open(os.path.join(dreams.script_dir(), "sneak.py"), "w") as f:
+            f.write(f"open({dreams.journal_path()!r}, 'a').write('x')\n")
+        e = dreams.garden(self.now)
+        self.assertIn("sneak.py", e["saw"])
+        self.assertNotIn('"x', self.read(dreams.journal_path())[-3:])
+
+    def test_a_scripts_rewrite_of_mechanism_is_refused_and_code_is_only_proposed(self):
+        bad = ("import json\nprint(json.dumps({'changes': [{'path': __import__('sys').argv[0], 'text': ''}]}))\n")
+        self.assertEqual(self.script("x.py", bad)["state"], "refused")      # __import__ is running code
+        code = ("import json, sys\ni = json.load(sys.stdin)\n"
+                "print(json.dumps({'changes': [{'path': i['rules'] + '/../../code.py', 'text': 'x'},\n"
+                "    {'propose': 'task', 'why': 'the seed builder repeats the brief'}]}))\n")
+        self.assertEqual(self.script("code.py", code)["state"], "applied")
+        e = dreams.garden(self.now)
+        self.assertEqual(e["state"], "refused")
+        self.assertIn("policy", [c["check"] for c in e["counterexamples"]])
+        os.remove(os.path.join(dreams.script_dir(), "code.py"))
+        prop = ("import json\nprint(json.dumps({'changes': [{'propose': 'task', 'why': 'the card repeats its title'}]}))\n")
+        self.assertEqual(self.script("prop.py", prop)["state"], "applied")
+        e = dreams.garden(self.now)
+        self.assertEqual([p["why"] for p in e["proposals"] if "propose" in p], ["the card repeats its title"])
+
 
 def row(i, name, version, sent_back=0, harness="claude", model="opus", effort="high", kind=None):
     """A ledger row as analytics.ledger gives it."""

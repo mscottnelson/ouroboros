@@ -3,7 +3,8 @@ when every one passes (held for the person under `dreamers.apply: propose`), and
 undo() reverses them. A change is {path, text}, text None to delete. Policy is a file in the person's archetypes or
 rules folder; everything else is out of reach, and mechanism (MECHANISM) is named as such in the counterexample.
 due() is the cadence the scheduler checks (scheduler.dream_pass), and start() starts a dream. garden() is the Gardener's
-dream: survey() finds the rules that never fire and the seeds over BUDGETS, and memory drops (graph `compress`, a change
+dream: survey() finds the rules that never fire and the seeds over BUDGETS, its scripts (script_dir()) measure and
+rewrite what agents and the person see, and memory drops (graph `compress`, a change
 {memory, scope}) are checked and journaled as proposals, never applied. reassess() is the Reassessor's: a low-scoring
 or idle archetype's rewrite runs as a variant beside it (variant(), a share of picks) until the scores separate, and a
 role file's is a proposal ({role, text}). route() is the Router's: the scorecards' ranking as routing.json's weights.
@@ -15,8 +16,11 @@ its row of "Dreamers": what it applies, and what it only proposes ({propose: <ki
 
 import json
 import os
+import ast
 import re
 import secrets
+import subprocess
+import sys
 
 from . import archetypes, base, rules, templates
 from .base import Fail
@@ -75,6 +79,8 @@ def _kind(p):
         return "channels"
     if p == _real(policies_path()):
         return "policies"
+    if os.path.dirname(p) == _real(script_dir()) and SCRIPT.fullmatch(os.path.basename(p)):
+        return "script"
     for kind, d in (("archetype", archetypes.own_dir()), ("rule", rules.root()), ("variant", variant_dir())):
         if os.path.dirname(p) == _real(d) and p.endswith(".md") and \
                 (kind == "rule" or archetypes.NAME.fullmatch(os.path.basename(p)[:-3])):
@@ -158,7 +164,7 @@ ROWS = {
     "dreamer-cartographer": {"membership", "propose nest", "propose merge", "propose split", "propose stream"},
     "dreamer-reassessor": {"variant", "retire variant", "archetype", "role", "policies", "retire policies"},
     "dreamer-router": {"routing", "retire routing"},
-    "dreamer-gardener": {"rule", "retire rule", "archetype", "memory"},
+    "dreamer-gardener": {"rule", "retire rule", "archetype", "memory", "script", "retire script", "propose task"},
     "dreamer-ouroboros": {"retire archetype", "retire rule", "retire variant", "propose task", "propose setting",
                           "propose hook"},
     "dreamer-architect": {"channels", "retire channels", "propose guide"},
@@ -257,6 +263,8 @@ def check(changes, g=None, dreamer=None):
                         "absolute path, in the person's archetypes or rules folder"})
         elif kind == "archetype":
             arch.append((p, text))
+        elif kind == "script":
+            out += [{"check": k, "path": p, "counterexample": f"{p}: {why}"} for k, why in _script(text)]
         elif kind == "channels":
             try:
                 text is None or parse_channels(text)
@@ -476,6 +484,7 @@ def garden(now, shorter=None):
 
 def _garden(now, shorter, g):
     s = survey(now, g)
+    ran, said = run_scripts(now)
     changes = [{"path": r["path"], "text": None} for r in s["never_fired"]]
     changes += [{"path": r["path"], "text": shorter[r["path"]]} for r in s["over_budget"] if r["path"] in shorter]
     kept, held = [], []
@@ -484,12 +493,96 @@ def _garden(now, shorter, g):
         (held if bad else kept).append((m, bad))
     days = WINDOW // DAY
     evidence = "; ".join([f"{r['id']}: no injection in {days} days ({s['rows']} log rows)" for r in s["never_fired"]] +
-                         [f"{r['id']}: {r['n']} characters, budget {BUDGETS[_kind(r['path'])]}" for r in s["over_budget"]])
+                         [f"{r['id']}: {r['n']} characters, budget {BUDGETS[_kind(r['path'])]}" for r in s["over_budget"]] +
+                         [f"{n}: {json.dumps(o.get('measure'))[:400]}" for n, o in ran if "measure" in o])
     over = {r["path"] for r in s["over_budget"]}
     saw = "; ".join([f"{r['id']} over budget, no shorter words given" for r in s["over_budget"] if r["path"] not in shorter] +
                     [f"{p}: shorter words given but it is not over budget, left as is" for p in shorter if p not in over] +
-                    [f"compress proposed dropping {m['memory']}, refused: {bad[0]['counterexample']}" for m, bad in held])
+                    [f"compress proposed dropping {m['memory']}, refused: {bad[0]['counterexample']}" for m, bad in held] +
+                    said)
+    changes += [c for _, o in ran for c in o.get("changes") or [] if isinstance(c, dict)]
     return dream("dreamer-gardener", changes + [m for m, _ in kept], saw=saw, evidence=evidence, g=g)
+
+
+# ---- the Gardener's scripts: measurements and rewriters it writes as policy, vetted before they land or run --------
+
+SCRIPT = re.compile(r"[a-z0-9][a-z0-9_-]*\.py")
+READS = {"json", "os", "re", "sys", "glob", "pathlib", "collections", "math", "statistics", "hashlib", "difflib",
+         "itertools", "functools", "textwrap", "string", "fnmatch", "unicodedata", "heapq", "bisect", "datetime", "time"}
+WRITES = {"system", "remove", "unlink", "rename", "renames", "replace", "rmdir", "removedirs", "makedirs", "mkdir",
+          "write", "writelines", "write_text", "write_bytes", "popen", "truncate", "ftruncate", "chmod", "chown",
+          "symlink", "link", "symlink_to", "hardlink_to", "touch", "kill", "killpg", "fork", "fdopen", "putenv",
+          "unsetenv", "chdir", "utime", "mkfifo", "mknod", "startfile"}
+RUNS = {"exec", "eval", "compile", "__import__", "getattr", "setattr", "delattr", "globals", "vars", "locals",
+        "breakpoint", "input"}
+SCRIPT_TIMEOUT = 60   # seconds a script may run in a dream
+
+
+def script_dir():
+    """gardener/, beside the person's archetypes folder: the Gardener's scripts."""
+    return os.path.join(os.path.dirname(archetypes.own_dir().rstrip("/")), "gardener")
+
+
+def _script(text):
+    """[(check, why)] for a script's words: it reads only what it is handed on stdin, names no mechanism path, writes
+    and runs nothing (its rewrites are printed as changes, which the dream checks), and imports only READS."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError as e:
+        return [("script", f"it doesn't parse: {e.msg}, line {e.lineno}")]
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            v = n.value.strip()
+            p = _real(os.path.expanduser(v)) if v.startswith(("/", "~")) and "\n" not in v else None
+            hit = "Ouroboros's code" if "ouroboros_task" in v else \
+                next((what for d, what in mechanism() if p and _under(p, d)), None)
+            if hit:
+                out.append(("mechanism", f"it names {v!r}, {hit}: a script reads only what it is handed"))
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            mods = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""]
+            out += [("script", f"it imports {m}: only {', '.join(sorted(READS))}") for m in mods
+                    if m.split(".")[0] not in READS or (isinstance(n, ast.ImportFrom) and n.level)]
+        elif isinstance(n, ast.Attribute) and (n.attr.startswith("__") or n.attr in WRITES or
+                                               n.attr.startswith(("exec", "spawn", "posix_spawn"))):
+            out.append(("script", f"it uses .{n.attr}: a script writes and runs nothing, it prints its changes"))
+        elif isinstance(n, ast.Name) and n.id in RUNS | {"__builtins__"}:
+            out.append(("script", f"it uses {n.id}: a script runs no code but its own"))
+        elif isinstance(n, ast.Call) and (getattr(n.func, "id", None) == "open" or getattr(n.func, "attr", None) == "open"):
+            mode = (n.args[1:2] or [k.value for k in n.keywords if k.arg == "mode"] or [ast.Constant("r")])[0]
+            if not (isinstance(mode, ast.Constant) and isinstance(mode.value, str) and set(mode.value) <= set("rbt")):
+                out.append(("script", "it opens a file other than to read it"))
+    return out
+
+
+def run_scripts(now):
+    """Run each script in script_dir() that passes _script(), its inputs as JSON on stdin; it prints one JSON object,
+    {measure, changes}. -> ([(name, output)], [what went wrong, for the journal])."""
+    try:
+        names = sorted(f for f in os.listdir(script_dir()) if SCRIPT.fullmatch(f))
+    except OSError:
+        return [], []
+    given = json.dumps({"now": now, "rules": rules.root(), "archetypes": archetypes.own_dir(), "context_log": log_dir(),
+                        "budgets": BUDGETS})
+    ran, said = [], []
+    for f in names:
+        p = os.path.join(script_dir(), f)
+        bad = _script(_read(p) or "")
+        if bad:
+            said.append(f"{f} not run: {bad[0][1]}")
+            continue
+        try:
+            r = subprocess.run([sys.executable, "-I", p], input=given, capture_output=True, text=True,
+                               timeout=SCRIPT_TIMEOUT, cwd=script_dir(), env={k: os.environ[k] for k in ("PATH", "HOME") if k in os.environ})
+            o = json.loads(r.stdout) if r.returncode == 0 else None
+        except (OSError, subprocess.TimeoutExpired, ValueError) as e:
+            said.append(f"{f} failed: {type(e).__name__}")
+            continue
+        if not isinstance(o, dict):
+            said.append(f"{f} failed: exit {r.returncode}, " + (r.stderr.strip().splitlines() or ["no JSON object"])[-1][:200])
+            continue
+        ran.append((f, o))
+    return ran, said
 
 
 # ---- the Reassessor and the Router -----------------------------------------------------------------------------
