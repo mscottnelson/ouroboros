@@ -1,5 +1,7 @@
 """Scope follows selection, for the agents (docs/ouroboros.md "Scope follows selection"): what a Guide or Okeanos is
 told of tasks comes from the graph's subtree of its node, and escalation climbs one level of the tree at a time."""
+import time
+
 from . import graph
 
 GUIDE_CAP = 300    # a Guide's own tasks, in characters
@@ -7,8 +9,9 @@ OKEANOS_CAP = 400  # Okeanos's cross-stream summary, at SessionStart and in each
 SHUT = ("done", "archived", "gone")
 
 
-def _ask(g, req, wait):
-    return graph.ask(g, req, wait) or {}
+def _ask(g, req, end):
+    """One request within what is left of the hook's one wait (end: a monotonic deadline)."""
+    return graph.ask(g, req, max(0.0, end - time.monotonic())) or {}
 
 
 def _tasks(nodes):
@@ -76,19 +79,19 @@ def line(w, address, wait=graph.HOOK_WAIT, g=None):
     space's Guide its own; "" for anyone else, or a graph that doesn't answer in time."""
     if w.get("kind") != "guide" or not address:
         return ""
-    own = g is None
-    g = g or graph.client()
+    own, end = g is None, time.monotonic() + wait
     try:
+        g = g or graph.client()
         if w.get("lead"):  # a stream's lead: the tasks of its stream's Guides, from Okeanos's subtree
-            top = _ask(g, {"op": "subtree", "id": "okeanos"}, wait)
+            top = _ask(g, {"op": "subtree", "id": "okeanos"}, end)
             mine = {n["id"] for n in top.get("nodes") or [] if n.get("kind") == "guide" and n.get("stream") == w.get("stream")}
             ids = {e["to"] for e in top.get("edges") or [] if e["type"] == "oversees" and e["from"] in mine}
             return guide_line([n for n in top.get("nodes") or [] if n["id"] in ids])
-        me = (_ask(g, {"op": "node", "id": f"guide:{address}"}, wait).get("node") or
-              _ask(g, {"op": "node", "id": "okeanos"}, wait).get("node") or {})
+        me = (_ask(g, {"op": "node", "id": f"guide:{address}"}, end).get("node") or
+              _ask(g, {"op": "node", "id": "okeanos"}, end).get("node") or {})
         if me.get("address") != address:
             return ""
-        sub = _ask(g, {"op": "subtree", "id": me["id"]}, wait)
+        sub = _ask(g, {"op": "subtree", "id": me["id"]}, end)
         nodes = sub.get("nodes") or []
         if me["kind"] == "okeanos":
             return summary(groups(nodes, sub.get("edges") or []))
@@ -96,24 +99,29 @@ def line(w, address, wait=graph.HOOK_WAIT, g=None):
     except Exception:  # the graph never holds up a start
         return ""
     finally:
-        if own and isinstance(g, graph.Client):
+        if own and isinstance(g, graph.Client):  # g is only bound once client() returned
             g.close()
 
 
 def up(space, every):
-    """Who hears what a space's Guide can't take (none live, or stuck at its own start): its stream's live lead, else
-    Okeanos (every: its space id). -> an address, or None."""
+    """Who hears what a space's Guide can't take (none live, or stuck at its own start): its stream's live lead, unless
+    it is stuck at its own start too, else Okeanos (every: its space id). -> an address, or None."""
+    from .agents import startup_asked
+    from .base import hc_json
     from .launch import coordinator_in
     from . import streams
     try:
         st = streams.stream_of(space)
         lead = streams.guide_of(st["id"]) if st else None
+        if lead and startup_asked([hc_json("get", lead) or {}]):
+            lead = None
     except Exception:  # an unreadable sidebar still leaves Okeanos
         lead = None
     return lead or (coordinator_in(every) if every and every != space else None)
 
 
-EVENTS = {"needs-you": "{} need you", "failed": "{} failed", "accept-failed": "{} accept commands failed"}
+EVENTS = {"needs-you": ("needs you", "need you"), "failed": ("failed", "failed"),
+          "accept-failed": ("accept command failed", "accept commands failed")}
 
 
 def overview(entries, cap=OKEANOS_CAP):
@@ -124,7 +132,6 @@ def overview(entries, cap=OKEANOS_CAP):
         ev = by.setdefault(x.get("stream") or "?", {})
         ev[x.get("event")] = ev.get(x.get("event"), 0) + 1
     rank = sorted(by.items(), key=lambda kv: (-sum(kv[1].values()), kv[0]))
-    items = [f"{name}: " + ", ".join(EVENTS.get(e, "{} " + str(e)).format(n).replace("1 need you", "1 needs you")
-                                      .replace("1 accept commands", "1 accept command") for e, n in sorted(ev.items()))
+    items = [f"{name}: " + ", ".join(f"{n} {EVENTS.get(e, (str(e), str(e)))[n != 1]}" for e, n in sorted(ev.items()))
              for name, ev in rank]
     return _fit("Task news its Guides have, by stream: ", items, cap, "+{} more streams")

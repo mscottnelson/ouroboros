@@ -569,7 +569,7 @@ def derive(lists, guides, terms, machine, streams=()):
         prefix = lst.get("prefix") or "T"
         for t in lst.get("tasks") or []:
             key = f"task:{prefix}-{t['id']}"
-            waits = t.get("state") in ("running", "ready") and any(t.get(f) for f in ("waits", "trust_ask", "held_ask", "attention", "stopped_by"))
+            waits = t.get("state") in ("running", "ready") and any(t.get(f) for f in ("waits", "trust_ask", "held_ask", "attention"))
             node(key, "task", title=t.get("title"), state=t.get("state"), machine=machine, space=t.get("space"), needs=waits or None)
             a = (t.get("agents") or [])[-1:]
             g = gid.get(a[0].get("parent")) if a else None

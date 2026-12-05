@@ -89,6 +89,7 @@ class Scoped(unittest.TestCase):
             [{"stream": "notes", "event": "needs-you"}]
         words = scope.overview(entries)
         self.assertEqual(words, "Task news its Guides have, by stream: web: 5 need you; ops: 2 failed; notes: 1 needs you")
+        self.assertEqual(scope.overview([{"stream": "web", "event": "needs-you"}] * 11), "Task news its Guides have, by stream: web: 11 need you")
 
 
 class Up(unittest.TestCase):
@@ -96,13 +97,15 @@ class Up(unittest.TestCase):
 
     def test_lead_then_okeanos(self):
         from unittest import mock
-        from ouroboros_task import launch, streams
-        lead = {"s-web": "t20"}
+        from ouroboros_task import agents, base, launch, streams
+        lead = {"s-web": "t20", "s-ops": "t21"}  # ops's lead waits at its own start
         with mock.patch.object(streams, "stream_of", lambda sp: next((s for s in STREAMS if sp in s["spaces"]), None)), \
                 mock.patch.object(streams, "guide_of", lambda sid: lead.get(sid)), \
+                mock.patch.object(base, "hc_json", lambda *a: {"address": a[-1]}), \
+                mock.patch.object(agents, "startup_asked", lambda live, t=None: live[0]["address"] == "t21" and ("t21", "x", {})), \
                 mock.patch.object(launch, "coordinator_in", lambda sp: {"home": "t0"}.get(sp)):
             self.assertEqual(scope.up("sp1", "home"), "t20")
-            self.assertEqual(scope.up("sp4", "home"), "t0", "ops has no live lead")
+            self.assertEqual(scope.up("sp4", "home"), "t0", "ops's lead is stuck at its start")
             self.assertEqual(scope.up("sp7", "home"), "t0", "in no stream")
             self.assertIsNone(scope.up("home", "home"))
 
