@@ -296,6 +296,8 @@ button.b{cursor:pointer}
 .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;padding:0 8px 8px;font-size:13px;line-height:20px;color:var(--muted)}
 .crumbs .crw{display:inline-flex;align-items:center;gap:2px;min-width:0}
 .crumbs .cr{max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;padding:0;background:none;border:0}
+/* its ellipsis clips the ::before pad, so on touch the crumb itself is finger-sized */
+.app.tap .crumbs .cr{min-width:var(--hit);min-height:var(--hit)}
 .crumbs .up{color:var(--muted);cursor:pointer}.crumbs .up:hover{color:var(--fg);text-decoration:underline}
 .crumbs [aria-current]{color:var(--fg);font-weight:600}
 .crumbs .away{margin-left:auto;font:inherit;font-weight:600;padding:0 8px;border:0;border-radius:10px;background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red);cursor:pointer}
