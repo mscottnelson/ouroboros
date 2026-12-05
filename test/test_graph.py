@@ -232,6 +232,12 @@ class Loop(unittest.TestCase):
                   {"from": "task:SHOP-2", "type": "after", "to": "task:SHOP-1"}]:
             self.assertIn(e, g["edges"])
 
+    def test_a_streams_own_guide_is_in_its_stream(self):
+        dreamer = {"target": "t5", "address": "t5", "space": None, "stream": "dreamers", "dreamer": "dreamer-gardener", "machine": "vm-demo"}
+        g = graph.derive(LISTS, [*GUIDES, dreamer], TERMS, "vm-demo")
+        self.assertIn({"from": "guide:t5", "type": "in-stream", "to": "stream:dreamers"}, g["edges"])
+        self.assertEqual(next(n for n in g["nodes"] if n["id"] == "guide:t5")["name"], "dreamer-gardener")
+
     def test_sync_marks_what_left_gone(self):
         with tempfile.TemporaryDirectory() as d:
             s = graph.Store(d)

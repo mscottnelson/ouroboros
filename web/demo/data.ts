@@ -235,7 +235,8 @@ export function snapshot(mode: 'normal' | 'empty' | 'down' | 'more' | 'long' | '
         { label: 'Reactions', key: 'agents.reactions', value: 'on', options: ['on', 'off'] },
         { label: 'Agent budget', key: 'agents.budget', value: '1 unit', steps: ['Off', '0.25 units', '0.5 units', '0.75 units', '1 unit', '1.25 units'] },
         { label: 'Budget weights', key: 'agents.weights', value: '', text: true, placeholder: '{"opus": 0.5, "fable:max": 2}' },
-        { label: 'Feedback repo', key: 'agents.feedback_repo', value: '', text: true, placeholder: 'owner/name' }] },
+        { label: 'Feedback repo', key: 'agents.feedback_repo', value: '', text: true, placeholder: 'owner/name' },
+        { label: 'Dreamers', key: 'dreamers.on', value: 'Gardener', text: true, placeholder: 'None' }] },
       { name: 'Tasks', level: 'all', rows: [
         { label: 'Archive Done after', key: 'tasks.archive_after', value: '1 week', options: ['Off', '1 day', '3 days', '1 week', '1 month'] },
         { label: 'Worktrees folder', key: 'tasks.worktree_root', value: '', text: true, placeholder: '~/worktrees' },

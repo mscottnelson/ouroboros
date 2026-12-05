@@ -5,7 +5,7 @@ import hashlib
 import json
 import os
 
-from .base import Fail, HOME, run
+from .base import Fail, run
 
 LEAD = "lead"   # a stream's lead Guide's archetype (archetypes/lead.md)
 
@@ -56,6 +56,7 @@ def guide_of(stream_id):
     from . import base
     ls = (base.hc_json("ls", "--label", f"ouroboros.stream={stream_id}") or {}).get("terminals") or []
     return next((t["address"] for t in ls if (t.get("labels") or {}).get("ouroboros.stream") == stream_id
+                 and not (t.get("labels") or {}).get("ouroboros.dreamer")
                  and t.get("state") == "live" and "/" not in t["address"]), None)
 
 
@@ -66,9 +67,10 @@ def start_guide(ref, message=None):
     if had:
         return had
     from . import archetypes, templates
+    from .settings import start_folder
     one = archetypes.guide_template(None, name=LEAD)
     try:
-        r = run(["hc", "run", "--bg", "--json", "--keep", "--no-parent", "--cwd", HOME,
+        r = run(["hc", "run", "--bg", "--json", "--keep", "--no-parent", "--cwd", start_folder(),
                  "--label", "ouroboros.role=coordinator", "--label", f"ouroboros.stream={s['id']}",
                  one or "assistant", *([message] if message else [])])
     finally:

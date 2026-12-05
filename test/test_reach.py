@@ -33,12 +33,16 @@ esac
 case "$1" in
   ls)
     if [ "$FAKE_ASSISTANTS" = yes ]; then
-      echo '{"terminals": [{"address": "t1", "state": "live"}, {"address": "t2", "state": "live"}]}'
+      echo '{"terminals": [{"address": "t1", "state": "live"}, {"address": "t2", "state": "live"}, {"address": "t3", "state": "live"}]}'
     else
       echo '{"terminals": []}'
     fi
     exit 0 ;;
   get)
+    if [ "$2" = t3 ]; then   # a dreamer: a Guide of the Dreamers stream, in no space
+      echo '{"state": "live", "labels": {"ouroboros.role": "coordinator", "ouroboros.stream": "dreamers", "ouroboros.dreamer": "dreamer-gardener"}}'
+      exit 0
+    fi
     if [ "$FAKE_VM" = remote ]; then space=foreign; elif [ "$2" = t1 ]; then space=home; else space=work; fi
     echo '{"state": "live", "labels": {"ouroboros.role": "coordinator", "ouroboros.space": "'"$space"'"}}'
     exit 0 ;;
@@ -103,7 +107,10 @@ class Reach(unittest.TestCase):
             graph = machines.probe(depth=0)["graph"]
         self.assertEqual([(s["id"], s["name"]) for s in graph["spaces"]],
                          [("home", "Okeanos"), ("work", "Named project")])
-        root, project = graph["assistants"]
+        root, project, dreamer = graph["assistants"]
+        self.assertEqual((dreamer.get("space"), dreamer["stream"], dreamer["dreamer"]), (None, "dreamers", "dreamer-gardener"))
+        self.assertEqual(dreamer["space_name"], "dreamer-gardener")   # never its folder's name, which a space may have
+        self.assertNotIn("stream", project)
         self.assertEqual((root["space_name"], root["role"]), ("Okeanos", "everything"))
         self.assertEqual(project["space_name"], "Named project")
         remote = {**root, "route": "mini", "target": "mini/t1"}

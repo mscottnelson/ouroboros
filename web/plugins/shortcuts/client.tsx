@@ -189,7 +189,7 @@ function ShortcutsSettings() {
   const changed = Object.keys(prefs.keys).length > 0
   return (
     <>
-      <SRow label="Single-letter keys"><Tgl label="Single-letter keys" on={prefs.letters} onChange={(v) => void set('shortcuts.letters', v)} /></SRow>
+      <SRow label="Single-letter keys" help="web:shortcuts"><Tgl label="Single-letter keys" on={prefs.letters} onChange={(v) => void set('shortcuts.letters', v)} /></SRow>
       <div className="fld">
         <input className="inp" name="ksq" aria-label="Search shortcuts" placeholder="Search shortcuts" value={q} autoComplete="off" onChange={(e) => setQ(e.target.value)} />
       </div>

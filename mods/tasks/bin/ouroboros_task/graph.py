@@ -546,13 +546,16 @@ def derive(lists, guides, terms, machine, context=None):
         # a space id is its machine's own: one reached over a link carries the route, as the web app's place id does
         sp = g.get("space") and (f"{g['route']}/{g['space']}" if g.get("route") else g["space"])
         node(i, "okeanos" if i == "okeanos" else "guide", state=state, machine=g.get("machine"), address=g["target"],
-             space=sp or None, name=g.get("space_name"), context=ctx(g["address"]) if local else None)
+             space=sp or None, name=g.get("dreamer") or g.get("space_name"), context=ctx(g["address"]) if local else None)
         if sp:
             node(f"space:{sp}", "space", name=g.get("space_name"), machine=g.get("machine"))
             edge(i, "in-space", f"space:{sp}")
             if g.get("stream"):
                 node(f"stream:{g['stream']}", "stream", machine=g.get("machine"))
                 edge(f"space:{sp}", "in-stream", f"stream:{g['stream']}")
+        elif g.get("stream"):   # a stream's own Guide (its lead, a dreamer): in no space
+            node(f"stream:{g['stream']}", "stream", machine=g.get("machine"))
+            edge(i, "in-stream", f"stream:{g['stream']}")
         if local:
             gid[g["address"]] = i
             by_space.setdefault(g.get("space"), i)
