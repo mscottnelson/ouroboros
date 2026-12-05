@@ -2,9 +2,10 @@
 // the root; its streams; each space's Guide; the tasks a Guide oversees (its agent's parent, whatever space the task is
 // in); a task's live subagents. A task and its worker are one node. What has left (state gone) and finished tasks with
 // no live agent are left out.
-/** a live agent's context, as ouroboros-task's context.py puts it on its node: tokens used (to a 1% step) of its window,
+/** a live agent's context, as ouroboros-task's context.py puts it on its node: tokens used (none: just compacted, not
+ *  reported since) of its window (none: its log doesn't say, a Claude Code session under 200K with no 1M model named),
  *  how many times it was compacted, the last one's time (ms) and kind (none: its CLI's log doesn't say, Codex) */
-export type AgentContext = { used: number; window: number; compactions: number; compacted_at?: number; compacted_how?: 'auto' | 'manual' }
+export type AgentContext = { used?: number; window?: number; compactions: number; compacted_at?: number; compacted_how?: 'auto' | 'manual' }
 export type GNode = { id: string; kind: string; scope: string; state?: string; machine?: string; name?: string; title?: string; space?: string; address?: string; context?: AgentContext }
 export type GEdge = { from: string; type: string; to: string }
 export type Graph = { at: number; nodes: GNode[]; edges: GEdge[] }
@@ -75,7 +76,7 @@ export function dagOf(g: Graph): DagNode {
 }
 
 /** a node's context while its agent is there (a gone agent's is stale) */
-const ctxOf = (n?: GNode) => (n?.context && n.state !== 'gone' && n.context.window > 0 ? { ctx: n.context } : {})
+const ctxOf = (n?: GNode) => (n?.context && n.state !== 'gone' && (n.context.used || n.context.compactions) ? { ctx: n.context } : {})
 
 /** the context of a task's agent (by its key), or of a space's Guide (by its place id; Okeanos for `everything`) */
 export function contextOf(g: Graph | null, at: { task?: string; place?: string; everything?: boolean }): AgentContext | undefined {
@@ -89,21 +90,30 @@ export function contextOf(g: Graph | null, at: { task?: string; place?: string; 
   return ctxOf(guide).ctx
 }
 
-/** how full, in whole percent */
-export const pctOf = (c: AgentContext) => Math.min(100, Math.round((c.used / c.window) * 100))
+/** how full, in whole percent, when its size and window are both known */
+export const pctOf = (c: AgentContext): number | null => (c.used && c.window ? Math.min(100, Math.round((c.used / c.window) * 100)) : null)
+/** "31%", or "63k" when the window isn't known, or '' */
+export const sizeWords = (c: AgentContext) => { const p = pctOf(c); return p !== null ? `${p}%` : c.used ? kTok(c.used) : '' }
 const kTok = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`)
+/** when it was last compacted: "10:14", a day back "Fri 10:14", or '' */
+function lastAt(c: AgentContext, now: number): string {
+  if (!c.compacted_at) return ''
+  const at = new Date(c.compacted_at)
+  return `${new Date(now).toDateString() === at.toDateString() ? '' : `${at.toLocaleDateString('en', { weekday: 'short' })} `}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`
+}
 /** "compacted 2× · auto 10:14" (a day back: "Fri 10:14"), or '' when it never was */
 export function compactedWords(c: AgentContext, now = Date.now()): string {
   if (!c.compactions) return ''
-  const at = c.compacted_at ? new Date(c.compacted_at) : null
-  const time = at ? `${new Date(now).toDateString() === at.toDateString() ? '' : `${at.toLocaleDateString('en', { weekday: 'short' })} `}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}` : ''
+  const time = lastAt(c, now)
   return [`compacted ${c.compactions}×`, [c.compacted_how, time].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
 }
 /** what a screen reader hears: "Context 31% full, 62k of 200k tokens, compacted 2×, last automatically at 10:14" */
 export function contextLabel(c: AgentContext, now = Date.now()): string {
   const how = c.compacted_how === 'auto' ? ' automatically' : c.compacted_how === 'manual' ? ' by hand' : ''
-  const last = compactedWords(c, now).split(' · ')[1]?.replace(/^(auto|manual) /, '')
-  return `Context ${pctOf(c)}% full, ${kTok(c.used)} of ${kTok(c.window)} tokens${c.compactions ? `, compacted ${c.compactions}×${last || how ? `, last${how}${last ? ` at ${last}` : ''}` : ''}` : ', never compacted'}`
+  const last = lastAt(c, now)
+  const p = pctOf(c)
+  const size = p !== null ? `${p}% full, ${kTok(c.used!)} of ${kTok(c.window!)} tokens` : c.used ? `${kTok(c.used)} tokens` : 'size not reported since'
+  return `Context ${size}${c.compactions ? `, compacted ${c.compactions}×${last || how ? `, last${how}${last ? ` at ${last}` : ''}` : ''}` : ', never compacted'}`
 }
 
 export const flat = (n: DagNode): DagNode[] => [n, ...n.kids.flatMap(flat)]

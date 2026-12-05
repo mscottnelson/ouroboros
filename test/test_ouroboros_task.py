@@ -5015,7 +5015,7 @@ class NeverRevived(unittest.TestCase):
                 "model": "claude-opus-5-5", "usage": {"input_tokens": 1, "cache_read_input_tokens": 49_999}}}) + "\n")
         self.assistant()
         self.tick()
-        self.assertEqual(context.load(f), {"t1": {"used": 50_000, "window": 200_000, "compactions": 0}})
+        self.assertEqual(context.load(f), {"t1": {"used": 50_000, "compactions": 0}})
 
     def test_a_running_agents_session_is_recorded(self):
         self.assistant()

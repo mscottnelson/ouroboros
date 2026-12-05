@@ -121,7 +121,7 @@ export interface Registry {
   taskHeader: { order: number; View: FC<{ thread: Thread }> }[]
   /** after an agent's model line (a space's chat header, a task's row and header; `short` where room is tight) and on an
    *  open task's status line: its context gauge (loop) */
-  agentMarks: FC<{ task?: string; place?: string; short?: boolean }>[]
+  agentMarks: FC<{ task?: string; place?: string; short?: boolean; line?: boolean }>[]
   /** what the right-hand pane can show */
   panes: Pane[]
   /** the phone's bottom pill, after Chat */

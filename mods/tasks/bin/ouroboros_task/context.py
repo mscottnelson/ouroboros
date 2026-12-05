@@ -6,21 +6,26 @@ Claude Code's transcript (fields checked against real logs, Claude Code 2.x):
     cache_read_input_tokens + output_tokens (the next prompt's size; core/chat-log.js reads it the same way).
     Sidechain lines (a helper's) and API errors (model "<synthetic>") are not the agent's own context.
   - a compaction: {"type":"system","subtype":"compact_boundary","timestamp":…,"compactMetadata":{"trigger":"auto"|
-    "manual","preTokens":…,"postTokens":…}}; postTokens is the context until the next turn reports.
-  - the window isn't in the log: 1M for a [1m] model (its argv's --model), or once a turn used more than 230K;
-    else 200K. Real logs auto-compact a 200K session at 201-210K preTokens, a 1M one at 315-841K.
+    "manual",…}}. Its postTokens leaves out the system prompt and tools (the next turn reports far more), so the size
+    is unknown until that turn.
+  - the window isn't in the log, and the model id never says 1M: 1M when the agent's --model or a /model switch
+    ("Set model to Opus 5.5 (1M context)", core/chat-log.js claudeSwitch) says 1M, or once a turn used more than
+    200K; else unknown. Real logs auto-compact anywhere from 201K to 841K, so 200K is never a safe guess.
 Codex's rollout (codex-rs protocol; event names checked in the 0.173 binary, token_count against real rollouts):
   - context used: event_msg token_count's info.last_token_usage.total_tokens; the window: info.model_context_window.
     Its rate_limits are plan usage and never read.
-  - a compaction: a {"type":"compacted"} rollout item, followed by event_msg {"type":"context_compacted"} (the same
-    one: counted once). Neither says whether it was automatic or /compact, so `how` is None."""
+  - a compaction: a {"type":"compacted"} rollout item, with an event_msg {"type":"context_compacted"} beside it (the
+    same one: the items are counted, the events only in a log with no items). Neither says whether it was automatic
+    or /compact, so `how` is None.
+"""
 import json
 import os
+import re
 
-CLAUDE_WINDOW, CLAUDE_1M, PAST_200K = 200_000, 1_000_000, 230_000
+CLAUDE_1M, PAST_200K = 1_000_000, 200_000
 CHUNK = 1 << 20
 # a line is parsed only when it may matter: the rest of a long log is skipped without json.loads
-WANT = (b'"usage"', b"compact", b'"token_count"')
+WANT = (b'"usage"', b"compact", b'"token_count"', b"Set model to", b'"session_meta"')
 
 
 def _ms(ts):
@@ -31,34 +36,45 @@ def _ms(ts):
         return None
 
 
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+
+
+def _dict(v):
+    return v if isinstance(v, dict) else {}
+
+
 def _line(s, d):
-    t, p = d.get("type"), d.get("payload") if isinstance(d.get("payload"), dict) else {}
-    if t == "assistant" and not d.get("isSidechain") and not d.get("isApiErrorMessage"):
-        m = d.get("message") or {}
-        u = m.get("usage") or {}
-        used = sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+    t, p = d.get("type"), _dict(d.get("payload"))
+    m = _dict(d.get("message"))
+    if t == "session_meta":
+        s["codex"] = True
+    elif t == "assistant" and not d.get("isSidechain") and not d.get("isApiErrorMessage"):
+        u = _dict(m.get("usage"))
+        used = sum(_num(u.get(k)) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
         if m.get("model") != "<synthetic>" and used:
-            s["used"], s["seen"], s["just"] = used, max(s.get("seen") or 0, used), False
+            s["used"], s["seen"] = used, max(s.get("seen") or 0, used)
+    elif t == "user" and "Set model to" in str(m.get("content")):
+        s["1m"] = bool(re.search(r"Set model to[^\n]*\b1M\b", str(m.get("content"))))
     elif t == "system" and d.get("subtype") == "compact_boundary" and not d.get("isSidechain"):
-        meta = d.get("compactMetadata") or {}
-        s["compacted"].append({"at": _ms(d.get("timestamp")), "how": meta.get("trigger")})
-        if meta.get("postTokens"):
-            s["used"] = meta["postTokens"]
+        how = _dict(d.get("compactMetadata")).get("trigger")
+        s["compacted"].append({"at": _ms(d.get("timestamp")), "how": how if how in ("auto", "manual") else None})
+        s["used"] = None
     elif t == "compacted":
-        s["compacted"].append({"at": _ms(d.get("timestamp")), "how": None})
-        s["just"] = True
+        s["items"] = s.get("items", 0) + 1
+        s["compacted"].append({"at": _ms(d.get("timestamp")), "how": None, "item": True})
+        s["used"] = None
     elif t == "event_msg" and p.get("type") == "context_compacted":
-        if not s.get("just"):
-            s["compacted"].append({"at": _ms(d.get("timestamp")), "how": None})
-        s["just"] = False
+        s["compacted"].append({"at": _ms(d.get("timestamp")), "how": None})
+        s["used"] = None
     elif t == "event_msg" and p.get("type") == "token_count":
-        i = p.get("info") or {}
-        used = (i.get("last_token_usage") or {}).get("total_tokens")
-        if used is not None:
+        s["codex"] = True
+        i = _dict(p.get("info"))
+        used = _dict(i.get("last_token_usage")).get("total_tokens")
+        if _num(used):
             s["used"] = used
-        if i.get("model_context_window"):
+        if _num(i.get("model_context_window")):
             s["window"] = i["model_context_window"]
-        s["just"] = False
 
 
 def read(log, model=None, cache=None):
@@ -66,12 +82,13 @@ def read(log, model=None, cache=None):
     (a dict kept between calls) holds where each log was read up to, so a growing log is read only from there; a log
     that got shorter is read again from its start. `model`: the agent's --model, for Claude Code's window."""
     try:
-        size = os.path.getsize(log)
-    except (OSError, TypeError):
+        st = os.stat(log)
+    except (OSError, TypeError, ValueError):
         return None
     c = (cache or {}).get(log)
-    if not c or c.get("off", 0) > size:
-        c = {"off": 0, "s": {"compacted": []}}
+    ok = isinstance(c, dict) and isinstance(c.get("off"), int) and isinstance(c.get("s"), dict) and isinstance(c["s"].get("compacted"), list)
+    if not ok or c["off"] > st.st_size or c.get("ino") != st.st_ino:
+        c = {"off": 0, "ino": st.st_ino, "s": {"compacted": []}}
     s = c["s"]
     try:
         with open(log, "rb") as f:
@@ -91,23 +108,33 @@ def read(log, model=None, cache=None):
                         except ValueError:
                             continue
                         if isinstance(d, dict):
-                            _line(s, d)
+                            try:
+                                _line(s, d)
+                            except (TypeError, ValueError, AttributeError):  # a line of a shape no CLI wrote yet
+                                pass
     except OSError:
         return None
     if cache is not None:
         cache[log] = c
     window = s.get("window")
-    if not window:  # Claude Code's
-        big = "[1m]" in str(model or "").lower() or (s.get("seen") or 0) > PAST_200K
-        window = CLAUDE_1M if big else CLAUDE_WINDOW
-    return {"used": s.get("used") or 0, "window": window, "compacted": list(s["compacted"])}
+    if not window and not s.get("codex"):  # Claude Code's
+        big = s.get("1m", "[1m]" in str(model or "").lower()) or (s.get("seen") or 0) > PAST_200K
+        window = CLAUDE_1M if big else None
+    seen = s["compacted"]
+    if s.get("items"):  # Codex: its items, not the events beside them
+        seen = [x for x in seen if x.get("item")]
+    return {"used": s.get("used"), "window": window, "compacted": [{"at": x["at"], "how": x["how"]} for x in seen]}
 
 
 def shape(c):
     """What a loop node carries: tokens to a 1% step of the window (so the graph moves only when the gauge would),
     how many compactions, and the last one's time and kind."""
-    step = max(1, c["window"] // 100)
-    out = {"used": c["used"] // step * step, "window": c["window"], "compactions": len(c["compacted"])}
+    step = max(1, c["window"] // 100) if c["window"] else 1000
+    out = {"compactions": len(c["compacted"])}
+    if c["used"]:
+        out["used"] = int(round(c["used"] / step) * step) if not c["window"] else int(c["used"] // step * step)
+    if c["window"]:
+        out["window"] = c["window"]
     if c["compacted"]:
         last = c["compacted"][-1]
         out["compacted_at"] = last["at"]
@@ -140,11 +167,12 @@ def note(records, path=None):
             old = json.load(f)
     except (OSError, ValueError):
         old = {}
+    old = old if isinstance(old, dict) else {}
     cache = old.get("logs") if isinstance(old.get("logs"), dict) else {}
     agents, logs = {}, {}
     for addr, rec in records.items():
         log = (rec or {}).get("log")
-        c = read(log, _model(rec.get("argv")), cache) if log else None
+        c = read(log, _model(rec.get("argv")), cache) if isinstance(log, str) else None
         if c:
             agents[addr], logs[log] = shape(c), cache[log]
     tmp = f"{path}.{os.getpid()}.tmp"

@@ -125,6 +125,11 @@ test("an agent's context: on its task's node, its Guide's by place, Okeanos for 
   expect(compactedWords(c(5))).toBe('')
   expect(contextLabel(t8, now)).toBe('Context 31% full, 62k of 200k tokens, compacted 2×, last automatically at 10:14')
   expect(contextLabel(c(5_000))).toBe('Context 3% full, 5k of 200k tokens, never compacted')
+  const { sizeWords } = await import('./dag.ts')
+  // no window known (a Claude Code session under 200K): its tokens, no percent; just compacted: no size yet
+  expect([pctOf({ used: 63_000, compactions: 0 }), sizeWords({ used: 63_000, compactions: 0 })]).toEqual([null, '63k'])
+  expect(contextLabel({ compactions: 1, compacted_how: 'manual' })).toBe('Context size not reported since, compacted 1×, last by hand')
+  expect(contextOf({ ...g, nodes: g.nodes.map((n) => n.id === 'agent:mini/t8' ? { ...n, context: { compactions: 0 } } : n) }, { task: 'SHOP-1' })).toBeUndefined()
   // the map's nodes carry it: a task its agent's, a Guide its own
   const all = flat(dagOf(g))
   expect(all.find((n) => n.id === 'task:SHOP-1')!.ctx!.used).toBe(62_000)

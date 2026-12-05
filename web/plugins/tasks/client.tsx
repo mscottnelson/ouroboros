@@ -538,7 +538,7 @@ function TaskPane({ t }: { t: Task }) {
         ) : (
           <>
             <TaskTop task={t} />
-            {registry.agentMarks.map((M, i) => <div key={i} className="status ctxline"><M task={t.id} /></div>)}
+            {registry.agentMarks.map((M, i) => <M key={i} task={t.id} line />)}
             <GitStrip t={t} />
             <AskedIn snap={snap} t={t} />
             {Messages && <Messages thread={thread} />}

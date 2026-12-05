@@ -181,14 +181,15 @@ def record_pass(report):
         if new and {x: v for x, v in (read_record(k) or {}).items() if x not in ("how", "sent")} != new:
             write_record(k, new)
             report.setdefault("recorded", []).append(k["address"])
-        running[k["address"]] = new or read_record(k)
-    try:
-        context.note(running)  # each one's context, for the graph's loop nodes
-    except (OSError, ValueError) as e:
-        report["context_error"] = str(e)
+        if new:
+            running[k["address"]] = new
     if cut:
         back_after_boot(cut, report)
     cut_alert_pass(report)
+    try:
+        context.note(running)  # each one's context, for the graph's loop nodes
+    except Exception as e:  # never stops the tick
+        report["context_error"] = str(e)
 
 
 # ---- Assistants back after a restart of the machine (#1545) -----------------------------------------------------------

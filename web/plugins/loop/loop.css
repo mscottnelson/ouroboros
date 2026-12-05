@@ -65,5 +65,4 @@
 .loopmini .nd rect.ctxbar.ctxbar{fill:var(--fg)}
 .nd rect.ctxbar.ctxbar.warm{fill:var(--amber)}
 .nd rect.ctxbar.ctxbar.hot{fill:var(--red)}
-.status.ctxline:not(:has(.ctxg)){display:none}
 .status.ctxline{margin-top:-6px;font-size:13px;color:var(--muted)}
