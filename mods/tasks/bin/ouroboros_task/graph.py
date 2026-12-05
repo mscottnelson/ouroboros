@@ -522,10 +522,11 @@ def check(g):
 
 # ---- the loop's own nodes -----------------------------------------------------------------------------------------
 
-def derive(lists, guides, terms, machine):
-    """The loop as nodes and edges: from task lists (store.read_list's), Guides (machines.directory's rows) and this
-    machine's terminals (hc ls). Ids: okeanos, stream:<id>, space:<id>, guide:<target>, task:<KEY>,
-    agent:<machine>/<address>."""
+def derive(lists, guides, terms, machine, streams=()):
+    """The loop as nodes and edges: from task lists (store.read_list's), Guides (machines.directory's rows), this
+    machine's terminals (hc ls) and the sidebar's streams (streams.streams()). Ids: okeanos, stream:<id>, space:<id>,
+    guide:<target>, task:<KEY>, agent:<machine>/<address>. A task's `needs` says what the news pass last saw: it waits on
+    the person."""
     term = {t["address"]: t for t in terms}
     nodes, edges = {}, []
 
@@ -536,6 +537,8 @@ def derive(lists, guides, terms, machine):
         if {"from": a, "type": t, "to": b} not in edges:
             edges.append({"from": a, "type": t, "to": b})
 
+    from .settings import bare
+    filed = {bare(x): st for st in streams for x in st.get("spaces") or []}  # space ids are random: the bare id is enough
     gid, by_space = {}, {}
     for g in guides:
         local = not g.get("route")
@@ -544,14 +547,15 @@ def derive(lists, guides, terms, machine):
         i = "okeanos" if g.get("role") == "everything" else f"guide:{g['target']}"
         # a space id is its machine's own: one reached over a link carries the route, as the web app's place id does
         sp = g.get("space") and (f"{g['route']}/{g['space']}" if g.get("route") else g["space"])
+        st = filed.get(bare(g.get("space") or "")) if i != "okeanos" else None
         node(i, "okeanos" if i == "okeanos" else "guide", state=state, machine=g.get("machine"), address=g["target"],
-             space=sp or None, name=g.get("space_name"))
+             space=sp or None, name=g.get("space_name"), stream=st and st["id"], stream_name=st and (st.get("name") or st["id"]))
         if sp:
             node(f"space:{sp}", "space", name=g.get("space_name"), machine=g.get("machine"))
             edge(i, "in-space", f"space:{sp}")
-            if g.get("stream"):
-                node(f"stream:{g['stream']}", "stream", machine=g.get("machine"))
-                edge(f"space:{sp}", "in-stream", f"stream:{g['stream']}")
+            if st:
+                node(f"stream:{st['id']}", "stream", name=st.get("name"))
+                edge(f"space:{sp}", "in-stream", f"stream:{st['id']}")
         if local:
             gid[g["address"]] = i
             by_space.setdefault(g.get("space"), i)
@@ -565,7 +569,8 @@ def derive(lists, guides, terms, machine):
         prefix = lst.get("prefix") or "T"
         for t in lst.get("tasks") or []:
             key = f"task:{prefix}-{t['id']}"
-            node(key, "task", title=t.get("title"), state=t.get("state"), machine=machine, space=t.get("space"))
+            waits = t.get("state") in ("running", "ready") and any(t.get(f) for f in ("waits", "trust_ask", "held_ask", "attention"))
+            node(key, "task", title=t.get("title"), state=t.get("state"), machine=machine, space=t.get("space"), needs=waits or None)
             a = (t.get("agents") or [])[-1:]
             g = gid.get(a[0].get("parent")) if a else None
             g = g or by_space.get(t.get("space"))
@@ -645,7 +650,12 @@ def live():
         guides = []
     terms = [t for t in ((base.hc_json("ls") or {}).get("terminals") or []) if "/" not in t["address"]]
     here = next((g.get("machine") for g in guides if not g.get("route") and g.get("machine")), None)
-    return derive(lists, guides, terms, here or __import__("socket").gethostname().split(".")[0])
+    try:
+        from .streams import streams
+        filed = streams()
+    except Exception:  # an unreadable sidebar leaves the loop without streams
+        filed = []
+    return derive(lists, guides, terms, here or __import__("socket").gethostname().split(".")[0], filed)
 
 
 def cmd_graph(args):

@@ -176,7 +176,8 @@ Guide → task → agent → subagent), `in-space`, `in-stream`, `after`, `in-pl
 
 **Who keeps the loop current:** `ouroboros-task graph sync` derives the loop's nodes from the task lists, the Guides
 and this machine's terminals and puts them; a node it no longer finds stays, as state `gone`. The scheduler's pass
-runs it (K2). Streams arrive with 4.1.
+runs it (K2). Streams come from the sidebar's shared data: a Guide carries its space's `stream` and `stream_name`, and
+a task `needs` while the news pass last saw it waiting on the person.
 
 **What it answers.** Every operation is one JSON request and one JSON answer:
 
@@ -205,6 +206,23 @@ plainly: memory by word match, `compress` by exact duplicates and `supersedes` e
 slow never holds up an agent: a hook waits at most 300 ms and then goes without, and writes queue locally and replay,
 in order, on the next unhurried request (the scheduler's minute) that it answers. The contract, the adapter and the default are mechanism; what is stored is policy a dream may
 change through the checker.
+
+## Scope follows selection
+
+What the person sees and what an agent is told come from one query: the graph's `subtree` of the selected node.
+Okeanos's is everything, a stream's lead its stream's Guides' tasks, a Guide its own, a task itself and what it runs.
+
+**The agents' side** (`scope.py`):
+
+- **SessionStart.** A Guide's start adds one line of its own tasks' counts and the titles that need the person (at
+  most 300 characters); a stream's lead, its stream's; Okeanos one line across streams, those needing the person first,
+  never a line a task (at most 400). A graph that doesn't answer in time leaves the line out.
+- **News.** A task's news goes to its space's Guide only. What needs deciding (needs-you, failed, start-blocked, a
+  failed accept command) climbs one level only when that Guide can't take it, none live for 2 minutes or stuck at its
+  own start: to its stream's live lead, else Okeanos. A Guide stuck at its start is told the same way.
+- **Okeanos's overview** of news its Guides already had is one summary line by stream (at most 400 characters), not a
+  line a task. Over a fixture fleet of 40 tasks in three streams (`test/test_scope.py`): 716 characters before, 148
+  after, plus a 174-character SessionStart line; a Guide's start grows by 102.
 
 ## Context, just in time, the same in every harness
 
