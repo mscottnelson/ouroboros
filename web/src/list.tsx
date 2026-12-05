@@ -692,6 +692,11 @@ export function inMachineOrder<T>(list: T[], keyOf: (x: T) => string, want: stri
   return list.map((x, i) => [x, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([x]) => x)
 }
 
+/** a stream's count is its subtree's sum: its spaces' and its nested streams' */
+export function streamNeeds(snap: Snapshot, groups: ListGroup[], g: ListGroup) {
+  return groups.filter((x) => x.id === g.id || above(groups, x).includes(g.id)).reduce((n, x) => n + x.spaces.reduce((m, p) => m + needsCount(snap, p.id), 0), 0)
+}
+
 /** the streams a stream sits inside, nearest first */
 function above(groups: ListGroup[], g: ListGroup) {
   const out: string[] = []
@@ -767,7 +772,7 @@ export function List({ snap }: { snap: Snapshot }) {
                 press(e, { id: g.id, siblings: groups.filter((x) => x.parent === g.parent).map((x) => x.id), level: 'section', drop: (ids) => void tryAct({ type: 'order', under: `sections:m:${key}`, ids }) })
               }}
             >
-              <Row icon={ui.shut[g.id] ? 'right' : 'down'} label={g.name} expanded={!ui.shut[g.id]} onClick={() => setUI({ shut: { ...ui.shut, [g.id]: !ui.shut[g.id] } })} />
+              <Row icon={ui.shut[g.id] ? 'right' : 'down'} label={g.name} expanded={!ui.shut[g.id]} end={<Cnt n={streamNeeds(snap, groups, g)} />} onClick={() => setUI({ shut: { ...ui.shut, [g.id]: !ui.shut[g.id] } })} />
               <IB icon="dots" label={`More for ${g.name}`} aria-haspopup="menu" onClick={(e) => groupMenu(e.currentTarget, g.id, g.name, g.spaces)} />
             </div>]),
             ...shown.map((p) => <SpaceRow key={p.id} snap={snap} p={p} sub under={g.id} siblings={g.spaces.map((x) => x.id)} section={g.id} depth={g.depth} within={within} />),

@@ -292,6 +292,14 @@ button.b{cursor:pointer}
 /* panes */
 .pane .scroll{padding:0 8px 16px}.pane .tabs{padding-inline:8px}
 .grp{display:flex;align-items:center;gap:4px;width:100%;height:var(--row);padding:0 8px;border-radius:8px;color:var(--muted);font-size:var(--sec);line-height:var(--secl)}
+/* the Tasks pane's scope: Okeanos › stream › Guide › task, a step up widens; "+3 elsewhere" widens to what needs you */
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;padding:0 8px 8px;font-size:13px;line-height:20px;color:var(--muted)}
+.crumbs .crw{display:inline-flex;align-items:center;gap:2px;min-width:0}
+.crumbs .cr{max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;padding:0;background:none;border:0}
+.crumbs .up{color:var(--muted);cursor:pointer}.crumbs .up:hover{color:var(--fg);text-decoration:underline}
+.crumbs [aria-current]{color:var(--fg);font-weight:600}
+.crumbs .away{margin-left:auto;font:inherit;font-weight:600;padding:0 8px;border:0;border-radius:10px;background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red);cursor:pointer}
+.sides{padding-bottom:8px}
 .wsub{padding:6px 8px 2px;color:var(--muted);font-size:12px;line-height:16px}
 .grp .i{transition:transform .15s}.grp[aria-expanded="false"] .i{transform:rotate(-90deg)}
 .status{display:flex;gap:6px;padding:0 8px 8px;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden}
@@ -709,6 +717,9 @@ textarea.cin{overflow-y:auto}
 .app.tap .kcap{display:none}
 .row .kcap{margin-left:4px}
 /* the palette: its box, then rows; the row the keys are on is lit */
+/* search and @mentions start in the scope: one tap for Everywhere */
+.mevery{margin-left:auto;font:inherit;padding:0 6px;border:0;border-radius:6px;background:var(--control);color:var(--fg);cursor:pointer}
+.palscope{display:flex;align-items:center;gap:8px;padding:6px 8px 0;font-size:13px;line-height:20px;color:var(--muted)}
 .pal .palq{position:relative}.pal .palq>.i{position:absolute;left:12px;top:calc((var(--field) - var(--ic))/2);color:var(--muted);pointer-events:none}
 .pal .palq .inp{padding-left:36px}
 .pal .row[aria-selected="true"]{background:var(--control);color:var(--fg)}

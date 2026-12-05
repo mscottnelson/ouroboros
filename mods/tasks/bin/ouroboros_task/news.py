@@ -123,13 +123,11 @@ def guide_blocks(told, spaces, every, outbox, current):
 
 
 def start_words(startup):
-    """A start-up block in a line (agents.startup_asked): where it waits and what would clear it. Never its screen's
-    words: they are the agent's folder's to write, and Okeanos may press keys (`hc read` shows them)."""
-    address, why, b = startup
-    note = " (it trusts every hook listed, the folder's own too: `hc read` them first)" if b.get("dialog") == "hooks review" else ""
-    clear = (f"`hc keys {address} {b['keys']}` would clear it{note}, if your rules let you answer it; else the person"
-             if b.get("keys") else f"only the person can clear it, in its terminal (`hc read {address}` shows it)")
-    return f"is waiting at {why[len('Waiting at '):]} ({address}). {clear[0].upper() + clear[1:]}."
+    """A start-up block in a line (agents.startup_asked): where it waits, and that only the person clears it. Never keys
+    (each dialog grants something: agents.DIALOGS) nor its screen's words (the agent's folder's to write)."""
+    address, why, _ = startup
+    return (f"is waiting at {why[len('Waiting at '):]} ({address}). Only the person can clear it, in its terminal "
+            f"(`hc read {address}` shows it).")
 
 
 def untold(t):

@@ -562,12 +562,14 @@ def derive(lists, guides, terms, machine, streams=(), context=None):
         elif sid:   # a stream's own Guide (its lead, a dreamer): in no space
             node(f"stream:{sid}", "stream", name=st and st.get("name"), machine=g.get("machine"))
             edge(i, "in-stream", f"stream:{sid}")
+        if sid and i != "okeanos":  # a stream's subtree: its Guides and theirs (Okeanos oversees the stream)
+            edge(f"stream:{sid}", "oversees", i)
         if local:
             gid[g["address"]] = i
             by_space.setdefault(g.get("space"), i)
     if "okeanos" in nodes:
         for i in nodes:
-            if nodes[i]["kind"] == "guide":
+            if nodes[i]["kind"] in ("guide", "stream"):
                 edge("okeanos", "oversees", i)
 
     agent = {}
@@ -591,6 +593,8 @@ def derive(lists, guides, terms, machine, streams=(), context=None):
                 edge(key, "oversees", aid)
                 if live and t.get("state") not in ("done", "archived"):
                     agent[ad] = aid
+            if t.get("side_of") is not None:  # a task's subtree holds its side tasks
+                edge(f"task:{prefix}-{t['side_of']}", "oversees", key)
             for d in t.get("after") or []:
                 edge(key, "after", f"task:{prefix}-{d}" if isinstance(d, int) or str(d).isdigit() else f"task:{d}")
 

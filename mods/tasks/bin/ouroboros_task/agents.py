@@ -447,52 +447,35 @@ REASONS = {"plan": "Plan to approve", "permission": "Asks permission", "question
 # A CLI's own screen before its session (folder trust, hooks review, sign-in, an update or MCP prompt): herdr-core
 # reports such an agent working from its launch (measured with Codex 0.173 and Claude Code 2.1), so the screen is read
 # while it is before its session: no turn yet and its session log not written lately (Codex writes none until its
-# dialogs are answered, measured). The answer, when a key clears it, is for its Guide and Okeanos to pass on; Ouroboros
-# presses nothing (AGENTS.md "Nothing that risks a ban").
+# dialogs are answered, measured). Only the person answers one: every dialog here grants something or is the CLI's own
+# menu, so no news names keys for it, and Ouroboros presses nothing (AGENTS.md "Nothing that risks a ban").
 CLI_NAMES = {"claude": "Claude Code", "codex": "Codex"}  # pi: no session log Ouroboros can find yet
 CLAUDE_TRUST = re.compile(r"Quick safety check|Do you trust the files in this folder|Yes, I trust this folder", re.I)
 CODEX_TRUST = re.compile(r"Do you trust the contents of this directory|allow Codex to work in this folder", re.I)
-# (cli, dialog, what its screen's last lines show, the choice that clears it: a label to move to, or a key)
+# (cli, dialog, what its screen's last lines show), and why it is the person's alone
 DIALOGS = [
-    ("claude", "folder trust", CLAUDE_TRUST, ("label", "Yes, I trust this folder")),
-    ("claude", "sign-in", re.compile(r"select (?:a )?login method.*(?:Claude account|Anthropic Console)", re.I), None),
-    ("claude", "bypass-mode warning", re.compile(r"Bypass Permissions mode.*Yes, I accept", re.I), None),
-    ("claude", "MCP server approval", re.compile(r"New MCP servers? found in \.mcp\.json", re.I), None),
-    ("claude", "model error", re.compile(r"issue with the selected model", re.I), None),
-    ("codex", "folder trust", CODEX_TRUST, ("label", "Yes, continue")),
-    ("codex", "hooks review", re.compile(r"Hooks need review.*(?:Review hooks|trust all)", re.I), ("key", "t")),
-    ("codex", "sign-in", re.compile(r"Choose how you want to use Codex.*Sign in with ChatGPT|Welcome to Codex.*Sign in with ChatGPT", re.I), None),
-    ("codex", "update prompt", re.compile(r"Update available!?.*(?:Update now|Skip)", re.I), None),
-    ("codex", "model choice", re.compile(r"Choose (?:a|your) model|model .{0,40}(?:is not supported|does not exist)", re.I), None),
+    ("claude", "folder trust", CLAUDE_TRUST),  # trust runs the folder's hooks, settings and MCP servers
+    ("claude", "sign-in", re.compile(r"select (?:a )?login method.*(?:Claude account|Anthropic Console)", re.I)),  # the person's account
+    ("claude", "bypass-mode warning", re.compile(r"Bypass Permissions mode.*Yes, I accept", re.I)),  # grants every permission
+    ("claude", "MCP server approval", re.compile(r"New MCP servers? found in \.mcp\.json", re.I)),  # runs the folder's servers
+    ("claude", "model error", re.compile(r"issue with the selected model", re.I)),  # a choice of model is the person's
+    ("codex", "folder trust", CODEX_TRUST),  # as Claude Code's
+    ("codex", "hooks review", re.compile(r"Hooks need review.*(?:Review hooks|trust all)", re.I)),  # runs the folder's hooks
+    ("codex", "sign-in", re.compile(r"Choose how you want to use Codex.*Sign in with ChatGPT|Welcome to Codex.*Sign in with ChatGPT", re.I)),
+    # an update installs software; even its Skip is keys in the CLI's own menu, which only the person presses
+    ("codex", "update prompt", re.compile(r"Update available!?.*(?:Update now|Skip)", re.I)),
+    ("codex", "model choice", re.compile(r"Choose (?:a|your) model|model .{0,40}(?:is not supported|does not exist)", re.I)),
 ]
 START_LOG_MS = 60_000           # a session log written this long after launch: its session began
 NO_START_MS = 5 * 60_000        # no session log this long after launch, whatever the screen: blocked at its start
 _startup_seen = {}
 
 
-def _keys_to(lines, label):
-    """The keys that move a menu's cursor (❯ or ›) to the choice holding label and take it, or None."""
-    to = next((i for i in range(len(lines) - 1, -1, -1) if label.casefold() in lines[i].casefold()), None)
-    marks = [i for i, l in enumerate(lines) if re.match(r"\s*[❯›]\s", l)]  # not ">": Codex's "> You are in <folder>"
-    if to is None or not marks:
-        return None
-    at = min(marks, key=lambda i: abs(i - to))
-    if abs(to - at) > 6:
-        return None
-    return " ".join((["down"] * (to - at) if to > at else ["up"] * (at - to)) + ["enter"])
-
-
 def startup_block(cli, screen):
-    """{dialog, keys} when screen's last lines are one of cli's start-up dialogs; keys: what would clear it (hc keys
-    words), None when only the person can (a sign-in, an error)."""
+    """{dialog} when screen's last lines are one of cli's start-up dialogs."""
     lines = [l.replace("│", " ").rstrip() for l in str(screen or "").split("\n")]
-    lines = [l for l in lines if l.strip()][-25:]
-    words = " ".join(" ".join(lines).split())
-    for c, dialog, pattern, choice in DIALOGS:
-        if c == cli and pattern.search(words):
-            keys = _keys_to(lines, choice[1]) if choice and choice[0] == "label" else choice[1] if choice else None
-            return {"dialog": dialog, "keys": keys}
-    return None
+    words = " ".join(" ".join([l for l in lines if l.strip()][-25:]).split())
+    return next(({"dialog": dialog} for c, dialog, pattern in DIALOGS if c == cli and pattern.search(words)), None)
 
 
 def startup_reason(cli, screen):
@@ -552,7 +535,7 @@ def startup_asked(live, task=None):
             screen = run(["hc", "read", address]).stdout or ""
             b = startup_block(cli, screen)
             if not b and not (log and os.path.exists(log)) and now() - born > NO_START_MS:
-                b = {"dialog": "start screen", "keys": None}
+                b = {"dialog": "start screen"}
             seen = _startup_seen[address] = (now(), b and {**b, "cli": cli})
         if seen[1]:
             return address, block_why(cli, seen[1]), seen[1]

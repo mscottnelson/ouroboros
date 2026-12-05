@@ -403,7 +403,12 @@ export const loopGraph = (() => {
     n(`space:${space}`, 'space', { name, machine })
     e('okeanos', 'oversees', id)
     e(id, 'in-space', `space:${space}`)
-    if (stream) { n(`stream:${stream}`, 'stream', { machine, name: stream }); e(`space:${space}`, 'in-stream', `stream:${stream}`) }
+    if (stream) {
+      const sid = `stream:s:${stream.toLowerCase()}`
+      if (!nodes.some((x) => x.id === sid)) { n(sid, 'stream', { machine, name: stream }); e('okeanos', 'oversees', sid) }
+      e(`space:${space}`, 'in-stream', sid)
+      e(sid, 'oversees', id)
+    }
   }
   guide('guide:t3', P.shop, 'shop', 'mac-mini', 'working', 'Store')
   guide('guide:t4', P.blog, 'blog', 'mac-mini', 'idle', 'Store')

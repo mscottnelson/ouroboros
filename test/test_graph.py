@@ -238,6 +238,45 @@ class Loop(unittest.TestCase):
         self.assertIn({"from": "guide:t5", "type": "in-stream", "to": "stream:dreamers"}, g["edges"])
         self.assertEqual(next(n for n in g["nodes"] if n["id"] == "guide:t5")["name"], "dreamer-gardener")
 
+    def test_scope_subtrees_by_node_kind(self):
+        """Scope follows selection: one subtree query per node kind. A stream oversees its spaces' Guides; a task its
+        side tasks and its worker's subagents."""
+        lists = [{**LISTS[0], "tasks": LISTS[0]["tasks"] + [{"id": 3, "title": "Refunds", "state": "todo", "space": "sp1", "side_of": 1}]}]
+        guides = [{**GUIDES[0]}, {**GUIDES[1], "stream": "billing"},
+                  {"target": "t4", "address": "t4", "space": "sp2", "space_name": "blog", "machine": "vm-demo"}]
+        with tempfile.TemporaryDirectory() as d:
+            s = graph.Store(d)
+            graph.sync(s, graph.derive(lists, guides, TERMS + [{"address": "t4", "status": "idle"}], "vm-demo"))
+            sub = lambda i: sorted(n["id"] for n in graph.answer(s, {"op": "subtree", "id": i})["nodes"])
+            tasks = ["task:SHOP-1", "task:SHOP-2", "task:SHOP-3"]
+            agents = ["agent:vm-demo/t8", "agent:vm-demo/t9"]
+            self.assertEqual(sub("stream:billing"), sorted(agents + ["guide:t3", "stream:billing"] + tasks))
+            self.assertEqual(sub("guide:t3"), sorted(agents + ["guide:t3"] + tasks))
+            self.assertEqual(sub("task:SHOP-1"), sorted(agents + ["task:SHOP-1", "task:SHOP-3"]))
+            self.assertEqual(sub("guide:t4"), ["guide:t4"])
+            self.assertTrue(set(tasks + ["guide:t4", "stream:billing"]) <= set(sub("okeanos")))
+
+    def test_a_stream_oversees_the_guides_filed_in_it_and_okeanos_the_stream(self):
+        g = graph.derive(LISTS, GUIDES, TERMS, "vm-demo", [{"id": "billing", "name": "Billing", "spaces": ["sp1"]}])
+        self.assertIn({"from": "stream:billing", "type": "oversees", "to": "guide:t3"}, g["edges"])
+        self.assertIn({"from": "okeanos", "type": "oversees", "to": "stream:billing"}, g["edges"])
+        # Okeanos labelled with a stream oversees it, never the other way round (no cycle)
+        g = graph.derive([], [{**GUIDES[0], "stream": "billing"}], TERMS, "vm-demo")
+        self.assertNotIn({"from": "stream:billing", "type": "oversees", "to": "okeanos"}, g["edges"])
+
+    def test_the_web_apps_subtree_mirror_answers_the_same(self):
+        """web/shared/scope.ts's subtree() mirrors the contract's; both read test/fixtures/scope-graph.json."""
+        with open(os.path.join(ROOT, "test", "fixtures", "scope-graph.json")) as f:
+            fix = json.load(f)
+        d = fix["derive"]  # the fixture is derive's own output, never written by hand
+        self.assertEqual(graph.derive(d["lists"], d["guides"], d["terms"], "m", d["sections"]),
+                         {"nodes": fix["nodes"], "edges": fix["edges"]})
+        with tempfile.TemporaryDirectory() as d:
+            s = graph.Store(d)
+            graph.answer(s, {"op": "put", "nodes": fix["nodes"], "edges": fix["edges"]})
+            for i, want in fix["subtree"].items():
+                self.assertEqual(sorted(n["id"] for n in graph.answer(s, {"op": "subtree", "id": i})["nodes"]), want, i)
+
     def test_sync_marks_what_left_gone(self):
         with tempfile.TemporaryDirectory() as d:
             s = graph.Store(d)

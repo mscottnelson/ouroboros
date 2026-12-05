@@ -9,6 +9,7 @@ import { go, notice, openTask, useSnap } from '@client/kernel.ts'
 import { Row } from '@client/ui.tsx'
 import { SpaceIcon } from '@client/space-icon.tsx'
 import { StatusIcon } from '@plugins/tasks/icon.tsx'
+import { useScope } from '@client/scoped.ts'
 import type { Place, Snapshot, Task } from '@shared/types.ts'
 import { machineLabel, spaceName, taskRef } from '@shared/view.ts'
 import './mentions.css'
@@ -73,11 +74,15 @@ export function typed(before: string): { kind: '#' | '@'; q: string } | null {
 }
 
 /** the list for what is typed. Spaces: the ones this chat's agent reaches. Tasks: the ones in those spaces (before
- *  that list comes, the chat's own space's), waiting on you and at work first, Done last. */
-export function mentionItems(snap: Snapshot, here: string, kind: '#' | '@', q: string, got: Got | null): Item[] {
+ *  that list comes, the chat's own space's), waiting on you and at work first, Done last; only the scope's (`ids`)
+ *  unless none of those match. */
+export function mentionItems(snap: Snapshot, here: string, kind: '#' | '@', q: string, got: Got | null, ids: Set<string> | null = null): Item[] {
   if (kind === '#') return ((got ? M.match(got.spaces, q, 8) : []) as Reach[]).map((s) => ({ kind: 'space', key: `s:${s.target}`, space: s, place: placeById(snap, s.id) }))
   const reachOf = (t: Task): Reach | null => got?.spaces.find((s) => s.id === bare(t.place)) ?? (!got && t.place === here ? { id: bare(here), name: '', route: '', machine: '', target: bare(here) } : null)
-  const live = snap.tasks.filter((t) => !t.archived && t.place && /^[\w.-]+$/.test(taskRef(t)) && reachOf(t))
+  const reach = snap.tasks.filter((t) => !t.archived && t.place && /^[\w.-]+$/.test(taskRef(t)) && reachOf(t))
+  const toRows = (ts: Task[]) => ts.map((t) => ({ ref: taskRef(t), title: t.name, status: t.status, at: t.at, space: snap.places.find((p) => p.id === t.place)?.name, machine: t.on, t }))
+  const scoped = ids ? (M.matchTasks(toRows(reach.filter((t) => ids.has(t.id))), q, 8) as ReturnType<typeof toRows>) : []
+  const live = scoped.length ? scoped.map((r) => r.t) : reach
   const rows = live.map((t) => ({ ref: taskRef(t), title: t.name, status: t.status, at: t.at, space: snap.places.find((p) => p.id === t.place)?.name, machine: t.on, t }))
   return (M.matchTasks(rows, q, 8) as typeof rows).map(({ t }) => {
     const r = reachOf(t)!
@@ -117,13 +122,17 @@ export function takeItem(chatKey: string, before: string, after: string, i: Item
 /** the # and @ list of a chat's message box: what it shows over the box, and what the box's textarea gets */
 export function useMentions(chatKey: string, here: string, text: string, setText: (t: string) => void, ref: RefObject<HTMLTextAreaElement | null>) {
   const snap = useSnap()
+  const scope = useScope()
+  const [every, setEvery] = useState(false)
   const [caret, setCaret] = useState<number | null>(null)
   const [shut, setShut] = useState<string | null>(null)
   const [at, setAt] = useState(0)
   const before = caret === null ? null : text.slice(0, caret)
   const t = before === null ? null : typed(before)
   const got = useReach(chatKey, !!t)
-  const items = useMemo(() => (t && snap ? mentionItems(snap, here, t.kind, t.q, got) : []), [t?.kind, t?.q, snap?.tasks, snap?.places, got, here])
+  useEffect(() => { if (!t) setEvery(false) }, [!t])
+  const ids = every ? null : scope?.ids ?? null
+  const items = useMemo(() => (t && snap ? mentionItems(snap, here, t.kind, t.q, got, ids) : []), [t?.kind, t?.q, snap?.tasks, snap?.places, got, here, ids])
   // nothing matching a typed word (an issue's #12) shows nothing; a bare # or @ says what is coming
   const open = !!t && before !== shut && (items.length > 0 || t.q === '')
   useLayoutEffect(() => setAt(0), [t?.kind, t?.q])
@@ -163,7 +172,10 @@ export function useMentions(chatKey: string, here: string, text: string, setText
 
   const list = open && t ? (
     <div className="pop mlist" role="listbox" id={id} aria-label={t.kind === '#' ? 'Mention a space' : 'Mention a task'}>
-      <div className="lab">{t.kind === '#' ? (got?.from ? `Spaces ${got.from} can reach` : 'Spaces this agent can reach') : 'Tasks this agent can reach'}</div>
+      <div className="lab">
+        {t.kind === '#' ? (got?.from ? `Spaces ${got.from} can reach` : 'Spaces this agent can reach') : ids ? 'Tasks here this agent can reach' : 'Tasks this agent can reach'}
+        {t.kind === '@' && ids && <button type="button" className="mevery" onMouseDown={(e) => e.preventDefault()} onClick={() => setEvery(true)}>Everywhere</button>}
+      </div>
       {!items.length && <p className="hint">{t.kind === '#' && !got ? 'Looking for spaces…' : t.kind === '#' ? 'No spaces it can reach yet.' : 'No tasks yet.'}</p>}
       {items.map((i, n) => (
         <Row

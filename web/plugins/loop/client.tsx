@@ -7,26 +7,34 @@ import { openDialog } from '@client/overlay.tsx'
 import { cx, IB } from '@client/ui.tsx'
 import { everything, isEverything } from '@shared/view.ts'
 import { openChat } from '../fleet/client.tsx'
-import { makeFeed } from './feed.ts'
+import { setScope, useGraph, useScope } from '@client/scoped.ts'
+import { fromGraph, toGraph } from '@shared/scope.ts'
 import { compactedWords, contextLabel, contextOf, DENSE, dagOf, flat, FULL, layout, LEVEL_WORD, pctOf, sizeWords, targetOf, type AgentContext, type DagNode, type Layout, type Level } from './dag.ts'
 import './loop.css'
 
-/* ---------- the feed: one poll for the page, while anything shows the map ---------- */
-
-const feed = makeFeed(
-  async (since) => (await fetch(`api/graph${since === undefined ? '' : `?since=${since}`}`, { headers: { 'x-ouroboros': '1' } })).json(),
-  (f) => setTimeout(() => (typeof document !== 'undefined' && document.visibilityState === 'hidden' ? document.addEventListener('visibilitychange', f, { once: true }) : f()), 4_000),
-)
-
-function useGraph() {
-  const [, bump] = useState(0)
-  useEffect(() => feed.watch(() => bump((n) => n + 1)), [])
-  return feed.now()
-}
-
 function useLayout() {
   const { graph: g, error: err } = useGraph()
-  return { ...useMemo(() => { const root = dagOf(g ?? { at: 0, nodes: [], edges: [] }); return { root, lay: layout(root, FULL), mini: layout(root, DENSE) } }, [g]), ready: !!g, error: err }
+  const s = useScope()
+  const drawn = useMemo(() => { const root = dagOf(g ?? { at: 0, nodes: [], edges: [] }); return { root, lay: layout(root, FULL), mini: layout(root, DENSE) } }, [g])
+  const lit = useMemo(() => (s ? litOf(drawn.root, s.ids, s.id) : null), [drawn, s?.ids, s?.id])
+  return { ...drawn, lit, ready: !!g, error: err }
+}
+
+/** what the scope holds, as drawn: the scope's own node's branch, and every task it holds (shared/scope.ts, the
+ *  snapshot's fallback included) with the Guides and streams above it and the subagents under it. Null, nothing dimmed,
+ *  at Okeanos or when nothing of the scope is drawn (a task on another machine). */
+export function litOf(root: DagNode, ids: Set<string> | null, scope: string): Set<string> | null {
+  if (!ids) return null
+  const gid = toGraph(scope)
+  const sp = scope.startsWith('space:') ? scope.slice(6) : null
+  const out = new Set<string>()
+  const walk = (n: DagNode, up: string[], on: boolean) => {
+    const own = on || (sp ? n.kind === 'guide' && n.g?.space === sp : n.id === gid) || (n.kind === 'task' && !!n.task && ids.has(n.task))
+    if (own) for (const id of [...up, n.id]) out.add(id)
+    for (const k of n.kids) walk(k, [...up, n.id], own)
+  }
+  walk(root, [], false)
+  return out.size ? out : null
 }
 
 /* ---------- an agent's context: a small gauge, and when it was compacted ---------- */
@@ -57,6 +65,8 @@ function AgentMark({ task, place, short, line }: { task?: string; place?: string
 /* ---------- going there ---------- */
 
 export function goTo(n: DagNode, close?: () => void) {
+  // a stream has no chat of its own: a click narrows the scope to it
+  if (n.kind === 'stream') { close?.(); setScope(fromGraph(n.id)); return }
   const t = targetOf(n)
   const snap = getState().snap
   if (!t || !snap) return
@@ -82,12 +92,14 @@ const countWords = (c: { work: number; need: number }) => [c.need && `${c.need} 
 
 /* ---------- the drawing: one SVG for both, the minimap as dots ---------- */
 
-function Drawing({ lay, mini, onPick }: { lay: Layout; mini?: boolean; onPick?: (n: DagNode) => void }) {
+function Drawing({ lay, mini, onPick, lit }: { lay: Layout; mini?: boolean; onPick?: (n: DagNode) => void; lit?: Set<string> | null }) {
+  const dim = (id: string) => !!lit && !lit.has(id)
   const { w, h } = lay.m
   return (
     <>
       {!mini && <defs><clipPath id="lmclip"><rect x={4} width={w - 10} height={h} /></clipPath></defs>}
-      {lay.bands.map((b) => <rect key={b.n.id} className={cx('band', `l-${b.n.level}`)} x={b.x} y={b.y} width={b.w} height={b.h} rx={mini ? 3 : 10} />)}
+      {lay.bands.map((b) => <rect key={b.n.id} className={cx('band', `l-${b.n.level}`, dim(b.n.id) && 'dim')} x={b.x} y={b.y} width={b.w} height={b.h} rx={mini ? 3 : 10}
+        {...(onPick ? { role: 'button', tabIndex: 0, 'aria-label': `${b.n.label}, stream: show its tasks`, onClick: () => onPick(b.n), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(b.n) } } } : {})} />)}
       {lay.links.map((k, i) => {
         if (k.after) {
           if (mini) return null
@@ -95,10 +107,10 @@ function Drawing({ lay, mini, onPick }: { lay: Layout; mini?: boolean; onPick?: 
           return <path key={i} className="lk after" d={`M${a} ${y} C${a} ${y - lift} ${b} ${y - lift} ${b} ${y}`} />
         }
         const x1 = k.from.x + w / 2, y1 = k.from.y + h, x2 = k.to.x + w / 2, y2 = k.to.y, my = (y1 + y2) / 2
-        return <path key={i} className={cx('lk', `l-${k.to.n.level}`)} d={`M${x1} ${y1} C${x1} ${my} ${x2} ${my} ${x2} ${y2}`} />
+        return <path key={i} className={cx('lk', `l-${k.to.n.level}`, dim(k.to.n.id) && 'dim')} d={`M${x1} ${y1} C${x1} ${my} ${x2} ${my} ${x2} ${y2}`} />
       })}
       {lay.boxes.map((b) => (
-        <g key={b.n.id} className={cx('nd', `k-${b.n.kind}`, `l-${b.n.level}`)} transform={`translate(${b.x} ${b.y})`} data-node={b.n.id}
+        <g key={b.n.id} className={cx('nd', `k-${b.n.kind}`, `l-${b.n.level}`, dim(b.n.id) && 'dim')} transform={`translate(${b.x} ${b.y})`} data-node={b.n.id}
           {...(onPick && targetOf(b.n) ? { role: 'button', tabIndex: 0, 'aria-label': `${b.n.label}, ${b.n.role}, ${LEVEL_WORD[b.n.level]}${b.n.machine ? ` on ${b.n.machine}` : ''}${b.n.ctx ? `, ${contextLabel(b.n.ctx)}` : ''}`, onClick: () => onPick(b.n), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(b.n) } } } : {})}>
           <rect width={w} height={h} rx={mini ? h / 2 : 8} />
           {/* its context: a bar along the box's foot, a line under the minimap's dot */}
@@ -122,7 +134,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 /* ---------- the minimap, at the list's foot ---------- */
 
 function Minimap() {
-  const { root, mini: lay, ready } = useLayout()
+  const { root, mini: lay, ready, lit } = useLayout()
   if (!ready) return null
   const c = counts(root)
   const m = 4 // past a band's margin
@@ -131,7 +143,7 @@ function Minimap() {
       <span className="lmhead"><b>Loop</b><span>{countWords(c)}</span></span>
       {/* never drawn larger than DENSE's own scale: a wide loop shrinks to the strip's width, never grows taller */}
       <svg viewBox={`${-m} ${-m} ${lay.w + 2 * m} ${lay.h + 2 * m}`} style={{ height: lay.h + 2 * m }} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <Drawing lay={lay} mini />
+        <Drawing lay={lay} mini lit={lit} />
       </svg>
     </button>
   )
@@ -154,7 +166,7 @@ function fit(lay: Layout, w: number, h: number): View {
 }
 
 function LoopMap({ close }: { close: () => void }) {
-  const { root, lay, ready, error: err } = useLayout()
+  const { root, lay, ready, error: err, lit } = useLayout()
   const box = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View | null>(null)
   const drag = useRef<{ x: number; y: number; v: View; moved: boolean } | null>(null)
@@ -206,7 +218,7 @@ function LoopMap({ close }: { close: () => void }) {
       <div className="lmbody" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {err && <p className="lmerr">{err}</p>}
         <svg width="100%" height="100%">
-          {view && <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}><Drawing lay={lay} onPick={pick} /></g>}
+          {view && <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}><Drawing lay={lay} onPick={pick} lit={lit} /></g>}
         </svg>
       </div>
     </div>
