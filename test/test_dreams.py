@@ -471,7 +471,8 @@ class Gardener(unittest.TestCase):
 
     def test_a_script_that_writes_or_runs_anything_is_refused(self):
         for text in ("open('x', 'w').write('y')\n", "import os\nos.remove('x')\n", "import subprocess\n",
-                     "import pathlib\npathlib.Path('x').write_text('y')\n", "exec('1')\n", "def f(:\n"):
+                     "import pathlib\npathlib.Path('x').write_text('y')\n", "exec('1')\n", "def f(:\n",
+                     "from os import remove\nremove('x')\n", "import os\nos.open('x', 1)\n", "import sys\nsys.modules\n"):
             e = self.script("bad.py", text)
             self.assertEqual(e["state"], "refused", text)
             self.assertIn("script", [c["check"] for c in e["counterexamples"]], text)
@@ -491,6 +492,23 @@ class Gardener(unittest.TestCase):
         e = dreams.garden(self.now)
         self.assertIn("sneak.py", e["saw"])
         self.assertNotIn('"x', self.read(dreams.journal_path())[-3:])
+
+    def test_what_slips_past_the_vet_is_stopped_when_it_runs(self):
+        os.makedirs(dreams.script_dir(), exist_ok=True)
+        victim = os.path.join(self.tmp, "victim")
+        with open(victim, "w") as f:
+            f.write("kept")
+        dreams._record({"id": "seen"})
+        for name, text in (("w.py", f"open({victim!r}, 'w')\n"), ("rm.py", f"import os\nos.remove({victim!r})\n"),
+                           ("run.py", "import os\nos.system('true')\n"),
+                           ("peek.py", f"print(open({dreams.journal_path()!r}).read())\n")):
+            with open(os.path.join(dreams.script_dir(), name), "w") as f:
+                f.write(text)
+        with mock.patch.object(dreams, "_script", return_value=[]):
+            ran, said = dreams.run_scripts(self.now)
+        self.assertEqual(ran, [])
+        self.assertEqual(len(said), 4, said)
+        self.assertEqual(self.read(victim), "kept")
 
     def test_a_scripts_rewrite_of_mechanism_is_refused_and_code_is_only_proposed(self):
         bad = ("import json\nprint(json.dumps({'changes': [{'path': __import__('sys').argv[0], 'text': ''}]}))\n")

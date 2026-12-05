@@ -516,6 +516,30 @@ WRITES = {"system", "remove", "unlink", "rename", "renames", "replace", "rmdir",
 RUNS = {"exec", "eval", "compile", "__import__", "getattr", "setattr", "delattr", "globals", "vars", "locals",
         "breakpoint", "input"}
 SCRIPT_TIMEOUT = 60   # seconds a script may run in a dream
+# The vet's second half, at run time: an audit hook (argv[1]: mechanism folders) refuses before the script's first line
+# any write, delete, process, socket or native code, and any read under mechanism. A vet, not an OS sandbox.
+GUARD = r"""
+import json, os, sys
+deny, script = json.loads(sys.argv[1]), sys.argv[2]
+W = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
+def hook(ev, args):
+    if ev == "open":
+        p, mode, flags = args
+        if isinstance(p, int) or any(c in (mode or "") for c in "wax+") or (flags or 0) & W:
+            raise PermissionError("a Gardener script writes nothing")
+        r = os.path.realpath(os.fsdecode(p))
+        if any(r == d or r.startswith(d + "/") for d in deny):
+            raise PermissionError(f"{r} is mechanism")
+    elif ev.split(".")[0] in ("subprocess", "socket", "ctypes", "shutil", "winreg") or ev in {
+            "os.remove", "os.rename", "os.rmdir", "os.mkdir", "os.chmod", "os.chown", "os.symlink", "os.link",
+            "os.truncate", "os.utime", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork", "os.forkpty",
+            "os.kill", "os.killpg", "os.putenv", "os.unsetenv", "os.chdir", "os.startfile", "sys.addaudithook"}:
+        raise PermissionError(f"a Gardener script may not {ev}")
+sys.argv = [script]
+import runpy
+sys.addaudithook(hook)
+runpy.run_path(script, run_name="__main__")
+"""
 
 
 def script_dir():
@@ -543,7 +567,10 @@ def _script(text):
             mods = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""]
             out += [("script", f"it imports {m}: only {', '.join(sorted(READS))}") for m in mods
                     if m.split(".")[0] not in READS or (isinstance(n, ast.ImportFrom) and n.level)]
-        elif isinstance(n, ast.Attribute) and (n.attr.startswith("__") or n.attr in WRITES or
+            out += [("script", f"it imports {a.name}: a script writes and runs nothing") for a in n.names
+                    if isinstance(n, ast.ImportFrom) and (a.name in WRITES | RUNS | {"open", "modules", "*"} or
+                                                          a.name.startswith(("_", "exec", "spawn", "posix_spawn")))]
+        elif isinstance(n, ast.Attribute) and (n.attr.startswith("__") or n.attr in WRITES | {"open", "modules"} or
                                                n.attr.startswith(("exec", "spawn", "posix_spawn"))):
             out.append(("script", f"it uses .{n.attr}: a script writes and runs nothing, it prints its changes"))
         elif isinstance(n, ast.Name) and n.id in RUNS | {"__builtins__"}:
@@ -562,7 +589,7 @@ def run_scripts(now):
         names = sorted(f for f in os.listdir(script_dir()) if SCRIPT.fullmatch(f))
     except OSError:
         return [], []
-    given = json.dumps({"now": now, "rules": rules.root(), "archetypes": archetypes.own_dir(), "context_log": log_dir(),
+    given = json.dumps({"now": now, "rules": rules.root(), "archetypes": archetypes.own_dir(), "context_log": _log(now - WINDOW),
                         "budgets": BUDGETS})
     ran, said = [], []
     for f in names:
@@ -572,7 +599,8 @@ def run_scripts(now):
             said.append(f"{f} not run: {bad[0][1]}")
             continue
         try:
-            r = subprocess.run([sys.executable, "-I", p], input=given, capture_output=True, text=True,
+            deny = json.dumps([_real(d) for d, _ in mechanism()])
+            r = subprocess.run([sys.executable, "-I", "-B", "-c", GUARD, deny, p], input=given, capture_output=True, text=True,
                                timeout=SCRIPT_TIMEOUT, cwd=script_dir(), env={k: os.environ[k] for k in ("PATH", "HOME") if k in os.environ})
             o = json.loads(r.stdout) if r.returncode == 0 else None
         except (OSError, subprocess.TimeoutExpired, ValueError) as e:
