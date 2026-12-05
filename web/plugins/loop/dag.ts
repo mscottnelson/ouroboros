@@ -57,7 +57,7 @@ export function dagOf(g: Graph): DagNode {
   for (const gn of guides) {
     const d = guideNode(gn)
     if (!d) continue
-    const stream = out(gn.id, 'in-space').flatMap((s) => out(s.id, 'in-stream'))[0]
+    const stream = [...out(gn.id, 'in-stream'), ...out(gn.id, 'in-space').flatMap((s) => out(s.id, 'in-stream'))][0]
     if (!stream) { loose.push(d); continue }
     const s = streams.get(stream.id) ?? { id: stream.id, kind: 'stream' as const, label: stream.name || stream.id.replace(/^stream:/, ''), role: 'Stream', level: 'idle' as Level, machine: stream.machine, kids: [], g: stream }
     s.kids.push(d)

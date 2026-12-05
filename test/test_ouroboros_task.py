@@ -13755,7 +13755,8 @@ class StreamGuides(unittest.TestCase):
         from ouroboros_task import graph, launch, streams
         self.streams = streams
         bar = {"sections": [{"id": "st1", "name": "billing", "machine": None, "spaces": ["sp1"]},
-                            {"id": "st2", "name": "home", "machine": None, "spaces": []}]}
+                            {"id": "st2", "name": "home", "machine": None, "spaces": []},
+                            {"id": "dreamers", "name": "Dreamers", "machine": None, "spaces": [], "guides": ["dreamer-gardener"]}]}
         docs = {"ouroboros": {"value": {"spaces": [{"id": "sp1", "name": "shop", "folder": self.folder}], "spaces-chat": bar}}}
         for p in (self.mock.patch.object(launch, "_core_file", lambda n: docs if n == "docs.json" else None),
                   self.mock.patch.dict(os.environ, {"OUROBOROS_GRAPH": os.path.join(self.tmp, "graph")})):
@@ -13771,6 +13772,14 @@ class StreamGuides(unittest.TestCase):
         said = self.context("SessionStart", {"source": "startup", "session_id": "s1"})
         self.assertIn("You are the lead Guide of the stream billing. You started as the lead archetype", said)
         self.assertIn("ouroboros-task memory", said)
+
+    def test_a_dreamer_is_a_guide_of_the_dreamers_stream_never_its_lead(self):
+        dreamer = {"ouroboros.role": "coordinator", "ouroboros.stream": "dreamers", "ouroboros.dreamer": "dreamer-gardener"}
+        self.terminals["t9"] = {"address": "t9", "state": "live", "labels": dreamer}
+        said = self.context("SessionStart", {"source": "startup", "session_id": "s1"})
+        self.assertIn("You are a Guide, in the stream Dreamers. You started as the dreamer-gardener archetype", said)
+        with self.mock.patch.object(self.base, "hc_json", lambda *a: {"terminals": [self.terminals["t9"]]}):
+            self.assertIsNone(self.streams.guide_of("dreamers"))
 
     def test_off_the_serving_machine_streams_come_from_the_one_that_serves(self):
         from ouroboros_task import carry_over, launch, machines
@@ -13814,6 +13823,7 @@ class StreamGuides(unittest.TestCase):
         ls = lambda *a: {"terminals": live} if a[:1] == ("ls",) else self.terminals.get(a[1]) if a[:1] == ("get",) else None
         fake = types.SimpleNamespace(returncode=0, stdout=json.dumps({"address": "t40"}), stderr="")
         with self.mock.patch.object(self.base, "hc_json", ls), \
+                self.mock.patch("ouroboros_task.settings.start_folder", lambda: "/home/x/Code"), \
                 self.mock.patch.object(self.streams, "run", lambda argv, **k: ran.append(argv) or fake):
             self.assertEqual(self.streams.start_guide("billing"), "t40")
             live.append({"address": "t40", "state": "live", "labels": {"ouroboros.stream": "st1"}})
@@ -13825,6 +13835,7 @@ class StreamGuides(unittest.TestCase):
         self.assertIn("--keep", argv)
         self.assertIn("--no-parent", argv)
         self.assertEqual(argv[:3], ["hc", "run", "--bg"])
+        self.assertEqual(argv[argv.index("--cwd") + 1], "/home/x/Code")   # never ~, which Claude Code doesn't trust
         for label in ("ouroboros.role=coordinator", "ouroboros.stream=st1"):
             self.assertIn(label, argv)
         with self.assertRaises(self.base.Fail):

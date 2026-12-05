@@ -64,6 +64,12 @@ test('the tree: Okeanos › stream › Guides › tasks › subagents, across sp
   expect([root.label, root.role]).toEqual(['Okeanos', 'Guide of Guides'])
 })
 
+test("a stream's own Guide (a dreamer) sits under its stream", () => {
+  const g: Graph = { ...FIXTURE, nodes: [...FIXTURE.nodes, { id: 'guide:t5', kind: 'guide', scope: 'loop', state: 'idle', machine: 'mini', address: 't5', name: 'dreamer-gardener' }],
+    edges: [...FIXTURE.edges, { from: 'guide:t5', type: 'in-stream', to: 'stream:store' }] }
+  expect(dagOf(g).kids.find((k) => k.id === 'stream:store')!.kids.map((k) => k.id)).toContain('guide:t5')
+})
+
 test('every node says its state and machine', () => {
   const by = Object.fromEntries(flat(dagOf(FIXTURE)).map((n) => [n.id, n]))
   expect(Object.fromEntries(Object.entries(by).map(([k, n]) => [k, n.level]))).toEqual({

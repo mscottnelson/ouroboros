@@ -5,6 +5,7 @@
 // Shared core: the source is core/settings.js; bin/sync-shared copies it into the mods in lib/COPIES.
 import { NAMES, levelName, current, rowFor, menuFor, permAcross, speedName, speedFor } from "./agents.js";
 import { SERVE } from "./host.js";
+import { DREAMER_GUIDES } from "./spaces.js";
 
 // ---- the frame -------------------------------------------------------------------------------------------------
 // The pages, in the window's order. space: a space's own settings have it too ("local": only a space on this computer);
@@ -136,6 +137,22 @@ export const FEEDBACK = {
   repo: "mscottnelson/ouroboros",
   bad: "Write it as owner/name, like mscottnelson/ouroboros.",
 };
+// Dreamers (dreams.py on): which of the Dreamers stream's Guides the scheduler starts, Everywhere's only, kept as
+// dreamers.on by concern (DEFAULTS: the Gardener). The others stay defined but never start.
+export const DREAMERS_ON = {
+  title: "Dreamers",
+  about: "Which dreamers start when they're due, by concern. The others never start. None: no dreams.",
+  none: "None",
+  bad: "Name dreamers by concern, like Gardener, Router.",
+};
+export const CONCERNS = DREAMER_GUIDES.map((g) => g.replace(/^dreamer-/, ""));
+const cap = (c) => c[0].toUpperCase() + c.slice(1);
+export const dreamerWords = (on) => (Array.isArray(on) && on.length ? CONCERNS.filter((c) => on.includes(c)).map(cap).join(", ") : DREAMERS_ON.none);
+// the concerns typed ("Gardener, router"); [] for none; null when one isn't a dreamer
+export function dreamersFrom(word) {
+  const ws = String(word ?? "").split(/[\s,]+/).map((w) => w.toLowerCase()).filter((w) => w && w !== "none");
+  return ws.every((w) => CONCERNS.includes(w)) ? CONCERNS.filter((c) => ws.includes(c)) : null;
+}
 // owner/name from what was typed (owner/name or a github.com link), "" for empty, null when it isn't one.
 export function feedbackRepo(v) {
   const s = String(v ?? "").trim().replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//, "").replace(/\/+$/, "").replace(/\.git$/, "");
@@ -361,7 +378,7 @@ export const ARCHIVE = [[0, "Off"], [1, "1 day"], [3, "3 days"], [7, "1 week"], 
 export const ONOFF = [[true, "On"], [false, "Off"]];
 
 export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", worktrees: true, github: true, archive_after: 7, proof: true, lean_start: false }, automations: { enabled: true },
-  agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "", codex_perm: "", budget: 1 } };
+  agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "", codex_perm: "", budget: 1 }, dreamers: { on: ["gardener"] } };
 
 // [section, field, label, choices | { min, max }]
 export const TASK_ROWS = [
@@ -388,7 +405,7 @@ export const FILE_KEYS = {
     "claude_flags", "codex_flags", "setup", "start_notes", "finish_notes", "accept_command"].map((f) => [`tasks.${f}`, `tasks.${f}`])),
   "automations.enabled": "automations.enabled",
   ...Object.fromEntries(["start_memory", "start_load", "start_disk", "low_priority", "worker_memory", "start_folder", "update_from_main"].map((f) => [`machine.${f}`, `machine.${f}`])),
-  home: "machine.home", "web.ignore_accounts": "web.ignore_accounts",
+  home: "machine.home", "web.ignore_accounts": "web.ignore_accounts", "dreamers.on": "dreamers.on",
   plugins_off: "web:plugins", plugins_on: "web:plugins", shortcuts: "web:shortcuts", shortcut_letters_off: "web:shortcuts", analytics_off: "web:analytics",
 };
 // The service's rows the web app draws with controls of its own (web/src/settings.tsx); it draws every other row as

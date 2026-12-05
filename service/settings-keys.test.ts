@@ -42,7 +42,7 @@ test("every key a reader takes from the file is in FILE_KEYS", () => {
   const pyDir = join(ROOT, "mods/tasks/bin/ouroboros_task");
   for (const f of readdirSync(pyDir).filter((n) => n.endsWith(".py"))) {
     const src = readFileSync(join(pyDir, f), "utf8");
-    const SEC = "(tasks|agents|automations|machine|backup|web)";
+    const SEC = "(tasks|agents|automations|machine|backup|web|dreamers)";
     for (const m of src.matchAll(new RegExp(`\\["${SEC}"\\]\\)?(?:\\.get\\("|\\[")([a-z0-9_]+)"`, "g"))) read.add(`${m[1]}.${m[2]}`);
     for (const m of src.matchAll(new RegExp(`get\\("${SEC}"\\)(?: or \\{\\}\\))?\\)?\\.get\\("([a-z0-9_]+)"`, "g"))) read.add(`${m[1]}.${m[2]}`);
   }
@@ -64,7 +64,7 @@ test("every key in FILE_KEYS has its row in Settings, and every row its key", ()
 // one other value for each kind of row
 const SAMPLE: Record<string, string> = {
   "agents.feedback_repo": "owner/name", "agents.weights": '{"opus":0.5}', "tasks.branch": "t/{slug}", "tasks.base": "dev",
-  "tasks.claude_flags": '["--x"]', "tasks.codex_flags": '["--y"]', "machine.start_folder": "~/w", "tasks.worktree_root": "~/wt",
+  "tasks.claude_flags": '["--x"]', "tasks.codex_flags": '["--y"]', "machine.start_folder": "~/w", "tasks.worktree_root": "~/wt", "dreamers.on": "Gardener, Router",
 };
 const PICK = JSON.stringify({ agent: "codex", model: "gpt-x", effort: "high" });
 

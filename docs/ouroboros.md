@@ -392,6 +392,9 @@ or key whose terms allow a third-party client ([agents-and-terms](agents-and-ter
 A permanent stream at Okeanos's root. Like Okeanos, it can't be removed or archived. It runs in a loop: each of its
 six Guides holds one concern and dreams on its own cadence, and each dream is one pass of the loop above, run as a
 task of the Dreamers stream: orient on what it reads, plan, change policy through the checker, report in the journal.
+Only the dreamers Settings › Agents › Dreamers has on start (`dreamers.on`, by concern; the Gardener unless set). Each
+starts in the start folder, labelled `ouroboros.stream=dreamers` and `ouroboros.dreamer=<it>`: a Guide of the stream,
+never its lead.
 A dream's exit test is that every change it applied passed the checker and its journal entry carries the scorecard or
 log evidence for it.
 
