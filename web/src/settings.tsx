@@ -714,7 +714,7 @@ function About() {
     <>
       <SRow label="This device"><span className="val">{OWN_VERSION || 'Unknown'}</span></SRow>
       <SRow label="Ouroboros serves"><span className="val">{served?.version || 'Unknown'}{newer && ' · newer'}</span></SRow>
-      {snap && <ServiceRows snap={snap} page="Web" place="all" pick={(r) => r.key === 'web.ignore_accounts'} />}
+      {snap && <ServiceRows snap={snap} page="Web" place="all" pick={(r) => r.key === 'web.ignore_accounts' || r.key === 'web.links'} />}
       {newer && (
         <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 12 }}>
           <Btn small onClick={updateNow}>Update this device</Btn>

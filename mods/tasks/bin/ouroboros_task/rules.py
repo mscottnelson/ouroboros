@@ -324,16 +324,19 @@ def asks(r, message):
     return not r["errors"] and any(re.search(_when(w), text) for w in r["when"])
 
 
-# What a reply names without its URI (OURO-91), once its code, links and URIs are set aside: a pull request or issue
-# (#12), a ticket or task key (TAX-1563), a commit (a hex word with a digit and a letter), a file path with a name.
-_SET_ASIDE = re.compile(r"```.*?(?:```|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\s]*\)|<[^>\s]+>|\b[a-z][a-z0-9+.-]*:\S+", re.S)
-_BARE = re.compile(r"(?<![\w&/#])#\d+\b|\b[A-Z][A-Z0-9]+-\d+\b|\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b"
-                   r"|(?<![\w:/.-])(?:~|\.{1,2})?/?(?:[\w.-]+/)+[\w-]+\.[a-z0-9]{1,6}\b")
+# A reference a reply gives in no GitHub autolink form (OURO-91: references are short, never URLs): a GitHub URL, a
+# bare #12 with no repo before it, a short sha with no repo@ (alone in backticks too). Fenced code is set aside.
+_FENCE = re.compile(r"```.*?(?:```|$)", re.S)
+_GH_URL = re.compile(r"https?://github\.com/[\w.-]+/[\w.-]+/(?:pull|issues|commit)/\w")
+_SHA = r"(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}"
+_ASIDE = re.compile(r"`(" + _SHA + r")`|`[^`\n]*`|\[[^\]\n]{0,300}\]\([^)\s]{0,2000}\)|(?<![\w.+-])(?:https?|task|space|file):[^\s)]+")
+_BARE = re.compile(r"(?<![\w/.#@-])#\d{2,}\b|(?<![\w/.@-])\b" + _SHA + r"\b")
 
 
 def bare_reference(text):
-    """Whether a reply names a reference without its URI."""
-    return bool(_BARE.search(_SET_ASIDE.sub(" ", str(text or ""))))
+    """Whether a reply gives a reference in no GitHub autolink form."""
+    t = _FENCE.sub(" ", str(text or ""))
+    return bool(_GH_URL.search(t) or _BARE.search(_ASIDE.sub(lambda m: f" {m.group(1) or ''} ", t)))
 
 
 REPLIES = {"bare-reference": bare_reference}

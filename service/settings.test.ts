@@ -204,7 +204,7 @@ test("Agents and Tasks say the window's words: the model button, Other CLI, Must
   expect(tasks.rows.some((r) => r.key === "tasks.must_fix")).toBe(false);
   expect(tasks.rows.some((r) => r.key === "tasks.max_running")).toBe(false);
   const web = s.sections({ on: true, link: "https://box/ouroboros/", why: null }).find((x) => x.name === "Web")!;
-  expect(web.rows.map((r) => r.label)).toEqual(["Ouroboros on the web", "Link", "Trusted service accounts"]);
+  expect(web.rows.map((r) => r.label)).toEqual(["Ouroboros on the web", "Link", "Trusted service accounts", "Reference links"]);
   expect(web.rows[0].hint).toBe("On, private to your tailnet.");
 });
 
@@ -434,4 +434,12 @@ test("Install main as it lands is on by default only for an install from a git c
   writeFileSync(join(d, "checkout.json"), JSON.stringify({ source: join(d, "src") }));
   writeFileSync(join(d, "copy.json"), JSON.stringify({ source: join(d, "elsewhere") }));
   expect([sourceIsCheckout(join(d, "checkout.json")), sourceIsCheckout(join(d, "copy.json")), sourceIsCheckout(join(d, "none.json"))]).toEqual([true, false, false]);
+});
+
+test("OURO-91: web.links reaches the web app well-formed only, and its row says what it holds", () => {
+  const { linksOf } = require("./settings.ts");
+  expect(linksOf({})).toBeUndefined();
+  expect(linksOf({ everywhere: { web: { links: { owner: "acme", repos: { site: "northwind/website", bad: "x" },
+    autolinks: [{ key_prefix: "TICK-", url_template: "https://t.example.com/<num>" }, { key_prefix: "JS-", url_template: "javascript:<num>" }] } } } }))
+    .toEqual({ owner: "acme", repos: { site: "northwind/website" }, autolinks: [{ key_prefix: "TICK-", url_template: "https://t.example.com/<num>" }] });
 });

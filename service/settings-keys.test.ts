@@ -29,7 +29,7 @@ const settings = () => {
 };
 function rows(s: InstanceType<typeof Settings>) {
   const all = s.sections({ on: true, link: null, why: null }, [scope], [], "local").flatMap((x) => x.rows.map((r) => ({ ...r, level: x.level ?? "all" })));
-  return all.filter((r) => r.key && !ACTION.test(bare(r.key)) && !r.fixed || bare(r.key) === "web.ignore_accounts");
+  return all.filter((r) => r.key && !ACTION.test(bare(r.key)) && !r.fixed || ["web.ignore_accounts", "web.links"].includes(bare(r.key)));
 }
 
 test("every key a reader takes from the file is in FILE_KEYS", () => {

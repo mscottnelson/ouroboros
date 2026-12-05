@@ -7,7 +7,7 @@ import type { Automation, Catalog, CatalogAgent, Config, LevelConfig, Place, Sna
 import { HOME } from "./paths.ts";
 import { oldNamesLeft } from "./old-names.ts";
 import { everythingOf, ROOT, sameFolder } from "../core/spaces.js";
-import { readSettings, repoLayer, REPO_SECTIONS, writeSettings } from "./settings.ts";
+import { linksOf, readSettings, repoLayer, REPO_SECTIONS, writeSettings } from "./settings.ts";
 import { repoKey, repoOf } from "../core/host.js";
 import * as SC from "../core/settings.js";
 import { guideArchetypes, guideOf, putGuide } from "./guide-archetype.ts";
@@ -163,6 +163,7 @@ export function configOf(input: { defaults: Defaults; spaces: string[]; root?: s
     plugins: PLUGINS.map((p) => ({ id: p.id, name: p.name, on: !off.includes(p.id), ...(p.always ? { always: true } : {}) })),
     plans: input.plans,
     shortcuts: shortcutsOf(f),
+    links: linksOf(f),
     codexPerm: (SC as any).codexPermOf(f),
     guides: Object.fromEntries(input.spaces.map((id) => [id, guideOf(f, id, id === input.root)])),
     ...(guideArchetypes ? { guideArchetypes } : {}),

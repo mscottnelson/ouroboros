@@ -741,7 +741,7 @@ def stop(data, harness):
         if w.get("kind") == "guide":   # a reply's own words call up a rule (replies:), given at the next prompt
             st["top"] = st.get("top") or rules.top(data.get("cwd"))
             found = rules.replied(rules.sources(w, st["top"], harness), data.get("last_assistant_message"))
-            st["replied"] = sorted(set(st.get("replied") or []) | {r["id"] for r, _ in found})
+            st["replied"] = [r["id"] for r, _ in found]   # this turn's; one the cap left out waits for the next prompt
         if w.get("kind") not in WORKERS:
             return w, []
         state, passes = rules.status(data.get("last_assistant_message"))
@@ -796,7 +796,7 @@ def prompt(data, harness):
     from . import rules
     with rules.session(data.get("session_id")) as st:
         notes, st["notes"] = st.get("notes") or [], []
-        replied, st["replied"] = set(st.get("replied") or []), []
+        replied = set(st.get("replied") or [])
         w = _who(st)
         st["top"] = st.get("top") or rules.top(data.get("cwd"))
         fired = set(st.get(_fired(data)) or [])

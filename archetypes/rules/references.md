@@ -2,4 +2,4 @@
 id: references
 replies: [bare-reference]
 ---
-Give every reference as a link the chat opens: a pull request, issue, CI run or commit as its GitHub URL, a ticket as its tracker's URL, an artifact as its link, a task as `[its title](task:SHOP-2)`, a space as `[#shop](space:sp1)`, a file as `[a.md](file:///abs/path/a.md)` (opens in Files inside the space's folder). A bare #12, SHOP-2, sha or path is no link.
+Write references as GitHub autolink references, never URLs: `shop#12` or `acme/shop#12`, `shop@a1b2c3d`, tickets as `TICK-12`, tasks and spaces as their mention links; the chat links them.

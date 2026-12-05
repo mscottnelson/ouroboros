@@ -10,6 +10,7 @@ import { IC } from '@client/icons.ts'
 import { go, notice, openTask, registry, useSnap } from '@client/kernel.ts'
 import type { Message, Snapshot } from '@shared/types.ts'
 import { spacesOf, taskRef } from '@shared/view.ts'
+import { autolinks } from './autolinks.ts'
 import { taskFor, withMentions } from './mentions.tsx'
 
 marked.setOptions({ gfm: true, breaks: false })
@@ -35,7 +36,7 @@ export function toHtml(text: string, link?: (a: HTMLAnchorElement, kind: Kind, t
   if (link)
     for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href^="#space="], a[href^="#task="], a[href^="#file="]')) {
       const [, kind, target] = a.getAttribute('href')!.match(/^#(\w+)=(.*)$/)!
-      link(a, kind as Kind, decodeURIComponent(target))
+      try { link(a, kind as Kind, decodeURIComponent(target)) } catch { a.removeAttribute('href') }   // a hand-written bad escape
     }
   for (const pre of root.querySelectorAll('pre')) {
     // the design system's code block: the code, and a copy button at its right
@@ -91,6 +92,8 @@ function onCopy(e: MouseEvent) {
 }
 
 
+// a markdown link, kept whole while references are linked around it
+const LINK = /(\[[^\]\n]{0,300}\]\([^)\s]{0,2000}\))/
 const escMd = (t: string) => t.replace(/[\\\[\]]/g, (c) => `\\${c}`)
 type Kind = 'space' | 'task' | 'file'
 /** the event a file: link sends the Files plugin: { space, path } (its path inside the space's folder) */
@@ -121,25 +124,38 @@ export function linked(text: string, snap: Snapshot | null, mentions: Message['m
     .split(/(```[\s\S]*?```|`[^`\n]*`)/)
     .map((part, i) => {
       if (i % 2) return part
+      // a link in any words first; then the rest only outside links (made or already there), so none nests
       return part
-        // a link in any words, then an autolink <task:…> or a bare URI (a sentence's end stays the sentence's)
-        .replace(/\[([^\]\n]+)\]\((task|space|file):([^)\s]+)\)/g, (all, words: string, kind: Kind, target: string) => uri(all, kind, target, words))
-        .replace(/(^|[\s(])<?(task|space|file):([^\s<>()`]+?)>?(?=[.,;:!?'"\]]*(?:[\s)]|$))/g, (all, pre: string, kind: Kind, target: string) => {
-          const out = uri(all, kind, target)
-          return out === all ? all : pre + out
-        })
-        .replace(/(^|[^\w\[/=#-])([A-Z][A-Z0-9]*-\d+)\b(?!\]\()/g, (all, pre: string, ref: string) => {
-          const task = taskFor(snap, ref, place, false)
-          const recorded = !task && !snap.tasks.some((t) => taskRef(t) === ref) ? mentions?.filter((m) => m.ref === ref) : []
-          const t = task ? { id: task.id, title: task.name } : recorded?.length === 1 ? { id: recorded[0].task, title: recorded[0].title } : null
-          return t ? `${pre}[${escMd(t.title)}](#task=${encodeURIComponent(t.id)})` : all
-        })
-        .replace(/(^|[\s(])#([\w.-]+)\b(?!\]\()/g, (all, pre: string, name: string) => {
-          const id = spaces.get(name.toLowerCase())
-          return id ? `${pre}[#${name}](#space=${encodeURIComponent(id)})` : all
-        })
+        .replace(/\[([^\]\n]{1,300})\]\((task|space|file):([^)\s]+)\)/g, (all, words: string, kind: Kind, target: string) => uri(all, kind, target, words))
+        .split(LINK)
+        .map((bit, j) => (j % 2 ? bit : words(bit)))
+        .join('')
     })
     .join('')
+
+  function words(bit: string) {
+    const refs = bit
+      // an autolink <task:…> or a bare URI; a sentence's end and an 's stay the sentence's
+      .replace(/(^|[\s(])<?(task|space|file):([^\s<>()`'"]+)>?/g, (all, pre: string, kind: Kind, target: string) => {
+        let n = target.length
+        while (n && '.,;:!?]'.includes(target[n - 1])) n--   // a loop: a /[…]+$/ backtracks on a long run
+        if (!n) return all
+        const end = target.slice(n)
+        const out = uri(all, kind, target.slice(0, n))
+        return out === all ? all : pre + out + end
+      })
+      .replace(/(^|[^\w\[/=#-])([A-Z][A-Z0-9]*-\d+)\b(?!\]\()/g, (all, pre: string, ref: string) => {
+        const task = taskFor(snap, ref, place, false)
+        const recorded = !task && !snap!.tasks.some((t) => taskRef(t) === ref) ? mentions?.filter((m) => m.ref === ref) : []
+        const t = task ? { id: task.id, title: task.name } : recorded?.length === 1 ? { id: recorded[0].task, title: recorded[0].title } : null
+        return t ? `${pre}[${escMd(t.title)}](#task=${encodeURIComponent(t.id)})` : all
+      })
+    // GitHub's short references and the person's key prefixes (web.links), then #space words, outside the links made
+    return refs.split(LINK).map((b, k) => (k % 2 ? b : autolinks(b, snap!.config?.links).split(LINK).map((c, m) => (m % 2 ? c : c.replace(/(^|[\s(])#([\w.-]+)\b(?!\]\()/g, (all, pre: string, name: string) => {
+      const id = spaces.get(name.toLowerCase())
+      return id ? `${pre}[#${name}](#space=${encodeURIComponent(id)})` : all
+    }))).join(''))).join('')
+  }
 
   // the link a URI is, in its words; a task's words are its title (SHEP-322: an older picked one's, its key)
   function uri(all: string, kind: Kind, target: string, words?: string) {

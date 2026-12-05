@@ -43,3 +43,16 @@ test("a file opens in the Files pane only inside the space's folder", () => {
   expect(fileIn(snap, 'sp1', '/home/u/dev/shop/../secret')).toBeNull()
   expect(fileIn(snap, 'nope', '/home/u/dev/shop/x')).toBeNull()
 })
+
+test('no link nests in another, and an apostrophe ends a URI', () => {
+  expect(md('[see task:SHOP-1 now](https://x.example)')).toBe('[see task:SHOP-1 now](https://x.example)')
+  expect(md("task:SHOP-1's fix")).toBe("[Fix login](#task=SHOP-1)'s fix")
+  const t0 = performance.now()
+  md('x task:a' + '.'.repeat(40000) + 'x')
+  expect(performance.now() - t0).toBeLessThan(200)
+})
+
+test('GitHub short references link through the settings file', () => {
+  const withLinks = { ...snap, config: { links: { owner: 'acme', autolinks: [{ key_prefix: 'TICK-', url_template: 'https://tracker.example.com/TICK-<num>' }] } } } as unknown as Snapshot
+  expect(linked('shop#12, TICK-4 and SHOP-1', withLinks, [], 'sp1')).toBe('[shop#12](https://github.com/acme/shop/issues/12), [TICK-4](https://tracker.example.com/TICK-4) and [Fix login](#task=SHOP-1)')
+})

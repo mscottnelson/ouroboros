@@ -14,8 +14,19 @@ import * as C from "../core/settings.js";
 import { SH } from "../core/paths.js";
 import * as M from "../core/machines.js";
 import * as HC from "../core/host.js";
-import type { SettingRow, SettingSection } from "../web/shared/types.ts";
+import type { Config, SettingRow, SettingSection } from "../web/shared/types.ts";
 import { GUIDE_ARCHETYPE, guideArchetypes, guideOf, putGuide } from "./guide-archetype.ts";
+
+/** OURO-91: everywhere.web.links, how the chat links short references (web/plugins/chat/autolinks.ts): only well-formed
+ *  parts, and only web addresses as templates */
+export function linksOf(f: any): Config["links"] {
+  const l = f?.everywhere?.web?.links, name = /^[\w.-]{1,100}$/;
+  if (!l || typeof l !== "object") return undefined;
+  const repos = l.repos && typeof l.repos === "object" ? Object.fromEntries(Object.entries(l.repos as Record<string, unknown>).filter(([k, v]) => name.test(k) && typeof v === "string" && /^[\w-]+\/[\w.-]+$/.test(v))) as Record<string, string> : {};
+  const autolinks = Array.isArray(l.autolinks) ? l.autolinks.filter((a: any) => typeof a?.key_prefix === "string" && /^[A-Za-z][\w-]{0,30}$/.test(a.key_prefix) &&
+    typeof a.url_template === "string" && /^https?:\/\/\S*<num>/.test(a.url_template)).map((a: any) => ({ key_prefix: a.key_prefix, url_template: a.url_template, ...(a.is_alphanumeric === true ? { is_alphanumeric: true } : {}) })) : [];
+  return { ...(typeof l.owner === "string" && /^[\w-]{1,100}$/.test(l.owner) ? { owner: l.owner } : {}), repos, autolinks };
+}
 
 const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, BUDGET, budgetWord, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, DREAMERS_ON, dreamerWords, dreamersFrom, upgradeReactions, BASE, BRANCH, WORKTREE_ROOT, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
   WEB, CODEX_PERMS, CODEX_PERM, codexPermOf, LEFTOVERS, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, fromWord, LOADING_AGENTS, RESET, machineLabel } = C as any;
@@ -240,6 +251,9 @@ export class Settings {
     // trusted macOS service accounts: changed in the file only (docs/settings.md), so a refused web app can't be the way in
     const ign = this.file.everywhere?.web?.ignore_accounts;
     rows.push({ label: WEB.ignore.title, key: "web.ignore_accounts", value: Array.isArray(ign) && ign.length ? ign.join(", ") : WEB.ignore.none, hint: WEB.ignore.about, fixed: true });
+    const l = linksOf(this.file);
+    const said = l ? [l.owner, ...[[Object.keys(l.repos ?? {}).length, "repo"], [l.autolinks?.length ?? 0, "prefix"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}${n === 1 ? "" : w === "prefix" ? "es" : "s"}`)].filter(Boolean) : [];
+    rows.push({ label: WEB.links.title, key: "web.links", value: said.length ? said.join(" · ") : WEB.links.none, hint: WEB.links.about, fixed: true });
     return { name: title("web"), global: true, rows, ...(shown && w.qr ? { qr: w.qr, qrTitle: WEB.phone } : {}) };
   }
 

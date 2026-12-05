@@ -362,7 +362,9 @@ export function homeAbout(on, st) {
 // ---- Web -------------------------------------------------------------------------------------------------------
 export const WEB = { title: "Ouroboros on the web", link: "Link", copy: "Copy", copied: "Copied", phone: "Open it on your phone",
   ignore: { title: "Trusted service accounts", none: "None",
-    about: "macOS accounts the web app lets through on this Mac. Changed only in the settings file (web.ignore_accounts)." } };
+    about: "macOS accounts the web app lets through on this Mac. Changed only in the settings file (web.ignore_accounts)." },
+  links: { title: "Reference links", none: "None",
+    about: "How the chat links short references, in GitHub's autolink forms: shop#12 and shop@a1b2c3d by a default owner or a repo's full name, TICK-12 by a key prefix and its URL. Changed only in the settings file (web.links)." } };
 // The Web page's state line: not read yet, no service, or what the service last said (web.json).
 // Served from another machine (Serve from, core/host.js): says which; a move under way says that first.
 export const webState = (loaded, w) => (!loaded ? "Reading…"
@@ -405,7 +407,7 @@ export const FILE_KEYS = {
     "claude_flags", "codex_flags", "setup", "start_notes", "finish_notes", "accept_command"].map((f) => [`tasks.${f}`, `tasks.${f}`])),
   "automations.enabled": "automations.enabled",
   ...Object.fromEntries(["start_memory", "start_load", "start_disk", "low_priority", "worker_memory", "start_folder", "update_from_main"].map((f) => [`machine.${f}`, `machine.${f}`])),
-  home: "machine.home", "web.ignore_accounts": "web.ignore_accounts", "dreamers.on": "dreamers.on",
+  home: "machine.home", "web.ignore_accounts": "web.ignore_accounts", "web.links": "web.links", "dreamers.on": "dreamers.on",
   plugins_off: "web:plugins", plugins_on: "web:plugins", shortcuts: "web:shortcuts", shortcut_letters_off: "web:shortcuts", analytics_off: "web:analytics",
 };
 // Each row's tooltip, by its FILE_KEYS row key (and the web app's device rows): what it changes, its default, when it
@@ -450,6 +452,7 @@ export const HELP = {
   "machine.update_from_main": MACHINES.main.about,
   "machine.home": dflt("Each machine's Home Guide watches its disk, load and processes", "on for this computer, off for the others"),
   "web.ignore_accounts": WEB.ignore.about,
+  "web.links": WEB.links.about,
   "web:plugins": "Every feature is a plugin. Turn off what you don't use: it leaves the app until you turn it back on.",
   "web:shortcuts": dflt("Single letters work as shortcuts while you aren't typing in a box. Off: only shortcuts with a modifier key", "on"),
   "web:analytics": dflt("Ouroboros records how you use it, kept only on your machines: see, export or delete it here", "on"),
