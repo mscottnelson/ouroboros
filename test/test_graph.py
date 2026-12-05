@@ -238,6 +238,24 @@ class Loop(unittest.TestCase):
         self.assertIn({"from": "guide:t5", "type": "in-stream", "to": "stream:dreamers"}, g["edges"])
         self.assertEqual(next(n for n in g["nodes"] if n["id"] == "guide:t5")["name"], "dreamer-gardener")
 
+    def test_scope_subtrees_by_node_kind(self):
+        """Scope follows selection: one subtree query per node kind. A stream oversees its spaces' Guides; a task its
+        side tasks and its worker's subagents."""
+        lists = [{**LISTS[0], "tasks": LISTS[0]["tasks"] + [{"id": 3, "title": "Refunds", "state": "todo", "space": "sp1", "side_of": 1}]}]
+        guides = [{**GUIDES[0]}, {**GUIDES[1], "stream": "billing"},
+                  {"target": "t4", "address": "t4", "space": "sp2", "space_name": "blog", "machine": "vm-demo"}]
+        with tempfile.TemporaryDirectory() as d:
+            s = graph.Store(d)
+            graph.sync(s, graph.derive(lists, guides, TERMS + [{"address": "t4", "status": "idle"}], "vm-demo"))
+            sub = lambda i: sorted(n["id"] for n in graph.answer(s, {"op": "subtree", "id": i})["nodes"])
+            tasks = ["task:SHOP-1", "task:SHOP-2", "task:SHOP-3"]
+            agents = ["agent:vm-demo/t8", "agent:vm-demo/t9"]
+            self.assertEqual(sub("stream:billing"), sorted(agents + ["guide:t3", "stream:billing"] + tasks))
+            self.assertEqual(sub("guide:t3"), sorted(agents + ["guide:t3"] + tasks))
+            self.assertEqual(sub("task:SHOP-1"), sorted(agents + ["task:SHOP-1", "task:SHOP-3"]))
+            self.assertEqual(sub("guide:t4"), ["guide:t4"])
+            self.assertTrue(set(tasks + ["guide:t4", "stream:billing"]) <= set(sub("okeanos")))
+
     def test_sync_marks_what_left_gone(self):
         with tempfile.TemporaryDirectory() as d:
             s = graph.Store(d)
