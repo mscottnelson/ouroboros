@@ -19,6 +19,7 @@ import time
 
 from .base import hc_json, HOME, now, run, SHELLS, STORE
 from .agents import agent_running, front, status_word
+from . import context
 from .sessions import session_of
 from .settings import ASSISTANT_TEMPLATES
 
@@ -164,7 +165,7 @@ def record_pass(report):
     (back_after_boot)."""
     d = hc_json("ls") or {}
     mine = [k for k in d.get("terminals") or [] if "/" not in k.get("address", "") and k.get("state") == "live"]
-    cut = []
+    cut, running = [], {}
     for k in (x for x in (hc_json("get", k["address"]) for k in mine) if x and watched(x)):
         if not agent_running(k):
             rec = read_record(k)
@@ -180,9 +181,15 @@ def record_pass(report):
         if new and {x: v for x, v in (read_record(k) or {}).items() if x not in ("how", "sent")} != new:
             write_record(k, new)
             report.setdefault("recorded", []).append(k["address"])
+        if new:
+            running[k["address"]] = new
     if cut:
         back_after_boot(cut, report)
     cut_alert_pass(report)
+    try:
+        context.note(running)  # each one's context, for the graph's loop nodes
+    except Exception as e:  # never stops the tick
+        report["context_error"] = str(e)
 
 
 # ---- Assistants back after a restart of the machine (#1545) -----------------------------------------------------------

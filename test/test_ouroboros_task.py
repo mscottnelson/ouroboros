@@ -5004,6 +5004,19 @@ class NeverRevived(unittest.TestCase):
         self.r.record_pass(report)
         return report
 
+    def test_each_running_agents_context_is_noted_for_the_graph(self):
+        import ouroboros_task.context as context
+        f = os.path.join(self.dir, "context.json")
+        p = self.mock.patch.object(context, "_path", lambda: f)
+        p.start()
+        self.addCleanup(p.stop)
+        with open(self.log, "w") as fh:
+            fh.write(json.dumps({"type": "assistant", "timestamp": "2026-12-04T09:00:00Z", "message": {
+                "model": "claude-opus-5-5", "usage": {"input_tokens": 1, "cache_read_input_tokens": 49_999}}}) + "\n")
+        self.assistant()
+        self.tick()
+        self.assertEqual(context.load(f), {"t1": {"used": 50_000, "compactions": 0}})
+
     def test_a_running_agents_session_is_recorded(self):
         self.assistant()
         self.assertEqual(self.tick().get("recorded"), ["t1"])
