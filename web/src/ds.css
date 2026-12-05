@@ -89,7 +89,7 @@ button.row:hover,.row[aria-current="true"],.rowx:has(>.row[aria-current="true"])
 .tab{height:var(--tab);padding:0 10px;border-radius:6px;color:var(--muted);font-size:var(--sec);font-weight:500}
 .tab[aria-pressed="true"]{background:var(--control);color:var(--fg)}
 .seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--control);max-width:100%}
-.seg button{height:var(--tab);padding:0 10px;border-radius:6px;color:var(--muted);font-size:var(--sec);font-weight:500;white-space:nowrap}
+.seg button{height:var(--tab);min-width:44px;padding:0 10px;border-radius:6px;color:var(--muted);font-size:var(--sec);font-weight:500;white-space:nowrap}
 .seg button[aria-pressed="true"]{background:var(--control2);color:var(--fg)}
 .tg{width:var(--tgw);height:var(--tgh);padding:2px;border-radius:calc(var(--tgh)/2);background:var(--control2);flex:none}
 .tg i{display:block;width:calc(var(--tgh) - 4px);height:calc(var(--tgh) - 4px);border-radius:50%;background:var(--sub);transition:transform .2s}
