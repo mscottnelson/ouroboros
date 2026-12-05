@@ -537,9 +537,11 @@ def home_pass(report, force=False, only=None, to=None):
                     if x.get("to") and event not in OVERVIEW_OWN_EVENTS:
                         continue  # #1126: its space's own Guide had it and acts on it
                     st = filed.get(bare(str(x.get("space") or "")))
-                    # Counted into Okeanos's one summary line by stream (scope.overview), never a line a task.
-                    outbox.append({"to": over_to, "at": now(), "stream": (st.get("name") or st["id"]) if st else place, "event": event,
-                                   "line": tagged("ouroboros-overview", f"{place}: {text}", machine=m or "", space=space, task=task, event=event)})
+                    # What its own Guide had is counted into one summary line by stream (scope.overview); a line nobody
+                    # had stays whole.
+                    outbox.append({"to": over_to, "at": now(), "line": tagged("ouroboros-overview", f"{place}: {text}", machine=m or "",
+                                                                              space=space, task=task, event=event),
+                                   **({"stream": (st.get("name") or st["id"]) if st else place, "event": event} if x.get("to") else {})})
     # Each line waits for its home's Assistant (as seen this round): one that isn't live yet, or
     # whose machine didn't answer, gets it on a later round.
     homes = {f"home:{k}": to or machines[k].get("assistant") for k in reports if k in machines}

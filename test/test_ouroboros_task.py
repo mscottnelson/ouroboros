@@ -434,7 +434,8 @@ class HomeLead(unittest.TestCase):
         ov = self.overview(mini)
         self.assertEqual({to for to, _ in ov}, {"t1"})
         self.assertEqual(sorted(l.split(">", 1)[1].split("<")[0] for _, l in ov),
-                         ["Machine laptop: Disk crossed its alert limit (Disk 97%)", "laptop · ~/shop: SHOP-2 needs you", "~/shop: SHOP-1 needs you"])
+                         ["Machine laptop: Disk crossed its alert limit (Disk 97%)",
+                          "Task news its Guides have, by stream: laptop · ~/shop: 1 needs you; ~/shop: 1 needs you"])
         self.assertEqual(self.overview(laptop), [], "the laptop sent the overview too")
         # Health: each window tells its own home Assistant, never the other's.
         health = lambda sent: [to for to, l in sent if l.startswith("<ouroboros-health")]
@@ -506,10 +507,10 @@ class HomeLead(unittest.TestCase):
         (it could only sum up items it can't check); the laptop's own home Guide keeps them."""
         world = home_world(mini_links_laptop=False)
         mini, laptop = self.round(world, "mini"), self.round(world, "laptop")
-        self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(mini)], ["~/shop: SHOP-1 needs you"])
+        self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(mini)], ["Task news its Guides have, by stream: ~/shop: 1 needs you"])
         self.assertEqual(self.lead("laptop"), "mini")
         self.assertNotIn("mini/t1", {to for to, _ in laptop}, "the laptop sent its news to a home Guide that can't reach it")
-        self.assertEqual([(to, l.split(">", 1)[1].split("<")[0]) for to, l in self.overview(laptop)], [("t2", "~/shop: SHOP-2 needs you")])
+        self.assertEqual([(to, l.split(">", 1)[1].split("<")[0]) for to, l in self.overview(laptop)], [("t2", "Task news its Guides have, by stream: ~/shop: 1 needs you")])
 
     def test_stale_overview_lines_are_dropped(self):
         """#1188: overview lines queued for another machine's home Guide (an older version's way),
@@ -530,12 +531,13 @@ class HomeLead(unittest.TestCase):
     def test_a_lone_window_leads(self):
         world = {"mini": dict(home_world()["mini"], links=[], linked_by=0)}
         sent = self.round(world, "mini")
-        self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(sent)], ["~/shop: SHOP-1 needs you"])
+        self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(sent)], ["Task news its Guides have, by stream: ~/shop: 1 needs you"])
         self.assertEqual({to for to, _ in sent}, {"t1"})
 
     def test_only_what_needs_the_person_from_a_space_with_its_own_assistant(self):
         """GitHub #1126: a space's own live Guide got its news and acts on it; the overview keeps only what needs
-        the person (needs-you, failed), not every ready, done or working-again line."""
+        the person (needs-you, failed), not every ready, done or working-again line, and counts it by stream in one
+        line, never a line a task (scope follows selection)."""
         world = {"mini": dict(home_world()["mini"], links=[], linked_by=0)}
         line = lambda task, ev, words: f'<ouroboros-news task="{task}" event="{ev}">{words}</ouroboros-news>'
         world["mini"]["news"] = [{"to": "t9", "space": "sp-shop", "folder": "~/shop", "lines": [
@@ -544,7 +546,7 @@ class HomeLead(unittest.TestCase):
             line("SHOP-5", "needs-you", "SHOP-5 needs you"), line("SHOP-6", "failed", "SHOP-6 stopped")]}]
         sent = self.round(world, "mini")
         self.assertEqual([l.split(">", 1)[1].split("<")[0] for _, l in self.overview(sent)],
-                         ["~/shop: SHOP-5 needs you", "~/shop: SHOP-6 stopped"])
+                         ["Task news its Guides have, by stream: ~/shop: 1 failed, 1 needs you"])
 
     def test_two_way_ties_agree(self):
         """Both link to each other and as many machines link to each: the lower core id leads, seen from either."""
