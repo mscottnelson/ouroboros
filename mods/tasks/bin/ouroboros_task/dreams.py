@@ -272,7 +272,8 @@ def check(changes, g=None, dreamer=None):
                 out.append({"check": "told", "path": p, "counterexample": f"{p}: {e}"})
         elif kind == "policies":
             try:
-                if text is not None and _outputs(parse_policies(text)) != _outputs(_policies()):
+                now = _policies()
+                if now is None or _outputs(now) != ({} if text is None else _outputs(parse_policies(text))):
                     out.append({"check": "output", "path": p, "counterexample": f"{p}: output is the person's to set (its "
                                 "cut replaces what their own PostToolUse hooks left): propose it, {propose: policy, why}"})
             except ValueError as e:
@@ -1008,12 +1009,17 @@ def parse_policies(text):
 
 
 def _policies():
-    """policies.json as parse_policies reads it; {} when there is none or it doesn't parse."""
+    """policies.json as parse_policies reads it; {} when there is none, None when it doesn't parse (the person's to fix:
+    no dream writes over it)."""
     try:
         with open(policies_path(), encoding="utf-8") as f:
-            return parse_policies(f.read())
-    except (OSError, ValueError):
+            text = f.read()
+    except OSError:
         return {}
+    try:
+        return parse_policies(text)
+    except ValueError:
+        return None
 
 
 def _outputs(d):
@@ -1025,7 +1031,7 @@ def _outputs(d):
 def policy(w):
     """The execution policy for an agent (ouro.who's): its archetype's, then its task kind's, then all, over POLICY. A
     file that doesn't parse gives way to the shipped policy."""
-    d = _policies()
+    d = _policies() or {}
     return {**POLICY, **d.get("all", {}), **d.get("kinds", {}).get(w.get("task_kind") or w.get("archetype"), {}),
             **d.get("archetypes", {}).get(w.get("archetype"), {})}
 

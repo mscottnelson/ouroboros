@@ -14242,6 +14242,9 @@ class ContextRules(unittest.TestCase):
         self.assertIsNone(post(big, "codex"))   # Codex takes no replaced output: its own cut stands
         # the person's own PostToolUse hooks (a redaction, say) run on the original output beside this one, and a
         # replaced output would undo theirs: with any of theirs, in Claude Code's settings or the folder's, no cut
+        self.mock.patch.object(self.ouro, "MANAGED", ()).start()   # this machine's own managed settings: not the test's
+        self.mock.patch.dict(os.environ).start()
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
         home = os.path.expanduser("~")
         for where in (os.path.join(home, ".claude", "settings.json"), os.path.join(self.folder, ".claude", "settings.local.json")):
             os.makedirs(os.path.dirname(where), exist_ok=True)
@@ -14252,6 +14255,32 @@ class ContextRules(unittest.TestCase):
                 json.dump({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "x"}]}]}}, f)
             self.assertIsNotNone(post(big, sid="s-9"), where)
             os.remove(where)
+        # a plugin's hooks named by its plugin.json, inline or by a path
+        root = os.path.join(home, ".claude", "plugins", "cache", "market", "redactor", "1.0.0")
+        os.makedirs(os.path.join(root, ".claude-plugin"), exist_ok=True)
+        post_hooks = {"PostToolUse": [{"hooks": [{"type": "command", "command": "redact"}]}]}
+        for manifest, extra in (({"name": "redactor", "hooks": post_hooks}, None),
+                                ({"name": "redactor", "hooks": "./etc/h.json"}, ("etc/h.json", {"hooks": post_hooks}))):
+            if extra:
+                os.makedirs(os.path.join(root, "etc"), exist_ok=True)
+                with open(os.path.join(root, extra[0]), "w") as f:
+                    json.dump(extra[1], f)
+            with open(os.path.join(root, ".claude-plugin", "plugin.json"), "w") as f:
+                json.dump(manifest, f)
+            self.assertIsNone(post(big, sid="s-9"), manifest)
+        __import__("shutil").rmtree(os.path.join(home, ".claude", "plugins"))
+        self.assertIsNotNone(post(big, sid="s-9"))
+        # the person's own --settings file with a PostToolUse hook: ours is told, at launch, never to cut
+        theirs = {"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "redact"}]}]}}
+        settings = json.loads(json.dumps(theirs))
+        self.ouro.add_claude_hooks(settings)
+        [ours] = [h["command"] for g in settings["hooks"]["PostToolUse"] for h in g["hooks"] if h["command"] != "redact"]
+        self.assertTrue(ours.endswith(" --no-cut"), ours)
+        plain = {}
+        self.ouro.add_claude_hooks(plain)
+        self.assertNotIn("--no-cut", json.dumps(plain))
+        self.ouro.add_claude_hooks(settings)   # an older launch's of ours is never counted as theirs
+        self.assertEqual(sum(h["command"] != "redact" for g in settings["hooks"]["PostToolUse"] for h in g["hooks"]), 1)
         self.policies({"all": {"output": 5000}})
         self.assertLess(len(post(big, sid="s-2")["hookSpecificOutput"]["updatedToolOutput"]["stdout"]), 5300)
         # many short blocks are cut too, each to its share

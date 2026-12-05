@@ -149,10 +149,14 @@ def _without_ours(groups):
 
 
 def add_claude_hooks(settings):
-    """Ours into Claude Code settings, in place: launch.own_argv applies it with its own change, one file written."""
+    """Ours into Claude Code settings, in place: launch.own_argv applies it with its own change, one file written. Beside
+    PostToolUse hooks of the person's own (their --settings file), ours never cuts an output (_cut)."""
     hooks = dict(settings["hooks"]) if isinstance(settings.get("hooks"), dict) else {}
     for event, entry in hook_groups("claude").items():
-        hooks[event] = _without_ours(hooks.get(event)) + entry
+        theirs = _without_ours(hooks.get(event))
+        if event == "PostToolUse" and theirs:
+            entry = [{**g, "hooks": [{**h, "command": h["command"] + " --no-cut"} for h in g["hooks"]]} for g in entry]
+        hooks[event] = theirs + entry
     settings["hooks"] = hooks
 
 
@@ -586,7 +590,7 @@ def _cut(st, w, data):
     if total <= dreams.BOUNDS["output"][1]:
         return None
     size = dreams.policy(w)["output"]
-    if not size or total <= size or _their_post_hooks(data.get("cwd")):
+    if not size or total <= size or data.get("no_cut") or _their_post_hooks(data.get("cwd")):
         return None
     full = [t for t in texts if t]
     whole = full[0] if len(full) == 1 else json.dumps(r, indent=1, ensure_ascii=False)
@@ -602,27 +606,46 @@ def _cut(st, w, data):
     return _shrunk(r, lambda t: max(1, size * len(t) // total), note)
 
 
+MANAGED = ("/Library/Application Support/ClaudeCode/managed-settings.json", "/etc/claude-code/managed-settings.json")
+
+
+def _posts(d):
+    """Whether a settings or hooks file's map names PostToolUse hooks (at its top, as a plugin.json's inline hooks may)."""
+    return isinstance(d, dict) and any(isinstance(h, dict) and h.get("PostToolUse") for h in (d.get("hooks"), d))
+
+
 def _their_post_hooks(cwd):
     """Whether the person has PostToolUse hooks Claude Code may run: in its settings (user, the folder's, managed) or an
-    installed plugin's hooks.json (every cached version: more than it runs, never fewer). Read only, as MCP Apps reads
-    them (docs/agents-and-terms.md); a file that can't be read counts as hooks, never as none."""
+    installed plugin's (hooks/hooks.json, or what its plugin.json names; every cached version: more than it runs, never
+    fewer). Their own --settings file is told at launch (add_claude_hooks). Read only, as MCP Apps reads them
+    (docs/agents-and-terms.md); a file that can't be read counts as hooks, never as none."""
     import glob
     from . import rules
     conf = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
     folders = dict.fromkeys(f for f in (cwd, rules.top(cwd) if cwd else None) if f)
-    paths = [os.path.join(conf, "settings.json"), "/Library/Application Support/ClaudeCode/managed-settings.json",
-             "/etc/claude-code/managed-settings.json",
+    plugins = os.path.join(glob.escape(conf), "plugins", "cache", "*", "*", "*")
+    paths = [os.path.join(conf, "settings.json"), *MANAGED,
              *(os.path.join(f, ".claude", n) for f in folders for n in ("settings.json", "settings.local.json")),
-             *glob.glob(os.path.join(glob.escape(conf), "plugins", "cache", "*", "*", "*", "hooks", "hooks.json"))]
+             *glob.glob(os.path.join(plugins, "hooks", "hooks.json"))]
+    for m in glob.glob(os.path.join(plugins, ".claude-plugin", "plugin.json")):
+        paths.append(m)
+        try:
+            with open(m, encoding="utf-8") as f:
+                named = json.load(f).get("hooks")
+        except (OSError, ValueError, AttributeError):
+            return True
+        root = os.path.dirname(os.path.dirname(m))
+        paths += [os.path.join(root, x) for x in ([named] if isinstance(named, str) else named if isinstance(named, list) else [])
+                  if isinstance(x, str)]
     for p in paths:
         try:
             with open(p, encoding="utf-8") as f:
-                hooks = json.load(f).get("hooks")
+                d = json.load(f)
         except FileNotFoundError:
             continue
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError):
             return True
-        if isinstance(hooks, dict) and hooks.get("PostToolUse"):
+        if _posts(d):
             return True
     return False
 
@@ -895,7 +918,9 @@ def main(argv):
     harness = argv[argv.index("--harness") + 1] if "--harness" in argv[:-1] else "claude"
     try:
         data = json.loads(sys.stdin.read() or "{}")
-        out = answer(event, data if isinstance(data, dict) else {}, harness)
+        data = data if isinstance(data, dict) else {}
+        data["no_cut"] = "--no-cut" in argv   # only ever turns the cut off
+        out = answer(event, data, harness)
     except Exception:
         out = ""
     if out:

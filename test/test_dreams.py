@@ -1032,6 +1032,13 @@ class Policies(unittest.TestCase):
         self.assertEqual(dreams.check([{"path": p, "text": keeps}], dreamer="dreamer-reassessor"), [])
         for text in ({"all": {"failures": 2}}, {"all": {"output": 4000}}, {"all": {"output": 8000}, "kinds": {"x": {"output": 2000}}}):
             self.assertEqual([c["check"] for c in dreams.check([{"path": p, "text": json.dumps(text)}])], ["output"], text)
+        # nor drops the person's by retiring the file, nor writes over one of theirs that doesn't parse
+        self.assertEqual([c["check"] for c in dreams.check([{"path": p, "text": None}], dreamer="dreamer-reassessor")], ["output"])
+        with open(p, "w") as f:
+            f.write('{"all": {"output": 8000},')
+        self.assertEqual([c["check"] for c in dreams.check([{"path": p, "text": json.dumps({"all": {"failures": 2}})}])], ["output"])
+        os.remove(p)
+        self.assertEqual(dreams.check([{"path": p, "text": None}]), [])   # nothing of theirs to drop
         asked = {"propose": "policy", "why": "workers' test logs flood their context: cut outputs over 8000 characters"}
         e = dreams.dream("dreamer-reassessor", [asked])
         self.assertEqual((e["state"], e["proposals"]), ("proposed", [asked]), e.get("counterexamples"))
