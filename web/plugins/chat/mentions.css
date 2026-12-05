@@ -5,3 +5,4 @@
 .mlist .hint{padding:4px 8px 8px}
 .mlist .row[aria-selected="true"]{background:var(--control);color:var(--fg)}
 .mlist .mhash{display:grid;place-items:center;width:var(--ic);flex:none;color:var(--muted)}
+.mlist .lab{display:flex;align-items:center;gap:8px}

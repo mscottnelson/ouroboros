@@ -16,6 +16,8 @@ import { SpaceIcon } from '@client/space-icon.tsx'
 import { open as openTask, showRepo, taskRows } from '@plugins/tasks/client.tsx'
 import { StatusIcon } from '@plugins/tasks/icon.tsx'
 import type { Snapshot } from '@shared/types.ts'
+import { OKEANOS, scopeSpaces, trail } from '@shared/scope.ts'
+import { useScope } from '@client/scoped.ts'
 import { agoShort, artifactsIn, everything, machineLabel, placeOf, reposOf, spaceLabel, spaceName, spacesOf, workName, workWords } from '@shared/view.ts'
 
 type Kind = 'Command' | 'Space' | 'Task' | 'Repo' | 'Artifact' | 'Schedule' | 'Settings' | 'Action'
@@ -54,8 +56,9 @@ function fromRows(rows: MenuRow[], of: string, prefix: string, cmds: Set<string>
   })
 }
 
-/** everything the palette can show now */
-function itemsOf(snap: Snapshot): { things: Item[]; commands: Item[]; actions: Item[] } {
+/** everything the palette can show now; spaces and tasks only the scope's (docs/ouroboros.md: Scope follows selection)
+ *  unless `tasks`/`spaces` are null */
+function itemsOf(snap: Snapshot, inTasks: Set<string> | null = null, inSpaces: Set<string> | null = null): { things: Item[]; commands: Item[]; actions: Item[] } {
   const ui = getState().ui
   // General first, then going places, as the sheet orders them; the palette itself isn't one of its rows
   const area = (a: string) => ((i) => (i < 0 ? 99 : i))(AREAS.indexOf(a))
@@ -69,12 +72,12 @@ function itemsOf(snap: Snapshot): { things: Item[]; commands: Item[]; actions: I
   const actions = [...(t && tRows ? fromRows(tRows, t.name, `task-act:${t.id}`, ids) : []), ...(sRows && !t ? fromRows(sRows, spaceLabel(snap, ui.at), `space-act:${ui.at}`, ids) : [])]
   const ev = everything(snap)
   // spaces whose Assistant changed last first (3.1's Jump): the ones in use now on top
-  const byUse = spacesOf(snap).map((p, i) => ({ p, i })).sort((a, b) => (b.p.changedAt ?? 0) - (a.p.changedAt ?? 0) || a.i - b.i).map((x) => x.p)
-  const spaces: Item[] = [...(ev ? [ev] : []), ...byUse].map((p) => ({
+  const byUse = spacesOf(snap).filter((p) => !inSpaces || inSpaces.has(p.id)).map((p, i) => ({ p, i })).sort((a, b) => (b.p.changedAt ?? 0) - (a.p.changedAt ?? 0) || a.i - b.i).map((x) => x.p)
+  const spaces: Item[] = [...(ev && !inSpaces ? [ev] : []), ...byUse].map((p) => ({
     key: `space:${p.id}`, kind: 'Space', label: p.id === ev?.id ? 'Okeanos' : spaceName(snap, p), sub: p.id === ev?.id ? undefined : machineLabel(snap, p.machine) + (p.archived ? ' · archived' : ''), lead: <SpaceIcon snap={snap} id={p.id} />, ...(p.id === ev?.id ? { words: 'Everything' } : {}), run: () => go(p.id),
   }))
   // archived ones too, once something is typed; each with its key (SHOP-12), as the task's chat names it
-  const tasks: Item[] = snap.tasks.map((x) => {
+  const tasks: Item[] = (inTasks ? snap.tasks.filter((x) => inTasks.has(x.id)) : snap.tasks).map((x) => {
     const ref = x.id.slice(x.id.lastIndexOf(':') + 1)
     return { key: `task:${x.id}`, kind: 'Task', label: x.name, sub: [ref, x.archived ? 'Archived' : '', workWords(snap, x)].filter(Boolean).join(' · '), words: workName(x), ref, typed: !!x.archived, lead: <StatusIcon t={x} time="side" />, run: () => openTask(x) }
   })
@@ -142,10 +145,13 @@ export function rank(q: string, all: { things: Item[]; commands: Item[]; actions
 
 function Palette({ close }: { close: () => void }) {
   const snap = useSnap()
+  const scope = useScope()
+  const [every, setEvery] = useState(false)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
   const list = useRef<HTMLDivElement>(null)
-  const all = useMemo(() => (snap ? itemsOf(snap) : { things: [], commands: [], actions: [] }), [snap])
+  const narrow = !every && scope && scope.id !== OKEANOS ? scope : null
+  const all = useMemo(() => (snap ? itemsOf(snap, narrow?.ids ?? null, narrow ? scopeSpaces(snap, narrow.id) : null) : { things: [], commands: [], actions: [] }), [snap, narrow?.id, narrow?.ids])
   const groups = useMemo(() => rank(q, all, recents()), [q, all])
   const flat = groups.flatMap((g) => g.items)
   useEffect(() => setAt(0), [q])
@@ -191,6 +197,12 @@ function Palette({ close }: { close: () => void }) {
           }}
         />
       </div>
+      {narrow && snap && (
+        <div className="palscope">
+          <span>In {trail(snap, narrow.id).at(-1)?.label}</span>
+          <button type="button" className="mevery" onClick={() => setEvery(true)}>Everywhere</button>
+        </div>
+      )}
       <div className="list" id="pal-list" role="listbox" aria-label="Results" ref={list}>
         {!flat.length && <p className="hint" style={{ padding: 8 }}>{q.trim() ? 'Nothing matches.' : 'Type a name or a command.'}</p>}
         {groups.map((g, gi) => (

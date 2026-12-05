@@ -171,7 +171,7 @@ edges between them. The loop's kinds, in scope `loop`, each with its live `state
 `space`, `guide`, `task` (a mirror; the task list stays the truth), `agent`, `subagent`. What it remembers: `plan`,
 `decision` (`me` or `self`, with why; settled or open), `question` (open, answered or parked, with its options),
 `memory` (pinned or not), `evidence` (a commit, a command's result, a journal entry). Edges: `oversees` (Okeanos →
-Guide → task → agent → subagent), `in-space`, `in-stream`, `after`, `in-plan`, `decides`, `answers`, `side-of`,
+stream → Guide → task → side task, agent → subagent), `in-space`, `in-stream`, `after`, `in-plan`, `decides`, `answers`, `side-of`,
 `supersedes`, `cites`.
 
 **Who keeps the loop current:** `ouroboros-task graph sync` derives the loop's nodes from the task lists, the Guides

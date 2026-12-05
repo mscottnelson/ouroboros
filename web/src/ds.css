@@ -717,6 +717,9 @@ textarea.cin{overflow-y:auto}
 .app.tap .kcap{display:none}
 .row .kcap{margin-left:4px}
 /* the palette: its box, then rows; the row the keys are on is lit */
+/* search and @mentions start in the scope: one tap for Everywhere */
+.mevery{margin-left:auto;font:inherit;padding:0 6px;border:0;border-radius:6px;background:var(--control);color:var(--fg);cursor:pointer}
+.palscope{display:flex;align-items:center;gap:8px;padding:6px 8px 0;font-size:13px;line-height:20px;color:var(--muted)}
 .pal .palq{position:relative}.pal .palq>.i{position:absolute;left:12px;top:calc((var(--field) - var(--ic))/2);color:var(--muted);pointer-events:none}
 .pal .palq .inp{padding-left:36px}
 .pal .row[aria-selected="true"]{background:var(--control);color:var(--fg)}

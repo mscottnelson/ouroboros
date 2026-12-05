@@ -66,6 +66,15 @@ export function scopeTasks(snap: Snapshot, g: ScopeGraph | null, scope: string):
   return out
 }
 
+/** the spaces a scope holds, or null for every one (Okeanos) */
+export function scopeSpaces(snap: Snapshot, scope: string): Set<string> | null {
+  if (scope === OKEANOS) return null
+  if (scope.startsWith('stream:')) return new Set(streamSpaces(snap, scope.slice(7)))
+  if (scope.startsWith('space:')) return new Set([scope.slice(6)])
+  const t = snap.tasks.find((x) => x.id === scope.slice(5))
+  return new Set(t ? [t.place] : [])
+}
+
 /** the tasks of a list a scope holds */
 export const inScope = (tasks: Task[], ids: Set<string> | null) => (ids ? tasks.filter((t) => ids.has(t.id)) : tasks)
 
