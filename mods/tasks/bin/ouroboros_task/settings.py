@@ -1081,6 +1081,19 @@ def machine_option(name, default=None, machine=None):
     return out
 
 
+START_FOLDERS = ("~/Code", "~/dev")   # core/newspace.js startCandidates, after the setting
+
+
+def start_folder():
+    """Where a Guide Ouroboros starts on its own begins, as New space's (core/newspace.js FIRST_DIR): Settings ›
+    Machines' start folder, else ~/Code, else ~/dev, the first that is a folder here; else ~."""
+    for d in (machine_option("start_folder"), *START_FOLDERS):
+        d = os.path.join(HOME, d[2:]) if isinstance(d, str) and (d == "~" or d.startswith("~/")) else d
+        if isinstance(d, str) and d and os.path.isdir(d):
+            return d
+    return HOME
+
+
 def machine_name():
     """This machine's name as Herdr's window knows it (a pushed settings file's "here"), else None."""
     try:

@@ -872,6 +872,19 @@ SIGNALS = {   # what each prunes, as the record's events (analytics.EVENTS)
     "dreamer-architect": ("task.ready", "task.needs_you", "task.stopped"),
 }
 DREAMERS = tuple(SIGNALS)
+ON = ("dreamer-gardener",)   # Settings › Agents › Dreamers unset
+
+
+def read_settings():
+    from .settings import read_settings
+    return read_settings()
+
+
+def on():
+    """The dreamers Settings › Agents › Dreamers has on (everywhere.dreamers.on, their concerns: ["gardener"]); the
+    others stay defined but never start."""
+    v = ((read_settings().get("everywhere") or {}).get("dreamers") or {}).get("on")
+    return tuple(d for d in DREAMERS if d.removeprefix("dreamer-") in v) if isinstance(v, list) else ON
 
 
 def _cadence_path():
@@ -920,17 +933,17 @@ def due(now):
     if not isinstance(st.get("since"), int):
         _save_cadence({**st, "since": now})
         return []
-    out, evs = [], None
-    for d in DREAMERS:
+    out, evs, mine = [], None, on()
+    for d in mine:
         dreamt = isinstance(st.get(d), int)
         last = st[d] if dreamt else st["since"]
         if dreamt and now - last < DAY:
             continue
-        evs = evs if evs is not None else _events(min(st[x] if isinstance(st.get(x), int) else st["since"] for x in DREAMERS), now)
-        mine = [e for e in evs if e.get("t", 0) > last]
-        if budget(d, mine) >= THRESHOLD:
+        evs = evs if evs is not None else _events(min(st[x] if isinstance(st.get(x), int) else st["since"] for x in mine), now)
+        since = [e for e in evs if e.get("t", 0) > last]
+        if budget(d, since) >= THRESHOLD:
             out.append((d, "past its threshold"))
-        elif mine and now - last >= WEEK:
+        elif since and now - last >= WEEK:
             out.append((d, "a week since the last"))
     return out
 
@@ -942,6 +955,7 @@ def started(dreamer, now):
 def start(dreamer, why):
     """Starts a dream: tells the dreamer's live Guide, else starts it as its archetype with the word to dream."""
     from . import archetypes, templates
+    from .settings import start_folder
     text = f"Dream now ({why}): one pass of your concern."
     ls = (base.hc_json("ls", "--label", f"ouroboros.dreamer={dreamer}") or {}).get("terminals") or []
     live = next((t["address"] for t in ls if t.get("state") == "live" and "/" not in t["address"]), None)
@@ -951,8 +965,9 @@ def start(dreamer, why):
         return live
     one = archetypes.guide_template(None, name=dreamer)
     try:
-        r = base.run(["hc", "run", "--bg", "--json", "--keep", "--no-parent", "--cwd", base.HOME,
-                      "--label", "ouroboros.role=coordinator", "--label", f"ouroboros.dreamer={dreamer}",
+        r = base.run(["hc", "run", "--bg", "--json", "--keep", "--no-parent", "--cwd", start_folder(),
+                      "--label", "ouroboros.role=coordinator", "--label", f"ouroboros.stream={STREAM}",
+                      "--label", f"ouroboros.dreamer={dreamer}",
                       one or "assistant", text])
     finally:
         if one:
