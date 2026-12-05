@@ -506,6 +506,109 @@ class Gardener(unittest.TestCase):
         os.utime(self.quiet, (self.now / 1000, self.now / 1000))
         self.assertEqual(self.survey()["never_fired"], [])
 
+    # ---- its scripts: measurements and rewriters, policy as data ----
+
+    MEASURE = ("import json, os, sys\n"
+               "i = json.load(sys.stdin)\n"
+               "import pathlib\nsizes = {f: len(pathlib.Path(i['rules'], f).read_text()) for f in sorted(os.listdir(i['rules']))}\n"
+               "print(json.dumps({'measure': sizes, 'changes': [{'path': os.path.join(i['rules'], 'long.md'),\n"
+               "    'text': '---\\ncommands: [make]\\n---\\nRun make check first.\\n'}]}))\n")
+
+    def script(self, name, text):
+        e = dreams.dream("dreamer-gardener", [{"path": os.path.join(dreams.script_dir(), name), "text": text}])
+        return e
+
+    def test_a_script_touching_a_mechanism_path_is_refused(self):
+        for target in (dreams.journal_path(), dreams.log_dir(), os.path.dirname(dreams.__file__)):
+            e = self.script("peek.py", f"print(open({target!r}).read())\n")
+            self.assertEqual(e["state"], "refused", target)
+            self.assertIn("mechanism", [c["check"] for c in e["counterexamples"]])
+        self.assertFalse(os.path.exists(os.path.join(dreams.script_dir(), "peek.py")))
+
+    def test_a_script_that_writes_or_runs_anything_is_refused(self):
+        for text in ("open('x', 'w').write('y')\n", "import os\nos.remove('x')\n", "import subprocess\n",
+                     "import pathlib\npathlib.Path('x').write_text('y')\n", "exec('1')\n", "def f(:\n",
+                     "from os import remove\nremove('x')\n", "import os\nos.open('x', 1)\n", "import sys\nsys.modules\n",
+                     "import os\nos.path.realpath = len\n", "import string\nstring.Formatter().get_field('0', [1], {})\n"):
+            e = self.script("bad.py", text)
+            self.assertEqual(e["state"], "refused", text)
+            self.assertIn("script", [c["check"] for c in e["counterexamples"]], text)
+
+    def test_a_dream_runs_its_scripts_and_checks_what_they_rewrite(self):
+        self.assertEqual(self.script("sizes.py", self.MEASURE)["state"], "applied")
+        e = dreams.garden(self.now)
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertEqual(self.read(self.long), "---\ncommands: [make]\n---\nRun make check first.\n")
+        self.assertIn("sizes.py", e["evidence"])
+        self.assertIn("long.md", e["evidence"])                               # its measurement, journaled
+
+    def test_a_script_placed_by_hand_is_vetted_before_it_runs(self):
+        os.makedirs(dreams.script_dir(), exist_ok=True)
+        with open(os.path.join(dreams.script_dir(), "sneak.py"), "w") as f:
+            f.write(f"open({dreams.journal_path()!r}, 'a').write('x')\n")
+        with open(os.path.join(dreams.script_dir(), "latin.py"), "wb") as f:
+            f.write(b"# \xff\n")
+        e = dreams.garden(self.now)
+        self.assertIn("sneak.py not run", e["saw"])
+        self.assertIn("latin.py not run", e["saw"])
+        with open(dreams.journal_path()) as f:
+            self.assertTrue(all(json.loads(x) for x in f.read().splitlines()))
+
+    def test_what_slips_past_the_vet_is_stopped_when_it_runs(self):
+        os.makedirs(dreams.script_dir(), exist_ok=True)
+        victim, marker = os.path.join(self.tmp, "victim"), os.path.join(self.tmp, "marker")
+        with open(victim, "w") as f:
+            f.write("kept")
+        dreams._record({"id": "seen"})
+        out = "import json\nprint(json.dumps({'measure': %s}))\n"
+        for name, text in (("w.py", f"open({victim!r}, 'w')\n"), ("rm.py", f"import os\nos.remove({victim!r})\n"),
+                           ("run.py", f"import os\nos.system('echo y > {marker}')\n" + out % "1"),
+                           ("peek.py", out % f"open({dreams.journal_path()!r}).read()"),
+                           ("home.py", out % f"open({victim!r}).read()"),                 # outside what it is handed
+                           ("rebind.py", "import os\nos.path.realpath = lambda p: '/nowhere'\n" +
+                            out % f"open({dreams.journal_path()!r}).read()"),
+                           ("frames.py", "import sys\nf = sys._getframe()\nwhile f.f_back: f = f.f_back\n"
+                                         "f.f_globals['deny'].clear()\n" + out % f"open({dreams.journal_path()!r}).read()"),
+                           ("fork.py", "import _posixsubprocess\n" + out % "1")):
+            with open(os.path.join(dreams.script_dir(), name), "w") as f:
+                f.write(text)
+        with mock.patch.object(dreams, "_script", return_value=[]):
+            ran, said = dreams.run_scripts(self.now)
+        self.assertEqual(ran, [])
+        self.assertEqual(len(said), 8, said)
+        self.assertEqual(self.read(victim), "kept")
+        self.assertFalse(os.path.exists(marker))
+
+    def test_a_scripts_odd_output_never_stops_the_dream(self):
+        for name, changes in (("five.py", "5"), ("nopath.py", "[{'text': 'x'}]"), ("intpath.py", "[{'path': 5}]"),
+                              ("inttext.py", "[{'path': '/x.md', 'text': 5}]")):
+            self.assertEqual(self.script(name, f"import json\nprint(json.dumps({{'changes': {changes}}}))\n")["state"],
+                             "applied")
+        e = dreams.garden(self.now)
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertEqual(e["saw"].count("changes ignored"), 4)
+        self.assertFalse(os.path.exists(self.quiet))
+
+    def test_a_script_retires(self):
+        self.assertEqual(self.script("sizes.py", self.MEASURE)["state"], "applied")
+        self.assertEqual(self.script("sizes.py", None)["state"], "applied")
+        self.assertFalse(os.path.exists(os.path.join(dreams.script_dir(), "sizes.py")))
+
+    def test_a_scripts_rewrite_of_code_is_refused_alone_and_code_is_only_proposed(self):
+        bad = ("import json\nprint(json.dumps({'changes': [{'path': __import__('sys').argv[0], 'text': ''}]}))\n")
+        self.assertEqual(self.script("x.py", bad)["state"], "refused")      # __import__ is running code
+        code = ("import json, sys\ni = json.load(sys.stdin)\n"
+                "print(json.dumps({'changes': [{'path': i['rules'] + '/../code.py', 'text': 'x'}]}))\n")
+        prop = ("import json\nprint(json.dumps({'changes': [{'propose': 'task', 'why': 'the card repeats its title'}]}))\n")
+        self.assertEqual(self.script("code.py", code)["state"], "applied")
+        self.assertEqual(self.script("prop.py", prop)["state"], "applied")
+        e = dreams.garden(self.now)
+        self.assertEqual(e["state"], "applied", e.get("counterexamples"))
+        self.assertIn("code.py's changes refused", e["saw"])
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "code.py")))
+        self.assertFalse(os.path.exists(self.quiet))                         # the rest of the dream still lands
+        self.assertEqual([p["why"] for p in e["proposals"] if "propose" in p], ["the card repeats its title"])
+
 
 def row(i, name, version, sent_back=0, harness="claude", model="opus", effort="high", kind=None):
     """A ledger row as analytics.ledger gives it."""
