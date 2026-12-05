@@ -1,0 +1,215 @@
+{
+ "nodes": [
+  {
+   "id": "okeanos",
+   "kind": "okeanos",
+   "scope": "loop",
+   "space": "home"
+  },
+  {
+   "id": "stream:s:store",
+   "kind": "stream",
+   "scope": "loop",
+   "name": "Store"
+  },
+  {
+   "id": "guide:t3",
+   "kind": "guide",
+   "scope": "loop",
+   "space": "shop"
+  },
+  {
+   "id": "guide:t4",
+   "kind": "guide",
+   "scope": "loop",
+   "space": "blog"
+  },
+  {
+   "id": "guide:t5",
+   "kind": "guide",
+   "scope": "loop",
+   "space": "notes"
+  },
+  {
+   "id": "task:SHOP-1",
+   "kind": "task",
+   "scope": "loop"
+  },
+  {
+   "id": "task:SHOP-2",
+   "kind": "task",
+   "scope": "loop"
+  },
+  {
+   "id": "task:SHOP-3",
+   "kind": "task",
+   "scope": "loop"
+  },
+  {
+   "id": "task:BLOG-1",
+   "kind": "task",
+   "scope": "loop"
+  },
+  {
+   "id": "task:NOTES-1",
+   "kind": "task",
+   "scope": "loop"
+  },
+  {
+   "id": "task:EV-1",
+   "kind": "task",
+   "scope": "loop"
+  },
+  {
+   "id": "agent:m/t8",
+   "kind": "agent",
+   "scope": "loop"
+  },
+  {
+   "id": "agent:m/t9",
+   "kind": "subagent",
+   "scope": "loop"
+  }
+ ],
+ "edges": [
+  {
+   "from": "okeanos",
+   "type": "oversees",
+   "to": "guide:t3"
+  },
+  {
+   "from": "okeanos",
+   "type": "oversees",
+   "to": "guide:t4"
+  },
+  {
+   "from": "okeanos",
+   "type": "oversees",
+   "to": "guide:t5"
+  },
+  {
+   "from": "okeanos",
+   "type": "oversees",
+   "to": "stream:s:store"
+  },
+  {
+   "from": "stream:s:store",
+   "type": "oversees",
+   "to": "guide:t3"
+  },
+  {
+   "from": "stream:s:store",
+   "type": "oversees",
+   "to": "guide:t4"
+  },
+  {
+   "from": "guide:t3",
+   "type": "oversees",
+   "to": "task:SHOP-1"
+  },
+  {
+   "from": "guide:t3",
+   "type": "oversees",
+   "to": "task:SHOP-2"
+  },
+  {
+   "from": "guide:t3",
+   "type": "oversees",
+   "to": "task:SHOP-3"
+  },
+  {
+   "from": "guide:t4",
+   "type": "oversees",
+   "to": "task:BLOG-1"
+  },
+  {
+   "from": "guide:t5",
+   "type": "oversees",
+   "to": "task:NOTES-1"
+  },
+  {
+   "from": "okeanos",
+   "type": "oversees",
+   "to": "task:EV-1"
+  },
+  {
+   "from": "task:SHOP-1",
+   "type": "oversees",
+   "to": "task:SHOP-3"
+  },
+  {
+   "from": "task:SHOP-1",
+   "type": "oversees",
+   "to": "agent:m/t8"
+  },
+  {
+   "from": "agent:m/t8",
+   "type": "oversees",
+   "to": "agent:m/t9"
+  },
+  {
+   "from": "task:SHOP-2",
+   "type": "after",
+   "to": "task:SHOP-1"
+  },
+  {
+   "from": "guide:t3",
+   "type": "in-space",
+   "to": "space:shop"
+  }
+ ],
+ "subtree": {
+  "okeanos": [
+   "agent:m/t8",
+   "agent:m/t9",
+   "guide:t3",
+   "guide:t4",
+   "guide:t5",
+   "okeanos",
+   "stream:s:store",
+   "task:BLOG-1",
+   "task:EV-1",
+   "task:NOTES-1",
+   "task:SHOP-1",
+   "task:SHOP-2",
+   "task:SHOP-3"
+  ],
+  "stream:s:store": [
+   "agent:m/t8",
+   "agent:m/t9",
+   "guide:t3",
+   "guide:t4",
+   "stream:s:store",
+   "task:BLOG-1",
+   "task:SHOP-1",
+   "task:SHOP-2",
+   "task:SHOP-3"
+  ],
+  "guide:t3": [
+   "agent:m/t8",
+   "agent:m/t9",
+   "guide:t3",
+   "task:SHOP-1",
+   "task:SHOP-2",
+   "task:SHOP-3"
+  ],
+  "guide:t5": [
+   "guide:t5",
+   "task:NOTES-1"
+  ],
+  "task:SHOP-1": [
+   "agent:m/t8",
+   "agent:m/t9",
+   "task:SHOP-1",
+   "task:SHOP-3"
+  ],
+  "task:SHOP-2": [
+   "task:SHOP-2"
+  ],
+  "agent:m/t8": [
+   "agent:m/t8",
+   "agent:m/t9"
+  ],
+  "nothing": []
+ }
+}

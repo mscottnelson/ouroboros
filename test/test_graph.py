@@ -256,6 +256,16 @@ class Loop(unittest.TestCase):
             self.assertEqual(sub("guide:t4"), ["guide:t4"])
             self.assertTrue(set(tasks + ["guide:t4", "stream:billing"]) <= set(sub("okeanos")))
 
+    def test_the_web_apps_subtree_mirror_answers_the_same(self):
+        """web/shared/scope.ts's subtree() mirrors the contract's; both read test/fixtures/scope-graph.json."""
+        with open(os.path.join(ROOT, "test", "fixtures", "scope-graph.json")) as f:
+            fix = json.load(f)
+        with tempfile.TemporaryDirectory() as d:
+            s = graph.Store(d)
+            graph.answer(s, {"op": "put", "nodes": fix["nodes"], "edges": fix["edges"]})
+            for i, want in fix["subtree"].items():
+                self.assertEqual(sorted(n["id"] for n in graph.answer(s, {"op": "subtree", "id": i})["nodes"]), want, i)
+
     def test_sync_marks_what_left_gone(self):
         with tempfile.TemporaryDirectory() as d:
             s = graph.Store(d)
