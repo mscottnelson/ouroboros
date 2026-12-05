@@ -7173,16 +7173,17 @@ class TaskFlow(unittest.TestCase):
         for words in (templates.WORKER_MD, texts["worker.md"]):
             self.assertNotIn("only your Guide can add a round", words)
             self.assertNotIn("needs a round of its own", words)
+        # the fix check, in the reviewer's brief as T7's budget left it
         for words in (templates.REVIEWER_MD, texts["reviewer.md"]):
-            self.assertIn(templates.REVIEWER_FIXCHECK_RULE, words)
-            self.assertIn("could plausibly go wrong in this repo", words)
+            self.assertIn("A later round's diff is only the fixes: say whether each finding is fixed, not fixed, or broke what it touches", words)
+            self.assertIn("could plausibly go wrong here", words)
             self.assertNotIn(templates.REVIEWER_FIXCHECK_OLD, words)
-        [line] = [x for x in texts["assistant.md"].splitlines() if x.startswith("- A task's Review rounds")]
-        self.assertIn("Never add a round on your own", line)
-        self.assertIn("wasn't reviewed again", line)
+        # a Guide sets rounds only at the person's word: its context rule for --set (archetypes/rules/task-settings.md)
+        with open(os.path.join(ROOT, "archetypes", "rules", "task-settings.md")) as f:
+            rule = f.read()
+        self.assertIn("Only for the person's wish about one task", rule)
+        self.assertIn("review.rounds=", rule)
         self.assertNotIn("needs a round of its own", texts["assistant.md"])
-        with open(os.path.join(BIN, "ouroboros_task", "launch.py")) as f:
-            self.assertIn("wasn't reviewed again", f.read())
         # unedited old templates get today's words
         self.assertIn(templates.WORKER_MD_BEFORE_LIMIT_ROUNDS, templates.OLD_WORKERS)
         from unittest import mock
