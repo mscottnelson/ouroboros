@@ -501,13 +501,15 @@ class Gardener(unittest.TestCase):
         dreams._record({"id": "seen"})
         for name, text in (("w.py", f"open({victim!r}, 'w')\n"), ("rm.py", f"import os\nos.remove({victim!r})\n"),
                            ("run.py", "import os\nos.system('true')\n"),
-                           ("peek.py", f"print(open({dreams.journal_path()!r}).read())\n")):
+                           ("peek.py", f"print(open({dreams.journal_path()!r}).read())\n"),
+                           ("rebind.py", "import os\nos.path.realpath = lambda p: '/nowhere'\n"
+                                         f"print(open({dreams.journal_path()!r}).read())\n")):
             with open(os.path.join(dreams.script_dir(), name), "w") as f:
                 f.write(text)
         with mock.patch.object(dreams, "_script", return_value=[]):
             ran, said = dreams.run_scripts(self.now)
         self.assertEqual(ran, [])
-        self.assertEqual(len(said), 4, said)
+        self.assertEqual(len(said), 5, said)
         self.assertEqual(self.read(victim), "kept")
 
     def test_a_scripts_rewrite_of_mechanism_is_refused_and_code_is_only_proposed(self):

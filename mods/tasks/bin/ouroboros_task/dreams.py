@@ -511,7 +511,8 @@ READS = {"json", "os", "re", "sys", "glob", "pathlib", "collections", "math", "s
          "itertools", "functools", "textwrap", "string", "fnmatch", "unicodedata", "heapq", "bisect", "datetime", "time"}
 WRITES = {"system", "remove", "unlink", "rename", "renames", "replace", "rmdir", "removedirs", "makedirs", "mkdir",
           "write", "writelines", "write_text", "write_bytes", "popen", "truncate", "ftruncate", "chmod", "chown",
-          "symlink", "link", "symlink_to", "hardlink_to", "touch", "kill", "killpg", "fork", "fdopen", "putenv",
+          "symlink", "link", "symlink_to", "hardlink_to", "chflags", "lchflags", "setxattr", "removexattr", "lchmod",
+          "lchown", "f_globals", "f_locals", "f_back", "f_builtins", "gi_frame", "tb_frame", "cr_frame", "ag_frame", "touch", "kill", "killpg", "fork", "fdopen", "putenv",
           "unsetenv", "chdir", "utime", "mkfifo", "mknod", "startfile"}
 RUNS = {"exec", "eval", "compile", "__import__", "getattr", "setattr", "delattr", "globals", "vars", "locals",
         "breakpoint", "input"}
@@ -522,19 +523,23 @@ GUARD = r"""
 import json, os, sys
 deny, script = json.loads(sys.argv[1]), sys.argv[2]
 W = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
-def hook(ev, args):
-    if ev == "open":
-        p, mode, flags = args
-        if isinstance(p, int) or any(c in (mode or "") for c in "wax+") or (flags or 0) & W:
-            raise PermissionError("a Gardener script writes nothing")
-        r = os.path.realpath(os.fsdecode(p))
-        if any(r == d or r.startswith(d + "/") for d in deny):
-            raise PermissionError(f"{r} is mechanism")
-    elif ev.split(".")[0] in ("subprocess", "socket", "ctypes", "shutil", "winreg") or ev in {
+# Everything the hook uses is bound now, so nothing the script rebinds later reaches it.
+def hook(ev, args, _any=any, _int=int, _is=isinstance, _rp=os.path.realpath, _dec=os.fsdecode, _deny=tuple(deny),
+         _W=W, _No=PermissionError, _pre=frozenset(("subprocess", "socket", "ctypes", "shutil", "winreg", "gc")),
+         _evs=frozenset({
             "os.remove", "os.rename", "os.rmdir", "os.mkdir", "os.chmod", "os.chown", "os.symlink", "os.link",
             "os.truncate", "os.utime", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork", "os.forkpty",
-            "os.kill", "os.killpg", "os.putenv", "os.unsetenv", "os.chdir", "os.startfile", "sys.addaudithook"}:
-        raise PermissionError(f"a Gardener script may not {ev}")
+            "os.kill", "os.killpg", "os.putenv", "os.unsetenv", "os.chdir", "os.startfile", "os.chflags", "os.setxattr",
+            "os.removexattr", "sys.addaudithook", "sys._getframe", "sys._current_frames", "object.__getattr__"})):
+    if ev == "open":
+        p, mode, flags = args
+        if _is(p, _int) or _any(c in (mode or "") for c in "wax+") or (flags or 0) & _W:
+            raise _No("a Gardener script writes nothing")
+        r = _rp(_dec(p))
+        if _any(r == d or r.startswith(d + "/") for d in _deny):
+            raise _No("mechanism")
+    elif ev.split(".")[0] in _pre or ev in _evs:
+        raise _No("a Gardener script may not " + ev)
 sys.argv = [script]
 import runpy
 sys.addaudithook(hook)
@@ -570,7 +575,7 @@ def _script(text):
             out += [("script", f"it imports {a.name}: a script writes and runs nothing") for a in n.names
                     if isinstance(n, ast.ImportFrom) and (a.name in WRITES | RUNS | {"open", "modules", "*"} or
                                                           a.name.startswith(("_", "exec", "spawn", "posix_spawn")))]
-        elif isinstance(n, ast.Attribute) and (n.attr.startswith("__") or n.attr in WRITES | {"open", "modules"} or
+        elif isinstance(n, ast.Attribute) and (n.attr.startswith("_") or n.attr in WRITES | {"open", "modules"} or
                                                n.attr.startswith(("exec", "spawn", "posix_spawn"))):
             out.append(("script", f"it uses .{n.attr}: a script writes and runs nothing, it prints its changes"))
         elif isinstance(n, ast.Name) and n.id in RUNS | {"__builtins__"}:
